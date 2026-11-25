@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { workspaceStore } from '../api/client'
 import type { BuiltinClass, ThingClass, ThingListItem } from '../api/contracts'
 import { everyBuiltinField } from './builtinFields'
+import { formatMoney } from './currency'
 import { refName } from './thingQuery'
 import { formatDate, STATUS_LABELS, thingTotal } from './things'
 
@@ -56,9 +57,49 @@ export const MAX_COLUMNS = 40
 /** A hand-picked list's `#` column: its own order, and the table's sort by it. */
 export const ORDER_COLUMN = '__order'
 const FIELD_PATH = /^[\p{L}\p{N}_-]{1,200}\.[\p{L}\p{N}_-]{1,200}$/u
+/** `total(price)`, `total(qty)`, `total(server.ram)`: what a Thing and everything inside it add up to. */
+const TOTAL_PATH = /^total\(([\p{L}\p{N}_-]{1,200}(?:\.[\p{L}\p{N}_-]{1,200})?)\)$/iu
+/** The totals of built-in fields, as columns the picker offers. */
+const BUILTIN_TOTALS: Record<string, BuiltinColumn> = {
+  'total(price)': { label: 'Price (incl. inside)', align: 'end', first: 'desc' },
+  'total(qty)': {
+    label: 'Qty (incl. inside)',
+    align: 'end',
+    hiddenWith: 'quantity',
+    first: 'desc',
+  },
+}
 
+/** The field a `total(...)` column adds up (`price`, `server.ram`), or null for another column. */
+function totalOf(key: string): string | null {
+  return TOTAL_PATH.exec(key)?.[1]?.toLowerCase() ?? null
+}
+
+/** A column whose values the list asks the server for: a class field, or a total. */
 function isFieldColumn(key: string): boolean {
-  return FIELD_PATH.test(key)
+  return FIELD_PATH.test(key) || TOTAL_PATH.test(key)
+}
+
+/** A built-in column, a built-in total among them. */
+function builtinColumn(key: string): BuiltinColumn | undefined {
+  return BUILTIN_COLUMNS[key] ?? BUILTIN_TOTALS[key.toLowerCase()]
+}
+
+/** A column's label: its own, a class field's, or `RAM (incl. inside)` for that field's total. */
+function columnLabel(key: string, fields: ReadonlyMap<string, FieldInfo>): string | undefined {
+  const builtin = builtinColumn(key)
+  if (builtin) return builtin.label
+  const summed = totalOf(key)
+  if (summed) {
+    const label = fields.get(summed)?.label
+    return label ? `${label} (incl. inside)` : undefined
+  }
+  return fields.get(key)?.label
+}
+
+/** The field a column shows: its own, or the one a total adds up. */
+function columnField(key: string, fields: ReadonlyMap<string, FieldInfo>): FieldInfo | undefined {
+  return fields.get(totalOf(key) ?? key)
 }
 
 /** The columns `text` names (`name,class,server.ram`): known shapes only, each once, Name always. */
@@ -69,7 +110,8 @@ function parseColumns(text: string | null | undefined): string[] | null {
       text
         .split(',')
         .map((key) => key.trim())
-        .filter((key) => key in BUILTIN_COLUMNS || isFieldColumn(key)),
+        .filter((key) => key in BUILTIN_COLUMNS || isFieldColumn(key))
+        .map((key) => (TOTAL_PATH.test(key) ? key.toLowerCase() : key)),
     ),
   ].slice(0, MAX_COLUMNS)
   if (!keys.length) return null
@@ -122,8 +164,17 @@ export function pickerOptions(
   fields: ReadonlyMap<string, FieldInfo>,
   hidden: readonly string[],
 ): ColumnPickerOption[] {
-  const builtin = Object.entries(BUILTIN_COLUMNS)
-    .filter(([, column]) => !column.hiddenWith || !hidden.includes(column.hiddenWith))
+  // Price (incl. inside) right after Price.
+  const ordered = Object.entries(BUILTIN_COLUMNS).flatMap(([key, column]) =>
+    key === 'price'
+      ? [[key, column] as const, ['total(price)', BUILTIN_TOTALS['total(price)']] as const]
+      : [[key, column] as const],
+  )
+  const builtin = ordered
+    .filter(
+      (entry): entry is readonly [string, BuiltinColumn] =>
+        !!entry[1] && (!entry[1].hiddenWith || !hidden.includes(entry[1].hiddenWith)),
+    )
     .map(([key, column]) => ({ key, label: column.label, locked: key === 'name' }))
   return [
     ...builtin,
@@ -136,18 +187,18 @@ export function tableColumns(
   columns: readonly string[],
   fields: ReadonlyMap<string, FieldInfo>,
 ): DataTableColumn[] {
-  const labels = columns.map((key) => BUILTIN_COLUMNS[key]?.label ?? fields.get(key)?.label ?? key)
+  const labels = columns.map((key) => columnLabel(key, fields) ?? key)
   return columns.map((key, index) => {
-    const builtin = BUILTIN_COLUMNS[key]
+    const builtin = builtinColumn(key)
     const label = labels[index] ?? key
     const twice = labels.filter((one) => one === label).length > 1
-    const info = fields.get(key)
+    const info = columnField(key, fields)
     return {
       key,
       label: twice && info ? `${info.className} ${label}` : label,
       sortable: true,
       align: builtin?.align ?? (info?.number ? 'end' : undefined),
-      firstDirection: builtin?.first ?? 'asc',
+      firstDirection: builtin?.first ?? (totalOf(key) ? 'desc' : 'asc'),
       minWidth: key === 'name' ? '12rem' : undefined,
     }
   })
@@ -337,8 +388,21 @@ export function cellText(
   }
   const value = thing.fields[key]
   if (value === null || value === undefined || value === '') return null
-  const unit = fields.get(key)?.unit
+  // `107.00 EUR + 30.00 USD`: each currency's sum, never added together.
+  if (totalOf(key) === 'price') return totalMoney(value)
+  const unit = columnField(key, fields)?.unit
   return unit ? `${value} ${unit}` : value
+}
+
+/** The server's `107.00 EUR + 30.00 USD` (a price total per currency) as money. */
+function totalMoney(text: string): string {
+  return text
+    .split(' + ')
+    .map((line) => {
+      const [amount = '', currency = ''] = line.split(' ')
+      return formatMoney(amount, currency)
+    })
+    .join(' + ')
 }
 
 // The sorts no column or line adds anything for: the name and the place show on every Thing.
@@ -358,8 +422,11 @@ export function sortColumns(
   const out: string[] = []
   for (const key of keys) {
     if (SEEN_SORTS.includes(key) || out.includes(key)) continue
-    const builtin = BUILTIN_COLUMNS[key]
-    if (builtin ? !builtin.hiddenWith || !hidden.includes(builtin.hiddenWith) : fields.has(key)) {
+    const builtin = builtinColumn(key)
+    const known = builtin
+      ? !builtin.hiddenWith || !hidden.includes(builtin.hiddenWith)
+      : !!columnField(key, fields)
+    if (known) {
       out.push(key)
     }
   }
@@ -389,9 +456,9 @@ export function sortLine(
   fields: ReadonlyMap<string, FieldInfo>,
 ): string {
   if (SEEN_SORTS.includes(key)) return ''
-  const builtin = BUILTIN_COLUMNS[key]
+  const builtin = builtinColumn(key)
   if (builtin?.hiddenWith && thing.hidden_fields.includes(builtin.hiddenWith)) return ''
-  const label = builtin?.label ?? fields.get(key)?.label
+  const label = columnLabel(key, fields)
   const text = label ? cellText(thing, key, fields) : null
   return text ? `${label} · ${text}` : ''
 }

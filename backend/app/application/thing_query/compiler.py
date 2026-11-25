@@ -44,6 +44,7 @@ from app.application.thing_query.syntax import (
     Text,
     walk,
 )
+from app.application.thing_query.totals import Totals, resolve_total, total_key
 from app.contracts.asset_ids import parse_asset_id
 from app.contracts.currencies import is_currency
 from db.models import (
@@ -262,10 +263,12 @@ def _with_currency(text: str, span: Span) -> tuple[str, Span, str | None, Span |
 
 
 class _Compiler:
-    def __init__(self, catalog: Catalog, workspace_id: UUID) -> None:
+    def __init__(self, catalog: Catalog, workspace_id: UUID, totals: Totals | None = None) -> None:
         self.catalog = catalog
         self.workspace_id = workspace_id
         self.walks = 0
+        # ``total(...)``: one walk of the tree for every one of them.
+        self.totals = totals or Totals(workspace_id)
         # What a relative date (``added>-7d``, ``warranty<+30d``) counts from, once per query.
         self.now = datetime.now(UTC)
 
@@ -322,6 +325,8 @@ class _Compiler:
     # -- key op value ------------------------------------------------------
 
     def condition(self, node: Condition) -> ColumnElement[bool]:
+        if node.total:
+            return self.total(node)
         if len(node.key) == 2:
             return self.dotted(node)
         key = node.key[0].casefold()
@@ -381,6 +386,55 @@ class _Compiler:
             return and_(Thing.asset_id.is_not(None), Thing.asset_id != asset_id)
         # A Thing without one is not that one, under ``-`` too.
         return func.coalesce(Thing.asset_id, 0) == asset_id
+
+    def total(self, node: Condition) -> ColumnElement[bool]:
+        """``total(price)>2000``: what the Thing and everything inside it add
+        up to (``totals.py``), compared as a number; ``:*`` something to add
+        up, ``!`` nothing."""
+
+        total = resolve_total(self.catalog, node.key, node.key_spans)
+        written = node.written
+        if node.op == "any":
+            return true()
+        if total.what == "quantity":
+            # Every Thing has a quantity: there is always something to add up.
+            self._ops(node, (":", "=", "!=", "<", "<=", ">", ">="), written)
+        if node.op in ("filled", "empty"):
+            sums = self.totals.sums(total)
+            found = Thing.id.in_(select(sums.c.root_id))
+            return found if node.op == "filled" else not_(found)
+        op, text, span = compared(node)
+        ends = ranged(node)
+        unit = total.found[1].unit if total.found else None
+        currencies: list[tuple[str, Span]] = []
+
+        def amount(text: str, span: Span) -> ColumnElement[Decimal]:
+            if total.what == "price":
+                text, span, currency, at = _with_currency(text, span)
+                if currency is not None and at is not None:
+                    if not self.known(currency):
+                        raise _fail("Unknown currency", at)
+                    currencies.append((currency, at))
+            given = number(text, unit)
+            if given is None:
+                raise _fail(f"{written} is a number: compare it with a number", span)
+            return _number(given)
+
+        if ends is None:
+            bounds = [(op, amount(text, span))]
+        else:
+            (low, low_span), (high, high_span) = ends
+            bounds = [(">=", amount(low, low_span)), ("<=", amount(high, high_span))]
+        if len({currency for currency, _at in currencies}) > 1:
+            raise _fail("A range is in one currency", currencies[-1][1])
+        # ``2000eur``: the euro part alone; a plain amount, a total in one currency.
+        sums = self.totals.sums(total, currencies[0][0] if currencies else None)
+        return Thing.id.in_(
+            select(sums.c.root_id).where(
+                sums.c.value.is_not(None),
+                *(_compare(sums.c.value, way, given) for way, given in bounds),
+            )
+        )
 
     def _ops(self, node: Condition, allowed: tuple[str, ...], what: str) -> None:
         if node.op in allowed:
@@ -883,6 +937,11 @@ def term_key(node: Condition, catalog: Catalog) -> str:
     workspace's own class Details has a field ``manufacturer``), a class
     field any case with its spaces as ``_``."""
 
+    if node.total:
+        try:
+            return total_key(resolve_total(catalog, node.key, node.key_spans))
+        except QueryError:
+            return f"total({'.'.join(ref_key(part) for part in node.key)})"
     if len(node.key) == 2:
         return column_key(catalog, *node.key) or ".".join(ref_key(part) for part in node.key)
     key = node.key[0].casefold()
@@ -909,10 +968,13 @@ def without_overridden(items: tuple[Node, ...], catalog: Catalog) -> list[Node]:
     return [item for index, item in enumerate(items) if index not in dropped]
 
 
-def compile_query(node: Node | None, catalog: Catalog, workspace_id: UUID) -> ColumnElement[bool]:
+def compile_query(
+    node: Node | None, catalog: Catalog, workspace_id: UUID, totals: Totals | None = None
+) -> ColumnElement[bool]:
     """``node`` as a condition on ``Thing`` within ``workspace_id``; a query
     with no terms matches every Thing. Raises ``QueryError`` for a name the
-    workspace does not have or an operator that does not fit."""
+    workspace does not have or an operator that does not fit. ``totals``: the
+    walk its ``total(...)`` terms share with the statement's sorts."""
 
     if node is None:
         return true()
@@ -920,7 +982,7 @@ def compile_query(node: Node | None, catalog: Catalog, workspace_id: UUID) -> Co
     # show; a wrong one is wrong here too.
     sort_terms(node, catalog)
     layout_of(node)
-    return _Compiler(catalog, workspace_id).node(node)
+    return _Compiler(catalog, workspace_id, totals).node(node)
 
 
 __all__ = ["KEYS", "compile_query", "keys_of", "number", "term_key", "without_overridden"]

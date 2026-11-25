@@ -66,9 +66,12 @@ class _Order:
     codec: BindableCursorCodec
     # One direction per sort column.
     directions: tuple[str, ...]
+    # What its keys read beside the Thing (a ``total(...)``'s sums), each
+    # joined by its ``root_id``.
+    joins: tuple[Any, ...] = ()
 
 
-def _order(keys: _SortKeys, sort: str, *directions: str) -> _Order:
+def _order(keys: _SortKeys, sort: str, *directions: str, joins: tuple[Any, ...] = ()) -> _Order:
     # A price total in whole cents passes int64 (up to PRICE_CENTS_LIMIT), so
     # its order leaves the kit's int64 bound off; _cursor_values bounds it.
     priced = keys is _BY_PRICE or "cents" in keys.kinds
@@ -78,7 +81,7 @@ def _order(keys: _SortKeys, sort: str, *directions: str) -> _Order:
         key_types=keys.types,
         int_bits=None if priced else 64,
     )
-    return _Order(keys, codec, directions)
+    return _Order(keys, codec, directions, joins)
 
 
 def _price_key(thing: Thing) -> tuple:
@@ -164,10 +167,16 @@ def _column_order(
 
 
 def _term_keys(
-    term: thing_query.SortTerm, workspace_id: UUID
+    term: thing_query.SortTerm, workspace_id: UUID, totals: thing_query.Totals, joins: list
 ) -> tuple[ColumnElement[Any], ColumnElement[Any], type, str]:
-    """A ``sort:`` term's ``(missing, value)`` keys, the value's cursor type and kind."""
+    """A ``sort:`` term's ``(missing, value)`` keys, the value's cursor type
+    and kind; what they read beside the Thing goes into ``joins``."""
 
+    if term.total is not None:
+        sums, missing, value_key, kind = thing_query.sort_keys(totals, term.total)
+        if sums not in joins:
+            joins.append(sums)
+        return missing, value_key, int if kind == "cents" else str, kind
     if term.found is not None:
         missing, value_key, value_type, numeric = columns.sort_columns(
             ThingSort.FIELD, workspace_id, term.found
@@ -192,16 +201,25 @@ def _term_keys(
     return missing, value_key, value_type, "plain"
 
 
-def query_order(terms: list[thing_query.SortTerm], workspace_id: UUID) -> _Order:
+def query_order(
+    terms: list[thing_query.SortTerm],
+    workspace_id: UUID,
+    totals: thing_query.Totals | None = None,
+) -> _Order:
     """How the query's ``sort:`` terms order Things: by each in turn, those
-    without its value after the rest in both directions, then by name and id."""
+    without its value after the rest in both directions, then by name and id.
+    ``totals``: the walk the query's own ``total(...)`` filters read, which its
+    sorts share (``thing_query.Query.totals``); a statement ordered so is
+    read through ``joined``."""
 
+    totals = totals or thing_query.Totals(workspace_id)
+    joins: list[Any] = []
     found: list[ColumnElement[Any]] = []
     types: list[type] = []
     kinds: list[str] = []
     directions: list[str] = []
     for term in terms:
-        missing, value_key, value_type, kind = _term_keys(term, workspace_id)
+        missing, value_key, value_type, kind = _term_keys(term, workspace_id, totals, joins)
         found += [missing, value_key]
         types += [int, value_type]
         kinds += ["rank", kind]
@@ -213,7 +231,16 @@ def query_order(terms: list[thing_query.SortTerm], workspace_id: UUID) -> _Order
         (*kinds, "plain", "plain"),
     )
     # The query is in the cursor's own query; its sort is named by its keys.
-    return _order(keys, f"query_{len(terms)}", *directions, "asc", "asc")
+    return _order(keys, f"query_{len(terms)}", *directions, "asc", "asc", joins=tuple(joins))
+
+
+def joined(statement: Select, order: _Order) -> Select:
+    """``statement`` (of ``Thing``) with what ``order``'s keys read beside
+    the Thing: each ``total(...)``'s sums, one row per Thing at most."""
+
+    for sums in order.joins:
+        statement = statement.outerjoin(sums, sums.c.root_id == Thing.id)
+    return statement
 
 
 def _cursor_values(order: _Order, cursor: str, query: dict) -> tuple:
@@ -301,7 +328,7 @@ def checked_fields(fields: list[str] | None) -> list[str]:
     """The class fields a list asks to see (``fields=server.ram``), each once."""
 
     field_paths = list(dict.fromkeys(fields or ()))
-    if len(field_paths) > columns.MAX_FIELDS or not all(map(columns.is_field_path, field_paths)):
+    if len(field_paths) > columns.MAX_FIELDS or not all(map(columns.is_column_path, field_paths)):
         raise fields_invalid(columns.MAX_FIELDS)
     return field_paths
 
@@ -422,7 +449,8 @@ async def list_things(
         raise query_invalid(error.message, error.start, error.end) from None
     # The query's own sort comes before the one asked beside it.
     if terms:
-        order = query_order(terms, workspace_id)
+        assert query is not None
+        order = query_order(terms, workspace_id, query.totals)
     if parent_id is not None:
         statement = statement.where(Thing.parent_id == parent_id)
     if top_level:
@@ -463,9 +491,9 @@ async def list_things(
         query["sort_field"] = sort_field.casefold()
     by_columns = order.keys.key is None
     page = apply_keyset(
-        statement.options(selectinload(Thing.tags)).add_columns(
-            *(order.keys.columns if by_columns else ())
-        ),
+        joined(statement, order)
+        .options(selectinload(Thing.tags))
+        .add_columns(*(order.keys.columns if by_columns else ())),
         columns=order.keys.columns,
         values=_cursor_values(order, cursor, query) if cursor else None,
         page_size=limit,

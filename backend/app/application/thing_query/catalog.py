@@ -38,8 +38,11 @@ def named_classes(text: str | None) -> set[str]:
 
 
 def path_class(path: str | None) -> str | None:
-    """The class a column or sort field names (``server.ram``), by ``ref_key``."""
+    """The class a column or sort field names (``server.ram``,
+    ``total(server.ram)``), by ``ref_key``."""
 
+    if path is not None and path[:6].casefold() == "total(" and path.endswith(")"):
+        path = path[6:-1]
     if path is None or "." not in path:
         return None
     return ref_key(path.partition(".")[0])

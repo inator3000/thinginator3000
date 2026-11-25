@@ -90,7 +90,7 @@ class Table:
         """The class fields the list must carry values of."""
 
         return list(
-            dict.fromkeys(c.key for c in self.columns if field_columns.is_field_path(c.key))
+            dict.fromkeys(c.key for c in self.columns if field_columns.is_column_path(c.key))
         )
 
 
@@ -100,7 +100,7 @@ def checked_columns(keys: list[str] | None) -> list[str]:
 
     asked = list(dict.fromkeys(keys or DEFAULT_COLUMNS))
     if len(asked) > MAX_COLUMNS or not all(
-        key in _BUILTIN_HEADERS or field_columns.is_field_path(key) for key in asked
+        key in _BUILTIN_HEADERS or field_columns.is_column_path(key) for key in asked
     ):
         raise columns_invalid(MAX_COLUMNS)
     return asked if "name" in asked else ["name", *asked]
@@ -124,6 +124,10 @@ def table(
                 Column(f"{key}:{i}", header) for i, header in enumerate(_BUILTIN_HEADERS[key])
             )
             continue
+        total = thing_query.total_of_path(catalog, key)
+        if total is not None:
+            out.append(Column(key, total.label))
+            continue
         found = thing_query.find_path(catalog, key)
         if found is None:
             out.append(Column(key, key))
@@ -146,7 +150,7 @@ def _cell(thing: dict, column: Column) -> str:
     key = column.key
     if key == "label":
         return thing["asset_label"] or ""
-    if field_columns.is_field_path(key):
+    if field_columns.is_column_path(key):
         text = thing["fields"].get(key)
         return "" if text is None else text
     builtin, _, part = key.partition(":")

@@ -122,7 +122,11 @@ async def list_things(
         default=None,
         description=(
             "Class fields whose values each item carries in fields, by the path "
-            "given (repeat for several, at most 40): fields=server.ram&fields=server.cpu"
+            "given (repeat for several, at most 40): fields=server.ram&fields=server.cpu. "
+            "A total (total(price), total(qty), total(server.ram)) is what the Thing and "
+            "everything inside it add up to, as text: 1760.00 EUR, each currency apart "
+            "(107.00 EUR + 30.00 USD), a number without trailing zeros; null with "
+            "nothing to add up"
         ),
     ),
     limit: int = Query(default=50, ge=1, le=200),

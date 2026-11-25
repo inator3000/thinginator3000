@@ -97,7 +97,16 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   case), `sort:price` by one of name, added, bought, price, warranty, status,
   quantity, maker, model, serial, class or place, ascending unless it says
   `:desc`; more `sort:` terms break ties in the order written, Things
-  without the value last either way, then by name. It stands on its own
+  without the value last either way, then by name. **`total(...)`** is what
+  a Thing and everything inside it add up to, however deep, each value once
+  per piece and over the Things of its own status: `total(price)>2000`,
+  `sort:total(price):desc`, `total(qty)`, `total(server.ram)>=128GB`,
+  `!total(price)`. Currencies are never added together: a subtree priced in
+  several has no one total, and `total(price)>50eur` compares its euro part.
+  Anything that is no number is refused with a message. The table offers
+  **Price (incl. inside)** as a column (`?cols=…,total(price)`; CSV too;
+  `GET /things?fields=total(price)` answers `107.00 EUR + 30.00 USD`).
+  `sort:` stands on its own
   (not in `( )`, beside OR or after `-`), comes before `sort=` beside it,
   may sit in the default search (a typed `sort:` replaces it, `sort:any`
   drops it), and is offered, coloured and listed in the search help. The

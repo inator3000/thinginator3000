@@ -33,6 +33,7 @@ from app.application.thing_query.compiler import term_key
 from app.application.things import presenters, tree
 from app.application.things.queries import (
     THING_ORDERS,
+    joined,
     order_by,
     query_order,
 )
@@ -62,12 +63,11 @@ async def rows(searches, query: str, where, top_n: int, things: int, *, fallback
 
     read = await searches.read(query)
     terms = read.sorts() if read else []
-    order = query_order(terms, searches.workspace_id) if terms else fallback
+    order = query_order(terms, searches.workspace_id, read.totals) if read and terms else fallback
     found = list(
         (
             await searches.db.execute(
-                select(Thing)
-                .where(where)
+                joined(select(Thing).where(where), order)
                 .options(selectinload(Thing.tags))
                 .order_by(*order_by(order))
                 .limit(top_n)

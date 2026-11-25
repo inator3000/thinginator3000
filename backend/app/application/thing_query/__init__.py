@@ -18,7 +18,7 @@ columns a table view of its results would show first).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from uuid import UUID
 
 from sqlalchemy import ColumnElement
@@ -53,6 +53,14 @@ from app.application.thing_query.syntax import (
     Text,
     parse,
     walk,
+)
+from app.application.thing_query.totals import (
+    Total,
+    Totals,
+    column_values,
+    is_total_path,
+    sort_keys,
+    total_of_path,
 )
 from db.models import name_key
 
@@ -89,11 +97,16 @@ class Query:
     node: Node | None  # None: a query with no terms (only spaces)
     catalog: Catalog
     workspace_id: UUID
+    # The one walk of the tree its ``total(...)`` filters and sorts share.
+    totals: Totals = field(init=False, compare=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "totals", Totals(self.workspace_id))
 
     def condition(self) -> ColumnElement[bool]:
         """The query as a condition on ``Thing`` within its workspace."""
 
-        return compile_query(self.node, self.catalog, self.workspace_id)
+        return compile_query(self.node, self.catalog, self.workspace_id, self.totals)
 
     def sorts(self) -> list[SortTerm]:
         """Its ``sort:`` terms, in order."""
@@ -179,7 +192,7 @@ def referenced_fields(node: Node | None, catalog: Catalog) -> list[tuple[ClassRe
     if node is None:
         return out
     for item in walk(node):
-        if not isinstance(item, Condition) or len(item.key) != 2:
+        if not isinstance(item, Condition) or len(item.key) != 2 or item.total:
             continue
         found = catalog.find(item.key[0])
         ref = found.find_field(item.key[1]) if found else None
@@ -209,10 +222,14 @@ __all__ = [
     "SortTerm",
     "Span",
     "Text",
+    "Total",
+    "Totals",
     "builtin_sort",
+    "column_values",
     "compile_query",
     "condition",
     "find_path",
+    "is_total_path",
     "layout_of",
     "load_catalog",
     "load_lists",
@@ -222,6 +239,8 @@ __all__ = [
     "read",
     "ref_key",
     "referenced_fields",
+    "sort_keys",
     "sort_terms",
+    "total_of_path",
     "walk",
 ]

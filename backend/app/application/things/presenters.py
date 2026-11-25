@@ -113,9 +113,20 @@ async def summaries(
     ]
     if field_paths is not None:
         catalog = await thing_query.load_catalog(db, workspace_id) if field_paths else None
+        summed = [path for path in field_paths if thing_query.is_total_path(path)]
+        totals = (
+            await thing_query.column_values(db, workspace_id, things, summed, catalog)
+            if catalog and summed
+            else {}
+        )
         for thing, item in zip(things, out, strict=True):
             item["fields"] = (
-                columns.field_values(catalog, field_paths, classes[thing.id]) if catalog else {}
+                {
+                    **columns.field_values(catalog, field_paths, classes[thing.id]),
+                    **totals.get(thing.id, {}),
+                }
+                if catalog
+                else {}
             )
     return out
 

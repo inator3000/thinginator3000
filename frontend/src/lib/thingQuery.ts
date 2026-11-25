@@ -48,7 +48,7 @@ const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'currency', detail: 'Price currency, the whole code: currency:eur' },
   { key: 'notes', detail: 'Notes have the text' },
   { key: 'asset', detail: 'Asset id, whole: asset:000-123, !asset' },
-  { key: 'sort', detail: 'Order: sort:price:desc, sort:class.field' },
+  { key: 'sort', detail: 'Order: sort:price:desc, sort:class.field, sort:total(price)' },
   { key: 'layout', detail: 'How the list shows: layout:tree, layout:cards, layout:table' },
 ]
 
@@ -168,6 +168,13 @@ const MAINTENANCE_VALUES = [
 const NAME = String.raw`(?=[\p{L}\p{M}\p{N}_-]*[\p{L}\p{M}])[\p{L}\p{M}\p{N}_][\p{L}\p{M}\p{N}_-]*`
 const KEYED = new RegExp(`^(${NAME})(?:(\\.)(${NAME}))?(!=|>=|<=|:|=|<|>)`, 'u')
 const BANG_KEY = new RegExp(`^(${NAME})(?:(\\.)(${NAME}))?$`, 'u')
+// `total(price)`, `total(server.ram)`: a key whose word holds parentheses, as
+// the server reads it; only a whole field inside makes one (`total(ram OR cpu)`
+// stays a word and a group).
+const TOTAL = `total\\((?:${NAME})(?:\\.(?:${NAME}))?\\)`
+const TOTAL_AT = new RegExp(`^${TOTAL}`, 'iu')
+const TOTAL_KEYED = new RegExp(`^(${TOTAL})(!=|>=|<=|:|=|<|>)`, 'iu')
+const TOTAL_WHOLE = new RegExp(`^${TOTAL}$`, 'iu')
 
 function isSpace(char: string | undefined): boolean {
   return char !== undefined && /\s/u.test(char)
@@ -175,8 +182,25 @@ function isSpace(char: string | undefined): boolean {
 
 function wordEnd(text: string, start: number): number {
   let end = start
-  while (end < text.length && !isSpace(text[end]) && !'()"'.includes(text[end] as string)) end += 1
+  while (end < text.length && !isSpace(text[end])) {
+    if (text[end] === '(') {
+      const total = totalEnd(text, start, end)
+      if (total < 0) break
+      end = total
+      continue
+    }
+    if ('()"'.includes(text[end] as string)) break
+    end += 1
+  }
   return end
+}
+
+/** Where `total(field)` ends for the `(` at `at` of a word from `start` that is one, else -1. */
+function totalEnd(text: string, start: number, at: number): number {
+  const lead = at - 'total'.length
+  if (lead < start || (lead > start && !':=<>!'.includes(text[lead - 1] as string))) return -1
+  const match = TOTAL_AT.exec(text.slice(lead))
+  return match ? lead + match[0].length : -1
 }
 
 /** Where the quote opened at `start` closes (past it), or -1 if it never does. */
@@ -246,8 +270,41 @@ export function tokenize(text: string): QueryToken[] {
     if (char === '!' && !word.startsWith('!=')) {
       push('op', i, i + 1)
       const key = BANG_KEY.exec(word.slice(1))
-      if (key) keyTokens(push, i + 1, key)
+      const bare = word.slice(1).replace(/:\*$/u, '')
+      if (TOTAL_WHOLE.test(bare)) {
+        push('key', i + 1, i + 1 + bare.length)
+        if (i + 1 + bare.length < end) push('op', i + 1 + bare.length, end)
+      } else if (key) keyTokens(push, i + 1, key)
       else push('error', i + 1, end)
+      i = end
+      continue
+    }
+    const total = TOTAL_KEYED.exec(word)
+    if (total) {
+      // The whole of `total(server.ram)` is the key, as one.
+      const key = total[1] as string
+      push('key', i, i + key.length)
+      push('op', i + key.length, i + total[0].length)
+      const valueStart = i + total[0].length
+      if (valueStart < end) {
+        push('value', valueStart, end)
+        i = end
+      } else if (text[valueStart] === '"') {
+        const close = quoteEnd(text, valueStart)
+        if (close < 0) {
+          push('error', valueStart, text.length)
+          break
+        }
+        push('value', valueStart, close)
+        i = close
+      } else {
+        i = end
+      }
+      continue
+    }
+    if (TOTAL_WHOLE.test(word)) {
+      // The server's message says what it needs: an operator, or sort:.
+      push('error', i, end)
       i = end
       continue
     }
@@ -439,6 +496,54 @@ function queryValue(value: string): string {
     : value
 }
 
+/** Where the word the caret is in starts: back to a space or a parenthesis,
+ * past those of a `total(...)` (`sort:total(pr‸`). */
+function wordStart(text: string, caret: number): number {
+  let start = caret
+  while (start > 0 && !isSpace(text[start - 1])) {
+    const char = text[start - 1] as string
+    if (char === '(' || char === ')') {
+      const open = char === '(' ? start - 1 : text.lastIndexOf('(', start - 2)
+      const lead = open - 'total'.length
+      const inside = text.slice(open + 1, start - 1)
+      const closes = char === '(' || !/[\s()]/u.test(inside)
+      if (lead < 0 || !closes || text.slice(lead, open).toLowerCase() !== 'total') break
+      start = lead
+      continue
+    }
+    start -= 1
+  }
+  return start
+}
+
+/** What `total(` adds up: price, qty and the number fields, each `[inside, detail]`. */
+function totalFields(vocabulary: QueryVocabulary): [string, string][] {
+  const fields = vocabulary.classes.flatMap((cls) =>
+    KEY_NAME.test(refName(cls.name))
+      ? cls.fields
+          .filter((item) => item.type === 'number' && KEY_NAME.test(refName(item.name)))
+          .map((item): [string, string] => [
+            `${refName(cls.name)}.${refName(item.name)}`,
+            `${cls.name} · ${item.name}, everything inside added`,
+          ])
+      : [],
+  )
+  const added = Object.entries(vocabulary.sections ?? {}).flatMap(([section, own]) =>
+    own
+      .filter((item) => item.type === 'number' && KEY_NAME.test(refName(item.name)))
+      .map((item): [string, string] => [
+        `${section}.${refName(item.name)}`,
+        `${SECTION_NAMES[section] ?? section} · ${item.name}, everything inside added`,
+      ]),
+  )
+  return [
+    ['price', 'Price × quantity of it and everything inside, per currency'],
+    ['qty', 'Pieces: it and everything inside'],
+    ...fields,
+    ...added,
+  ]
+}
+
 function insideQuote(text: string, caret: number): boolean {
   let i = 0
   while (i < caret) {
@@ -468,9 +573,7 @@ export function suggestions(
   limit = 8,
 ): QuerySuggestion[] {
   if (insideQuote(text, caret)) return []
-  let start = caret
-  while (start > 0 && !isSpace(text[start - 1]) && !'()'.includes(text[start - 1] as string))
-    start -= 1
+  let start = wordStart(text, caret)
   let end = caret
   while (end < text.length && !isSpace(text[end]) && !'()'.includes(text[end] as string)) end += 1
   let word = text.slice(start, caret)
@@ -501,6 +604,17 @@ export function suggestions(
   const lower = word.toLowerCase()
   const classes = vocabulary.classes.map((item) => ({ ...item, ref: refName(item.name) }))
   const owners = fieldOwners(vocabulary)
+
+  // `total(‸`: what it adds up, the parenthesis closed (once, if one follows).
+  const summing = /^total\(([^()\s]*)$/iu.exec(word)
+  if (summing) {
+    if (text[end] === ')') end += 1
+    const prefix = (summing[1] as string).toLowerCase()
+    return totalFields(vocabulary)
+      .filter(([inside]) => inside.startsWith(prefix) && inside !== prefix)
+      .slice(0, limit)
+      .map(([inside, detail]) => replace(`total(${inside})`, `total(${inside})`, detail))
+  }
 
   const keyed = /^([^\s:<>=!.|]+)(?:\.([^\s:<>=!|]*))?(?:(!=|>=|<=|:|=|<|>)(.*))?$/u.exec(word)
   if (!keyed) return []
@@ -594,6 +708,14 @@ export function suggestions(
     : QUERY_KEYS.filter(({ key }) => key.startsWith(lower) && !KEY_ALIASES.has(key)).map(
         ({ key, detail }) => replace(`${key}:`, `${key}:`, detail),
       )
+  if ('total('.startsWith(lower))
+    keys.push(
+      replace(
+        'total(',
+        'total(…)',
+        'It and everything inside added up: total(price)>1000, !total(price)',
+      ),
+    )
   const ofClasses = owners
     .filter((item) => KEY_NAME.test(item.ref) && item.ref.startsWith(lower))
     .map((item) => replace(`${item.ref}.`, `${item.ref}.`, `Fields of ${item.name}`))
@@ -639,7 +761,11 @@ function sortOffers(
         detail: `${SECTION_NAMES[section] ?? section} · ${item.name}`,
       })),
   )
-  const keys = [...SORT_KEYS, ...fields, ...added]
+  const totals = totalFields(vocabulary).map(([inside, detail]) => ({
+    key: `total(${inside})`,
+    detail,
+  }))
+  const keys = [...SORT_KEYS, ...fields, ...added, ...totals]
   if (keys.some((one) => one.key === prefix) || sortKey(prefix) !== prefix) return ways(value, '')
   const anyOffer = 'any'.startsWith(prefix)
     ? [replace(`${lead}any`, 'any', 'Lets go of the sorts before it', ' ')]
@@ -1072,7 +1198,9 @@ export function highlightTokens(text: string): QueryToken[] {
     const push = (kind: QueryToken['kind'], start: number, end: number) => {
       if (end > start) out.push({ kind, start, end })
     }
-    if (dot >= 0 && dot < keyEnd) {
+    // `sort:total(server.ram)`: the total is one key.
+    if (TOTAL_WHOLE.test(text.slice(token.start, keyEnd))) push('key', token.start, keyEnd)
+    else if (dot >= 0 && dot < keyEnd) {
       push('key', token.start, dot)
       push('dot', dot, dot + 1)
       push('key', dot + 1, keyEnd)

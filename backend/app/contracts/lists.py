@@ -30,8 +30,12 @@ QUERY_MAX_LENGTH = 500
 TAG_MAX_LENGTH = 64
 NOTE_MAX_LENGTH = 200
 DESCRIPTION_MAX_LENGTH = 2000
-# A built-in column (``name``, ``status``) or a class field (``server.ram``).
-COLUMN = re.compile(r"^[\w-]{1,200}(\.[\w-]{1,200})?$")
+# A built-in column (``name``, ``status``), a class field (``server.ram``) or
+# a total (``total(price)``, ``total(server.ram)``).
+COLUMN = re.compile(
+    r"^(?:[\w-]{1,200}(\.[\w-]{1,200})?|total\([\w-]{1,200}(\.[\w-]{1,200})?\))$",
+    re.IGNORECASE,
+)
 
 
 class ListKind(StrEnum):
@@ -69,7 +73,10 @@ class ViewMode(StrEnum):
 
 def _column_key(value: str) -> str:
     if not COLUMN.match(value):
-        raise ValueError("A column is a built-in one (status) or a class field (server.ram)")
+        raise ValueError(
+            "A column is a built-in one (status), a class field (server.ram) or a total"
+            " (total(price))"
+        )
     return value
 
 

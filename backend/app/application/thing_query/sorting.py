@@ -19,6 +19,7 @@ from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef
 from app.application.thing_query.sections import resolve
 from app.application.thing_query.syntax import (
     SORT_PLACE,
+    TOTAL,
     All,
     Condition,
     Node,
@@ -26,6 +27,7 @@ from app.application.thing_query.syntax import (
     Span,
     walk,
 )
+from app.application.thing_query.totals import Total, resolve_total
 
 # What ``sort:`` sorts by besides class fields: the Sort menu's, then the table's columns.
 SORT_KEYS = (
@@ -52,12 +54,14 @@ DIRECTIONS = ("asc", "desc")
 
 @dataclass(frozen=True)
 class SortTerm:
-    """One ``sort:`` term: a key of ``SORT_KEYS``, or a class field (``found``)."""
+    """One ``sort:`` term: a key of ``SORT_KEYS``, a class field (``found``)
+    or what a Thing and everything inside it add up to (``total``)."""
 
     key: str | None
     found: tuple[ClassRef, FieldRef] | None
     descending: bool
     span: Span
+    total: Total | None = None
 
 
 def is_sort(node: Node) -> bool:
@@ -89,6 +93,17 @@ def _resolve(node: Condition, catalog: Catalog) -> SortTerm:
         key, direction = node.value, "asc"
     # Where the key stands, for a message about it alone.
     key_span = span if quoted else Span(span.start, span.start + len(key))
+    summed = TOTAL.fullmatch(key)
+    if summed is not None:
+        # ``sort:total(server.ram)``: the field inside the parentheses.
+        at = key_span.start + summed.start(1) if not quoted else key_span.start
+        parts = summed.group(1).split(".")
+        spans, start = [], at
+        for part in parts:
+            spans.append(Span(start, start + len(part)))
+            start += len(part) + 1
+        total = resolve_total(catalog, tuple(parts), tuple(spans))
+        return SortTerm(None, None, direction.casefold() == "desc", node.span, total)
     if "." in key:
         class_name, _, field_name = key.partition(".")
         resolved = resolve(catalog, class_name, field_name, key_span, key_span)

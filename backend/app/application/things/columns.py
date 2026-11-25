@@ -58,6 +58,12 @@ def is_field_path(path: str) -> bool:
     return bool(FIELD_PATH.match(path))
 
 
+def is_column_path(path: str) -> bool:
+    """A class field's path, or a ``total(...)`` (``total(price)``)."""
+
+    return is_field_path(path) or thing_query.is_total_path(path)
+
+
 def field_values(
     catalog: thing_query.Catalog, paths: list[str], classes: ThingClasses
 ) -> dict[str, str | None]:

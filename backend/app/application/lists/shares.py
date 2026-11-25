@@ -43,7 +43,7 @@ from app.application.files.presenters import PHOTO
 from app.application.lists import reservations
 from app.application.lists.commands import _owned, static_list_items
 from app.application.things import presenters
-from app.application.things.queries import filtered, order_by, query_order, thing_order
+from app.application.things.queries import filtered, joined, order_by, query_order, thing_order
 from app.contracts.links import web_link
 from app.contracts.lists import (
     ListKind,
@@ -224,7 +224,7 @@ async def _found(db: AsyncSession, the_list: ThingList, statement: Select):
             statuses=[the_list.status] if the_list.status else None,
             tag=the_list.tag,
         )
-        return statement, query.sorts() if query else []
+        return statement, query.sorts() if query else [], query.totals if query else None
     except thing_query.QueryError:
         return None
 
@@ -234,9 +234,9 @@ async def _dynamic_things(db: AsyncSession, the_list: ThingList) -> list[Thing]:
     found = await _found(db, the_list, select(Thing).options(selectinload(Thing.tags)))
     if found is None:
         return []
-    statement, terms = found
+    statement, terms, totals = found
     if terms:
-        order = query_order(terms, workspace_id)
+        order = query_order(terms, workspace_id, totals)
     else:
         order = await thing_order(
             db,
@@ -245,7 +245,9 @@ async def _dynamic_things(db: AsyncSession, the_list: ThingList) -> list[Thing]:
             SortDirection(the_list.direction) if the_list.direction else None,
             the_list.sort_field,
         )
-    rows = await db.execute(statement.order_by(*order_by(order)).limit(PUBLIC_MAX_THINGS + 1))
+    rows = await db.execute(
+        joined(statement, order).order_by(*order_by(order)).limit(PUBLIC_MAX_THINGS + 1)
+    )
     return list(rows.scalars())
 
 
