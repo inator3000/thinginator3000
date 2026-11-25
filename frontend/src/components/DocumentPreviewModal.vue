@@ -5,10 +5,9 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../api/client'
 import type { ThingDocument } from '../api/contracts'
-import { documentIcon } from '../lib/files'
 
-// A document looked at without leaving the page: a picture as it is, a text
-// file as its text. Download is at hand for either.
+// A text document looked at without leaving the page, as its text, with
+// Download at hand. Pictures open in the image viewer (ThingDocuments).
 const props = defineProps<{ document: ThingDocument | null }>()
 const show = defineModel<boolean>('show', { required: true })
 
@@ -16,7 +15,6 @@ const show = defineModel<boolean>('show', { required: true })
 const TEXT_SHOWN = 200_000
 
 const blob = ref<Blob | null>(null)
-const imageUrl = ref('')
 const text = ref('')
 const cut = ref(false)
 const loading = ref(false)
@@ -24,8 +22,6 @@ const failure = ref('')
 let ask = 0
 
 function clear() {
-  if (imageUrl.value) URL.revokeObjectURL(imageUrl.value)
-  imageUrl.value = ''
   blob.value = null
   text.value = ''
   cut.value = false
@@ -43,14 +39,10 @@ watch(
       const loaded = await api.fileBlob(document.download_url)
       if (mine !== ask) return
       blob.value = loaded
-      if (documentIcon(document.content_type) === 'image')
-        imageUrl.value = URL.createObjectURL(loaded)
-      else {
-        const whole = await loaded.text()
-        if (mine !== ask) return
-        cut.value = whole.length > TEXT_SHOWN
-        text.value = cut.value ? whole.slice(0, TEXT_SHOWN) : whole
-      }
+      const whole = await loaded.text()
+      if (mine !== ask) return
+      cut.value = whole.length > TEXT_SHOWN
+      text.value = cut.value ? whole.slice(0, TEXT_SHOWN) : whole
     } catch (error) {
       if (mine === ask)
         failure.value = requestFailureMessage(error, 'The document could not be opened')
@@ -74,7 +66,6 @@ function download() {
   <Modal v-model:show="show" :title="document?.name ?? 'Document'" size="wide">
     <Loading v-if="loading" compact />
     <InlineNotice v-else-if="failure" tone="error">{{ failure }}</InlineNotice>
-    <img v-else-if="imageUrl" :src="imageUrl" :alt="document?.name ?? ''" class="d-preview__image">
     <template v-else-if="blob">
       <pre class="d-preview__text">{{ text }}</pre>
       <p v-if="cut" class="d-preview__cut">The rest is in the file: download it to read it all.</p>
@@ -89,15 +80,6 @@ function download() {
 </template>
 
 <style scoped>
-/* The picture whole, as large as the dialog lets it be. */
-.d-preview__image {
-  display: block;
-  max-width: 100%;
-  max-height: 70vh;
-  margin: 0 auto;
-  border-radius: 8px;
-  object-fit: contain;
-}
 .d-preview__text {
   max-height: 60vh;
   margin: 0;

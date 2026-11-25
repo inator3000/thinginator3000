@@ -27,9 +27,9 @@ defineProps<{
 }>()
 const emit = defineEmits<{ delete: [id: string]; edit: [id: string] }>()
 
-// The bin takes the time's place at the row's end. With a mouse it shows on
-// the row under the pointer (or holding keyboard focus) and the time comes back as
-// the pointer leaves; a touch screen has no hover, so a deletable row shows
+// The bin takes the time's place at the row's end, after the row's own
+// controls in Tab order. With a mouse it shows on the row under the pointer
+// or the row keyboard focus is in, and the time comes back as they leave; a touch screen has no hover, so a deletable row shows
 // the bin and no time (the parent offers deleting there in edit mode only).
 const hover = useMediaQuery('(hover: hover)')
 
@@ -248,25 +248,26 @@ const eventIcons: Record<EventKind, Component> = {
 .t-timeline__item--swap .t-timeline__when {
   transition: opacity 120ms ease;
 }
-/* The bin shows on the row under the pointer, or holding keyboard focus
-   itself: not for focus on the entry's own toggle, which would look like the
-   bin had it. While a key has put focus on a bin, that is the only one shown,
-   whatever row the pointer rests on. */
+/* The bin shows on the row under the pointer, or on the row keyboard focus is
+   in: on its toggle or a link in its title the bin comes up as the next stop,
+   on the bin itself it is ringed. While a key has put focus in a row, that
+   row's is the only bin shown, whatever row the pointer rests on. A click
+   leaves no keyboard focus behind, so the bin goes with the pointer. */
 .t-timeline__item--swap:hover .t-timeline__action,
-.t-timeline__item--swap:has(.t-timeline__action :focus-visible) .t-timeline__action {
+.t-timeline__item--swap:has(:focus-visible) .t-timeline__action {
   opacity: 1;
 }
 .t-timeline__item--swap:hover .t-timeline__when,
-.t-timeline__item--swap:has(.t-timeline__action :focus-visible) .t-timeline__when {
+.t-timeline__item--swap:has(:focus-visible) .t-timeline__when {
   opacity: 0;
 }
-.t-timeline:has(.t-timeline__action :focus-visible)
-  .t-timeline__item--swap:hover:not(:has(.t-timeline__action :focus-visible))
+.t-timeline:has(.t-timeline__item :focus-visible)
+  .t-timeline__item--swap:hover:not(:has(:focus-visible))
   .t-timeline__action {
   opacity: 0;
 }
-.t-timeline:has(.t-timeline__action :focus-visible)
-  .t-timeline__item--swap:hover:not(:has(.t-timeline__action :focus-visible))
+.t-timeline:has(.t-timeline__item :focus-visible)
+  .t-timeline__item--swap:hover:not(:has(:focus-visible))
   .t-timeline__when {
   opacity: 1;
 }

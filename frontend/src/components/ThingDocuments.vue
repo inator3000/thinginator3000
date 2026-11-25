@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   ActionMenu,
   type ActionMenuOption,
@@ -12,6 +12,9 @@ import {
   icons,
   InlineNotice,
   Loading,
+  PhotoViewer,
+  type PhotoViewerAction,
+  type PhotoViewerItem,
   Row,
   RowTile,
   ToneChip,
@@ -24,6 +27,7 @@ import { api } from '../api/client'
 import type { ThingDocument } from '../api/contracts'
 import { useCanEdit, useEditMode } from '../lib/editMode'
 import { useSideCard } from '../lib/sideColumn'
+import { documentImages, viewerShows } from '../lib/documentImages'
 import { documentIcon, sizeText } from '../lib/files'
 import { DOCUMENT_KIND_LABELS, formatDate } from '../lib/things'
 import { uploadEach } from '../lib/uploads'
@@ -113,18 +117,75 @@ async function download(document: ThingDocument) {
   }
 }
 
-// A tap on a document shows it: a picture or a text file in a dialog over the
-// page, a PDF in the browser's own viewer in a tab of its own (it pages and
-// zooms there, and a phone hands it to its PDF app). Anything else downloads.
+// A tap on a document shows it: a picture in the image viewer the photos use
+// (paging through the document pictures), a text file as its text in a
+// dialog over the page, a PDF in the browser's own viewer in a tab of its own
+// (it pages and zooms there, and a phone hands it to its PDF app). Anything
+// else downloads.
 const previewing = ref(false)
 const previewed = ref<ThingDocument | null>(null)
 const opensInTab = (document: ThingDocument) => document.content_type === 'application/pdf'
+const isPicture = (document: ThingDocument) => viewerShows(document.content_type)
 const previews = (document: ThingDocument) =>
-  document.content_type.startsWith('image/') || document.content_type === 'text/plain'
+  isPicture(document) || document.content_type === 'text/plain'
+
+// The viewer's pictures, by document id: it stays on its picture while the
+// list reloads, and closes when that picture goes. They load only as
+// documentImages lets them: an allowlisted raster type, an SVG drawn to a PNG.
+const pictures = computed(() => documents.value.filter(isPicture))
+const viewerItems = computed<PhotoViewerItem[]>(() =>
+  pictures.value.map((document) => ({
+    id: document.id,
+    previewUrl: document.download_url,
+    title: document.name,
+    alt: document.name,
+    meta: [
+      ...(document.kind ? [DOCUMENT_KIND_LABELS[document.kind]] : []),
+      `${sizeText(document.size_bytes)} · ${formatDate(document.created_at)}`,
+    ],
+  })),
+)
+const pictureImages = documentImages(
+  (url) => api.fileBlob(url),
+  (url) => documents.value.find((document) => document.download_url === url)?.content_type,
+)
+watch(
+  () => props.thingId,
+  () => pictureImages.clear(),
+)
+onBeforeUnmount(() => pictureImages.clear())
+const viewedId = ref<string | null>(null)
+const viewedIndex = computed({
+  get: () => {
+    const place = pictures.value.findIndex((document) => document.id === viewedId.value)
+    return place < 0 ? null : place
+  },
+  set: (place: number | null) => {
+    viewedId.value = place === null ? null : (pictures.value[place]?.id ?? null)
+  },
+})
+const viewerError = ref('')
+watch(viewedId, () => {
+  viewerError.value = ''
+})
+const viewerActions: PhotoViewerAction[] = [
+  { key: 'download', label: 'Download', icon: icons.download },
+]
+async function onViewerAction(key: string, item: PhotoViewerItem) {
+  const document = pictures.value.find((candidate) => candidate.id === item.id)
+  if (key !== 'download' || !document) return
+  viewerError.value = ''
+  try {
+    downloadBlob(await api.fileBlob(document.download_url), document.name)
+  } catch (error) {
+    viewerError.value = requestFailureMessage(error, 'The document could not be downloaded')
+  }
+}
 
 async function show(document: ThingDocument) {
   actionError.value = ''
-  if (previews(document)) {
+  if (isPicture(document)) viewedId.value = document.id
+  else if (previews(document)) {
     previewed.value = document
     previewing.value = true
   } else if (opensInTab(document)) await openInTab(document)
@@ -250,6 +311,7 @@ useSideCard(() => answered.value)
              button, so a menu there would download on every click. -->
         <template #actions>
           <ActionMenu
+            variant="quiet"
             :options="menu(document)"
             :aria-label="`${document.name} actions`"
             @select="(key: string | number) => onMenu(document, key)"
@@ -279,6 +341,15 @@ useSideCard(() => answered.value)
       @saved="saved"
     />
     <DocumentPreviewModal v-model:show="previewing" :document="previewed" />
+    <PhotoViewer
+      v-model:index="viewedIndex"
+      :items="viewerItems"
+      :images="pictureImages"
+      :actions="viewerActions"
+      :action-error="viewerError"
+      label="Pictures in Documents"
+      @action="onViewerAction"
+    />
   </Card>
 </template>
 

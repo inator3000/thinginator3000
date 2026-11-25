@@ -3,7 +3,7 @@
 // holds a change, and the one request Save sends (a new Thing's photos and
 // documents follow it).
 import { computed, ref, watch, type Ref } from 'vue'
-import { isApiError } from '@inator/ui-kit/api'
+import { isApiError, isNotFoundFailure } from '@inator/ui-kit/api'
 import { useToast } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import type { BuiltinBlock, Thing, ThingClass, ThingRef } from '../api/contracts'
@@ -69,8 +69,11 @@ export function useThingFormState(
   const fieldValues = ref<Record<string, string>>({})
   // The label a new Thing gets when the field is left empty.
   const nextAsset = ref('')
-  // A new Thing's photos and documents, sent one by one once it exists; how far that got.
+  // A new Thing's photos and documents, sent one by one once it exists (an
+  // edited Thing's new photos too, once it is saved); how far that got.
   const photos = ref<File[]>([])
+  // An edited Thing's photos taken off in the form: Save deletes them.
+  const removedPhotos = ref<string[]>([])
   const photoProgress = ref('')
   const documents = ref<File[]>([])
   const documentProgress = ref('')
@@ -206,6 +209,7 @@ export function useThingFormState(
       savedValues(fieldValues.value),
       removed.value,
       photos.value.map((file) => [file.name, file.size]),
+      removedPhotos.value,
       documents.value.map((file) => [file.name, file.size]),
     ])
   }
@@ -254,6 +258,7 @@ export function useThingFormState(
     fieldValues.value = openingValues(thing)
     removed.value = { details: false, purchase: false }
     photos.value = []
+    removedPhotos.value = []
     photoProgress.value = ''
     documents.value = []
     documentProgress.value = ''
@@ -316,6 +321,10 @@ export function useThingFormState(
           ...classChanges(applied, classIds.value),
           ...(values.length ? { field_values: values } : {}),
         })
+        // The Thing is saved: the photos taken off go, then the new ones come
+        // in (into the room the removed ones left).
+        await removePhotos(saved, removedPhotos.value)
+        await addFiles(saved, photos.value, 'photo', photoProgress, 'saved')
       } else {
         saved = await api.createThing({
           ...withoutBlocks(createPayload(draft.value, parentId.value || null), removed.value),
@@ -343,6 +352,24 @@ export function useThingFormState(
     }
   }
 
+  // The Thing is saved by now: a photo that does not go is said, never a
+  // reason to save it again. One already gone is what was asked.
+  async function removePhotos(thing: Thing, ids: readonly string[]) {
+    let failed = 0
+    for (const id of ids) {
+      try {
+        await api.deletePhoto(thing.id, id)
+      } catch (error) {
+        if (!isNotFoundFailure(error)) failed += 1
+      }
+    }
+    if (!failed) return
+    toast.warning(
+      `${thing.name} was saved, but ${failed === 1 ? 'a photo' : `${failed} photos`} could not be deleted. Delete ${failed === 1 ? 'it' : 'them'} on its page.`,
+      { duration: 0 },
+    )
+  }
+
   // The Thing exists by now: a file that does not go in is said, never a
   // reason to lose the Thing or to send it again. Its page takes it later.
   async function addFiles(
@@ -350,6 +377,7 @@ export function useThingFormState(
     files: readonly File[],
     noun: 'photo' | 'document',
     progress: Ref<string>,
+    done: 'added' | 'saved' = 'added',
   ) {
     if (!files.length) return
     // As many as the workspace lets a Thing have, as its card counts them: the
@@ -370,7 +398,7 @@ export function useThingFormState(
     if (!problems.length) return
     const count = problems.length
     toast.warning(
-      `${thing.name} was added, but ${count === 1 ? `a ${noun}` : `${count} ${noun}s`} did not go in (${problems.join('; ')}). Add ${count === 1 ? 'it' : 'them'} again on its page.`,
+      `${thing.name} was ${done}, but ${count === 1 ? `a ${noun}` : `${count} ${noun}s`} did not go in (${problems.join('; ')}). Add ${count === 1 ? 'it' : 'them'} again on its page.`,
       // Read after the page has moved on to the new Thing: it stays until closed.
       { duration: 0 },
     )
@@ -378,6 +406,7 @@ export function useThingFormState(
 
   return {
     photos,
+    removedPhotos,
     photoProgress,
     documents,
     documentProgress,

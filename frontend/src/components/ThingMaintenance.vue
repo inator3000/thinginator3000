@@ -244,6 +244,7 @@ function onWaitingMenu(of: MaintenanceSeries, key: string | number) {
           <span v-if="entry.notes" class="t-line t-note-line">{{ entry.notes }}</span>
           <template v-if="canEdit" #actions>
             <ActionMenu
+              variant="quiet"
               :options="menu(entry)"
               :aria-label="`${entry.title} actions`"
               @select="(key: string | number) => onMenu(entry, key)"
@@ -262,6 +263,7 @@ function onWaitingMenu(of: MaintenanceSeries, key: string | number) {
             </span>
             <template v-if="canEdit" #actions>
               <ActionMenu
+                variant="quiet"
                 :options="waitingMenu()"
                 :aria-label="`${item.title} actions`"
                 @select="(key: string | number) => onWaitingMenu(item, key)"

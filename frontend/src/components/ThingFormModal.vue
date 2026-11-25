@@ -28,6 +28,7 @@ import PlaceField from './PlaceField.vue'
 import ThingFormClassBlock from './ThingFormClassBlock.vue'
 import ThingFormDetails from './ThingFormDetails.vue'
 import ThingFormNotes from './ThingFormNotes.vue'
+import ThingFormPhotos from './ThingFormPhotos.vue'
 import ThingFormPurchase from './ThingFormPurchase.vue'
 
 const props = withDefaults(
@@ -69,6 +70,7 @@ const emit = defineEmits<{
 
 const {
   photos,
+  removedPhotos,
   photoProgress,
   documents,
   documentProgress,
@@ -335,8 +337,16 @@ const saveKeys = useSaveShortcut(
               label="It is a place"
               description="A room, shelf or box: it shows in the tree under All places."
             />
-            <!-- A new Thing's photos go in right after it is added; the first is its cover. -->
-            <Field v-if="!editing" label="Photos" optional group>
+            <!-- A new Thing's photos go in right after it is added; the first is
+                 its cover. An edited Thing's show above, to look at and take
+                 off; new ones go in once it is saved. -->
+            <Field label="Photos" optional group>
+              <ThingFormPhotos
+                v-if="thing"
+                v-model:removed="removedPhotos"
+                :thing-id="thing.id"
+                :thing-name="thing.name"
+              />
               <FileDropzone
                 v-model="photos"
                 :accept="PHOTO_ACCEPT"

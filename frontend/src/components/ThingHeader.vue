@@ -58,10 +58,10 @@ const offClassText = computed(() =>
     ? `not a ${orList(props.thing.slot.accepts_classes.map((cls) => cls.name))}`
     : '',
 )
-// One class: added at once; several: a choice first.
+// What a press on the chip does: one class is added at once; several, a choice first.
 const fixText = computed(() => {
   const accepts = props.thing.slot?.accepts_classes ?? []
-  return accepts.length === 1 ? `Add ${accepts[0]!.name}` : 'Add a class…'
+  return accepts.length === 1 ? `Add ${accepts[0]!.name}` : 'Pick a class to add'
 })
 </script>
 
@@ -108,20 +108,21 @@ const fixText = computed(() => {
           <ToneChip v-if="thing.slot" compact class="t-head__slot"
             >Fills {{ thing.slot.field_name }} of its {{ thing.slot.class_name }}</ToneChip
           >
-          <!-- Not of the class the slot asks for: said as a chip; an editor makes
-               it one with the small button beside it. -->
+          <!-- Not of the class the slot asks for: said as a chip. For an editor
+               the chip is the control: a press adds the class (a choice first
+               when the slot takes several); its tooltip says which. -->
           <template v-if="thing.slot?.off_class">
-            <ToneChip tone="warning" compact>{{ offClassText }}</ToneChip>
-            <Button
+            <button
               v-if="canEdit"
-              size="small"
-              variant="soft"
-              class="t-head__fix"
+              type="button"
+              class="t-head__off"
+              :title="fixText"
+              :aria-label="`${offClassText}: ${fixText}`"
               @click="emit('fixClass', thing.slot.accepts_classes)"
-              >{{
-                fixText
-              }}</Button
             >
+              <ToneChip tone="warning" compact>{{ offClassText }}</ToneChip>
+            </button>
+            <ToneChip v-else tone="warning" compact>{{ offClassText }}</ToneChip>
           </template>
           <!-- Last, so on a phone it wraps alone and the class chips stay up. -->
           <ContentsValueChip
@@ -251,6 +252,35 @@ const fixText = computed(() => {
   }
 }
 .t-head__list:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+/* The "not a …" chip as a button for an editor: the kit's warning chip, a
+   ring under a mouse and for the keyboard, and a tap area 26 px tall without
+   spacing the row out (as the list chips). The kit has no chip that is a
+   control yet (ui-kit #286). */
+.t-head__off {
+  position: relative;
+  display: inline-flex;
+  margin: 1px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.t-head__off::after {
+  content: '';
+  position: absolute;
+  inset: -2px 0 -4px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .t-head__off:hover {
+    box-shadow: 0 0 0 1px var(--color-warning);
+  }
+}
+.t-head__off:focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
 }
