@@ -5457,10 +5457,19 @@ export interface components {
             /** To */
             to?: string | null;
         };
-        /** QuietHoursOut */
+        /**
+         * QuietHoursOut
+         * @description ``active_until``: when the window push and ntfy wait in now ends
+         *     (None: not in one); ``next_start``: when the next one begins (None: no
+         *     window). UTC instants, by the rule the deliveries are held by.
+         */
         QuietHoursOut: {
+            /** Active Until */
+            active_until?: string | null;
             /** From */
             from: string | null;
+            /** Next Start */
+            next_start?: string | null;
             /** Time Zone */
             time_zone: string;
             /** To */

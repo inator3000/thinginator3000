@@ -512,6 +512,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   again, and Send test. The server needs no setting for it; a topic URL
   must be https and is checked against the outbound address rules when
   saved and before each send. Deliveries go through a retried outbox.
+  Quiet hours hold push and ntfy (never the in-app list) until they end;
+  `GET /api/notifications/preferences` says until when
+  (`quiet_hours.active_until`, null outside the window) and when the next
+  window starts (`quiet_hours.next_start`).
   Migration `0036_notifications` adds the four notification tables; an
   account whose digest was on keeps it as the digest's push preference.
 - **ntfy on a private network, tokens encrypted.** `NTFY_ALLOWED_NETWORKS`

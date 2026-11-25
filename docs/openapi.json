@@ -7297,7 +7297,20 @@
       },
       "QuietHoursOut": {
         "additionalProperties": false,
+        "description": "``active_until``: when the window push and ntfy wait in now ends\n(None: not in one); ``next_start``: when the next one begins (None: no\nwindow). UTC instants, by the rule the deliveries are held by.",
         "properties": {
+          "active_until": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Until"
+          },
           "from": {
             "anyOf": [
               {
@@ -7309,6 +7322,18 @@
               }
             ],
             "title": "From"
+          },
+          "next_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Start"
           },
           "time_zone": {
             "title": "Time Zone",
