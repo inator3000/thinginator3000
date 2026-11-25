@@ -642,7 +642,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   greyed with a Disabled mark; a pending member invite is a dashed circle
   with the note's first letter, marked Pending.
 - **Settings → Admin** (admins only): every account with when it joined and
-  was last seen; make or remove an admin (another admin's role, not one's
+  was last seen, drawn as Members (All / Admins / Disabled, a Role column,
+  each account's picture; on a phone the role and "joined" under the name),
+  each action in the row's ⋮, the ones that cannot be done off with their
+  reason; make or remove an admin (another admin's role, not one's
   own; the last one stays), reset a
   password (a one-time link, 24 hours, at `/reset-password`; not one's own,
   which changes under Account → Change password, so an admin cannot lock
