@@ -152,6 +152,9 @@ async def test_skipped_and_new_add_up_as_the_preview_said(api_database, storage)
     skipped = preview["preview"]["asset_id_conflicts"]
     assert (skipped, counts["places"] + counts["things"] - skipped) == (1, 3)
 
+    # Kettle is not Mine (another name): the card leaves the box unticked for it.
+    assert preview["preview"]["known_things"] == 0
+    # Ticked by the owner all the same, Kettle's taken 7 is left out.
     await alice.ok("POST", f"/api/imports/{preview['id']}/start", {"conflict_policy": "skip"})
     assert await run_queued_import(api_database)
     done = await alice.ok("GET", f"/api/imports/{preview['id']}")
