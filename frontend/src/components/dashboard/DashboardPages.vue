@@ -13,7 +13,8 @@ import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api, workspaceStore } from '../../api/client'
 import type { DashboardCards, DashboardPage, Dashboards } from '../../api/contracts'
-import { exported, fileName, pretty } from '../../lib/dashboardJson'
+import { exported, fileName } from '../../lib/dashboardJson'
+import { loadDataFormat } from '../../lib/dataFormat'
 import ListNameModal from '../ListNameModal.vue'
 import DashboardJsonDialog from './DashboardJsonDialog.vue'
 
@@ -21,18 +22,19 @@ import DashboardJsonDialog from './DashboardJsonDialog.vue'
 // member's own (a person before them). No strip while there is one page,
 // except in Customize, where it carries Add page (a + right after the tabs,
 // as a browser's new-tab button: shared, for owners and editors, or just for
-// me, for anyone, or imported from JSON), the open page's Rename, Make
-// shared, Edit JSON, Export and Delete (its ⋮, at the row's right end however
-// few the tabs; Export for anyone who sees it, the rest for who may change
-// it), then Edit all pages as JSON and Export all pages (anyone: a viewer
-// edits their own pages there), and tabs dragged into another order within
-// their group.
+// me, for anyone, or imported from YAML or JSON), the open page's Rename,
+// Make shared, Edit as text, Export (YAML, or as JSON) and Delete (its ⋮, at
+// the row's right end however few the tabs; Export for anyone who sees it,
+// the rest for who may change it), then Edit all pages as text and Export
+// all pages (anyone: a viewer edits their own pages there), and tabs dragged
+// into another order within their group. "As text": YAML when it opens,
+// JSON a switch away, so the menu names neither.
 const props = defineProps<{
   pages: DashboardPage[]
   customizing: boolean
   canAddShared: boolean
   panelId?: string
-  // Waits for the open page's layout saves before Edit JSON reads it;
+  // Waits for the open page's layout saves before Edit as text reads it;
   // false when one failed.
   settle?: () => Promise<boolean>
 }>()
@@ -42,7 +44,7 @@ const emit = defineEmits<{
   pages: [pages: DashboardPage[]]
   // They changed meanwhile: read them again.
   stale: []
-  // The open page's cards as Edit JSON saved them.
+  // The open page's cards as Edit as text saved them.
   cards: [cards: DashboardCards]
 }>()
 const toast = useToast()
@@ -66,27 +68,31 @@ const addOptions = computed<ActionMenuOption[]>(() => [
   ...(props.canAddShared ? [{ label: 'Shared with the workspace', key: 'shared' }] : []),
   { label: 'Just for me', key: 'personal' },
   { type: 'divider' as const, key: 'before-import' },
-  { label: 'Import from JSON…', key: 'import' },
+  { label: 'Import YAML or JSON…', key: 'import' },
 ])
 const ALL_OPTIONS: ActionMenuOption[] = [
   { type: 'divider', key: 'before-all' },
-  { label: 'Edit all pages as JSON', key: 'json-all' },
+  { label: 'Edit all pages as text', key: 'json-all' },
   { label: 'Export all pages', key: 'export-all' },
+  { label: 'Export all pages as JSON', key: 'export-all-json' },
 ]
 const pageOptions = computed<ActionMenuOption[]>(() => [...ownOptions.value, ...ALL_OPTIONS])
 const ownOptions = computed<ActionMenuOption[]>(() => {
   const page = current.value
   if (!page) return []
-  const exported = { label: 'Export', key: 'export' }
-  if (!page.can_edit) return [exported]
+  const exported = [
+    { label: 'Export', key: 'export' },
+    { label: 'Export as JSON', key: 'export-json' },
+  ]
+  if (!page.can_edit) return exported
   const lastShared = page.scope === 'shared' && sharedCount.value <= 1
   return [
     { label: 'Rename', key: 'rename' },
     ...(page.scope === 'personal' && props.canAddShared
       ? [{ label: 'Make shared', key: 'share' }]
       : []),
-    { label: 'Edit JSON', key: 'json' },
-    exported,
+    { label: 'Edit as text', key: 'json' },
+    ...exported,
     ...(lastShared
       ? []
       : [
@@ -107,7 +113,7 @@ function sorted(pages: DashboardPage[]): DashboardPage[] {
   ]
 }
 
-// Edit JSON (the open page), Edit all pages (`jsonAll`) or Import (new ones).
+// Edit as text (the open page), Edit all pages (`jsonAll`) or Import (new ones).
 const json = ref(false)
 const jsonPage = ref<DashboardPage | null>(null)
 const jsonAll = ref(false)
@@ -123,13 +129,21 @@ function add(scope: string | number) {
   naming.value = true
 }
 
-function download(body: string, name: string) {
-  downloadBlob(new Blob([body], { type: 'application/json' }), fileName(name))
+type Format = 'yaml' | 'json'
+const MIME: Record<Format, string> = { yaml: 'application/yaml', json: 'application/json' }
+
+/** `value` in `<name>.dashboard.yaml` (or `.json`), written as Edit as text shows it. */
+async function download(value: unknown, name: string, format: Format) {
+  const { stringifyData } = await loadDataFormat()
+  downloadBlob(
+    new Blob([stringifyData(value, format)], { type: MIME[format] }),
+    fileName(name, format),
+  )
 }
 
-async function exportPage(page: DashboardPage) {
+async function exportPage(page: DashboardPage, format: Format) {
   try {
-    download(pretty(await api.dashboardDefinition(page.id)), page.name)
+    await download(await api.dashboardDefinition(page.id), page.name, format)
   } catch (error) {
     toast.error(requestFailureMessage(error, 'The page could not be exported'))
   }
@@ -148,13 +162,17 @@ function imported(made: DashboardPage) {
   open.value = made.id
 }
 
-/** Every page the member sees, in `<workspace>.dashboard.json`, without ids. */
-async function exportAll() {
+/** Every page the member sees, in `<workspace>.dashboard.yaml` (or `.json`), without ids. */
+async function exportAll(format: Format) {
   const workspace = workspaceStore.workspaces.find(
     (one) => String(one.id) === String(workspaceStore.activeWorkspaceId),
   )
   try {
-    download(pretty(exported(await api.dashboardsDefinition())), workspace?.name ?? 'dashboard')
+    await download(
+      exported(await api.dashboardsDefinition()),
+      workspace?.name ?? 'dashboard',
+      format,
+    )
   } catch (error) {
     toast.error(requestFailureMessage(error, 'The pages could not be exported'))
   }
@@ -203,8 +221,8 @@ async function pageAction(key: string | number) {
     json.value = true
     return
   }
-  if (key === 'export-all') {
-    await exportAll()
+  if (key === 'export-all' || key === 'export-all-json') {
+    await exportAll(key === 'export-all' ? 'yaml' : 'json')
     return
   }
   const page = current.value
@@ -217,8 +235,8 @@ async function pageAction(key: string | number) {
     jsonPage.value = page
     jsonAll.value = false
     json.value = true
-  } else if (key === 'export') {
-    await exportPage(page)
+  } else if (key === 'export' || key === 'export-json') {
+    await exportPage(page, key === 'export' ? 'yaml' : 'json')
   } else if (key === 'share') {
     try {
       const shared = await api.updateDashboard(page.id, { scope: 'shared' })

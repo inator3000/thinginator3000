@@ -156,7 +156,7 @@ async function request<T>(route: string, init: ApiRequestOptions = {}): Promise<
 export const searchRequest = <T>(route: string, init: ApiRequestOptions): Promise<T> =>
   request<T>(route, init)
 
-/** A dashboard definition as Edit JSON and Edit all pages read it. */
+/** A dashboard definition as Edit as text and Edit all pages read it. */
 export interface DefinitionRead<T> {
   definition: T
   /** What their Save names it by (`read_digest`): a page changed since is a 409. */
@@ -295,11 +295,11 @@ export const api = {
   /** A dashboard as JSON: its name and cards, as Export writes them. */
   dashboardDefinition: (dashboardId: string) =>
     request<DashboardDefinition>(path`/dashboards/${dashboardId}/definition`),
-  /** The same, as Edit JSON reads it for its Save. */
+  /** The same, as Edit as text reads it for its Save. */
   editDashboardDefinition: (dashboardId: string) =>
     readDefinition<DashboardDefinition>(path`/dashboards/${dashboardId}/definition`),
   /**
-   * Edit JSON's Save: the name and every card at once, as written (the server
+   * Edit as text's Save: the name and every card at once, as written (the server
    * checks it); a 422 names each problem's place and nothing is saved. `read`
    * is what the editor was given: a page changed since is a 409
    * (`dashboard.definition_stale`) and is not overwritten. A body longer than

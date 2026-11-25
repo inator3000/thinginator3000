@@ -324,6 +324,17 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   Replace them** (`mode: "replace"` on `POST /dashboards/import-pages`),
   the file's cards put in the pages of those names, none deleted. The JSON editor colours the syntax, folds each
   object and array from the gutter and lays pasted JSON out with Format.
+- **Dashboard pages as YAML.** Edit JSON is now **Edit as text** (and Edit
+  all pages as text): the page opens in YAML, and a YAML | JSON switch
+  writes the same page in the other format. **Export** downloads
+  `<page>.dashboard.yaml` (**Export as JSON** the `.json` as before; the
+  same for all pages), and **Import YAML or JSON…** reads either, so older
+  `.dashboard.json` exports and pasted JSON keep working. The server and
+  the API still take JSON; the browser reads the text. Unquoted, only what
+  JSON writes is a number, `true`, `false` or `null`: `no`, `on` and `1.10`
+  stay text. Comments are not kept after Save (the editor says so), and a
+  line that does not read is named with its line and column
+  ([`docs/dashboard-json.md`](docs/dashboard-json.md)).
 - **List descriptions.** A list has a description of its own: plain text
   of up to 2000 characters that keeps its lines (a delivery address, a
   date), its `http(s)` addresses shown as links (new tab, `nofollow`),

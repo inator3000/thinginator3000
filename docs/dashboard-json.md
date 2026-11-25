@@ -1,25 +1,54 @@
-# Dashboard pages as JSON
+# Dashboard pages as text: YAML or JSON
 
-In Customize, the open page's ⋮ has **Edit JSON** and **Export** for that
-page, then **Edit all pages as JSON** and **Export all pages** for all of
-them; **Add page** has **Import from JSON…**, which takes either file. A
+In Customize, the open page's ⋮ has **Edit as text**, **Export** and
+**Export as JSON** for that page, then **Edit all pages as text**, **Export
+all pages** and **Export all pages as JSON** for all of them; **Add page**
+has **Import YAML or JSON…**, which takes either file in either format. A
 page is its name and its cards, and all pages are a list of pages (below,
 [All pages in one file](#all-pages-in-one-file)). The file has no
 `version`.
 
-The editor colours keys, strings, numbers and `true`/`false`/`null`, keeps
-its line numbers, and folds each object and array from the gutter (the
-chevron beside its first line; Ctrl+Shift+[ at the caret). **Format** (or
-Shift+Alt+F) lays the JSON out with two spaces and leaves the caret where it
-was; a page opens laid out, and so does a file read with **Choose file…**.
-Format changes nothing it would have to rewrite: a key given twice, a number
-past 2^53 or written another way (`1.50`), an escape written another way.
+## YAML or JSON
 
-- **Export** downloads `<page name>.dashboard.json`. Any member who sees the
-  page may export it, viewers too.
-- **Edit JSON** shows the page in that format. **Save** replaces the page's
-  name and all of its cards in one step. A card left out of the JSON is
-  removed. If any part of the JSON is wrong, nothing
+The editor opens in **YAML**; the **YAML | JSON** switch above it writes the
+same page in the other format (the switch is off while the text does not
+read). The server takes and keeps JSON either way: the browser reads the
+text, so the API, the checks and the problems they name are the same.
+
+- **Comments are not kept.** A `#` comment is fine to write, but Save and
+  Import keep the data, not the text: the page comes back without it, laid
+  out anew. The editor says so under the field.
+- **A word stays what it says.** Unquoted, only what JSON would write is a
+  number, `true`, `false` or `null` (an empty value is `null`): `no`, `on`,
+  `yes`, `~` and a date are text, and so is a number written another way
+  than JSON writes it back (`1.10`, `012`, `1e3`). A title `1.10` or a
+  search `on` is saved as written. When the editor writes YAML (opening, the
+  switch, Export) it quotes such text (`title: '1.10'`), so another YAML
+  reader agrees.
+- **JSON reads where YAML is edited.** A JSON page pasted into the YAML
+  editor, or an older `.dashboard.json` read with **Choose file…**, reads as
+  JSON reads it. A JSON file opens laid out as JSON, the switch on JSON; a
+  YAML file opens as it is.
+- Anchors and aliases (`&a`, `*a`) and a key given twice are refused. Where
+  the text does not read, the editor says the line and column ("Not YAML ·
+  Line 4, column 3: bad indentation of a mapping entry") and sends nothing.
+
+The editor colours keys, strings, numbers and `true`/`false`/`null` (YAML's
+comments dim), keeps its line numbers, and folds each block from the gutter
+(the chevron beside its first line, by indentation in YAML; Ctrl+Shift+[ at
+the caret). **Format** (or Shift+Alt+F) lays the text out with two spaces.
+In JSON it leaves the caret where it was and changes nothing it would have
+to rewrite: a key given twice, a number past 2^53 or written another way
+(`1.50`), an escape written another way. In YAML it writes the page anew,
+the caret on its line, and leaves text with a comment as it is.
+
+- **Export** downloads `<page name>.dashboard.yaml`; **Export as JSON**
+  `<page name>.dashboard.json`, as before. Any member who sees the page may
+  export it, viewers too.
+
+- **Edit as text** shows the page. **Save** replaces the page's
+  name and all of its cards in one step. A card left out of the text is
+  removed. If any part of it is wrong, nothing
   is saved. Owners and editors may edit shared pages; any member may edit
   their own pages. If someone else changed the page after the editor opened
   it, Save refuses to overwrite their change and offers to reload the page
@@ -34,6 +63,39 @@ past 2^53 or written another way (`1.50`), an escape written another way.
   **Replace them**, puts its cards in the page of the same name (below). It
   can be shared with the workspace (owners and editors) or **just for me**
   (any member).
+
+In YAML (as the editor opens it) a page reads:
+
+```yaml
+name: Garage
+cards:
+  - kind: query
+    query: status:owned
+    aggregate: due
+    top_n: 8
+    field: null
+    title: Maintenance due
+    column: narrow
+    span: column
+    click_through: true
+    hidden: false
+  - kind: group
+    title: null
+    column: wide
+    span: row
+    click_through: true
+    hidden: false
+    tiles:
+      - label: Things
+        query: '-is:place'
+        aggregate: count
+        field: null
+        tone: null
+        note: +{n} this week
+        note_query: '-is:place added>-7d'
+```
+
+and in JSON:
 
 ```json
 {
@@ -77,7 +139,7 @@ past 2^53 or written another way (`1.50`), an escape written another way.
   workspace's own windows (Settings → Warranty ends soon).
 - A key the format does not have is refused, at its place
   (`loc: ["body", "definition", "version"]`); the editor names it at its
-  line ("Line 2: Unknown field "version""). `version` is such a key: a file
+  line, in YAML or JSON ("Line 2: Unknown field "version""). `version` is such a key: a file
   exported before it was dropped loses that one line and is read as it is.
   There is no built-in card (`"kind": "builtin"`): each is the query card a
   new Home has for it (Export of a new page shows them all), e.g.
@@ -96,9 +158,10 @@ past 2^53 or written another way (`1.50`), an escape written another way.
 
 ## All pages in one file
 
-**Export all pages** downloads `<workspace>.dashboard.json`: every page the
-member sees, the shared ones in their order and then their own, each with
-its `scope` (`shared` or `personal`) and as a page's file has it:
+**Export all pages** downloads `<workspace>.dashboard.yaml` (**Export all
+pages as JSON**: `<workspace>.dashboard.json`): every page the member sees,
+the shared ones in their order and then their own, each with its `scope`
+(`shared` or `personal`) and as a page's file has it:
 
 ```json
 {
@@ -110,11 +173,11 @@ its `scope` (`shared` or `personal`) and as a page's file has it:
 }
 ```
 
-- **Edit all pages as JSON** shows the pages the member may change, each
+- **Edit all pages as text** shows the pages the member may change, each
   with its `id`: an owner's or editor's shared pages and their own pages; a
   viewer's own pages only (shared pages are read-only for viewers and are
   not in it). **Save** writes all of it in one step, or nothing:
-  - each page's `name` and `cards`, as Edit JSON saves one page;
+  - each page's `name` and `cards`, as Edit as text saves one page;
   - the order: pages are in the order listed, the shared ones and the own
     ones each in theirs;
   - a page written **without an `id`** is the page **of the same name** and
@@ -143,13 +206,13 @@ its `scope` (`shared` or `personal`) and as a page's file has it:
   that stopped reading since (its list deleted) refuses only a Save that
   changes its own page. If
   someone else changed any of the pages after the editor opened them, Save
-  refuses and offers to reload them, as Edit JSON does. A Save takes every
+  refuses and offers to reload them, as Edit as text does. A Save takes every
   page and card at the limits, written in ASCII (about 12 MB; the
   `Definition-Max-Bytes` header of `GET /dashboards/definition?editable=true`);
   above it the editor says to edit a page at a time and sends nothing. A member's own pages
   are theirs only: another member's are never in the file, and a Save leaves
   them as they are.
-- **Import from JSON…** reads a file of all pages too (it has `pages`); an
+- **Import YAML or JSON…** reads a file of all pages too (it has `pages`); an
   `id` in the file is not read. **Pages of the same name**:
   - **Add as new pages** (the default): each page becomes a **new** page; no
     page that is there changes;

@@ -335,7 +335,7 @@ function relayout(next: Placed[]) {
   layoutSaves.save(id, body)
 }
 
-// Edit JSON reads the open page once its layout saves are done; false when one failed.
+// Edit as text reads the open page once its layout saves are done; false when one failed.
 const layoutSaved = () => layoutSaves.idle()
 
 // Leaving the dashboard waits for a layout save on its way, so none is lost;
@@ -352,7 +352,7 @@ function holdUnload(event: BeforeUnloadEvent) {
 onMounted(() => window.addEventListener('beforeunload', holdUnload))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', holdUnload))
 
-// Edit JSON saved the open page whole: its cards as they are now.
+// Edit as text saved the open page whole: its cards as they are now.
 function applyCards(body: DashboardCards) {
   if (body.dashboard.id !== dashboardId.value) return
   cards.value = body.cards

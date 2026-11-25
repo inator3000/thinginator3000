@@ -1,26 +1,19 @@
 import { isApiError } from '@inator/ui-kit/api'
 import type { DashboardsDefinition } from '../api/contracts'
 
-// A page as JSON (`{ name, cards }`), or all of them (`{ pages: [{ id?,
-// name, scope, cards }] }`): read from the editor, the problems the server names, what
-// a Save of all of them (or an import by name) does with the pages there,
-// the name of an exported file.
+// A page as data (`{ name, cards }`), or all of them (`{ pages: [{ id?,
+// name, scope, cards }] }`), as the editor has it in YAML or JSON (the
+// kit's data-format reads and writes the text): the problems the server
+// names, what a Save of all of them (or an import by name) does with the
+// pages there, the name of an exported file.
 
 export type Problem = { at: string; message: string }
 
-/** The text as JSON, or where it stops being JSON ("Line 4: …"); `problem: ''` while empty. */
-export function parseJson(text: string): { value: unknown } | { problem: string } {
-  if (!text.trim()) return { problem: '' }
-  try {
-    return { value: JSON.parse(text) }
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    const at = /position (\d+)/.exec(message)
-    const line = at ? text.slice(0, Number(at[1])).split('\n').length : null
-    // "… in JSON at position 37 (line 3 column 5)": the line says where.
-    const plain = message.replace(/ in JSON at position \d+.*$|\s*\(line \d+ column \d+\)$/, '')
-    return { problem: line ? `Line ${line}: ${plain}` : plain }
-  }
+/** The text as written, for a problem to name its line: what it read as, and where a key is. */
+export type Written = {
+  text: string
+  value: unknown
+  locate: (text: string, path: (string | number)[]) => number | null
 }
 
 type Json = Record<string, unknown>
@@ -69,67 +62,22 @@ function where(loc: unknown[], value: unknown): string {
   return path.length > 2 ? `${head} · ${inCards(path.slice(2), page)}` : head
 }
 
-/**
- * Where the key at `path` starts in `text` (JSON as it was sent): its offset,
- * or null when the text has no such key.
- */
-function keyAt(text: string, path: unknown[]): number | null {
-  let i = 0
-  let found: number | null = null
-  const space = () => {
-    while (/\s/.test(text[i] ?? '')) i += 1
-  }
-  const string = () => {
-    i += 1
-    while (i < text.length && text[i] !== '"') i += text[i] === '\\' ? 2 : 1
-    i += 1
-  }
-  const value = (at: unknown[]): void => {
-    space()
-    const open = text[i]
-    if (open === '{' || open === '[') {
-      i += 1
-      for (let index = 0; ; index += 1) {
-        space()
-        if (text[i] === '}' || text[i] === ']' || i >= text.length) break
-        let key: unknown = index
-        if (open === '{') {
-          const start = i
-          string()
-          key = JSON.parse(text.slice(start, i))
-          const here = [...at, key]
-          if (
-            found === null &&
-            here.length === path.length &&
-            here.every((part, n) => part === path[n])
-          )
-            found = start
-          space()
-          i += 1 // :
-        }
-        value([...at, key])
-        space()
-        if (text[i] === ',') i += 1
-      }
-      i += 1
-    } else if (open === '"') string()
-    else while (i < text.length && !/[\s,}\]]/.test(text[i])) i += 1
-  }
-  value([])
-  return found
-}
+const isPath = (path: unknown[]): path is (string | number)[] =>
+  path.every((part) => typeof part === 'string' || typeof part === 'number')
 
 /** A key the format does not have: "Line 2: Unknown field "version"", its place after the line. */
-function unknownKey(loc: unknown[], value: unknown, text: string): Problem | null {
+function unknownKey(loc: unknown[], value: unknown, written?: Written): Problem | null {
   const path = loc.filter((part) => part !== 'body' && part !== 'definition')
   const key = path.at(-1)
-  if (typeof key !== 'string') return null
+  if (typeof key !== 'string' || !isPath(path)) return null
+  const text = written?.text ?? ''
   // A page's file sent as a file of that one page: its keys are the page's.
-  const offset =
-    keyAt(text, path) ??
-    (path[0] === 'pages' && path[1] === 0 && !isAllPages(parseValue(text))
-      ? keyAt(text, path.slice(2))
-      : null)
+  const offset = !written
+    ? null
+    : (written.locate(text, path) ??
+      (path[0] === 'pages' && path[1] === 0 && !isAllPages(written.value)
+        ? written.locate(text, path.slice(2))
+        : null))
   const parent = path.slice(0, -1)
   const line = offset === null ? null : text.slice(0, offset).split('\n').length
   const place = parent.length ? where(['definition', ...parent], value) : ''
@@ -139,22 +87,17 @@ function unknownKey(loc: unknown[], value: unknown, text: string): Problem | nul
   }
 }
 
-const parseValue = (text: string) => {
-  const parsed = parseJson(text)
-  return 'value' in parsed ? parsed.value : null
-}
-
 /**
- * The server's 422 for `value` (written as `text`) as problems with their
- * places; null for any other failure.
+ * The server's 422 for `value` (as it was `written`, where a problem's
+ * line is) as problems with their places; null for any other failure.
  */
-export function refused(error: unknown, value: unknown, text = ''): Problem[] | null {
+export function refused(error: unknown, value: unknown, written?: Written): Problem[] | null {
   if (!isApiError(error) || error.status !== 422) return null
   const detail = (error.body as { detail?: unknown } | null)?.detail
   if (!Array.isArray(detail)) return null
   return detail.map(
     (item: { loc?: unknown[]; msg?: string; type?: string }) =>
-      (item.type === 'extra_forbidden' && unknownKey(item.loc ?? [], value, text)) || {
+      (item.type === 'extra_forbidden' && unknownKey(item.loc ?? [], value, written)) || {
         at: where(item.loc ?? [], value),
         message: item.msg ?? '',
       },
@@ -250,14 +193,12 @@ export function exported(definition: DashboardsDefinition) {
   return { pages: definition.pages.map(({ id: _id, ...page }) => page) }
 }
 
-/** "Garage & tools" → "Garage & tools.dashboard.json"; what a file name may not hold, a dash. */
-export function fileName(name: string) {
+/**
+ * "Garage & tools" → "Garage & tools.dashboard.yaml" (or `.json`); what a
+ * file name may not hold, a dash.
+ */
+export function fileName(name: string, format: 'yaml' | 'json' = 'yaml') {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it removes
   const safe = name.replace(/[\u0000-\u001f/\\:*?"<>|]+/g, '-').trim()
-  return `${safe || 'dashboard'}.dashboard.json`
-}
-
-/** JSON as Edit JSON shows it: two spaces, a final newline. */
-export function pretty(value: unknown): string {
-  return `${JSON.stringify(value, null, 2)}\n`
+  return `${safe || 'dashboard'}.dashboard.${format}`
 }

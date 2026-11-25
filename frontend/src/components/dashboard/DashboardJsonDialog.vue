@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, ref, useTemplateRef, watch } from 'vue'
+import { computed, h, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import {
   Button,
   Field,
@@ -26,24 +26,25 @@ import {
   type Problem,
   asAllPages,
   isAllPages,
-  parseJson,
   plan,
-  pretty,
   refused,
 } from '../../lib/dashboardJson'
+import { loadDataFormat } from '../../lib/dataFormat'
 import DashboardJsonField from './DashboardJsonField.vue'
 import { useSaveShortcut } from '../../lib/saveShortcut'
 
-// A page as JSON, or all of them. Edit JSON (`page` given): the open page's
-// name and cards. Edit all pages (`all`): every page the member may change
+// A page as text, or all of them, in YAML (JSON a switch away). Edit as text
+// (`page` given): the open page's name and cards. Edit all pages (`all`):
+// every page the member may change
 // (an owner's or editor's shared pages and their own; a viewer's own), their
 // names, order and cards; a page without an id is the page of its name
 // (and scope) when only one is, else added; one left out is deleted. Before
 // a Save that deletes a page or takes one by its name, the member is shown
 // what it does. Either is saved all at once, or nothing when the server
 // finds a problem, each named under the editor with its page and card.
-// Import (neither): a page's file, or a file of all pages, becomes new
-// pages, or replaces the pages of the same name (none is deleted).
+// Import (neither): a page's file, or a file of all pages, YAML or JSON,
+// becomes new pages, or replaces the pages of the same name (none is
+// deleted). The server takes JSON: the text is read here, comments dropped.
 const props = defineProps<{
   page?: DashboardPage | null
   all?: boolean
@@ -59,7 +60,11 @@ const emit = defineEmits<{
 }>()
 const confirmAction = useConfirmAction()
 
-const PLACEHOLDER = '{ "name": "Garage", "cards": [ … ] }\nor all pages: { "pages": [ … ] }'
+const PLACEHOLDER = {
+  yaml: 'name: Garage\ncards: …\n\nor all pages:\npages: …',
+  json: '{ "name": "Garage", "cards": [ … ] }\nor all pages: { "pages": [ … ] }',
+}
+const FORMAT_NAME = { yaml: 'YAML', json: 'JSON' }
 
 const SCOPES = [
   { value: 'shared', label: 'Shared' },
@@ -76,6 +81,11 @@ const SAME_NAME = [
 
 const text = ref('')
 const loaded = ref('')
+// The text's format: YAML when the dialog opens, JSON at the switch (the
+// text converted), or as a file read is written.
+const format = ref<'yaml' | 'json'>('yaml')
+// The kit's reader and writer of the text, loaded as the dialog opens.
+const codec = shallowRef<Awaited<ReturnType<typeof loadDataFormat>> | null>(null)
 // What the editor was given: Save overwrites only that.
 const read = ref<DefinitionRead<DashboardDefinition> | null>(null)
 const readAll = ref<DefinitionRead<DashboardsDefinition> | null>(null)
@@ -91,12 +101,14 @@ const picker = ref<HTMLInputElement | null>(null)
 
 const mode = computed(() => (props.all ? 'all' : props.page ? 'page' : 'import'))
 const editing = computed(() => mode.value !== 'import')
-// Edit JSON saves only over what it read: until then there is nothing to save.
+// Edit as text saves only over what it read: until then there is nothing to save.
 const unread = computed(
   () => (mode.value === 'page' && !read.value) || (mode.value === 'all' && !readAll.value),
 )
 
-const parsed = computed(() => parseJson(text.value))
+const parsed = computed(() =>
+  codec.value ? codec.value.parseData(text.value, format.value) : { problem: '' },
+)
 const syntax = computed(() => ('problem' in parsed.value ? parsed.value.problem : ''))
 // An import of a file of all pages: new pages each in the file's scope, or all one's own.
 const importsAll = computed(
@@ -105,10 +117,10 @@ const importsAll = computed(
 
 const title = computed(() =>
   mode.value === 'all'
-    ? 'Edit all pages as JSON'
+    ? 'Edit all pages as text'
     : mode.value === 'page'
-      ? `Edit “${props.page?.name}” as JSON`
-      : 'Import from JSON',
+      ? `Edit “${props.page?.name}” as text`
+      : 'Import YAML or JSON',
 )
 const subtitle = computed(() =>
   mode.value === 'all'
@@ -117,7 +129,7 @@ const subtitle = computed(() =>
       : 'Your own pages, saved all at once; shared pages are read-only for viewers'
     : mode.value === 'page'
       ? 'Its name and cards, saved all at once'
-      : 'A page or all pages, from a .dashboard.json file or pasted',
+      : 'A page or all pages, from a .dashboard.yaml or .json file, or pasted',
 )
 const hint = computed(() =>
   mode.value === 'all'
@@ -138,17 +150,29 @@ async function open() {
   scope.value = props.canAddShared ? 'shared' : 'personal'
   allScope.value = props.canAddShared ? 'file' : 'personal'
   sameName.value = 'add'
+  format.value = 'yaml'
   text.value = ''
   loaded.value = ''
-  if (!editing.value) return
   loading.value = true
+  try {
+    codec.value = await loadDataFormat()
+  } catch (error) {
+    failure.value = requestFailureMessage(error, 'The editor could not be loaded')
+    loading.value = false
+    return
+  }
+  if (!editing.value) {
+    loading.value = false
+    return
+  }
+  const { stringifyData } = codec.value
   try {
     if (mode.value === 'all') {
       readAll.value = await api.editDashboardsDefinition()
-      text.value = pretty(readAll.value.definition)
+      text.value = stringifyData(readAll.value.definition, format.value)
     } else if (props.page) {
       read.value = await api.editDashboardDefinition(props.page.id)
-      text.value = pretty(read.value.definition)
+      text.value = stringifyData(read.value.definition, format.value)
     }
     loaded.value = text.value
   } catch (error) {
@@ -161,10 +185,24 @@ async function open() {
   }
 }
 
+/**
+ * The switch moved: the text written as `next`, the same data. Unchanged
+ * text stays unchanged (nothing to discard); edits stay edits. The switch
+ * is off while the text does not read.
+ */
+function switchFormat(next: 'yaml' | 'json') {
+  if (!codec.value || next === format.value) return
+  const converted = codec.value.convertData(text.value, format.value, next)
+  if (!('text' in converted)) return
+  if (text.value === loaded.value) loaded.value = converted.text
+  text.value = converted.text
+  format.value = next
+}
+
 // Above what one Save takes (pages and cards near every limit): what is
 // saved instead.
 const ALL_TOO_LARGE =
-  'These pages are too large to save in one go: edit a page at a time, with Edit JSON on its page'
+  'These pages are too large to save in one go: edit a page at a time, with Edit as text on its page'
 const PAGE_TOO_LARGE = 'This page is too large to save: move some of its cards to another page'
 
 const SCOPE_LABEL: Record<string, string> = { shared: 'shared', personal: 'just for me' }
@@ -264,10 +302,10 @@ const saveKeys = useSaveShortcut({
 
 async function save() {
   const result = parsed.value
-  if (!('value' in result) || saving.value) return
+  if (!('value' in result) || saving.value || !codec.value) return
   const value = result.value
   // The text as sent: where a problem's line is.
-  const written = text.value
+  const written = { text: text.value, value, locate: codec.value.locateKey }
   failure.value = ''
   problems.value = []
   // What the server is given, its problems found in it: a page's file
@@ -335,12 +373,14 @@ async function readFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) return
-  // A file opens laid out, as Edit JSON shows a page; one that is not JSON
-  // as it is, its problem said under it.
+  if (!file || !codec.value) return
+  // A JSON file (an older export) opens laid out as JSON; any other as it
+  // is, as YAML (its comments shown, though not imported), a problem
+  // reading it said under it.
   const raw = await file.text()
-  const found = parseJson(raw)
-  text.value = 'value' in found ? pretty(found.value) : raw
+  const json = codec.value.parseData(raw, 'json')
+  format.value = 'value' in json ? 'json' : 'yaml'
+  text.value = 'value' in json ? codec.value.stringifyData(json.value, 'json') : raw
   problems.value = []
 }
 </script>
@@ -379,15 +419,18 @@ async function readFile(event: Event) {
       </template>
       <DashboardJsonField
         v-model="text"
-        :label="mode === 'all' ? 'All pages as JSON' : 'Page as JSON'"
+        :label="`${mode === 'all' ? 'All pages' : 'Page'} as ${FORMAT_NAME[format]}`"
         :hint="hint"
-        :placeholder="editing ? '' : PLACEHOLDER"
+        :placeholder="editing ? '' : PLACEHOLDER[format]"
+        :language="format"
+        :switchable="!syntax"
+        @update:language="switchFormat"
       >
         <template v-if="!editing" #tools>
           <input
             ref="picker"
             type="file"
-            accept=".json,application/json"
+            accept=".yaml,.yml,.json,application/yaml,application/x-yaml,text/yaml,text/x-yaml,application/json,text/plain"
             class="t-json-file"
             aria-label="Dashboard file"
             @change="readFile"
@@ -395,7 +438,16 @@ async function readFile(event: Event) {
           <Button size="small" variant="soft" @click="picker?.click()">Choose file…</Button>
         </template>
       </DashboardJsonField>
-      <InlineNotice v-if="syntax" tone="error" role="alert" title="Not JSON" :message="syntax" />
+      <p v-if="format === 'yaml'" class="t-json__note">
+        Comments (#) are not kept: {{ editing ? 'Save' : 'Import' }} keeps the data, not the text.
+      </p>
+      <InlineNotice
+        v-if="syntax"
+        tone="error"
+        role="alert"
+        :title="`Not ${FORMAT_NAME[format]}`"
+        :message="syntax"
+      />
       <InlineNotice
         v-if="problems.length"
         tone="error"
@@ -450,6 +502,11 @@ async function readFile(event: Event) {
 <style scoped>
 .t-json-file {
   display: none;
+}
+.t-json__note {
+  margin: -6px 0 0;
+  color: var(--color-text-muted);
+  font-size: 12px;
 }
 .t-json__problems {
   margin: 4px 0 0;
