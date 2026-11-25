@@ -200,6 +200,28 @@ async def test_a_delete_by_search_takes_a_subtree_found_with_it_and_its_files_af
     assert (await alice.ok("GET", f"/api/things/{keep['id']}"))["name"] == "New cable"
 
 
+async def test_a_thing_left_out_inside_a_deleted_one_is_never_deleted_with_it(api_database) -> None:
+    alice = await member(api_database, "searchdeleteleftout")
+    shelf = await alice.thing("Shelf", is_place=True)
+    box = await alice.thing("Old box", parent_id=shelf["id"], is_place=True)
+    keepsake = await alice.thing("Old keepsake", parent_id=box["id"])
+    by_search = {"action": "delete", "search": {"q": "old"}, "exclude_ids": [keepsake["id"]]}
+
+    # Deleting the box with all it holds would take the keepsake let go: refused whole.
+    status, body, _ = await alice.call(
+        "POST", ROUTE, {**by_search, "count": 1, "children": "delete_subtree"}
+    )
+    assert status == 409 and body["detail"]["code"] == "thing.bulk_left_out_inside", body
+    assert "Old keepsake" in body["detail"]["message"] and "Old box" in body["detail"]["message"]
+    assert await names(alice) == ["Old box", "Old keepsake", "Shelf"]
+
+    # What the box holds moves up, the keepsake with it: it stays, in the shelf.
+    body = await alice.ok("POST", ROUTE, {**by_search, "count": 1, "children": "move_to_parent"})
+    assert body == {"count": 1, "done": 1, "unchanged": 0}
+    assert await names(alice) == ["Old keepsake", "Shelf"]
+    assert await parent_of(alice, keepsake) == shelf["id"]
+
+
 async def test_a_refused_delete_by_search_removes_no_file_of_a_thing_deleted_before_the_refusal(
     api_database, storage
 ) -> None:
