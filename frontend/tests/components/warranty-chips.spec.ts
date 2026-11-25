@@ -5,6 +5,7 @@
 // chips are the kit's quick picks: a press fills the date, the chip holding
 // it shows pressed.
 import { flushPromises, mount } from '@vue/test-utils'
+import { useDateTimePreferences } from '@inator/ui-kit/v2'
 import { afterEach, describe, expect, it } from 'vitest'
 import { h, reactive } from 'vue'
 import ThingFormPurchase from '../../src/components/ThingFormPurchase.vue'
@@ -62,6 +63,19 @@ describe('the warranty choices', () => {
         '2033-06-15',
       ])
     }
+  })
+})
+
+describe("the warranty choices from today, in the account's zone", () => {
+  afterEach(() => {
+    useDateTimePreferences().timeZone.value = null
+  })
+
+  it("go from the day that is today on that zone's clock", () => {
+    // 00:30 on 21 Nov in Kyiv, the tests' zone; still 20 Nov in UTC, the account's.
+    useDateTimePreferences().timeZone.value = 'UTC'
+    const { choices } = warrantyChoices(null, new Date('2026-11-20T22:30:00Z'))
+    expect(choices[0]?.until).toBe('2027-11-20')
   })
 })
 

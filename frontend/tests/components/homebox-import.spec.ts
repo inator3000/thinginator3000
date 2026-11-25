@@ -4,6 +4,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useDateTimePreferences } from '@inator/ui-kit/v2'
 import type { ThingEvent, ThingImport } from '../../src/api/contracts'
 
 const api = vi.hoisted(() => ({
@@ -406,6 +407,24 @@ describe('an imported Thing in the history', () => {
     expect(row?.meta).toBe('Imported 10 Nov 2026 · in Garage')
     // The row stands on the day Homebox made it.
     expect(whenText(row?.at ?? '', new Date(2026, 10, 10, 12))).toBe('15 Oct 2024')
+  })
+
+  it("says the day it was imported on the account's zone's clock", () => {
+    // Written at 22:30 UTC on 10 Nov: the 11th in Kyiv, the tests' zone, still the 10th in UTC.
+    const late = Date.UTC(2026, 10, 10, 22, 30).toString(16).padStart(12, '0')
+    const id = `${late.slice(0, 8)}-${late.slice(8)}-7000-8000-000000000001`
+    const prefs = useDateTimePreferences()
+    expect(historyRows([{ ...entry, id }], false).rows[0]?.meta).toBe(
+      'Imported 11 Nov 2026 · in Garage',
+    )
+    prefs.timeZone.value = 'UTC'
+    try {
+      expect(historyRows([{ ...entry, id }], false).rows[0]?.meta).toBe(
+        'Imported 10 Nov 2026 · in Garage',
+      )
+    } finally {
+      prefs.timeZone.value = null
+    }
   })
 
   it('takes the day it came here from the entry, when the import wrote it there', () => {

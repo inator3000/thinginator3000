@@ -8,6 +8,7 @@ import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@inator/ui-kit/api'
+import { useDateTimePreferences } from '@inator/ui-kit/v2'
 import type { DashboardCard } from '../../src/api/contracts'
 import { BUILTIN_KEYS, builtin, cardsBody, countsGroup, dashboardsBody } from './dashboard-support'
 import { asRole, type Role } from './workspace-role'
@@ -714,6 +715,45 @@ describe('Customize', () => {
     expect(api.createDashboardCard).toHaveBeenCalledWith('home', body)
     expect((layout()[1] as { narrow: string[] }).narrow).toContain('c2')
   })
+  it("previews a card as of the day that is today on the account's zone's clock", async () => {
+    await open()
+    api.lists.mockResolvedValue({ items: [] })
+    api.classes.mockResolvedValue({ items: [] })
+    api.tags.mockResolvedValue([])
+    api.placeTree.mockResolvedValue({ items: [] })
+    api.builtinClasses.mockResolvedValue({ items: [] })
+    api.previewDashboardCard.mockResolvedValue({
+      title: 'Things',
+      field_label: null,
+      unit: null,
+      result: { things: 4 },
+    })
+    const prefs = useDateTimePreferences()
+    // 00:30 on 21 Nov in Kyiv, the tests' zone; still 20 Nov in UTC, the account's.
+    prefs.timeZone.value = 'UTC'
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    vi.setSystemTime(new Date('2026-11-20T22:30:00Z'))
+    try {
+      await customize()
+      button('Add card').click()
+      await flushPromises()
+      const search = dialog()?.querySelector<HTMLInputElement>('input[aria-label="Search"]')
+      if (!search) throw new Error('No search')
+      search.value = 'tag:server'
+      search.dispatchEvent(new Event('input', { bubbles: true }))
+      await flushPromises()
+      await vi.advanceTimersByTimeAsync(300)
+      await flushPromises()
+    } finally {
+      vi.useRealTimers()
+      prefs.timeZone.value = null
+    }
+    expect(api.previewDashboardCard).toHaveBeenLastCalledWith(
+      expect.objectContaining({ query: 'tag:server' }),
+      expect.objectContaining({ query: { today: '2026-11-20' } }),
+    )
+  })
+
   it('sets the whole card from a preset, whatever the dialog held before', async () => {
     const top: DashboardCard = {
       ...sumCard,
