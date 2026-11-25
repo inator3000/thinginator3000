@@ -468,6 +468,19 @@ describe('importing what is already here', () => {
     expect(api.startImport.mock.calls[0][1].conflict_policy).toBe('skip')
   })
 
+  it('ticks it for an export just uploaded whose taken numbers are all on things of the same name', async () => {
+    api.uploadThinginatorExport.mockResolvedValue(known('thinginator', 2))
+    api.startImport.mockResolvedValue(job({ status: 'queued' }))
+    await open('thinginator')
+    await pick()
+    await click('Upload and preview')
+    expect(skipBox()?.checked).toBe(true)
+    expect(text()).toContain('2 skipped · 2 new')
+
+    await click('Import')
+    expect(api.startImport.mock.calls[0][1].conflict_policy).toBe('skip')
+  })
+
   it('offers no choice when no asset id is taken', async () => {
     const ready = job()
     ready.preview.asset_id_conflicts = 0
