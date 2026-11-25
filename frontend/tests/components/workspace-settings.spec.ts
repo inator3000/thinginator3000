@@ -512,7 +512,7 @@ describe('a workspace’s General page', () => {
 
   // A link or the dialog's search lands on a General setting by its key, so
   // each key names exactly one row, and every setting this page adds has one.
-  // Name and Leave are the kit page's own rows.
+  // Picture, Name and Leave are the kit page's own rows.
   it('gives each setting a link anchor, one row per key, none without one', async () => {
     await open(detail(), {
       'GET /api/classes': () => Response.json({ items: [] }),
@@ -523,7 +523,7 @@ describe('a workspace’s General page', () => {
     const unkeyed = rows
       .filter((one) => !one.hasAttribute('data-settings-anchor'))
       .map((one) => spoken(one.querySelector('.ik-settings-row__label')))
-    expect(unkeyed.map((label) => label.split(' ')[0])).toEqual(['Name', 'Leave'])
+    expect(unkeyed.map((label) => label.split(' ')[0])).toEqual(['Picture', 'Name', 'Leave'])
   })
 
   it('deletes it only once its name is typed, then starts over in the default workspace, in place', async () => {
