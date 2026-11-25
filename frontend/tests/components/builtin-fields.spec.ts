@@ -351,8 +351,16 @@ describe('the built-in class page', () => {
     expect(api.updateBuiltinClass).toHaveBeenCalledWith('details', {
       hidden_fields: ['serial_number'],
       fields: [
-        { id: 'f-firmware', name: 'Firmware', type: 'text', unit: null, required: false },
-        { name: 'Colour', type: 'text', unit: null, required: false },
+        {
+          id: 'f-firmware',
+          name: 'Firmware',
+          type: 'text',
+          unit: null,
+          required: false,
+          default: null,
+          follows: null,
+        },
+        { name: 'Colour', type: 'text', unit: null, required: false, default: null, follows: null },
       ],
       // The new field at the end of the block's order, the built-in ones Quantity first.
       order: ['quantity', 'manufacturer', 'model', 'serial_number', 0, 1],

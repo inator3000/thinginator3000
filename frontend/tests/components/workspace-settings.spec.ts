@@ -69,6 +69,7 @@ function detail(over: Partial<WorkspaceDetail> = {}): WorkspaceDetail {
     warranty_soon_days: 30,
     warranty_ended_days: 7,
     default_search: 'status:owned -is:place',
+    default_classes: [],
     created_at: '2026-10-01T10:00:00Z',
     contents: { things: 214, places: 12, classes: 9, photos: 30, documents: 2, file_bytes: 0 },
     members: [
@@ -463,6 +464,51 @@ describe('a workspace’s General page', () => {
     })
   })
 
+  describe('the default classes for new things', () => {
+    const classes = {
+      [`GET /api/classes`]: () =>
+        Response.json({
+          items: [
+            { id: 'c-box', name: 'Box', fields: [] },
+            { id: 'c-shelf', name: 'Shelf', fields: [] },
+          ],
+        }),
+    }
+
+    it('an editor picks them among the workspace’s own classes, each pick saved', async () => {
+      await open(detail({ role: 'editor' }), {
+        ...classes,
+        [`PUT /api/workspaces/${office.id}/default-classes`]: () =>
+          Response.json({ default_classes: [{ id: 'c-shelf', name: 'Shelf' }] }),
+      })
+      // The classes of the workspace on the page, not of the one in use.
+      const read = sent().filter((request) => path(request) === '/api/classes')
+      expect(read.map((request) => request.headers.get('X-Workspace-ID'))).toContain(office.id)
+      const picker = wrapper
+        ?.findAllComponents({ name: 'ComboBox' })
+        // The one that picks several: the currency's picks one.
+        .find((node) => node.props('multiple'))
+      expect(picker?.props('options')).toEqual([
+        { value: 'c-box', label: 'Box' },
+        { value: 'c-shelf', label: 'Shelf' },
+      ])
+      picker?.vm.$emit('update:modelValue', ['c-shelf'])
+      await flushPromises()
+      const put = sent().find((request) => request.method === 'PUT')
+      expect(path(put as Request)).toBe(`/api/workspaces/${office.id}/default-classes`)
+      expect(await put?.json()).toEqual({ class_ids: ['c-shelf'] })
+      expect(mocks.success).toHaveBeenLastCalledWith('New things start with these classes')
+      expect(picker?.props('modelValue')).toEqual(['c-shelf'])
+    })
+
+    it('a viewer reads their names and is told who changes them', async () => {
+      await open(detail({ role: 'viewer', default_classes: [{ id: 'c-box', name: 'Box' }] }))
+      expect(row('Default classes').textContent).toContain('Box')
+      expect(row('Default classes').textContent).toContain('owners and editors change them')
+      expect(row('Default classes').querySelector('input')).toBeNull()
+    })
+  })
+
   it('deletes it only once its name is typed, then starts over in the default workspace, in place', async () => {
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
     useAuthStore().setActiveWorkspace(office.id)
@@ -549,7 +595,7 @@ describe('a workspace’s General page', () => {
     expect(row('In this workspace').textContent).not.toContain('Import')
   })
 
-  it('frames its settings under their own headings: the workspace’s, Warranties, Search, Contents, then the danger zone', async () => {
+  it('frames its settings under their own headings: the workspace’s, Warranties, Search, New things, Contents, then the danger zone', async () => {
     await open(detail())
     const groups = [...document.body.querySelectorAll('.ik-settings-group')].map((group) => ({
       title: group.querySelector('.ik-settings-group__title')?.textContent?.trim(),
@@ -564,6 +610,7 @@ describe('a workspace’s General page', () => {
         rows: ['Warranty ends soon', 'Keep ended warranties on the dashboard'],
       },
       { title: 'Search', rows: ['Default search'] },
+      { title: 'New things', rows: ['Default classes'] },
       { title: 'Contents', rows: ['In this workspace'] },
       { title: expect.any(String), rows: ['Leave workspace', 'Delete workspace'] },
     ])

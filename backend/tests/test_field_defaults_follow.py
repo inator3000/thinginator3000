@@ -1,0 +1,412 @@
+"""Values a Thing gets without typing them: defaults, following fields, and the
+workspace's default classes for new things.
+
+A class field may have a default: a Thing gets it when the class is applied
+to it, into the field only while it is empty. A field may follow another
+field (Duplicate field in the class editor) or a built-in field: when the
+source's value changes on a Thing, the server writes it into the follower
+there, in the Thing's history, until the follower is changed by hand on that
+Thing. A workspace may name classes every new Thing (not a place) gets unless
+its request names its own.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from tests.test_workspaces_api import call_in, joined, personal_id
+from tests.things_support import member
+
+pytestmark = pytest.mark.asyncio
+
+
+def _value(thing: dict, class_name: str, field_name: str):
+    block = next(block for block in thing["applied_classes"] if block["name"] == class_name)
+    return next(f for f in block["fields"] if f["name"] == field_name)["value"]
+
+
+def _spec(field: dict, **changes) -> dict:
+    """A field of a class as the editor sends it back (``ClassFieldIn``)."""
+
+    keep = {"id", "name", "type", "unit", "required", "min", "max", "default"}
+    spec = {key: value for key, value in field.items() if key in keep}
+    if field.get("follows"):
+        source = field["follows"]
+        spec["follows"] = {"field_id": source["field_id"], "column": source["column"]}
+    return {**spec, **changes}
+
+
+async def _events(alice, thing_id: str) -> list[dict]:
+    return (await alice.ok("GET", f"/api/things/{thing_id}/events"))["items"]
+
+
+async def _changes(alice, thing_id: str) -> list[tuple]:
+    """Each history change of a class field: (field, from, to, reason)."""
+
+    return [
+        (change["field"], change["from"], change["to"], item["payload"].get("reason"))
+        for item in await _events(alice, thing_id)
+        if item["event_type"] == "fields_changed"
+        for change in item["payload"]["changes"]
+    ]
+
+
+async def _box(alice, **height) -> dict:
+    return await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Box",
+            "fields": [
+                {"name": "Height", "type": "number", "unit": "cm", **height},
+                {"name": "Colour", "type": "text", "default": "grey"},
+                {"name": "Shop page", "type": "url"},
+                {"name": "Lid", "type": "item"},
+            ],
+        },
+    )
+
+
+async def test_a_class_applied_fills_only_its_empty_fields_with_their_defaults(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    box = await _box(alice, default=" 2,50 ")
+    fields = {field["name"]: field for field in box["fields"]}
+    # Stored as the field stores a value: 2,50 is 2.5.
+    assert fields["Height"]["default"] == "2.5"
+    assert fields["Colour"]["default"] == "grey"
+    assert fields["Shop page"]["default"] is None
+
+    made = await alice.thing(
+        "Shoe box",
+        class_ids=[box["id"]],
+        field_values=[{"field_id": fields["Colour"]["id"], "value": "red"}],
+    )
+    assert _value(made, "Box", "Height") == "2.5"
+    assert _value(made, "Box", "Colour") == "red"
+    assert _value(made, "Box", "Shop page") is None
+    assert ("Height", None, "2.5", "class_applied") in await _changes(alice, made["id"])
+
+    later = await alice.thing("Crate")
+    applied = await alice.ok("POST", f"/api/things/{later['id']}/classes", {"class_id": box["id"]})
+    assert (_value(applied, "Box", "Height"), _value(applied, "Box", "Colour")) == ("2.5", "grey")
+
+    # Cleared in the same save that applies the class: the save wins.
+    cleared = await alice.thing(
+        "Bag",
+        class_ids=[box["id"]],
+        field_values=[{"field_id": fields["Colour"]["id"], "value": None}],
+    )
+    assert _value(cleared, "Box", "Colour") is None
+
+
+async def test_a_default_is_a_value_the_field_takes(api_database) -> None:
+    alice = await member(api_database, "alice")
+    for field, reason in (
+        ({"name": "Height", "type": "number", "default": "tall"}, "a number"),
+        ({"name": "Page", "type": "url", "default": "not a link"}, "an http"),
+    ):
+        status, body, _ = await alice.call(
+            "POST", "/api/classes", {"name": "Box", "fields": [field]}
+        )
+        assert status == 422 and body["detail"]["code"] == "class.field_default_invalid", body
+        assert body["detail"]["params"]["reason"].startswith(reason)
+    status, body, _ = await alice.call(
+        "POST",
+        "/api/classes",
+        {"name": "Box", "fields": [{"name": "Lid", "type": "item", "default": "x"}]},
+    )
+    assert status == 422, body
+
+
+async def test_fill_empty_gives_the_default_to_things_that_have_the_class_already(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    box = await _box(alice)
+    height = box["fields"][0]
+    empty = await alice.thing("Empty", class_ids=[box["id"]])
+    tall = await alice.thing(
+        "Tall", class_ids=[box["id"]], field_values=[{"field_id": height["id"], "value": "40"}]
+    )
+
+    # A default alone writes into no Thing that has the class already.
+    edited = await alice.edit_class_ok(
+        f"/api/classes/{box['id']}",
+        {"name": "Box", "fields": [_spec(height, default="10"), *map(_spec, box["fields"][1:])]},
+    )
+    thing = await alice.ok("GET", f"/api/things/{empty['id']}")
+    assert _value(thing, "Box", "Height") is None
+
+    await alice.edit_class_ok(
+        f"/api/classes/{box['id']}",
+        {
+            "name": "Box",
+            "fields": [
+                _spec(edited["fields"][0], fill_empty=True),
+                *map(_spec, edited["fields"][1:]),
+            ],
+        },
+    )
+    thing = await alice.ok("GET", f"/api/things/{empty['id']}")
+    assert _value(thing, "Box", "Height") == "10"
+    assert ("Height", None, "10", "default") in await _changes(alice, empty["id"])
+    thing = await alice.ok("GET", f"/api/things/{tall['id']}")
+    assert _value(thing, "Box", "Height") == "40"
+
+
+async def test_a_duplicate_copies_the_values_and_follows_its_source_until_edited_by_hand(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    box = await _box(alice)
+    height = box["fields"][0]
+    low = await alice.thing(
+        "Low", class_ids=[box["id"]], field_values=[{"field_id": height["id"], "value": "3"}]
+    )
+    unknown = await alice.thing("Unknown", class_ids=[box["id"]])
+
+    source = {"field_id": height["id"], "column": None}
+    edited = await alice.edit_class_ok(
+        f"/api/classes/{box['id']}",
+        {
+            "name": "Box",
+            "fields": [
+                *map(_spec, box["fields"]),
+                {
+                    "name": "Height outside",
+                    "type": "number",
+                    "unit": "cm",
+                    "follows": source,
+                    "copy_values_from": source,
+                },
+            ],
+        },
+    )
+    copy = edited["fields"][-1]
+    assert copy["follows"] == {"field_id": height["id"], "column": None, "name": "Box → Height"}
+
+    thing = await alice.ok("GET", f"/api/things/{low['id']}")
+    assert _value(thing, "Box", "Height outside") == "3"
+    assert ("Height outside", None, "3", "copied") in await _changes(alice, low["id"])
+    thing = await alice.ok("GET", f"/api/things/{unknown['id']}")
+    assert _value(thing, "Box", "Height outside") is None
+
+    # The source written: the follower takes it, in the same history entry.
+    thing = await alice.ok(
+        "PUT",
+        f"/api/things/{low['id']}/fields",
+        {"values": [{"field_id": height["id"], "value": "4"}]},
+    )
+    assert _value(thing, "Box", "Height outside") == "4"
+    last = (await _events(alice, low["id"]))[0]["payload"]["changes"]
+    assert [(c["field"], c["from"], c["to"]) for c in last] == [
+        ("Height", "3", "4"),
+        ("Height outside", "3", "4"),
+    ]
+
+    # Changed by hand, it lives on its own on that Thing; another still follows.
+    await alice.ok(
+        "PUT",
+        f"/api/things/{low['id']}/fields",
+        {"values": [{"field_id": copy["id"], "value": "7"}]},
+    )
+    thing = await alice.ok(
+        "PUT",
+        f"/api/things/{low['id']}/fields",
+        {"values": [{"field_id": height["id"], "value": "8"}]},
+    )
+    assert (_value(thing, "Box", "Height"), _value(thing, "Box", "Height outside")) == ("8", "7")
+    thing = await alice.ok(
+        "PATCH",
+        f"/api/things/{unknown['id']}",
+        {"field_values": [{"field_id": height["id"], "value": "9"}]},
+    )
+    assert _value(thing, "Box", "Height outside") == "9"
+
+    # A new Thing made with the class: the follower starts with its source's value.
+    made = await alice.thing(
+        "New", class_ids=[box["id"]], field_values=[{"field_id": height["id"], "value": "5"}]
+    )
+    assert _value(made, "Box", "Height outside") == "5"
+
+
+async def test_a_field_follows_a_built_in_field(api_database) -> None:
+    alice = await member(api_database, "alice")
+    paid = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Bought",
+            "fields": [{"name": "Paid", "type": "number", "follows": {"column": "price"}}],
+        },
+    )
+    assert paid["fields"][0]["follows"] == {
+        "field_id": None,
+        "column": "price",
+        "name": "Purchase & warranty → Price",
+    }
+    thing = await alice.thing("Lamp", price="100", class_ids=[paid["id"]])
+    assert _value(thing, "Bought", "Paid") == "100"
+    thing = await alice.ok("PATCH", f"/api/things/{thing['id']}", {"price": "120.50"})
+    assert _value(thing, "Bought", "Paid") == "120.5"
+
+
+async def test_a_field_follows_only_a_source_it_can_take(api_database) -> None:
+    alice = await member(api_database, "alice")
+    box = await _box(alice)
+    height, colour = box["fields"][0], box["fields"][1]
+    follower = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Shelf",
+            "fields": [
+                {"name": "Depth", "type": "number", "follows": {"field_id": height["id"]}},
+            ],
+        },
+    )
+    depth = follower["fields"][0]
+    wrong = [
+        ({"name": "Tone", "type": "number", "follows": {"field_id": colour["id"]}}, "another type"),
+        ({"name": "Deep", "type": "number", "follows": {"field_id": depth["id"]}}, "a field that"),
+        ({"name": "Since", "type": "text", "follows": {"column": "purchased_at"}}, "no such"),
+        ({"name": "What", "type": "text", "follows": {"column": "nope"}}, "no such"),
+        ({"name": "Slot", "type": "item", "follows": {"field_id": height["id"]}}, None),
+    ]
+    for field, reason in wrong:
+        status, body, _ = await alice.call(
+            "POST", "/api/classes", {"name": "Odd", "fields": [field]}
+        )
+        assert status == 422, (field, body)
+        if reason:
+            assert body["detail"]["code"] == "class.field_source_invalid", body
+            assert body["detail"]["params"]["reason"].startswith(reason), body
+    # A followed field starts to follow one itself: a chain.
+    status, body, _ = await alice.edit_class(
+        f"/api/classes/{box['id']}",
+        {
+            "name": "Box",
+            "fields": [
+                _spec(height, follows={"field_id": None, "column": "price"}),
+                *map(_spec, box["fields"][1:]),
+            ],
+        },
+    )
+    assert status == 422 and body["detail"]["code"] == "class.field_source_invalid", body
+    # Itself.
+    status, body, _ = await alice.edit_class(
+        f"/api/classes/{follower['id']}",
+        {
+            "name": "Shelf",
+            "fields": [_spec(depth, follows={"field_id": depth["id"], "column": None})],
+        },
+    )
+    assert status == 422 and body["detail"]["params"]["reason"] == "itself", body
+    # Another workspace's field is no such field.
+    bob = await member(api_database, "bob")
+    status, body, _ = await bob.call(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Mine",
+            "fields": [{"name": "H", "type": "number", "follows": {"field_id": height["id"]}}],
+        },
+    )
+    assert status == 422 and body["detail"]["params"]["reason"] == "no such field", body
+
+
+async def test_a_source_removed_leaves_its_followers_on_their_own(api_database) -> None:
+    alice = await member(api_database, "alice")
+    box = await _box(alice)
+    height = box["fields"][0]
+    shelf = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Shelf",
+            "fields": [{"name": "Depth", "type": "number", "follows": {"field_id": height["id"]}}],
+        },
+    )
+    thing = await alice.thing(
+        "Unit",
+        class_ids=[box["id"], shelf["id"]],
+        field_values=[{"field_id": height["id"], "value": "30"}],
+    )
+    assert _value(thing, "Shelf", "Depth") == "30"
+    await alice.edit_class_ok(
+        f"/api/classes/{box['id']}", {"name": "Box", "fields": list(map(_spec, box["fields"][1:]))}
+    )
+    shelf = await alice.ok("GET", f"/api/classes/{shelf['id']}")
+    assert shelf["fields"][0]["follows"] is None
+    thing = await alice.ok("GET", f"/api/things/{thing['id']}")
+    assert _value(thing, "Shelf", "Depth") == "30"
+
+
+async def test_new_things_get_the_workspaces_default_classes(api_database) -> None:
+    alice = await member(api_database, "alice")
+    home = await personal_id(alice)
+    box = await _box(alice, default="10")
+    shelf = await alice.ok("POST", "/api/classes", {"name": "Shelf"})
+    assert (await alice.ok("GET", "/api/settings"))["default_classes"] == []
+
+    saved = await alice.ok(
+        "PUT", f"/api/workspaces/{home}/default-classes", {"class_ids": [shelf["id"], box["id"]]}
+    )
+    expected = [{"id": shelf["id"], "name": "Shelf"}, {"id": box["id"], "name": "Box"}]
+    assert saved["default_classes"] == expected
+    assert (await alice.ok("GET", "/api/settings"))["default_classes"] == expected
+    assert (await alice.ok("GET", f"/api/workspaces/{home}"))["default_classes"] == expected
+    # Another setting saved leaves them as they are.
+    await alice.ok("PUT", "/api/settings", {"default_currency": "EUR"})
+    assert (await alice.ok("GET", "/api/settings"))["default_classes"] == expected
+
+    made = await alice.thing("Drawer")
+    assert [cls["name"] for cls in made["applied_classes"]] == ["Shelf", "Box"]
+    assert _value(made, "Box", "Height") == "10"
+    named = await alice.thing("Plain", class_ids=[])
+    assert named["applied_classes"] == []
+    place = await alice.thing("Garage", is_place=True)
+    assert place["applied_classes"] == []
+
+    status, body, _ = await alice.call(
+        "PUT",
+        f"/api/workspaces/{home}/default-classes",
+        {"class_ids": ["00000000-0000-7000-8000-000000000000"]},
+    )
+    assert status == 422 and body["detail"]["code"] == "settings.default_class_not_found"
+
+    # A class deleted leaves the list.
+    await alice.ok("DELETE", f"/api/classes/{shelf['id']}", None, detach="true")
+    left = (await alice.ok("GET", "/api/settings"))["default_classes"]
+    assert left == [{"id": box["id"], "name": "Box"}]
+
+
+async def test_owners_and_editors_set_the_default_classes_of_their_workspace(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    carol = await member(api_database, "carol")
+    space = (await alice.ok("POST", "/api/workspaces", {"name": "Workshop"}))["id"]
+    await joined(alice, bob, space, "editor")
+    await joined(alice, carol, space, "viewer")
+    status, lab, _ = await call_in(alice, space, "POST", "/api/classes", {"name": "Lab"})
+    assert status in (200, 201), lab
+    status, home_box, _ = await call_in(
+        alice, await personal_id(alice), "POST", "/api/classes", {"name": "Home"}
+    )
+    assert status in (200, 201), home_box
+
+    path = f"/api/workspaces/{space}/default-classes"
+    status, body, _ = await bob.call("PUT", path, {"class_ids": [lab["id"]]})
+    assert (status, body["default_classes"]) == (200, [{"id": lab["id"], "name": "Lab"}])
+    status, body, _ = await carol.call("PUT", path, {"class_ids": []})
+    assert (status, body["detail"]["code"]) == (403, "workspace.editor_required")
+    # A class of another workspace (Alice's own) is none of this one's.
+    status, body, _ = await alice.call("PUT", path, {"class_ids": [home_box["id"]]})
+    assert status == 422 and body["detail"]["code"] == "settings.default_class_not_found"
+    dave = await member(api_database, "dave")
+    status, _body, _ = await dave.call("PUT", path, {"class_ids": []})
+    assert status == 404
