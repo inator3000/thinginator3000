@@ -109,9 +109,11 @@ function button(label: string): HTMLButtonElement | undefined {
   )
 }
 
+// Every Save here adds the thing; wait for that request, not a fixed number
+// of ticks (a loaded run takes more).
 async function save() {
   button('Add thing')?.click()
-  await flushPromises()
+  await vi.waitFor(() => expect(api.createThing).toHaveBeenCalledOnce())
 }
 
 const sent = () => api.createThing.mock.calls[0]?.[0] as Record<string, unknown>
