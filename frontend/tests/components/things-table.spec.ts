@@ -283,30 +283,34 @@ describe('the Things table', () => {
     expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place layout:table', sort: 'name' })
   })
 
-  it('Price (incl. inside): asked of the server, shown as money, its header sorts by sort:total(price) from the largest', async () => {
+  it('Price (sum): asked of the server, shown as money, its header sorts by sort:sum(price) from the largest', async () => {
     api.listThings.mockResolvedValue({
-      items: [
-        thing('hulk', { 'total(price)': '1760.00 EUR' }),
-        thing('zed', { 'total(price)': null }),
-      ],
+      items: [thing('hulk', { 'sum(price)': '1760.00 EUR' }), thing('zed', { 'sum(price)': null })],
       next_cursor: null,
       has_more: false,
       total: 2,
     })
+    // A link from before sum( ): its total(price) column is the same one.
     await open('/things?view=table&cols=name,total(price)')
-    expect(headers()).toEqual(['Name', 'Price (incl. inside)'])
-    expect(lastQuery()).toMatchObject({ fields: ['total(price)'] })
+    expect(headers()).toEqual(['Name', 'Price (sum)'])
+    expect(lastQuery()).toMatchObject({ fields: ['sum(price)'] })
     expect(cells()).toEqual([
       ['hulk', formatMoney('1760', 'EUR')],
       ['zed', '—'],
     ])
-    header('Price (incl. inside)')?.querySelector('button')?.click()
+    header('Price (sum)')?.querySelector('button')?.click()
     await new Promise((resolve) => setTimeout(resolve, 300))
     await flushPromises()
     expect(lastQuery()).toMatchObject({
-      q: 'status:owned -is:place layout:table sort:total(price):desc',
+      q: 'status:owned -is:place layout:table sort:sum(price):desc',
     })
-    expect(header('Price (incl. inside)')?.getAttribute('aria-sort')).toBe('descending')
+    expect(header('Price (sum)')?.getAttribute('aria-sort')).toBe('descending')
+  })
+
+  it('a search sorted by total(price) shows the arrow on Price (sum), not a second column', async () => {
+    await open('/things?view=table&cols=name,sum(price)&q=sort:total(price):desc')
+    expect(headers()).toEqual(['Name', 'Price (sum)'])
+    expect(header('Price (sum)')?.getAttribute('aria-sort')).toBe('descending')
   })
 
   it('opens a link as it was sent: query, view, columns and a field sort', async () => {

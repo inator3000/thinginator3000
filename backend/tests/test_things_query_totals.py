@@ -319,7 +319,7 @@ async def test_a_total_column_comes_in_the_csv(api_database) -> None:
 
     rows = await _get_rows(alice, q="sort:name -place:*", columns=["name", "total(price)"])
 
-    assert [(row["Name"], row["Price (incl. inside)"]) for row in rows] == [
+    assert [(row["Name"], row["Price (sum)"]) for row in rows] == [
         ("Lamp", "40.00 EUR"),
         ("Rack", "1760.00 EUR"),
         ("Shelf", "15.00 EUR"),
