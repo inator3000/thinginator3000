@@ -967,11 +967,14 @@ token alone with its account (`username`), `via`, `token_name`,
   classes file (`kind: classes`, `version: 1`, `classes`, `builtin`);
   `POST /classes/import/preview` (`{file}`) says what an import would do
   (`create`, `conflicts`, `builtin`) and `POST /classes/import` (`{file,
-  resolutions, builtin_order}`, `resolutions` by class key: `replace`,
-  `keep_both`, `skip`) imports it in one transaction: 422
+  resolutions, builtin_order}`, `resolutions` by class key: `{choice:
+  replace|keep_both|skip, updated_at}` with the conflict's `updated_at` from
+  the preview) imports it in one transaction: 422
   `class.file_reference_outside` or `class.file_reference_invalid` for a
   reference the file cannot keep, 409 `class.import_unresolved` for a
-  conflict without a choice; another `kind` or `version` is a 422 naming it.
+  conflict without a choice and `class.stale` for a class changed since the
+  preview; another `kind` or `version` is a 422 naming it. A file holds at
+  most 500 classes (422 `class.export_too_many`, `class.file_too_many`).
 - Files: `/things/{id}/photos` (order, cover, thumbnail, original) and
   `/things/{id}/documents`.
 - Maintenance: `GET`/`POST /things/{id}/maintenance` (planned first, then
