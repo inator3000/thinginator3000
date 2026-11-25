@@ -50,6 +50,7 @@ function pick(value: string | number | null) {
           :model-value="language"
           :options="FORMATS"
           size="small"
+          fit="content"
           aria-label="Text format"
           :disabled="!switchable"
           :title="switchable ? undefined : 'Fix the text first: it is converted as it reads'"
@@ -93,7 +94,6 @@ function pick(value: string | number | null) {
 .t-json__actions {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 6px;
   margin-left: auto;
 }
