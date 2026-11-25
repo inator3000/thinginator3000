@@ -639,6 +639,12 @@ describe('a workspace’s member invites', () => {
     expect(await create?.json()).toEqual({ role: 'editor', expires_in_days: 7, note: null })
     const link = dialog().querySelector<HTMLInputElement>('input[aria-label="Invite link"]')
     expect(link?.value).toBe(`${window.location.origin}/join/code-123`)
+    // As the kit's own invite reveal: Done is the dialog's one primary, Copy link framed.
+    const primaries = [...dialog().querySelectorAll<HTMLElement>('.ik-button--primary')].filter(
+      (one) => !one.closest('.ik-confirm'),
+    )
+    expect(primaries.map((one) => one.textContent?.trim())).toEqual(['Done'])
+    expect(look(button('Copy link', dialog()))).toBe('soft neutral')
   })
 
   it('shows each pending invite as someone invited: a circle with the note’s first letter and Pending, no avatar', async () => {

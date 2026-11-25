@@ -107,8 +107,8 @@ async function copy() {
     <template #footer="{ requestClose }">
       <ModalFooter>
         <template v-if="link">
-          <Button @click="requestClose">Done</Button>
-          <Button variant="primary" @click="copy">Copy link</Button>
+          <Button @click="copy">Copy link</Button>
+          <Button variant="primary" @click="requestClose">Done</Button>
         </template>
         <template v-else>
           <Button :disabled="busy" @click="requestClose">Cancel</Button>
