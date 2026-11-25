@@ -230,7 +230,13 @@ async def start_import(
     uow_factory: UnitOfWorkFactory,
 ) -> ImportOut:
     """Queue a previewed import, or one that stopped, for the background
-    worker; one that stopped carries on after its last committed Thing."""
+    worker; one that stopped carries on after its last committed Thing.
+
+    Started again (an answer lost and the request sent again, a double
+    click, a second tab), it is answered with the import as it is, queued,
+    running or done, and runs nothing twice: the import's row is locked, so
+    starts at the same moment wait for each other and the later ones find it
+    queued. A repeat asking for other settings is refused as before."""
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
@@ -238,6 +244,8 @@ async def start_import(
         job = next((job for job in jobs if job.id == import_id), None)
         if job is None:
             raise import_not_found()
+        if _repeats(job, payload):
+            return ImportOut.model_validate(import_out(job))
         if any(is_active(other) for other in jobs if other.id != job.id) or is_active(job):
             raise import_in_progress()
         status = import_out(job)["status"]
@@ -288,6 +296,21 @@ async def start_import(
         result = ImportOut.model_validate(import_out(job))
         await uow.commit()
         return result
+
+
+def _repeats(job: ThingImport, payload: ImportStartIn) -> bool:
+    """A start of an import already started (queued, running or done) that
+    asks for nothing else than what it runs with."""
+
+    if import_out(job)["status"] not in {"queued", "running", "done"}:
+        return False
+    policy = payload.conflict_policy
+    return (
+        (policy is None or policy.value == job.conflict_policy)
+        and (payload.currency is None or payload.currency == job.currency)
+        and (payload.tags is None or payload.tags == (job.tags or []))
+        and (payload.destination_id is None or payload.destination_id == job.destination_id)
+    )
 
 
 async def delete_import(

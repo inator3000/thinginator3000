@@ -37861,7 +37861,7 @@
     },
     "/api/imports/{import_id}/start": {
       "post": {
-        "description": "Import a previewed export in the background, or carry on with one that\nstopped. ``conflict_policy`` says what happens to a Thing whose asset id\nis taken: ``renumber`` (default) or ``skip``. ``currency`` and ``tags``\nare set by the first start; once Things are imported, a different value\nis a 409 (``import.run_settings_fixed``). ``destination_id`` is the Thing\nits top-level Things go into, the top level when omitted.",
+        "description": "Import a previewed export in the background, or carry on with one that\nstopped. ``conflict_policy`` says what happens to a Thing whose asset id\nis taken: ``renumber`` (default) or ``skip``. ``currency`` and ``tags``\nare set by the first start; once Things are imported, a different value\nis a 409 (``import.run_settings_fixed``). ``destination_id`` is the Thing\nits top-level Things go into, the top level when omitted. Started again\n(a retry, a second tab) while queued, running or done, with nothing else\nasked for, it answers with the import as it is and runs nothing twice.",
         "operationId": "start_import_api_imports__import_id__start_post",
         "parameters": [
           {

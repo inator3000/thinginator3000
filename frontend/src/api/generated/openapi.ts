@@ -1182,7 +1182,9 @@ export interface paths {
          *     is taken: ``renumber`` (default) or ``skip``. ``currency`` and ``tags``
          *     are set by the first start; once Things are imported, a different value
          *     is a 409 (``import.run_settings_fixed``). ``destination_id`` is the Thing
-         *     its top-level Things go into, the top level when omitted.
+         *     its top-level Things go into, the top level when omitted. Started again
+         *     (a retry, a second tab) while queued, running or done, with nothing else
+         *     asked for, it answers with the import as it is and runs nothing twice.
          */
         post: operations["start_import_api_imports__import_id__start_post"];
         delete?: never;

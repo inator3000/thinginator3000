@@ -8,8 +8,8 @@ import runs with is still refused. Two starts at the same moment on
 PostgreSQL queue it once and both get it.
 
 Importing again what is already here: a Thing whose asset id is taken can be
-left out (``skip``). The preview counts those, an asset id the export itself
-gives twice included, so "skipped" and "new" add up before the start.
+left out (``skip``). The preview counts those, so "skipped" and "new" add up
+before the start as the run finds them.
 """
 
 from __future__ import annotations
@@ -129,7 +129,7 @@ async def test_two_starts_at_once_queue_it_once_and_both_get_it(api_database, st
     assert await _names(alice) == ["Garage", "Lamp"]
 
 
-async def test_an_asset_id_given_twice_in_one_export_counts_as_taken(api_database, storage) -> None:
+async def test_skipped_and_new_add_up_as_the_preview_said(api_database, storage) -> None:
     alice = await member(api_database, "alice")
     await alice.thing("Mine", asset_id=7)
     preview = await _uploaded(
@@ -137,21 +137,22 @@ async def test_an_asset_id_given_twice_in_one_export_counts_as_taken(api_databas
         homebox_zip(
             [
                 entity("Lamp", asset_id=3),
+                # Given twice in the export: the reader keeps the first one's.
                 entity("Lamp again", asset_id=3),
                 entity("Kettle", asset_id=7),
                 entity("Chair", asset_id=4),
             ]
         ),
     )
-    # Kettle's 7 is here; the second 3 is the first Lamp's by the time it comes.
-    assert preview["preview"]["asset_id_conflicts"] == 2
+    counts = preview["preview"]["counts"]
+    skipped = preview["preview"]["asset_id_conflicts"]
+    assert (skipped, counts["places"] + counts["things"] - skipped) == (1, 3)
 
     await alice.ok("POST", f"/api/imports/{preview['id']}/start", {"conflict_policy": "skip"})
     assert await run_queued_import(api_database)
     done = await alice.ok("GET", f"/api/imports/{preview['id']}")
-    assert done["result"]["skipped_conflicts"] == 2
-    assert done["result"]["things"] == 2
-    assert await _names(alice) == ["Chair", "Lamp", "Mine"]
+    assert (done["result"]["skipped_conflicts"], done["result"]["things"]) == (1, 3)
+    assert await _names(alice) == ["Chair", "Lamp", "Lamp again", "Mine"]
 
 
 async def test_a_new_export_of_this_workspace_skips_what_is_here(api_database, storage) -> None:

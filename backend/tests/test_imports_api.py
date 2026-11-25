@@ -1076,8 +1076,10 @@ async def test_one_import_runs_at_a_time_and_a_pending_one_can_be_discarded(
     status, second = await _upload(alice, homebox_zip([entity("Chair")]))
     assert status == 201
     assert len(_archive_files(storage)) == 1
-    status, body, _ = await alice.call("POST", f"/api/imports/{first['id']}/start", {})
-    assert status == 409 and body["detail"]["code"] == "import.not_startable"
+    # Started again once done, it is the finished import, run once.
+    again = await alice.ok("POST", f"/api/imports/{first['id']}/start", {})
+    assert again["status"] == "done"
+    assert not await run_queued_import(api_database)
 
     await alice.ok("DELETE", f"/api/imports/{second['id']}")
     assert _archive_files(storage) == []
