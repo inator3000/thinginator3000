@@ -38,6 +38,7 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import { workspaceStore } from '../../src/api/client'
+import { formatMoney } from '../../src/lib/currency'
 import ThingsView from '../../src/views/things/ThingsView.vue'
 import { pressSaveKey } from './save-key'
 
@@ -280,6 +281,32 @@ describe('the Things table', () => {
     await new Promise((resolve) => setTimeout(resolve, 300))
     await flushPromises()
     expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place layout:table', sort: 'name' })
+  })
+
+  it('Price (incl. inside): asked of the server, shown as money, its header sorts by sort:total(price) from the largest', async () => {
+    api.listThings.mockResolvedValue({
+      items: [
+        thing('hulk', { 'total(price)': '1760.00 EUR' }),
+        thing('zed', { 'total(price)': null }),
+      ],
+      next_cursor: null,
+      has_more: false,
+      total: 2,
+    })
+    await open('/things?view=table&cols=name,total(price)')
+    expect(headers()).toEqual(['Name', 'Price (incl. inside)'])
+    expect(lastQuery()).toMatchObject({ fields: ['total(price)'] })
+    expect(cells()).toEqual([
+      ['hulk', formatMoney('1760', 'EUR')],
+      ['zed', '—'],
+    ])
+    header('Price (incl. inside)')?.querySelector('button')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await flushPromises()
+    expect(lastQuery()).toMatchObject({
+      q: 'status:owned -is:place layout:table sort:total(price):desc',
+    })
+    expect(header('Price (incl. inside)')?.getAttribute('aria-sort')).toBe('descending')
   })
 
   it('opens a link as it was sent: query, view, columns and a field sort', async () => {

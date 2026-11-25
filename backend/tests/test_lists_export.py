@@ -180,6 +180,31 @@ async def test_a_list_names_a_class_that_came_under_another_name_by_that_name(
     assert "too long to rename" in said
 
 
+async def test_a_total_names_a_class_that_came_under_another_name_by_that_name(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    await _server(alice, "Server", "number", "Eva")
+    await alice.ok(
+        "POST",
+        "/api/lists",
+        {
+            "name": "Big racks",
+            "q": "total(server.ram)>=16 sort:total(server.ram):desc",
+            "view": "table",
+            "columns": ["name", "total(server.ram)", "total(price)"],
+        },
+    )
+    bob = await member(api_database, "bob")
+    await _server(bob, "server", "text", "Bob's box")
+
+    await import_own(api_database, bob, (await fetch_export(alice)).raw)
+
+    mine = (await _lists(bob))["Big racks"]
+    assert mine["q"].startswith("total(server_2.ram)>=16 ")
+    assert mine["columns"] == ["name", "total(server_2.ram)", "total(price)"]
+
+
 async def test_a_thing_export_carries_no_lists(api_database, storage) -> None:
     alice = await member(api_database, "alice")
     lamp = await alice.thing("Lamp")
