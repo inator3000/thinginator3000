@@ -211,7 +211,6 @@ const ago = (at: number) => {
       v-model:busy="acting"
       :picked="selection"
       :all-picked="true"
-      loaded-of=""
       :pick-all="false"
       done-label="Clear the selection"
       @done="scan.clearSelection()"

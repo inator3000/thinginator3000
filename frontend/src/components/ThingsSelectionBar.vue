@@ -239,7 +239,14 @@ const statusTarget = ref<ThingStatus | null>(null)
 const askingStatus = ref(false)
 async function pickStatus(key: string | number) {
   const status = key as ThingStatus
-  if (searchScope.value) {
+  const bySearch = searchScope.value
+  if (bySearch && props.search) {
+    // What the whole search holds besides itself: asked as for picked ones.
+    if (await inside.askBySearch(props.search, bySearch.excludeIds, status)) {
+      statusTarget.value = status
+      askingStatus.value = true
+      return
+    }
     const label = STATUS_LABELS[status].toLowerCase()
     const yes = await confirmAction({
       title: `Mark ${thingsCount(count.value)} ${label}?`,
@@ -264,7 +271,10 @@ async function setStatus(status: ThingStatus, alsoInside: boolean) {
   busy.value = true
   try {
     if (searchScope.value) {
-      const result = await actBySearch({ action: 'status', status }, 'Mark').catch(said)
+      const result = await actBySearch(
+        { action: 'status', status, ...(alsoInside ? { inside: true } : {}) },
+        'Mark',
+      ).catch(said)
       if (result) done(`Marked ${thingsCount(result.done)} ${label}`)
       return
     }
@@ -279,10 +289,7 @@ async function setStatus(status: ThingStatus, alsoInside: boolean) {
         }),
       'Its status could not be set',
     )
-    report(
-      result,
-      reportText(result, 'Marked', names.value, { where: ` ${label}` }),
-    )
+    report(result, reportText(result, 'Marked', names.value, { where: ` ${label}` }))
   } finally {
     busy.value = false
   }
@@ -300,7 +307,7 @@ function letGo(): string {
 async function actBySearch(
   action:
     | { action: 'move'; parent_id: string | null }
-    | { action: 'status'; status: ThingStatus }
+    | { action: 'status'; status: ThingStatus; inside?: boolean }
     | { action: 'class'; class_id: string }
     | { action: 'delete'; children: 'move_to_parent' },
   verb: string,

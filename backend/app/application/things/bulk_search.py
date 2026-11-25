@@ -33,6 +33,7 @@ from app.contracts.bulk import (
     ThingSearchBulkIn,
     ThingSearchClassIn,
     ThingSearchDeleteIn,
+    ThingSearchIn,
     ThingSearchMoveIn,
     ThingSearchStatusIn,
 )
@@ -42,10 +43,21 @@ from app.ports.persistence import UnitOfWorkFactory
 from db.models import Thing
 
 
+async def found_ids(
+    search: ThingSearchIn, exclude_ids: list[UUID], workspace_id: UUID, db: AsyncSession
+) -> list[UUID]:
+    """The ids a search less ``exclude_ids`` finds, as an action by search
+    takes them; more than one may change is refused as the action is."""
+
+    found = await _found(search, exclude_ids, workspace_id, db)
+    if len(found) > BULK_SEARCH_MAX:
+        raise errors.bulk_too_many(len(found), BULK_SEARCH_MAX)
+    return [thing_id for thing_id, _name in found]
+
+
 async def _found(
-    payload: ThingSearchBulkIn, workspace_id: UUID, db: AsyncSession
+    search: ThingSearchIn, exclude_ids: list[UUID], workspace_id: UUID, db: AsyncSession
 ) -> list[tuple[UUID, str]]:
-    search = payload.search
     statement, _ = await queries.searched(
         select(Thing.id, Thing.name),
         db,
@@ -60,8 +72,8 @@ async def _found(
         class_id=search.class_id,
         slotted=search.slotted,
     )
-    if payload.exclude_ids:
-        statement = statement.where(Thing.id.not_in(payload.exclude_ids))
+    if exclude_ids:
+        statement = statement.where(Thing.id.not_in(exclude_ids))
     rows = (await db.execute(statement.order_by(Thing.name, Thing.id))).all()
     return [(row[0], row[1]) for row in rows]
 
@@ -102,7 +114,7 @@ async def run(
         if isinstance(payload, ThingSearchClassIn):
             cls = await class_links.owned_class(db, workspace_id, payload.class_id)
 
-        found = await _found(payload, workspace_id, db)
+        found = await _found(payload.search, payload.exclude_ids, workspace_id, db)
         if len(found) > BULK_SEARCH_MAX:
             raise errors.bulk_too_many(len(found), BULK_SEARCH_MAX)
         if len(found) != payload.count:
@@ -118,7 +130,9 @@ async def run(
         if isinstance(payload, ThingSearchMoveIn):
             changed = await set_based.move(db, workspace, ids, parent)
         elif isinstance(payload, ThingSearchStatusIn):
-            changed = await set_based.set_status(db, workspace, ids, payload.status.value)
+            changed = await set_based.set_status(
+                db, workspace, ids, payload.status.value, inside=payload.inside
+            )
         elif isinstance(payload, ThingSearchClassIn):
             changed = await set_based.apply_class(db, workspace, ids, cls)
         else:

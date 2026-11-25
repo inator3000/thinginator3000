@@ -84,6 +84,7 @@ import type {
   ThingDeleted,
   ThingDocument,
   ThingBulkInput,
+  ThingSearch,
   ThingSearchBulkInput,
   ThingEventPage,
   ThingImport,
@@ -291,6 +292,12 @@ export const api = {
       json: { thing_ids: thingIds },
     }),
   clearScanSession: () => request<void>('/scan-session', { method: 'DELETE' }),
+  /** The same count over what a search finds less `exclude_ids` (an action by search). */
+  insideCountBySearch: (search: ThingSearch, excludeIds: string[], status: ThingStatus) =>
+    request<ThingsInside>('/things:inside', {
+      method: 'POST',
+      json: { search, exclude_ids: excludeIds, status },
+    }),
   /**
    * One action over every Thing the search finds but `exclude_ids`, all
    * together; 409 thing.bulk_count_changed (`params.count`) when it finds

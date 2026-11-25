@@ -150,23 +150,58 @@ def _first(refusals: Iterable[Refused]) -> Refused | None:
 
 
 async def set_status(
-    db: AsyncSession, workspace: OperationContext, ids: Sequence[UUID], status: str
+    db: AsyncSession,
+    workspace: OperationContext,
+    ids: Sequence[UUID],
+    status: str,
+    *,
+    inside: bool = False,
 ) -> Changed:
     """``PATCH /things/{id}`` ``{"status": …}`` for each: a Thing of another
     status changes and records ``status_changed``; one of it already is left
-    as it is (and counted done, as the single route answers it)."""
+    as it is (and counted done, as the single route answers it).
 
-    rows = await _rows(db, workspace.workspace_id, ids, Thing.status)
+    ``inside`` (``status_inside``): every Thing they hold, at any depth and
+    not one of them, takes the status too, recording the nearest of them that
+    holds it as its ``container``; one of the status already is left alone."""
+
+    workspace_id = workspace.workspace_id
+    rows = await _rows(db, workspace_id, ids, Thing.status)
     changing = {thing_id: row.status for thing_id, row in rows.items() if row.status != status}
+    entries: list[Entry] = [
+        (thing_id, "status_changed", {"from": old, "to": status})
+        for thing_id, old in changing.items()
+    ]
+    if inside:
+        walk = tree.descendants_cte(workspace_id, ids)
+        held = list(
+            await db.execute(
+                select(Thing.id, Thing.parent_id, Thing.status)
+                .where(
+                    Thing.workspace_id == workspace_id,
+                    Thing.id.in_(select(walk.c.id)),
+                    Thing.id.not_in(ids),
+                )
+                .with_for_update(of=Thing)
+            )
+        )
+        parent_of = {row.id: row.parent_id for row in held}
+
+        def container(thing_id: UUID) -> UUID:
+            holder = parent_of[thing_id]
+            while holder not in rows:
+                holder = parent_of[holder]
+            return holder
+
+        marking = {row.id: (row.status, container(row.id)) for row in held if row.status != status}
+        refs = await _refs(db, workspace_id, {holder for _old, holder in marking.values()})
+        for thing_id, (old, holder) in marking.items():
+            entries.append(
+                (thing_id, "status_changed", {"from": old, "to": status, "container": refs[holder]})
+            )
+            changing[thing_id] = old
     await touch(db, workspace, changing, status=status)
-    await add_events(
-        db,
-        workspace,
-        [
-            (thing_id, "status_changed", {"from": old, "to": status})
-            for thing_id, old in changing.items()
-        ],
-    )
+    await add_events(db, workspace, entries)
     return Changed(done=len(rows), unchanged=0)
 
 

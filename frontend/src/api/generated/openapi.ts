@@ -2909,6 +2909,8 @@ export interface paths {
          *     ``PATCH /things/{id}`` with ``status_inside`` or a bulk status with
          *     ``inside``. A POST, as a status change is asked by those who may make it
          *     (owners and editors); an id the workspace does not have holds nothing.
+         *     With ``search`` (and ``exclude_ids``) instead of ``ids``: the Things that
+         *     search finds, as ``POST /things:bulk-search`` takes them.
          */
         post: operations["count_inside_api_things_inside_post"];
         delete?: never;
@@ -7024,7 +7026,10 @@ export interface components {
         };
         /**
          * ThingSearchStatusIn
-         * @description Every Thing found to one status.
+         * @description Every Thing found to one status. ``inside``: what they hold, at any
+         *     depth and not found themselves, takes it too, each naming the nearest
+         *     Thing found that holds it (``PATCH``'s ``status_inside``); ``POST
+         *     /things:inside`` with the search counts them.
          */
         ThingSearchStatusIn: {
             /**
@@ -7036,6 +7041,11 @@ export interface components {
             count: number;
             /** Exclude Ids */
             exclude_ids?: string[];
+            /**
+             * Inside
+             * @default false
+             */
+            inside?: boolean;
             search: components["schemas"]["ThingSearchIn"];
             status: components["schemas"]["ThingStatus"];
         };
@@ -7175,6 +7185,17 @@ export interface components {
             hide_outside_names?: boolean;
             /** Ids */
             ids: string[];
+        };
+        /**
+         * ThingsInsideBySearchIn
+         * @description The Things a status change by search names (``POST /things:inside``):
+         *     what the search finds less ``exclude_ids``, as the action takes them.
+         */
+        ThingsInsideBySearchIn: {
+            /** Exclude Ids */
+            exclude_ids?: string[];
+            search: components["schemas"]["ThingSearchIn"];
+            status: components["schemas"]["ThingStatus"];
         };
         /**
          * ThingsInsideIn
@@ -31486,7 +31507,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ThingsInsideIn"];
+                "application/json": components["schemas"]["ThingsInsideIn"] | components["schemas"]["ThingsInsideBySearchIn"];
             };
         };
         responses: {
@@ -31499,7 +31520,7 @@ export interface operations {
                     "application/json": components["schemas"]["ThingsInsideOut"];
                 };
             };
-            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            /** @description Application error: thing.bulk_too_many, thing.filter_conflict; The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -31508,7 +31529,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "workspace_id_invalid" | "workspace_required";
+                            code: "thing.bulk_too_many" | "thing.filter_conflict" | "workspace_id_invalid" | "workspace_required";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

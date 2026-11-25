@@ -11348,7 +11348,7 @@
       },
       "ThingSearchStatusIn": {
         "additionalProperties": false,
-        "description": "Every Thing found to one status.",
+        "description": "Every Thing found to one status. ``inside``: what they hold, at any\ndepth and not found themselves, takes it too, each naming the nearest\nThing found that holds it (``PATCH``'s ``status_inside``); ``POST\n/things:inside`` with the search counts them.",
         "properties": {
           "action": {
             "const": "status",
@@ -11369,6 +11369,11 @@
             "maxItems": 1000,
             "title": "Exclude Ids",
             "type": "array"
+          },
+          "inside": {
+            "default": false,
+            "title": "Inside",
+            "type": "boolean"
           },
           "search": {
             "$ref": "#/components/schemas/ThingSearchIn"
@@ -11801,6 +11806,33 @@
           "ids"
         ],
         "title": "ThingsExportIn",
+        "type": "object"
+      },
+      "ThingsInsideBySearchIn": {
+        "additionalProperties": false,
+        "description": "The Things a status change by search names (``POST /things:inside``):\nwhat the search finds less ``exclude_ids``, as the action takes them.",
+        "properties": {
+          "exclude_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Exclude Ids",
+            "type": "array"
+          },
+          "search": {
+            "$ref": "#/components/schemas/ThingSearchIn"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ThingStatus"
+          }
+        },
+        "required": [
+          "search",
+          "status"
+        ],
+        "title": "ThingsInsideBySearchIn",
         "type": "object"
       },
       "ThingsInsideIn": {
@@ -81686,7 +81718,7 @@
     },
     "/api/things:inside": {
       "post": {
-        "description": "How many Things inside those named (at any depth, not named themselves)\nare not ``status`` yet: what \"Also mark the N things inside\" counts before\n``PATCH /things/{id}`` with ``status_inside`` or a bulk status with\n``inside``. A POST, as a status change is asked by those who may make it\n(owners and editors); an id the workspace does not have holds nothing.",
+        "description": "How many Things inside those named (at any depth, not named themselves)\nare not ``status`` yet: what \"Also mark the N things inside\" counts before\n``PATCH /things/{id}`` with ``status_inside`` or a bulk status with\n``inside``. A POST, as a status change is asked by those who may make it\n(owners and editors); an id the workspace does not have holds nothing.\nWith ``search`` (and ``exclude_ids``) instead of ``ids``: the Things that\nsearch finds, as ``POST /things:bulk-search`` takes them.",
         "operationId": "count_inside_api_things_inside_post",
         "parameters": [
           {
@@ -81710,7 +81742,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/ThingsInsideIn"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ThingsInsideIn"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ThingsInsideBySearchIn"
+                  }
+                ],
+                "title": "Payload"
               }
             }
           },
@@ -81737,6 +81777,8 @@
                       "properties": {
                         "code": {
                           "enum": [
+                            "thing.bulk_too_many",
+                            "thing.filter_conflict",
                             "workspace_id_invalid",
                             "workspace_required"
                           ],
@@ -81782,7 +81824,7 @@
                 }
               }
             },
-            "description": "The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces"
+            "description": "Application error: thing.bulk_too_many, thing.filter_conflict; The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required)"
           },
           "401": {
             "content": {

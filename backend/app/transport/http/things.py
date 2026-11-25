@@ -26,6 +26,7 @@ from app.contracts.bulk import (
     BulkSearchOut,
     ThingBulkIn,
     ThingSearchBulkIn,
+    ThingsInsideBySearchIn,
     ThingsInsideIn,
     ThingsInsideOut,
 )
@@ -221,9 +222,13 @@ async def bulk_things(
     )
 
 
-@router.post("/things:inside", response_model=ThingsInsideOut)
+@router.post(
+    "/things:inside",
+    response_model=ThingsInsideOut,
+    responses=error_responses(errors.BULK_TOO_MANY, errors.QUERY_INVALID, errors.FILTER_CONFLICT),
+)
 async def count_inside(
-    payload: ThingsInsideIn,
+    payload: ThingsInsideIn | ThingsInsideBySearchIn,
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ):
@@ -231,11 +236,17 @@ async def count_inside(
     are not ``status`` yet: what "Also mark the N things inside" counts before
     ``PATCH /things/{id}`` with ``status_inside`` or a bulk status with
     ``inside``. A POST, as a status change is asked by those who may make it
-    (owners and editors); an id the workspace does not have holds nothing."""
+    (owners and editors); an id the workspace does not have holds nothing.
+    With ``search`` (and ``exclude_ids``) instead of ``ids``: the Things that
+    search finds, as ``POST /things:bulk-search`` takes them."""
 
-    return ThingsInsideOut(
-        count=await queries.inside_count(payload.ids, payload.status, workspace, db)
-    )
+    if isinstance(payload, ThingsInsideBySearchIn):
+        named = await bulk_search.found_ids(
+            payload.search, payload.exclude_ids, workspace.workspace_id, db
+        )
+    else:
+        named = payload.ids
+    return ThingsInsideOut(count=await queries.inside_count(named, payload.status, workspace, db))
 
 
 @router.post(

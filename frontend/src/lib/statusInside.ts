@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import { api } from '../api/client'
-import type { ThingStatus } from '../api/contracts'
+import type { ThingSearch, ThingStatus } from '../api/contracts'
 import { BULK_MAX } from './bulk'
 import { STATUS_LABELS } from './things'
 
@@ -39,9 +39,26 @@ export function useInsideCount() {
       return 0
     }
   }
+  /** The same over what a search finds but `excludeIds` ("Select all 312"). */
+  async function askBySearch(
+    search: ThingSearch,
+    excludeIds: readonly string[],
+    status: ThingStatus,
+  ): Promise<number> {
+    const mine = ++asked
+    count.value = 0
+    try {
+      const total = (await api.insideCountBySearch(search, [...excludeIds], status)).count
+      if (mine !== asked) return 0
+      count.value = total
+      return total
+    } catch {
+      return 0
+    }
+  }
   function forget() {
     asked += 1
     count.value = 0
   }
-  return { count, ask, forget }
+  return { count, ask, askBySearch, forget }
 }

@@ -151,9 +151,22 @@ class ThingSearchMoveIn(_BySearch):
 
 
 class ThingSearchStatusIn(_BySearch):
-    """Every Thing found to one status."""
+    """Every Thing found to one status. ``inside``: what they hold, at any
+    depth and not found themselves, takes it too, each naming the nearest
+    Thing found that holds it (``PATCH``'s ``status_inside``); ``POST
+    /things:inside`` with the search counts them."""
 
     action: Literal["status"]
+    status: ThingStatus
+    inside: bool = False
+
+
+class ThingsInsideBySearchIn(StrictRequestModel):
+    """The Things a status change by search names (``POST /things:inside``):
+    what the search finds less ``exclude_ids``, as the action takes them."""
+
+    search: ThingSearchIn
+    exclude_ids: ExcludeIds = Field(default_factory=list)
     status: ThingStatus
 
 
