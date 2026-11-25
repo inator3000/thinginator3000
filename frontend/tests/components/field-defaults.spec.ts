@@ -171,12 +171,15 @@ describe('Duplicate field', () => {
 
     // The original deleted: its copies follow nothing and start empty.
     await menu(0, 'Delete field')
-    expect(list.value.map((field) => [field.name, field.follows, field.copyValues])).toEqual([
-      ['Height (copy 2)', null, false],
-      ['Height (copy)', null, false],
-      ['Colour', null, false],
+    expect(
+      list.value.map((field) => [field.name, field.follows, field.copyFrom, field.copyValues]),
+    ).toEqual([
+      ['Height (copy 2)', null, null, false],
+      ['Height (copy)', null, null, false],
+      ['Colour', null, null, false],
     ])
     expect(document.body.textContent).not.toContain('Follows Box → Height')
+    expect(document.body.textContent).not.toContain('Copy values from Box → Height')
   })
 
   it('copies a slot, or a field not saved yet, without a source', () => {

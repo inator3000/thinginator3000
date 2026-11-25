@@ -500,3 +500,73 @@ async def test_sources_are_checked_against_the_class_as_it_is_saved(api_database
         },
     )
     assert saved["fields"][-1]["follows"]["field_id"] == height["id"]
+
+
+async def test_a_follower_the_save_deletes_does_not_hold_its_sources_type(
+    api_database,
+) -> None:
+    """A copy kept holds its source's type; deleting the copy and retyping the
+    source in one save is allowed, as the save leaves nothing following it."""
+
+    alice = await member(api_database, "alice")
+    crate = await alice.ok(
+        "POST", "/api/classes", {"name": "Crate", "fields": [{"name": "Width", "type": "number"}]}
+    )
+    path = f"/api/classes/{crate['id']}"
+    width = crate["fields"][0]
+    crate = await alice.edit_class_ok(
+        path,
+        {
+            "name": "Crate",
+            "fields": [
+                _spec(width),
+                {
+                    "name": "Width (copy)",
+                    "type": "number",
+                    "follows": {"field_id": width["id"], "column": None},
+                },
+            ],
+        },
+    )
+    width, copy = crate["fields"]
+    status, body, _ = await alice.edit_class(
+        path, {"name": "Crate", "fields": [_spec(width, type="text", unit=None), _spec(copy)]}
+    )
+    assert status == 422 and body["detail"]["code"] == "class.field_source_invalid", body
+
+    saved = await alice.edit_class_ok(
+        path, {"name": "Crate", "fields": [_spec(width, type="text", unit=None)]}
+    )
+    assert [(f["name"], f["type"]) for f in saved["fields"]] == [("Width", "text")]
+
+
+async def test_a_built_in_blocks_field_the_save_deletes_is_no_source(api_database) -> None:
+    """Details' custom field duplicated, then the original deleted before Save."""
+
+    alice = await member(api_database, "alice")
+    path = "/api/classes/builtin/details"
+    out = await alice.edit_class_ok(
+        path, {"hidden_fields": [], "fields": [{"name": "Firmware", "type": "text"}]}
+    )
+    firmware = out["custom_fields"][0]["id"]
+    status, body, _ = await alice.edit_class(
+        path,
+        {
+            "hidden_fields": [],
+            "fields": [
+                {
+                    "name": "Firmware (copy)",
+                    "type": "text",
+                    "follows": {"field_id": firmware, "column": None},
+                }
+            ],
+        },
+    )
+    assert status == 422 and body["detail"]["code"] == "class.field_source_invalid", body
+    assert body["detail"]["params"]["reason"] == "no such field", body
+    assert [f["name"] for f in (await _builtin_details(alice))["custom_fields"]] == ["Firmware"]
+
+
+async def _builtin_details(alice) -> dict:
+    items = (await alice.ok("GET", "/api/classes/builtin"))["items"]
+    return next(item for item in items if item["key"] == "details")
