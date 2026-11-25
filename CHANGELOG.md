@@ -457,6 +457,15 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   suggestions read (docs/thing-query.md lists them). Under "Warranty
   until", +1y / +2y / +3y count calendar years from "Bought on" (29 February
   lands on 28 February), or from today without it.
+- **The date fields' calendar** (Bought on, Warranty until, maintenance
+  dates). Today has a ring in the brand colour and a bold number, so the
+  picked day is the only filled one. Its number is dark on the orange.
+  Clicking the heading goes up to the year's months, then to the decade's
+  years, as the Windows calendar does. Escape goes back down a level. Moving
+  between levels zooms, and the arrows slide the page; with reduced motion
+  both are instant. The neighbouring months' days are dimmer. The keyboard
+  focus ring is neutral, so it cannot be confused with today's ring
+  (UI kit 2.16.0).
 - **The Classes page.** One search finds classes by name, description and
   field names, the built-in classes' too (any case, accents ignored). The
   built-in classes are a folded group after the custom ones instead of a
