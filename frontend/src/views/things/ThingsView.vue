@@ -15,16 +15,20 @@ import {
   Button,
   Card,
   CardContent,
+  Checkbox,
   ColumnPicker,
   ComboBox,
+  DateInput,
   EmptyState,
   FilterField,
   FilterToolbar,
+  FormGrid,
   firstQueryValue,
   IK_MOBILE_BREAKPOINT,
   Icon,
   InlineNotice,
   Loading,
+  NumberInput,
   PageAction,
   PageHeader,
   PageShell,
@@ -93,6 +97,16 @@ import {
   withQueryTerm,
 } from '../../lib/thingQuery'
 import { addPrefill, holderPath, holderSearch } from '../../lib/addPrefill'
+import {
+  type MaintenanceShown,
+  type QueryRange,
+  queryFlag,
+  queryMaintenance,
+  queryRange,
+  withQueryFlag,
+  withQueryMaintenance,
+  withQueryRange,
+} from '../../lib/queryFilters'
 import { type ThingsState, withFilters } from '../../lib/lists'
 import {
   type ClassColumns,
@@ -435,9 +449,67 @@ const placesOptions: SelectOption<PlacesShown>[] = [
   { value: 'only', label: 'Only places' },
 ]
 const placesShown = computed(() => queryPlaces(sentQuery.value))
+// The other `is:` terms go with the pick (`is:any` among them); Incomplete stays.
 function pickPlaces(value: PlacesShown) {
-  const next = withQueryPlaces(withQueryTerm(query.value, 'is', null), value)
-  query.value = value ? next : cleared(next, 'is')
+  const keep = queryFlag(query.value, 'is', 'incomplete')
+  const rest = withQueryFlag(withQueryTerm(query.value, 'is', null), 'is', 'incomplete', keep)
+  query.value = letGo(withQueryPlaces(rest, value), 'is')
+}
+// A filter turned off: a term of the default search on its key goes too
+// (`key:any`), unless what is typed still says something of the key, which
+// already takes the default's place.
+function letGo(text: string, key: string): string {
+  return keysAbout(text, vocabulary.value).has(key) ? text : cleared(text, key)
+}
+// The Filters panel's other keys, each its own top-level term of the query as
+// the class, status and tag are: Incomplete (`is:incomplete`), Has photo
+// (`has:photo`), Maintenance, and From/To for Price and the four dates.
+const incomplete = computed(() => queryFlag(sentQuery.value, 'is', 'incomplete'))
+// `is:` is one key: typed, is:incomplete lets the default search's -is:place
+// go. The Places filter keeps what it showed, either way.
+function pickIncomplete(on: boolean) {
+  const places = placesShown.value
+  const next = withQueryFlag(withQueryFlag(query.value, 'is', 'any', false), 'is', 'incomplete', on)
+  query.value = letGo(withQueryPlaces(next, places), 'is')
+}
+const hasPhoto = computed(() => queryFlag(sentQuery.value, 'has', 'photo'))
+function pickPhoto(on: boolean) {
+  query.value = letGo(withQueryFlag(query.value, 'has', 'photo', on), 'has')
+}
+const maintenanceOptions: SelectOption<MaintenanceShown>[] = [
+  { value: '', label: 'Any' },
+  { value: 'planned', label: 'Planned' },
+  { value: 'due', label: 'Due in 30 days' },
+  { value: 'overdue', label: 'Overdue' },
+  { value: 'none', label: 'None planned' },
+]
+const maintenance = computed(() => queryMaintenance(sentQuery.value))
+function pickMaintenance(value: MaintenanceShown) {
+  query.value = letGo(withQueryMaintenance(query.value, value), 'maintenance')
+}
+const RANGE_FILTERS = [
+  { key: 'price', label: 'Price' },
+  { key: 'bought', label: 'Bought' },
+  { key: 'warranty', label: 'Warranty' },
+  { key: 'added', label: 'Added' },
+  { key: 'changed', label: 'Changed' },
+] as const
+type RangeKey = (typeof RANGE_FILTERS)[number]['key']
+const DATE_FILTERS = RANGE_FILTERS.filter((one) => one.key !== 'price')
+const ranges = computed(
+  () =>
+    Object.fromEntries(
+      RANGE_FILTERS.map(({ key }) => [key, queryRange(sentQuery.value, key)]),
+    ) as Record<RangeKey, QueryRange>,
+)
+// One end picked keeps the other the panel shows: one term says both.
+function pickRange(key: RangeKey, side: keyof QueryRange, value: string | number | null) {
+  const range = { ...ranges.value[key], [side]: value === null ? '' : String(value) }
+  query.value = letGo(withQueryRange(query.value, key, range), key)
+}
+const priceEnd = (side: keyof QueryRange) => {
+  const value = ranges.value.price[side]
+  return value ? Number(value) : null
 }
 const placeOptions = ref<{ value: string; label: string }[]>([{ value: '', label: 'Everywhere' }])
 const placeNames = ref(new Map<string, string>())
@@ -524,15 +596,25 @@ const knownClass = computed(() =>
 )
 const activeFilters = computed(
   () =>
-    [status.value, placePicked.value, tag.value, knownClass.value, placesShown.value].filter(
-      Boolean,
-    ).length,
+    [
+      status.value,
+      placePicked.value,
+      tag.value,
+      knownClass.value,
+      placesShown.value,
+      incomplete.value,
+      hasPhoto.value,
+      maintenance.value,
+      ...RANGE_FILTERS.map(({ key }) => ranges.value[key].from || ranges.value[key].to),
+    ].filter(Boolean).length,
 )
 // Back to the default search's filters, or none without it.
 function resetFilters() {
   place.value = ''
   let next = query.value
   for (const key of ['class', 'status', 'tag', 'place']) next = withQueryTerm(next, key, null)
+  for (const { key } of RANGE_FILTERS) next = withQueryRange(next, key, { from: '', to: '' })
+  next = withQueryMaintenance(withQueryFlag(next, 'has', 'photo', false), '')
   query.value = withQueryPlaces(withQueryTerm(next, 'is', null), '')
 }
 
@@ -1116,6 +1198,67 @@ onMounted(() => {
                 aria-label="Tag"
                 @update:model-value="pickTag(pickedValue($event))"
               />
+            </FilterField>
+            <FilterField label="Only" group>
+              <Checkbox
+                :model-value="incomplete"
+                aria-label="Incomplete"
+                description="A class misses a required field or a slot"
+                @update:model-value="pickIncomplete($event)"
+                >Incomplete</Checkbox
+              >
+              <Checkbox
+                :model-value="hasPhoto"
+                aria-label="Has photo"
+                @update:model-value="pickPhoto($event)"
+                >Has photo</Checkbox
+              >
+            </FilterField>
+            <FilterField label="Maintenance">
+              <Select
+                :model-value="maintenance"
+                :options="maintenanceOptions"
+                aria-label="Maintenance"
+                @update:model-value="pickMaintenance($event ?? '')"
+              />
+            </FilterField>
+            <FilterField label="Price" group>
+              <FormGrid>
+                <NumberInput
+                  :model-value="priceEnd('from')"
+                  :min="0"
+                  placeholder="From"
+                  aria-label="Price from"
+                  @update:model-value="pickRange('price', 'from', $event)"
+                />
+                <NumberInput
+                  :model-value="priceEnd('to')"
+                  :min="0"
+                  placeholder="To"
+                  aria-label="Price to"
+                  @update:model-value="pickRange('price', 'to', $event)"
+                />
+              </FormGrid>
+            </FilterField>
+            <!-- Two dates side by side fill the panel's line: no × beside each (Reset,
+               or the date's own keys, clear one). -->
+            <FilterField v-for="one in DATE_FILTERS" :key="one.key" :label="one.label" group>
+              <FormGrid>
+                <DateInput
+                  :model-value="ranges[one.key].from || null"
+                  :max="ranges[one.key].to || undefined"
+                  placeholder="From"
+                  :aria-label="`${one.label} from`"
+                  @update:model-value="pickRange(one.key, 'from', $event)"
+                />
+                <DateInput
+                  :model-value="ranges[one.key].to || null"
+                  :min="ranges[one.key].from || undefined"
+                  placeholder="To"
+                  :aria-label="`${one.label} to`"
+                  @update:model-value="pickRange(one.key, 'to', $event)"
+                />
+              </FormGrid>
             </FilterField>
             <!-- A desktop's line holds them all; on a phone they are the second
                line, the view as its icons alone so the two fit it. -->

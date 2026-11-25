@@ -813,7 +813,7 @@ function sortOffers(
   ]
 }
 
-interface KeyTerm {
+export interface KeyTerm {
   op: string
   /** As typed, quotes and all. */
   raw: string
@@ -828,7 +828,12 @@ function unquote(value: string): string {
 /** The `<key>:` and `<key>=` terms that stand on their own at the top level:
  * not in a group, not one side of an OR, and not negated (`negated`: negated
  * by one `-`, which the term's span then takes in). */
-function topTerms(text: string, key: string, negated = false): KeyTerm[] {
+export function topTerms(
+  text: string,
+  key: string,
+  negated = false,
+  ops: readonly string[] = [':', '='],
+): KeyTerm[] {
   const tokens = tokenize(text).filter((token) => token.kind !== 'space')
   const piece = (index: number) => {
     const token = tokens[index]
@@ -846,10 +851,12 @@ function topTerms(text: string, key: string, negated = false): KeyTerm[] {
     if (token.kind === 'logic' && piece(index) === '(') depth += 1
     if (token.kind === 'logic' && piece(index) === ')') depth -= 1
     if (depth !== 0 || token.kind !== 'key' || piece(index).toLowerCase() !== key) return
+    // The field half of `class.field` is no key of its own (`details.bought` is not `bought`).
+    if (tokens[index - 1]?.kind === 'dot') return
     const op = tokens[index + 1]
     const value = tokens[index + 2]
     if (!op || op.kind !== 'op' || !value || value.kind !== 'value') return
-    if (![':', '='].includes(piece(index + 1))) return
+    if (!ops.includes(piece(index + 1))) return
     const first = negated ? index - 1 : index
     if (negated && (!minus(index) || minus(index - 1))) return
     const before = tokens[first - 1]
@@ -862,7 +869,7 @@ function topTerms(text: string, key: string, negated = false): KeyTerm[] {
 }
 
 /** `text` without `terms`, its spaces closed up. */
-function withoutTerms(text: string, terms: readonly KeyTerm[]): string {
+export function withoutTerms(text: string, terms: readonly KeyTerm[]): string {
   let out = text
   // Back to front, so each term's indices still hold.
   for (const found of [...terms].sort((a, b) => b.start - a.start))
