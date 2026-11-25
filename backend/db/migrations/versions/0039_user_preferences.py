@@ -1,7 +1,7 @@
 """user preferences: how each account wants dates and times written
 
-Revision ID: 0038_user_preferences
-Revises: 0037_encrypted_ntfy_tokens
+Revision ID: 0039_user_preferences
+Revises: 0038_layout_tree_term
 Create Date: 2026-11-25 05:00:00.000000
 
 One new table, nothing written (backend-kit ``preferences``):
@@ -24,8 +24,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0038_user_preferences"
-down_revision: Union[str, Sequence[str], None] = "0037_encrypted_ntfy_tokens"
+revision: str = "0039_user_preferences"
+down_revision: Union[str, Sequence[str], None] = "0038_layout_tree_term"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
