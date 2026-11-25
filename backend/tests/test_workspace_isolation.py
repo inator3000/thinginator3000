@@ -145,6 +145,7 @@ NO_ID_ROUTES = {
     "PUT /api/account/maintenance-digest": "the caller's own digest setting: no id",
     "PUT /api/auth/avatar": "the caller's own picture (backend-kit avatars): no id",
     "DELETE /api/auth/avatar": "the caller's own picture (backend-kit avatars): no id",
+    "PATCH /api/auth/preferences": "the caller's own date and time preferences (backend-kit preferences): no id",
     "PUT /api/notifications/preferences": (
         "the caller's own events, channels, quiet hours and ntfy topic (backend-kit): no id"
     ),

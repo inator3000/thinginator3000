@@ -28,6 +28,7 @@ ACCOUNT_ROUTES = [
     ),
     ("POST", "/api/notifications/ntfy/test", None),
     ("DELETE", "/api/auth/avatar", None),
+    ("PATCH", "/api/auth/preferences", {"date_format": "iso"}),
 ]
 
 

@@ -19,6 +19,7 @@ from inator_backend_kit.notifications import Channel, DeliveryWorker, Notifier
 from app.application.maintenance import digest
 from app.application.maintenance.notices import EVENTS
 from app.infrastructure.notifications import TABLES
+from db.models import UserPreferences
 from tests.test_workspaces_api import joined
 from tests.things_support import member
 
@@ -43,7 +44,9 @@ class FakeSender:
 
 
 def _notifier() -> Notifier:
-    return Notifier(EVENTS, TABLES, available=(Channel.INBOX, Channel.PUSH))
+    return Notifier(
+        EVENTS, TABLES, available=(Channel.INBOX, Channel.PUSH), preferences_model=UserPreferences
+    )
 
 
 async def _look(database, sender: FakeSender, at: datetime = NOW) -> None:
@@ -79,7 +82,8 @@ async def test_due_and_overdue_entries_reach_the_inbox_once_without_any_setting(
     # A week back at most; the digest is push-only and off: no push, no row.
     assert set(by_title) == {"Oil · Car", "Tyres · Car"}
     assert by_title["Oil · Car"]["body"] == "Due today"
-    assert by_title["Tyres · Car"]["body"] == "Overdue since 14 Nov"
+    # The day in the account's date format: Auto without a browser's locale is Named.
+    assert by_title["Tyres · Car"]["body"] == "Overdue since 14 Nov 2026"
     url = urlsplit(by_title["Oil · Car"]["url"])
     workspace = (await alice.ok("GET", "/api/workspaces"))["default_workspace_id"]
     assert (url.path, parse_qs(url.query)) == (f"/things/{car['id']}", {"workspace": [workspace]})
@@ -242,3 +246,34 @@ async def test_a_topic_inside_the_servers_network_is_refused(api_database) -> No
         status, body, _ = await alice.call("PUT", f"{INBOX}/preferences", {"ntfy": {"url": url}})
         assert (status, body["detail"]["code"]) == (400, "notification.invalid_ntfy"), url
     assert (await alice.ok("GET", f"{INBOX}/preferences"))["ntfy"]["url"] is None
+
+
+async def test_an_overdue_day_is_written_in_each_accounts_date_format(api_database) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    for person, date_format in ((alice, "dotted"), (bob, "iso")):
+        car = await person.thing("Car")
+        await _due(person, car, "Tyres", "2026-11-14")
+        await person.ok("PATCH", "/api/auth/preferences", {"date_format": date_format})
+
+    await _look(api_database, FakeSender())
+
+    assert [item["body"] for item in (await alice.ok("GET", INBOX))["items"]] == [
+        "Overdue since 14.11.2026"
+    ]
+    assert [item["body"] for item in (await bob.ok("GET", INBOX))["items"]] == [
+        "Overdue since 2026-11-14"
+    ]
+
+
+async def test_braces_in_a_things_or_an_entrys_name_are_written_as_they_are(api_database) -> None:
+    alice = await member(api_database, "alice")
+    car = await alice.thing("Car {2}")
+    await _due(alice, car, "Tyres } {due:date}", "2026-11-14")
+
+    await _look(api_database, FakeSender())
+
+    items = (await alice.ok("GET", INBOX))["items"]
+    assert [(item["title"], item["body"]) for item in items] == [
+        ("Tyres } {due:date} · Car {2}", "Overdue since 14 Nov 2026")
+    ]
