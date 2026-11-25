@@ -720,6 +720,60 @@ describe('Scan several', () => {
     }
   })
 
+  it('a read asked while a slow Remove runs does not bring the Thing back', async () => {
+    vi.useFakeTimers({ toFake: TIMERS })
+    try {
+      await open()
+      several()
+      await typeAndFind('41')
+      await typeAndFind('42')
+      await vi.waitFor(() => expect(picked()).toEqual(['Box 42', 'Box 41']))
+      // The Remove hangs on a slow network; the server has not done it yet.
+      let removed: () => void = () => {}
+      api.removeFromScanSession.mockImplementationOnce(
+        (id: string) =>
+          new Promise((resolve) => {
+            removed = () => {
+              server.items = server.items.filter((one) => one.id !== id)
+              resolve({
+                items: server.items.map((one) => ({
+                  thing: one,
+                  added_at: '2026-11-25T10:00:00Z',
+                })),
+                expires_at: '2026-11-26T10:00:00Z',
+              })
+            }
+          }),
+      )
+      // A poll asked meanwhile answers what the server held then, after the Remove.
+      let answer: () => void = () => {}
+      api.scanSession.mockImplementationOnce(() => {
+        const then = server.items.map((one) => ({ thing: one, added_at: '2026-11-25T10:00:00Z' }))
+        return new Promise((resolve) => {
+          answer = () => resolve({ items: then, expires_at: '2026-11-26T10:00:00Z' })
+        })
+      })
+      selectionCard()!
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="Remove “Box 41” from the selection"]',
+        )!
+        .click()
+      await flushPromises()
+      vi.advanceTimersByTime(5000)
+      await flushPromises()
+      removed()
+      await flushPromises()
+      answer()
+      for (let turn = 0; turn < 3; turn += 1) await flushPromises()
+      expect(picked()).toEqual(['Box 42'])
+      vi.advanceTimersByTime(5000)
+      await flushPromises()
+      expect(picked()).toEqual(['Box 42'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a selection that is full says how many it holds', async () => {
     api.addToScanSession.mockRejectedValue(
       new ApiError(
