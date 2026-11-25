@@ -81,10 +81,13 @@ const homeDetail = {
 }
 
 let wrapper: ReturnType<typeof mount> | null = null
+// What GET /api/tokens answers (backend-kit's ApiTokenOut list).
+let tokenList: unknown[] = []
 
 afterEach(() => {
   wrapper?.unmount()
   wrapper = null
+  tokenList = []
   sessionStorage.clear()
   document.body.innerHTML = ''
 })
@@ -93,7 +96,8 @@ async function openAt(path: string) {
   mocks.fetcher.mockImplementation(async (input: unknown) => {
     const url = new URL(input instanceof Request ? input.url : String(input), location.href)
     if (url.pathname === `/api/workspaces/${home.id}`) return Response.json(homeDetail)
-    if (url.pathname === '/api/tokens' || url.pathname === '/api/invites') return Response.json([])
+    if (url.pathname === '/api/tokens') return Response.json(tokenList)
+    if (url.pathname === '/api/invites') return Response.json([])
     return new Response(null, { status: 404 })
   })
   setActivePinia(createPinia())
@@ -236,6 +240,41 @@ describe('Settings on a desktop', () => {
 
     const other = await removeFor('asuka')
     expect(other?.disabled).toBe(false)
+  })
+
+  it('says when an API token expires and was last used: the moment, and how far it is', async () => {
+    await page.viewport(1280, 800)
+    const now = Date.now()
+    const DAY = 86_400_000
+    tokenList = [
+      {
+        id: '019f71aa-0000-7000-8000-0000000000t1',
+        name: 'backup server',
+        prefix: 'tk_',
+        last4: 'a1b2',
+        created: new Date(now - 30 * DAY).toISOString(),
+        last_used: new Date(now - 2 * 3_600_000).toISOString(),
+        expires: new Date(now + 29 * DAY).toISOString(),
+        status: 'active',
+        workspace_id: home.id,
+      },
+    ]
+    await openAt('/settings/tokens')
+    await settle()
+    const dialog = settings()
+    if (!dialog) throw new Error('Settings did not open')
+    dialog.querySelector<HTMLElement>('.ik-settings-list-table__row')?.click()
+    await settle()
+    const meta = [...dialog.querySelectorAll('.ik-settings-list-detail__meta span')].map((one) =>
+      one.textContent?.trim(),
+    )
+    // The date and time, then the hint: "expires 2026-12-24 16:30 EET (in 29 days)".
+    expect(meta.find((text) => text?.startsWith('expires'))).toMatch(
+      /^expires .*\d:\d\d.* \(in 29 days\)$/,
+    )
+    expect(meta.find((text) => text?.startsWith('last used'))).toMatch(
+      /^last used .*\d:\d\d.* \(2 hours ago\)$/,
+    )
   })
 })
 
