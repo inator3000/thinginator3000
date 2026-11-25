@@ -1,17 +1,25 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, useSlots, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { ActionMenu, type ActionMenuOption, Icon, ToneChip } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import type { PlaceNode, ThingListItem, ThingRef, ThingStatus } from '../api/contracts'
-import { contentsOrder, foldedChain, type TreeNode, treeForest } from '../lib/thingTree'
+import { contentsOrder, foldedChain, listForest, type TreeNode, treeForest } from '../lib/thingTree'
 import { thingSubtitle } from '../lib/things'
+import ThingPath from './ThingPath.vue'
 import ThingThumb from './ThingThumb.vue'
 
 // The Things page's Tree view: the places the matches are in, from the top
 // level down, the matches in them, and what is inside each, opened a level at
 // a time. A flat list of treeitems, each with its aria-level, so the keys
 // walk what is shown.
+//
+// A hand-picked list's Tree view (`roots`) is the same tree with its Things
+// as the top level, in the list's own order and with no places above them:
+// each says where it lives, carries its note, and opens into what is inside
+// it. Its rows take the list's own buttons (`actions`: drag, ↑ ↓, ⋮) and the
+// list's reorder attributes (`rowAttrs`), so the list is moved in the tree
+// as it is in its cards.
 const props = withDefaults(
   defineProps<{
     matches: readonly ThingListItem[]
@@ -34,6 +42,18 @@ const props = withDefaults(
     sorted?: (thing: ThingListItem) => string
     /** `matches` is the list drawn before with a page more after it: draw it on from what was drawn. */
     appended?: (matches: readonly ThingListItem[]) => boolean
+    /** A hand-picked list: `matches` are the top level, in their order, with no places above them. */
+    roots?: boolean
+    /** What a screen reader calls the tree. */
+    label?: string
+    /** A top-level Thing's note in a hand-picked list, a line of its own. */
+    note?: (thing: ThingListItem) => string
+    /** A top-level Thing's flag ("Reserved · Anna"), a chip on its second line. */
+    flag?: (thing: ThingListItem) => string
+    /** Attributes on a top-level Thing's row: a list's `useReorder` item. */
+    rowAttrs?: (thing: ThingListItem, index: number) => Record<string, unknown>
+    /** How wide every row's end is: as wide as the widest `actions` it holds. */
+    endWidth?: string
   }>(),
   {
     picked: undefined,
@@ -43,8 +63,16 @@ const props = withDefaults(
     figure: () => '',
     sorted: () => '',
     appended: () => false,
+    roots: false,
+    label: 'Things by where they are',
+    note: () => '',
+    flag: () => '',
+    rowAttrs: undefined,
+    endWidth: undefined,
   },
 )
+defineSlots<{ actions?: (props: { thing: ThingListItem; index: number }) => unknown }>()
+const slots = useSlots()
 const emit = defineEmits<{
   press: [event: MouseEvent | KeyboardEvent, thing: ThingListItem]
   hold: [event: PointerEvent, thing: ThingListItem]
@@ -63,7 +91,20 @@ const MAX_LEVEL = 6
  */
 const AUTO_OPEN_MATCHES = 20
 
-const forest = computed(() => treeForest(props.matches, props.allPlaces ? props.places : []))
+const forest = computed(() =>
+  props.roots
+    ? listForest(props.matches)
+    : treeForest(props.matches, props.allPlaces ? props.places : []),
+)
+// A top-level row of a hand-picked list: one of its Things, with the list's
+// buttons and the list's place for it.
+const indexOf = computed(() => new Map(props.matches.map((thing, index) => [thing.id, index])))
+const listRow = (row: TreeRow): row is NodeRow & { item: ThingListItem } =>
+  props.roots && row.kind === 'node' && row.level === 0 && !!row.item
+const attrsOf = (row: TreeRow) =>
+  listRow(row) && props.rowAttrs
+    ? props.rowAttrs(row.item, indexOf.value.get(row.item.id) ?? 0)
+    : {}
 const placeInfo = computed(() => new Map(props.places.map((place) => [place.id, place])))
 // Chains of places folded into one row ("Office › Rack") and unfolded by hand.
 const unfolded = reactive(new Set<string>())
@@ -285,6 +326,8 @@ const rows = computed<TreeRow[]>(() => {
         const item = nodes.get(id)?.thing ?? known.value.get(id) ?? null
         const node = nodes.get(id) ?? (item ? plain(item) : null)
         if (!node || own.some((one) => shown.has(one))) return []
+        // A list's Thing inside another of its Things is a row of the list, in its place there.
+        if (props.roots && level > 0 && node.match) return []
         const lead = chain.slice(0, -1).map((one) => nodes.get(one) as TreeNode)
         return [{ own, id, item, node, lead }]
       }),
@@ -574,12 +617,15 @@ function onMenu(row: NodeRow, key: string | number) {
     ref="list"
     role="tree"
     class="t-tree"
-    aria-label="Things by where they are"
+    :class="{ 't-tree--list': roots }"
+    :aria-label="label"
+    :style="endWidth ? { '--t-tree-end': endWidth } : undefined"
     :aria-multiselectable="selecting || undefined"
   >
     <li
       v-for="row in rows"
       :key="row.key"
+      v-bind="attrsOf(row)"
       :data-key="row.key"
       role="treeitem"
       :aria-level="row.level + 1"
@@ -642,7 +688,20 @@ function onMenu(row: NodeRow, key: string | number) {
               ' gone'
             }}</ToneChip>
           </span>
-          <span v-if="row.node.match && sub(row)" class="t-tree__sub">{{ sub(row) }}</span>
+          <span v-if="listRow(row)" class="t-tree__sub t-tree__where">
+            <ToneChip v-if="flag(row.item)" tone="warning" compact>{{ flag(row.item) }}</ToneChip>
+            <ThingPath v-if="row.item.path.length && !sorted(row.item)" :path="row.item.path" />
+            <template v-else-if="sub(row)">{{ sub(row) }}</template>
+          </span>
+          <span v-else-if="row.node.match && sub(row)" class="t-tree__sub">{{ sub(row) }}</span>
+          <span
+            v-if="listRow(row) && note(row.item)"
+            class="t-tree__note"
+            :title="note(row.item)"
+            >{{
+              note(row.item)
+            }}</span
+          >
         </span>
         <span
           v-if="figureOf(row)"
@@ -660,7 +719,15 @@ function onMenu(row: NodeRow, key: string | number) {
              wide on every row, so the counts before it stand in one column. -->
         <span class="t-tree__end">
           <span
-            v-if="hasMenu(row) && !selecting"
+            v-if="listRow(row) && slots.actions"
+            class="t-tree__actions"
+            @click.stop
+            @keydown.stop
+          >
+            <slot name="actions" :thing="row.item" :index="indexOf.get(row.item.id) ?? 0" />
+          </span>
+          <span
+            v-else-if="hasMenu(row) && !selecting"
             class="t-tree__menu"
             @click.stop
             @keydown.stop
@@ -770,6 +837,34 @@ button.t-tree__chevron:hover {
   place-items: center;
   width: var(--t-tree-end);
   margin: -4px 0;
+}
+/* A list's buttons at the end of its Thing's row: right-aligned in the
+   column every row keeps for them. */
+.t-tree__actions {
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 2px;
+}
+/* Where a list's Thing lives, and its flag, on the line under its name. */
+.t-tree__where {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+/* A list's note on its Thing: a line of its own, cut short, the whole in its title. */
+.t-tree__note {
+  display: -webkit-box;
+  min-width: 0;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .t-tree__text {
   display: flex;

@@ -78,11 +78,7 @@ async function open(path = '/lists/l-wish') {
 // The list's Things as drawn: the tree's top level (its first view), or
 // the cards' names.
 const names = () =>
-  [
-    ...document.querySelectorAll(
-      '[role="tree"] > [aria-level="1"] .t-tree__label, .t-thing-row .t-line.t-strong, .t-thing-row .t-line.t-muted',
-    ),
-  ]
+  [...document.querySelectorAll('[role="tree"] > [aria-level="1"] .t-tree__label')]
     .map((one) => one.textContent?.trim())
     .filter((one) => one)
 const notes = () =>
@@ -274,14 +270,14 @@ describe('a static list', () => {
     api.removeReservation.mockResolvedValue(undefined)
     await open()
 
-    const rows = [...document.querySelectorAll<HTMLElement>('.t-thing-row')]
+    const rows = [...document.querySelectorAll<HTMLElement>('[role="treeitem"]')]
     expect(rows[0]?.textContent).toContain('1 of 3 reserved · Anna')
     expect(rows[1]?.textContent).toContain('Over-reserved · anonymous, Bob')
     expect(rows[2]?.textContent).not.toContain('eserved')
 
     await pick('Amp: list item actions', 'Remove reservation · Bob')
     expect(api.removeReservation).toHaveBeenCalledWith('l-wish', 'r3')
-    expect(document.querySelectorAll('.t-thing-row')[1]?.textContent).toContain(
+    expect(document.querySelectorAll('[role="treeitem"]')[1]?.textContent).toContain(
       'Reserved · anonymous',
     )
   })

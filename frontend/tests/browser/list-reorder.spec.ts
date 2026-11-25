@@ -1,11 +1,11 @@
 // A static list put in its own order by dragging, in Chromium with the kit's
 // and the app's styles, at a desktop's width and a phone's: in Cards a card
 // carries its ⋮ and its note inside its frame, and is dragged by itself (a
-// mouse, the kit's reorder) to where a slot shows it will land. In Rows on a
-// desktop a row has its handle, ↑, ↓ and ⋮ beside it and is dragged by the
-// handle, a finger at once; on a phone only its ⋮, so the name, meta and note
-// have the row, the moves are in the ⋮ and a finger drags the row after a
-// long press. The server is sent the new order; the drop does not open the
+// mouse, the kit's reorder) to where a slot shows it will land. In the Tree
+// (a list's Things are its top level) on a desktop a row has its handle, ↑,
+// ↓ and ⋮ at its end and is dragged by the handle, a finger at once; on a
+// phone only its ⋮, so the name, meta and note have the row, the moves are in
+// the ⋮ and a finger drags the row after a long press. The server is sent the new order; the drop does not open the
 // Thing. A viewer drags nothing. In Table a row's ↑/↓ is told "position N
 // of M", as in the other views.
 import '@inator/ui-kit/style/core.css'
@@ -83,15 +83,15 @@ const handle = (name: string) => {
   return found
 }
 const row = (name: string) => {
-  const found = [...document.querySelectorAll<HTMLElement>('.l-item')].find(
-    (one) => one.querySelector('.t-line')?.textContent === name,
-  )
+  const found = [
+    ...document.querySelectorAll<HTMLElement>('[role="treeitem"][aria-level="1"]'),
+  ].find((one) => one.querySelector('.t-tree__label')?.textContent === name)
   if (!found) throw new Error(`no row for ${name}`)
   return found
 }
 /** The buttons beside a row (and its handle), by what they say, in order. */
 const actionsOf = (name: string) => [
-  ...row(name).querySelectorAll('.ik-row__actions :is(button, [role="img"])[aria-label]'),
+  ...row(name).querySelectorAll('.t-tree__actions :is(button, [role="img"])[aria-label]'),
 ]
 const rowActions = (name: string) => actionsOf(name).map((one) => one.getAttribute('aria-label'))
 const middle = (el: Element) => {
@@ -234,14 +234,14 @@ describe.each([
     await page.viewport(width, height)
     await open('rows')
     for (const one of ITEMS.filter((item) => item.note)) {
-      const content = row(one.thing.name).querySelector<HTMLElement>('.ik-row__content')!
+      const content = row(one.thing.name).querySelector<HTMLElement>('.t-tree__text')!
       const note = [...content.querySelectorAll<HTMLElement>('*')].find(
         (el) => el.textContent?.trim() === one.note && el.children.length === 0,
       )!
       expect(note.closest('[title]')?.getAttribute('title')).toBe(one.note)
       expect(content.querySelector('svg')).toBeNull()
       // Below the meta, not beside it, and nothing below the meta draws a line.
-      const meta = content.querySelector('.t-meta')!.getBoundingClientRect()
+      const meta = content.querySelector('.t-tree__sub')!.getBoundingClientRect()
       expect(note.getBoundingClientRect().top).toBeGreaterThanOrEqual(meta.bottom - 1)
       const below = [...content.querySelectorAll('*')].filter(
         (el) => el.getBoundingClientRect().bottom > meta.bottom + 1,
@@ -301,7 +301,7 @@ describe.each([
   })
 })
 
-describe('a list’s Rows on a phone (390)', () => {
+describe('a list’s Tree on a phone (390)', () => {
   beforeEach(() => page.viewport(390, 844))
 
   it('gives the name, meta and note most of the row: only the ⋮ is beside them', async () => {
@@ -309,8 +309,8 @@ describe('a list’s Rows on a phone (390)', () => {
     for (const one of ITEMS) {
       const name = one.thing.name
       expect(rowActions(name)).toEqual([`${name}: list item actions`])
-      const whole = row(name).querySelector('.ik-row')!.getBoundingClientRect().width
-      const text = row(name).querySelector('.ik-row__content')!.getBoundingClientRect().width
+      const whole = row(name).getBoundingClientRect().width
+      const text = row(name).querySelector('.t-tree__text')!.getBoundingClientRect().width
       expect(text / whole).toBeGreaterThanOrEqual(0.6)
     }
   })
@@ -340,7 +340,7 @@ describe('a list’s Rows on a phone (390)', () => {
 
   it('drags a row with a finger after a long press on it, below the third', async () => {
     await open('rows')
-    const name = row('Lens').querySelector('.t-line')!
+    const name = row('Lens').querySelector('.t-tree__label')!
     const letGo = await press(
       name,
       middle(name),
@@ -362,13 +362,13 @@ describe('a list’s Rows on a phone (390)', () => {
   })
 })
 
-describe('a list’s Rows when the screen turns', () => {
+describe('a list’s Tree when the screen turns', () => {
   it('drags a row after a long press once a wide screen turns narrow', async () => {
     await page.viewport(1280, 800)
     await open('rows')
     await page.viewport(390, 844)
     await expect.poll(() => rowActions('Lens')).toEqual(['Lens: list item actions'])
-    const name = row('Lens').querySelector('.t-line')!
+    const name = row('Lens').querySelector('.t-tree__label')!
     const letGo = await press(
       name,
       middle(name),
@@ -411,7 +411,7 @@ describe('a list’s Rows when the screen turns', () => {
   })
 })
 
-describe('a list’s Rows on a desktop (1280)', () => {
+describe('a list’s Tree on a desktop (1280)', () => {
   beforeEach(() => page.viewport(1280, 800))
 
   it('has the handle, ↑, ↓ and ⋮ beside each row, shown under the pointer', async () => {
@@ -422,8 +422,8 @@ describe('a list’s Rows on a desktop (1280)', () => {
       'Move Tripod down',
       'Tripod: list item actions',
     ])
-    const actions = row('Tripod').querySelector<HTMLElement>('.ik-row__actions')!
-    await userEvent.hover(row('Tripod').querySelector('.t-line')!)
+    const actions = row('Tripod').querySelector<HTMLElement>('.t-tree__actions')!
+    await userEvent.hover(row('Tripod').querySelector('.t-tree__label')!)
     await expect.poll(() => getComputedStyle(actions).opacity).toBe('1')
     for (const one of actionsOf('Tripod'))
       expect(one.getBoundingClientRect().width).toBeGreaterThan(0)

@@ -56,6 +56,7 @@ import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingQueryInput from '../../components/ThingQueryInput.vue'
 import ThingTile from '../../components/ThingTile.vue'
 import ThingTree from '../../components/ThingTree.vue'
+import { slotNamesOf, slotOrderOf } from '../../lib/thingTree'
 import ViewToggle from '../../components/ViewToggle.vue'
 import { hiddenColumns } from '../../lib/builtin'
 import { saveCsv } from '../../lib/csvExport'
@@ -688,22 +689,8 @@ const { selecting, toggleSelecting, onRow, onRowKey, press, unpress } = useSelec
   (thing) => void router.push(`/things/${thing.id}`),
 )
 // The tree names a slot's Things by their slot (CPU, RAM) and puts them first, in the class's order.
-const slotNames = computed(
-  () =>
-    new Map(
-      classList.value.flatMap((one) =>
-        one.fields.filter((f) => f.type === 'item').map((f) => [f.id, f.name] as const),
-      ),
-    ),
-)
-const slotOrder = computed(
-  () =>
-    new Map(
-      classList.value.flatMap((one) =>
-        one.fields.filter((f) => f.type === 'item').map((f, index) => [f.id, index] as const),
-      ),
-    ),
-)
+const slotNames = computed(() => slotNamesOf(classList.value))
+const slotOrder = computed(() => slotOrderOf(classList.value))
 const placeNodes = ref<PlaceNode[]>([])
 const treeOn = computed(() => view.value === 'tree')
 // The tree's "All places": every place, the empty ones too, the matches in

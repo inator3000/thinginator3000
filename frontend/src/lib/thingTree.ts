@@ -1,4 +1,4 @@
-import type { ThingListItem, ThingPathStep, ThingRef } from '../api/contracts'
+import type { ThingClass, ThingListItem, ThingPathStep, ThingRef } from '../api/contracts'
 
 // The Things page's Tree view: from the top level down, the places (and
 // Things) the matches are in, only the branches that lead to one, the matches
@@ -97,6 +97,29 @@ export function treeForest(
 }
 
 /**
+ * A hand-picked list's tree: its Things are the top level, in the list's
+ * own order, with no places above them; each opens into what is inside it.
+ */
+export function listForest(matches: readonly ThingListItem[]): TreeForest {
+  const nodes = new Map<string, TreeNode>()
+  const roots: string[] = []
+  for (const thing of matches) {
+    if (nodes.has(thing.id)) continue
+    nodes.set(thing.id, {
+      id: thing.id,
+      name: thing.name,
+      isPlace: thing.is_place,
+      gone: thing.status === 'gone',
+      thing,
+      match: true,
+      branch: [],
+    })
+    roots.push(thing.id)
+  }
+  return { roots, nodes }
+}
+
+/**
  * Where a row folds a chain of places into one ("Office › Rack"): a place on
  * the way to the matches whose only child shown is a place too. It stops at a
  * match, at a node holding more than one, at one whose whole contents were
@@ -131,5 +154,23 @@ export function contentsOrder(
       : 1000 + (thing.is_place ? 0 : 1)
   return [...items].sort(
     (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true }),
+  )
+}
+
+/** A slot's name by its field id (CPU, RAM), from the workspace's classes. */
+export function slotNamesOf(classes: readonly ThingClass[]): Map<string, string> {
+  return new Map(
+    classes.flatMap((one) =>
+      one.fields.filter((f) => f.type === 'item').map((f) => [f.id, f.name] as const),
+    ),
+  )
+}
+
+/** A slot's place among its class's slots, what fills a slot first in a Thing's contents. */
+export function slotOrderOf(classes: readonly ThingClass[]): Map<string, number> {
+  return new Map(
+    classes.flatMap((one) =>
+      one.fields.filter((f) => f.type === 'item').map((f, index) => [f.id, index] as const),
+    ),
   )
 }

@@ -9,7 +9,13 @@ import {
   ToneChip,
 } from '@inator/ui-kit/v2'
 import type { ThingListItem } from '../api/contracts'
-import { cellText, type FieldInfo, tableColumns, withSortColumns } from '../lib/thingTable'
+import {
+  cellText,
+  type FieldInfo,
+  ORDER_COLUMN,
+  tableColumns,
+  withSortColumns,
+} from '../lib/thingTable'
 import { STATUS_TONES } from '../lib/things'
 import ThingPath from './ThingPath.vue'
 import ThingThumb from './ThingThumb.vue'
@@ -50,6 +56,12 @@ const props = withDefaults(
     columnPicker?: boolean
     /** The columns the list is sorted by, shown after Name while it is (not among the chosen). */
     sorted?: readonly string[]
+    /**
+     * A hand-picked list's own order: each Thing's place in it (1, 2, …),
+     * shown in a leading `#` column whose header sorts by it (`sort` key
+     * `ORDER_COLUMN`), as Name's sorts by name.
+     */
+    order?: ReadonlyMap<string, number>
   }>(),
   { columnPicker: true, thenBy: () => [], sorted: () => [], pickable: false },
 )
@@ -101,12 +113,16 @@ const slots = useSlots()
 const NOTE = '__note'
 const ACTIONS = '__actions'
 const header = computed(() => [
+  ...(props.order
+    ? [{ key: ORDER_COLUMN, label: '#', sortable: true, align: 'end' as const }]
+    : []),
   ...tableColumns(withSortColumns(columns.value, props.sorted), props.fields),
   ...(props.notes ? [{ key: NOTE, label: 'Note', minWidth: '12rem' }] : []),
   ...(slots.actions ? [{ key: ACTIONS, label: 'Actions', align: 'end' as const }] : []),
 ])
 const value = (thing: ThingListItem, column: { key: string }) => {
   if (column.key === NOTE) return props.notes?.get(thing.id) ?? null
+  if (column.key === ORDER_COLUMN) return String(props.order?.get(thing.id) ?? '')
   if (column.key === ACTIONS) return ACTIONS
   return cellText(thing, column.key, props.fields)
 }

@@ -7,7 +7,6 @@ import {
   Button,
   Card,
   CardContent,
-  CardRows,
   EmptyState,
   Field,
   FormStack,
@@ -46,9 +45,9 @@ import ListDescription from '../../components/ListDescription.vue'
 import ListDescriptionModal from '../../components/ListDescriptionModal.vue'
 import ListNameModal from '../../components/ListNameModal.vue'
 import ShareListModal from '../../components/ShareListModal.vue'
-import ThingRow from '../../components/ThingRow.vue'
 import ThingsTable from '../../components/ThingsTable.vue'
 import ThingTile from '../../components/ThingTile.vue'
+import ThingTree from '../../components/ThingTree.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
 import { hiddenColumns } from '../../lib/builtin'
 import { listPath, listSort, MANUAL, moved, stateOf, takeOutQuestion } from '../../lib/lists'
@@ -56,9 +55,11 @@ import {
   classFieldColumns,
   DEFAULT_COLUMNS,
   fieldColumns,
+  ORDER_COLUMN,
   pickerOptions,
   tableColumns,
 } from '../../lib/thingTable'
+import { slotNamesOf, slotOrderOf } from '../../lib/thingTree'
 import { useNamedTitle } from '../../lib/pageTitle'
 import {
   apiSort,
@@ -96,7 +97,9 @@ const loading = ref(true)
 const missing = ref(false)
 const failure = ref('')
 
-const view = ref<ThingView>('rows')
+// Tree, Cards or Table, as on the Things page: the same switch, and the same
+// stored values (the first view is kept as `rows`, read as the tree).
+const view = ref<ThingView>('tree')
 const columns = ref<string[]>([...DEFAULT_COLUMNS])
 const sortKey = ref<string>(MANUAL)
 const direction = ref<ThingSortDirection>('asc')
@@ -113,7 +116,32 @@ const things = computed(() => items.value.map((item) => item.thing))
 const notes = computed(() => new Map(items.value.map((item) => [item.thing.id, item.note])))
 const inList = computed(() => new Set(things.value.map((thing) => thing.id)))
 const figure = (thing: ListItem['thing']) => (manual.value ? '' : sortFigure(sortKey.value, thing))
-const tableSort = computed(() => ({ key: sortKey.value, direction: direction.value }))
+// The table's # column is the list's own order: sorted by it, its header says so.
+const tableSort = computed(() =>
+  manual.value
+    ? { key: ORDER_COLUMN, direction: 'asc' as const }
+    : { key: sortKey.value, direction: direction.value },
+)
+// Each Thing's place in the list's own order (1, 2, …), whatever it is sorted by now.
+const ownOrder = computed(
+  () =>
+    new Map(
+      items.value
+        .map((item, index) => ({ id: item.thing.id, position: item.position, index }))
+        .sort((a, b) => a.position - b.position || a.index - b.index)
+        .map((one, at) => [one.id, at + 1]),
+    ),
+)
+function sortTable(key: string, toward: ThingSortDirection) {
+  // The order has one way: its # header puts the list back in it.
+  if (key === ORDER_COLUMN) sortTo(MANUAL, 'asc')
+  else sortTo(key, toward)
+}
+// The tree opens a Thing into its contents, slots named as on the Things page.
+const slotNames = computed(() => slotNamesOf(classList.value))
+const slotOrder = computed(() => slotOrderOf(classList.value))
+const thingTree = ref<InstanceType<typeof ThingTree> | null>(null)
+const noteOf = (thing: ListItem['thing']) => notes.value.get(thing.id) ?? ''
 
 const SORTS = [
   { value: MANUAL, label: 'Own order', menuLabel: 'Own order' },
@@ -164,8 +192,8 @@ async function load() {
     }
     list.value = found
     const state = stateOf(found)
-    // A list has no tree: its own page shows the first view as rows.
-    view.value = shownView(found.view)
+    // Its first view is the tree, as on the Things page.
+    view.value = shownView(found.view, { tree: true })
     columns.value = state.columns
     sortKey.value = state.sort
     direction.value = state.direction
@@ -263,9 +291,13 @@ const itemName = (index: number) => items.value[index]?.thing.name ?? ''
 // row's width: no handle and no arrows beside it. Its moves are in the ⋮,
 // and the row is dragged as a card is (a finger after a long press).
 const narrow = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
-const rowsList = ref<InstanceType<typeof CardRows> | null>(null)
+// The tree's rows end in the list's buttons: as wide as a handle, ↑, ↓ and
+// the ⋮ where they show, the ⋮ alone on a phone, nothing for a viewer.
+const treeEnd = computed(() =>
+  !canEdit ? undefined : manual.value && !narrow.value ? '116px' : undefined,
+)
 const rowOrder = useReorder({
-  container: () => rowsList.value?.$el as HTMLElement | undefined,
+  container: () => thingTree.value?.$el as HTMLElement | undefined,
   enabled: reorderable,
   // Read by the kit at each press and each render, so it follows the width.
   get handle() {
@@ -299,7 +331,7 @@ function itemMenu(index: number): ActionMenuOption[] {
   const last = items.value.length - 1
   // A card has no arrows beside it, nor a row on a phone: one place either
   // way is in its menu.
-  const steps = manual.value && (view.value === 'cards' || (view.value === 'rows' && narrow.value))
+  const steps = manual.value && (view.value === 'cards' || (view.value === 'tree' && narrow.value))
   const [earlier, later] =
     view.value === 'cards' ? ['Move earlier', 'Move later'] : ['Move up', 'Move down']
   return [
@@ -558,6 +590,7 @@ const subtitle = computed(() => {
               <ViewToggle
                 :model-value="view"
                 table
+                tree
                 icon-only="phone"
                 @update:model-value="showAs"
               />
@@ -592,8 +625,9 @@ const subtitle = computed(() => {
             :fields="fieldInfo"
             :sort="tableSort"
             :notes="notes"
+            :order="ownOrder"
             @update:columns="showColumns"
-            @sort="sortTo($event.key, $event.direction)"
+            @sort="sortTable($event.key, $event.direction)"
           >
             <template v-if="canEdit" #actions="{ thing, index }">
               <template v-if="manual">
@@ -629,64 +663,60 @@ const subtitle = computed(() => {
           </ThingsTable>
         </Card>
 
-        <Card v-else-if="view === 'rows'">
-          <CardRows ref="rowsList">
-            <div
-              v-for="(item, index) in items"
-              :key="item.thing.id"
-              class="l-item"
-              v-bind="rowOrder.item(index)"
-            >
-              <ThingRow
-                :thing="item.thing"
-                :figure="figure(item.thing)"
-                :note="item.note ?? ''"
-                :flag="reservedLabel(item.thing)"
-                link
-              >
-                <template v-if="canEdit" #actions>
-                  <span class="l-actions">
-                    <template v-if="manual && !narrow">
-                      <span
-                        class="l-handle ik-reorder-handle"
-                        role="img"
-                        :aria-label="`Drag ${item.thing.name} to move it`"
-                        :title="'Drag to move'"
-                        ><Icon name="drag" :size="18" /></span
-                      >
-                      <Button
-                        icon-only
-                        size="small"
-                        variant="quiet"
-                        :disabled="index === 0"
-                        :aria-label="`Move ${item.thing.name} up`"
-                        @click="rowOrder.move(index, index - 1)"
-                      >
-                        <template #icon><icons.up /></template>
-                      </Button>
-                      <Button
-                        icon-only
-                        size="small"
-                        variant="quiet"
-                        :disabled="index === items.length - 1"
-                        :aria-label="`Move ${item.thing.name} down`"
-                        @click="rowOrder.move(index, index + 1)"
-                      >
-                        <template #icon><icons.down /></template>
-                      </Button>
-                    </template>
-                    <ActionMenu
-                      :options="itemMenu(index)"
-                      :aria-label="`${item.thing.name}: list item actions`"
-                      variant="quiet"
-                      size="small"
-                      @select="itemAction($event, index)"
-                    />
-                  </span>
-                </template>
-              </ThingRow>
-            </div>
-          </CardRows>
+        <Card v-else-if="view === 'tree'">
+          <ThingTree
+            ref="thingTree"
+            roots
+            :label="`Things in ${list.name}`"
+            :matches="things"
+            :slot-names="slotNames"
+            :slot-order="slotOrder"
+            :places="[]"
+            :figure="figure"
+            :note="noteOf"
+            :flag="reservedLabel"
+            :row-attrs="(_thing, index) => rowOrder.item(index)"
+            :end-width="treeEnd"
+          >
+            <template v-if="canEdit" #actions="{ thing, index }">
+              <template v-if="manual && !narrow">
+                <span
+                  class="l-handle ik-reorder-handle"
+                  role="img"
+                  :aria-label="`Drag ${thing.name} to move it`"
+                  :title="'Drag to move'"
+                  ><Icon name="drag" :size="18" /></span
+                >
+                <Button
+                  icon-only
+                  size="small"
+                  variant="quiet"
+                  :disabled="index === 0"
+                  :aria-label="`Move ${thing.name} up`"
+                  @click="rowOrder.move(index, index - 1)"
+                >
+                  <template #icon><icons.up /></template>
+                </Button>
+                <Button
+                  icon-only
+                  size="small"
+                  variant="quiet"
+                  :disabled="index === items.length - 1"
+                  :aria-label="`Move ${thing.name} down`"
+                  @click="rowOrder.move(index, index + 1)"
+                >
+                  <template #icon><icons.down /></template>
+                </Button>
+              </template>
+              <ActionMenu
+                :options="itemMenu(index)"
+                :aria-label="`${thing.name}: list item actions`"
+                variant="quiet"
+                size="small"
+                @select="itemAction($event, index)"
+              />
+            </template>
+          </ThingTree>
         </Card>
 
         <Card v-else>
@@ -793,11 +823,6 @@ const subtitle = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-}
-.l-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
 }
 .l-handle {
   display: inline-grid;

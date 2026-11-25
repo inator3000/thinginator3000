@@ -1,4 +1,4 @@
-// A list's page: its sort and its Rows / Cards / Table switch are one line at
+// A list's page: its sort and its Tree / Cards / Table switch are one line at
 // any width, the sort at the left, the view at the right. On a phone the view
 // is its icons alone (36px squares, named and titled by their views), as on
 // the Things page; in words it dropped under the sort at 390 and 360. The
@@ -79,7 +79,7 @@ async function open(width: number) {
 
 function parts() {
   const pill = document.querySelector<HTMLElement>('[role="group"][aria-label="Sort"]')
-  const view = document.querySelector<HTMLElement>('[aria-label="Rows, cards or table"]')
+  const view = document.querySelector<HTMLElement>('[aria-label="Tree, cards or table"]')
   const toolbar = pill?.parentElement
   expect(pill && view && toolbar).toBeTruthy()
   return { pill: pill as HTMLElement, view: view as HTMLElement, toolbar: toolbar as HTMLElement }
@@ -109,7 +109,7 @@ it.each([390, 360, 320, 1280])(
       // Icons alone: each a 36px square, named and titled by its view; the
       // pill's chip and arrow are 36px targets too.
       expect(segments.map((one) => [one.getAttribute('aria-label'), one.title])).toEqual([
-        ['Rows', 'Rows'],
+        ['Tree', 'Tree'],
         ['Cards', 'Cards'],
         ['Table', 'Table'],
       ])
@@ -123,7 +123,7 @@ it.each([390, 360, 320, 1280])(
         expect(one.getBoundingClientRect().height).toBeGreaterThanOrEqual(36)
       }
     } else {
-      expect(segments.map((one) => one.textContent?.trim())).toEqual(['Rows', 'Cards', 'Table'])
+      expect(segments.map((one) => one.textContent?.trim())).toEqual(['Tree', 'Cards', 'Table'])
     }
   },
 )
