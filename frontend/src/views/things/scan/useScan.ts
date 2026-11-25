@@ -177,12 +177,13 @@ export function useScan(holding: () => boolean = () => false) {
       remember(entry, at)
       void session.add(thing.id).then((added) =>
         say(
-          {
-            added: `Added “${thing.name}”`,
-            already: `“${thing.name}” is in the selection already`,
-            full: `“${thing.name}” is not added: the selection holds 200 things at most`,
-            failed: `“${thing.name}” could not be added`,
-          }[added],
+          typeof added === 'object'
+            ? `“${thing.name}” is not added: the selection holds ${added.most} things at most`
+            : {
+                added: `Added “${thing.name}”`,
+                already: `“${thing.name}” is in the selection already`,
+                failed: `“${thing.name}” could not be added`,
+              }[added],
         ),
       )
     })
