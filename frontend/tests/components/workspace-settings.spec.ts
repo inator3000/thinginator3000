@@ -743,6 +743,8 @@ describe('the Settings search', () => {
       ],
     ],
     ['default search', [['Default search', '/settings/general#default-search']]],
+    ['default classes', [['Default classes', '/settings/general#default-classes']]],
+    ['new things', [['Default classes', '/settings/general#default-classes']]],
     ['contents', [['Contents', '/settings/general#contents']]],
     ['import', [['Contents', '/settings/general#contents']]],
   ] as const) {
