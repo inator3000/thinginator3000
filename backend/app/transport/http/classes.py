@@ -142,7 +142,6 @@ async def export_classes(
     responses=error_responses(
         errors.CLASS_FILE_OUTSIDE,
         errors.CLASS_FILE_REFERENCE,
-        errors.CLASS_FILE_TOO_MANY,
         errors.CLASS_NAME_RESERVED,
         errors.FIELD_SOURCE_INVALID,
     ),
@@ -167,7 +166,6 @@ async def preview_class_import(
         errors.CLASS_FILE_REFERENCE,
         errors.CLASS_IMPORT_UNRESOLVED,
         errors.CLASS_STALE,
-        errors.CLASS_FILE_TOO_MANY,
         errors.CLASS_NAME_TAKEN,
         errors.CLASS_NAME_RESERVED,
         errors.CLASS_FIELD_TYPE_IN_USE,

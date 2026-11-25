@@ -15,6 +15,7 @@ import re
 
 import pytest
 
+from app.contracts.class_files import CLASS_FILE_MAX_CLASSES
 from tests.things_support import member
 
 pytestmark = pytest.mark.asyncio
@@ -515,6 +516,10 @@ async def test_replace_refuses_a_class_changed_since_the_preview(api_database) -
 async def test_an_export_holds_no_more_classes_than_an_import_takes(
     api_database, monkeypatch
 ) -> None:
+    """Export refuses more classes than a file holds (the bound lowered here:
+    a workspace of 501 classes is slow to make), and Import refuses a file of
+    more than the contract's bound."""
+
     from app.application.classes import files
 
     monkeypatch.setattr(files, "MAX_CLASSES", 3)
@@ -534,6 +539,10 @@ async def test_an_export_holds_no_more_classes_than_an_import_takes(
     done = await bob.ok("POST", "/api/classes/import", {"file": three})
     assert [item["name"] for item in done["created"]] == ["Alpha", "Bravo", "Charlie"]
 
-    four = {**three, "classes": [*three["classes"], {"name": "Delta"}]}
-    status, body, _ = await bob.call("POST", "/api/classes/import/preview", {"file": four})
-    assert (status, _code(body)) == (422, "class.file_too_many")
+    # An import takes as many as an export writes, and a file of more is
+    # refused whole as the request's validation does.
+    many = {**three, "classes": [{"name": f"Class {n}"} for n in range(CLASS_FILE_MAX_CLASSES + 1)]}
+    status, body, _ = await bob.call("POST", "/api/classes/import/preview", {"file": many})
+    assert status == 422
+    assert body["detail"][0]["loc"][-2:] == ["file", "classes"]
+    assert [cls["name"] for cls in await _workspace_classes(bob)] == ["Alpha", "Bravo", "Charlie"]

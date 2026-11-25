@@ -175,7 +175,6 @@ CLASS_FILE_OUTSIDE = "class.file_reference_outside"
 CLASS_FILE_REFERENCE = "class.file_reference_invalid"
 CLASS_IMPORT_UNRESOLVED = "class.import_unresolved"
 CLASS_EXPORT_TOO_MANY = "class.export_too_many"
-CLASS_FILE_TOO_MANY = "class.file_too_many"
 
 
 def class_not_found() -> NotFoundError:
@@ -329,14 +328,6 @@ def class_export_too_many(count: int, most: int) -> InvalidInputError:
         CLASS_EXPORT_TOO_MANY,
         f"These are {count} classes, and a file holds at most {most}: "
         "select fewer classes and export them in parts",
-        params={"count": count, "most": most},
-    )
-
-
-def class_file_too_many(count: int, most: int) -> InvalidInputError:
-    return InvalidInputError(
-        CLASS_FILE_TOO_MANY,
-        f"The file has {count} classes, and an import takes at most {most}: split it in parts",
         params={"count": count, "most": most},
     )
 

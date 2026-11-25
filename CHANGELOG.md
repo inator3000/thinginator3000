@@ -974,7 +974,8 @@ token alone with its account (`username`), `via`, `token_name`,
   reference the file cannot keep, 409 `class.import_unresolved` for a
   conflict without a choice and `class.stale` for a class changed since the
   preview; another `kind` or `version` is a 422 naming it. A file holds at
-  most 500 classes (422 `class.export_too_many`, `class.file_too_many`).
+  most 500 classes: an export of more is a 422 `class.export_too_many`, an
+  import of more a validation 422 at `file.classes`.
 - Files: `/things/{id}/photos` (order, cover, thumbnail, original) and
   `/things/{id}/documents`.
 - Maintenance: `GET`/`POST /things/{id}/maintenance` (planned first, then

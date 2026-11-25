@@ -269,8 +269,6 @@ class _Plan:
 
 
 async def _plan(db: AsyncSession, workspace_id: UUID, file: ClassFileIn) -> _Plan:
-    if len(file.classes) > MAX_CLASSES:
-        raise errors.class_file_too_many(len(file.classes), MAX_CLASSES)
     _check_file(file)
     existing = {ref_key(cls.name): cls for cls in await _custom_classes(db, workspace_id)}
     for cls in file.classes:

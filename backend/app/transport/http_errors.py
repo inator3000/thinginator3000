@@ -106,7 +106,6 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.CLASS_FILE_REFERENCE: _unprocessable(),
     errors.CLASS_IMPORT_UNRESOLVED: application_error_http_spec(ErrorKind.CONFLICT),
     errors.CLASS_EXPORT_TOO_MANY: _unprocessable(),
-    errors.CLASS_FILE_TOO_MANY: _unprocessable(),
     errors.DEFAULT_CLASS_NOT_FOUND: _unprocessable(),
     errors.FIELD_NOT_APPLICABLE: _unprocessable(),
     errors.INVALID_NUMBER: _unprocessable(),
