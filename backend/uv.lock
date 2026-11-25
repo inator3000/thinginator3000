@@ -510,7 +510,7 @@ wheels = [
 
 [[package]]
 name = "inator-backend-kit"
-version = "2.8.0"
+version = "2.9.0"
 source = { registry = "https://gitea.misaka.ai/api/packages/inator3000/pypi/simple/" }
 dependencies = [
     { name = "alembic" },
@@ -521,9 +521,9 @@ dependencies = [
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "tzdata" },
 ]
-sdist = { url = "https://gitea.misaka.ai/api/packages/inator3000/pypi/files/inator-backend-kit/2.8.0/inator_backend_kit-2.8.0.tar.gz", hash = "sha256:287382c0b8e5220604a1b4b79d194c133a570ab32af4a6985cdc73a4667dbfb4" }
+sdist = { url = "https://gitea.misaka.ai/api/packages/inator3000/pypi/files/inator-backend-kit/2.9.0/inator_backend_kit-2.9.0.tar.gz", hash = "sha256:29410f980e9e29580e31d811319d6d9daccdad6291c8a82236f3f6c7e4f21917" }
 wheels = [
-    { url = "https://gitea.misaka.ai/api/packages/inator3000/pypi/files/inator-backend-kit/2.8.0/inator_backend_kit-2.8.0-py3-none-any.whl", hash = "sha256:e4528147ddbb559750135a722a7d6e584ad13ef986244beed7977cf89da61382" },
+    { url = "https://gitea.misaka.ai/api/packages/inator3000/pypi/files/inator-backend-kit/2.9.0/inator_backend_kit-2.9.0-py3-none-any.whl", hash = "sha256:d6efdea3c81fc19d100638c1bdda893b886753db6e82d59a99bd6a43aff9d29b" },
 ]
 
 [package.optional-dependencies]
@@ -1077,8 +1077,8 @@ requires-dist = [
     { name = "asyncpg", specifier = "==0.32.0" },
     { name = "fastapi", specifier = "==0.162.2" },
     { name = "httptools", specifier = "==0.9.0" },
-    { name = "inator-backend-kit", extras = ["photos", "push", "oidc", "ntfy", "secrets"], specifier = "==2.8.0", index = "https://gitea.misaka.ai/api/packages/inator3000/pypi/simple/" },
-    { name = "inator-backend-kit", extras = ["testing"], marker = "extra == 'dev'", specifier = "==2.8.0", index = "https://gitea.misaka.ai/api/packages/inator3000/pypi/simple/" },
+    { name = "inator-backend-kit", extras = ["photos", "push", "oidc", "ntfy", "secrets"], specifier = "==2.9.0", index = "https://gitea.misaka.ai/api/packages/inator3000/pypi/simple/" },
+    { name = "inator-backend-kit", extras = ["testing"], marker = "extra == 'dev'", specifier = "==2.9.0", index = "https://gitea.misaka.ai/api/packages/inator3000/pypi/simple/" },
     { name = "pillow", specifier = "==13.0.0" },
     { name = "psycopg2-binary", specifier = "==2.9.13" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },

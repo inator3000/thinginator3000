@@ -147,6 +147,22 @@ WORKSPACE_AVATAR_ROUTES = {
 }
 
 
+# The caller's own browsers (backend-kit's push device list): an account's,
+# not a workspace row, so B's workspace ids name none of them, and the push
+# store keeps its own sessions, not the probe's database (as the other push
+# routes above). test_push_devices holds that one account lists only its own
+# devices and cannot rename, remove or test another's (404, nothing sent).
+PUSH_DEVICE_ROUTES = {
+    route: "the caller's own browser, not a workspace row; test_push_devices covers another account's"
+    for route in (
+        "GET /api/push/devices",
+        "PATCH /api/push/devices/{device_id}",
+        "DELETE /api/push/devices/{device_id}",
+        "POST /api/push/devices/{device_id}/test",
+    )
+}
+
+
 # Writes that name no workspace row: nothing for the probe runner to send B's ids in.
 NO_ID_ROUTES = {
     **{
@@ -793,6 +809,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     **SSO_ROUTES,
                     **AVATAR_ROUTES,
                     **WORKSPACE_AVATAR_ROUTES,
+                    **PUSH_DEVICE_ROUTES,
                     **{
                         route: (
                             "an invite code is the capability to join its workspace, by "
@@ -1011,6 +1028,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 *SSO_ROUTES,
                 *AVATAR_ROUTES,
                 *WORKSPACE_AVATAR_ROUTES,
+                *PUSH_DEVICE_ROUTES,
             }
             # The runner proves something only if it reached the routes.
             assert len(report.probed) >= 18, report.probed
