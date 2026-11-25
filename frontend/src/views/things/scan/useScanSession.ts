@@ -92,10 +92,12 @@ export function useScanSession(active: () => boolean, holding: () => boolean) {
     else resync()
   }
 
-  const polling = usePolling(refresh, { intervalMs: POLL_MS, enabled: active })
-  /** A change refused or lost: the selection as the server has it. */
+  usePolling(refresh, { intervalMs: POLL_MS, enabled: active })
+  /** A change refused or lost: the selection as the server has it, read at
+   * once, past a poll in flight (begun before the change, its answer is
+   * dropped): a read sent after the change is not overtaken by a stale one. */
   function resync() {
-    void polling.refresh()
+    void refresh()
   }
 
   return { selection, add, drop, clear, done }
