@@ -137,14 +137,14 @@ describe('Settings password change', () => {
     expect(mocks.success).toHaveBeenCalledWith('Password changed. Other devices were signed out.')
   })
 
-  it('offers no date and time preferences, since the app writes its own dates', async () => {
+  it('offers the date and time preferences, as every date in the app follows them', async () => {
     ;({ wrapper } = await openSettings('/settings/account'))
     accountCard()
     const headings = [...document.body.querySelectorAll('section h2, section h3, section h4')].map(
       (heading) => heading.textContent?.trim(),
     )
-    expect(headings).not.toContain('Preferences')
-    expect(document.body.textContent).not.toContain('Time zone')
+    expect(headings).toContain('Preferences')
+    expect(document.body.textContent).toContain('Time zone')
   })
 
   it('shows the server refusal in the dialog and keeps what was typed', async () => {
