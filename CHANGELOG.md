@@ -728,7 +728,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   (Auto, 24h, 12h), the first day of the week (Auto, Mon, Sun, Sat; the date
   pickers start there) and the time zone (Auto is the browser's). They are
   the account's, kept on the server (`PATCH /api/auth/preferences`,
-  `preferences` on `/api/auth/me`, migration `0040_user_preferences`), so
+  `preferences` on `/api/auth/me`, migration `0041_user_preferences`), so
   every browser and the maintenance notices (inbox, push, ntfy) write dates
   the same way: "Overdue since 14.11.2026". A choice made in a browser
   before moves to the account on its next sign-in, once. Things' own dates
