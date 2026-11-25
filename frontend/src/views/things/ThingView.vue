@@ -58,6 +58,7 @@ import { saveFailureMessage } from '../../lib/saveFailure'
 import { chosenColumns } from '../../lib/thingTable'
 import { provideSideColumn } from '../../lib/sideColumn'
 import { type DraggedThing, provideThingDrag } from '../../lib/thingDrag'
+import { useInsideCount } from '../../lib/statusInside'
 import { useThingPage } from '../../lib/thingPage'
 import { installedCount, showsInside } from '../../lib/thingSpecs'
 import { useThingView } from '../../lib/view'
@@ -134,6 +135,8 @@ const markingStatus = ref(false)
 const statusBusy = ref(false)
 // Which question is open: an answer to an earlier one leaves it alone.
 let statusAsk = 0
+const insideToo = useInsideCount()
+const insideCount = insideToo.count
 
 const slottedCount = computed(() => (thing.value ? installedCount(thing.value) : 0))
 // A class with no fields and no slots has nothing to show: no block, and no
@@ -252,13 +255,16 @@ function markStatus(status: ThingStatus) {
   statusTarget.value = status
   statusError.value = ''
   markingStatus.value = true
+  // "Also mark the N things inside": counted only for a Thing that holds some.
+  if (thing.value && thing.value.descendants_count > 0) void insideToo.ask([thing.value.id], status)
+  else insideToo.forget()
 }
 
-async function confirmStatus(note: string) {
+async function confirmStatus(note: string, alsoInside: boolean) {
   if (!statusTarget.value) return
   const ask = statusAsk
   statusBusy.value = true
-  const changed = await setStatus(statusTarget.value, note, () => ask === statusAsk)
+  const changed = await setStatus(statusTarget.value, note, () => ask === statusAsk, alsoInside)
   // Answered after another question was opened, on this Thing or another.
   if (ask !== statusAsk) return
   statusBusy.value = false
@@ -589,6 +595,7 @@ function afterDelete() {
       <StatusNoteModal
         v-model:show="markingStatus"
         :status="statusTarget"
+        :inside="insideCount"
         :busy="statusBusy"
         :failure="markingStatus ? statusError : ''"
         @confirm="confirmStatus"

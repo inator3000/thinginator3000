@@ -75,6 +75,7 @@ export type ThingChildren = SuccessJson<'/api/things/children', 'get'>
 export type ThingDeleted = SuccessJson<'/api/things/{thing_id}', 'delete'>
 export type ThingBulkInput = JsonRequest<'/api/things:bulk', 'post'>
 export type BulkResult = Component<'BulkOut'>
+export type ThingsInside = Component<'ThingsInsideOut'>
 export type ThingEvent = Component<'ThingEventOut'>
 /** History's filter: everything, the maintenance done and planned, or the Thing's own changes. */
 export type HistoryKind = NonNullable<

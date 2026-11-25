@@ -88,6 +88,8 @@ import type {
   ShopSuggestion,
   ThingPage,
   ThingPatch,
+  ThingsInside,
+  ThingStatus,
   User,
   WorkspaceDetail,
   WorkspaceInviteCreated,
@@ -263,6 +265,9 @@ export const api = {
   /** One action over many Things; a result per Thing, in the order named. */
   bulkThings: (data: ThingBulkInput) =>
     request<BulkResult>('/things:bulk', { method: 'POST', json: data }),
+  /** How many Things inside `ids` (any depth, not named) are not `status` yet. */
+  insideCount: (ids: string[], status: ThingStatus) =>
+    request<ThingsInside>('/things:inside', { method: 'POST', json: { ids, status } }),
   thingEvents: (
     id: string,
     query: { cursor?: string | null; limit?: number; kind?: HistoryKind },

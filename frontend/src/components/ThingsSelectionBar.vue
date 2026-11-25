@@ -16,11 +16,13 @@ import { api } from '../api/client'
 import type { ThingClass, ThingList, ThingListItem, ThingRef, ThingStatus } from '../api/contracts'
 import { BULK_MAX, type BulkReport, inTurns, reportText, reportTone } from '../lib/bulk'
 import { saveCsv } from '../lib/csvExport'
+import { useInsideCount } from '../lib/statusInside'
 import { STATUS_LABELS } from '../lib/things'
 import ExportModal from './ExportModal.vue'
 import PickClassModal from './PickClassModal.vue'
 import PickListModal from './PickListModal.vue'
 import PlacePicker from './PlacePicker.vue'
+import StatusNoteModal from './StatusNoteModal.vue'
 
 // The Things page's bar while selecting, at the foot of the window: how many
 // are picked of those loaded, all or none, and what can be done to them all
@@ -159,13 +161,36 @@ const STATUSES: ThingStatus[] = ['owned', 'wanted', 'gone']
 const statusOptions = computed<ActionMenuOption[]>(() =>
   STATUSES.map((status) => ({ key: status, label: STATUS_LABELS[status] })),
 )
-async function setStatus(key: string | number) {
+// Picked Things that hold others ask first: "Also mark the N things inside as
+// gone" (unticked); none holding any, or nothing inside to change, it applies at once.
+const inside = useInsideCount()
+const insideCount = inside.count
+const statusTarget = ref<ThingStatus | null>(null)
+const askingStatus = ref(false)
+async function pickStatus(key: string | number) {
   const status = key as ThingStatus
+  const holding = props.picked.some((thing) => thing.children_count > 0)
+  if (!holding || !(await inside.ask(ids.value, status))) return setStatus(status, false)
+  statusTarget.value = status
+  askingStatus.value = true
+}
+async function confirmStatus(_note: string, alsoInside: boolean) {
+  if (!statusTarget.value) return
+  await setStatus(statusTarget.value, alsoInside)
+  askingStatus.value = false
+}
+async function setStatus(status: ThingStatus, alsoInside: boolean) {
   busy.value = true
   try {
     const result = await inTurns(
       ids.value,
-      (turn) => api.bulkThings({ action: 'status', ids: turn, status }),
+      (turn) =>
+        api.bulkThings({
+          action: 'status',
+          ids: turn,
+          status,
+          ...(alsoInside ? { inside: true } : {}),
+        }),
       'Its status could not be set',
     )
     report(
@@ -290,7 +315,7 @@ function openMove() {
         size="small"
         align="start"
         :disabled="!count || busy"
-        @select="setStatus"
+        @select="pickStatus"
       >
         <template #icon><Icon name="flag" /></template>
       </ActionMenu>
@@ -331,6 +356,16 @@ function openMove() {
     @pick="addClass"
   />
   <ExportModal v-model:show="exporting" :picked="picked" />
+  <StatusNoteModal
+    v-model:show="askingStatus"
+    :status="statusTarget"
+    :count="count"
+    :note="false"
+    :inside="insideCount"
+    :busy="busy"
+    failure=""
+    @confirm="confirmStatus"
+  />
   <!-- `tall`: the list filters as one types and keeps one height. -->
   <Modal
     v-model:show="moving"

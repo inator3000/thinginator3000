@@ -18,6 +18,7 @@ import {
 import type { Thing, ThingRef, ThingStatus } from '../api/contracts'
 import { DOCUMENT_ACCEPT } from '../lib/files'
 import { revealInvalid, useFormFocus } from '../lib/formFocus'
+import { useInsideCount } from '../lib/statusInside'
 import { useSaveShortcut } from '../lib/saveShortcut'
 import { STATUS_LABELS, STATUS_NOTE_MAX, statusNotePlaceholder } from '../lib/things'
 import type { ThingDraft, ThingFormFocus } from '../lib/thingForm'
@@ -25,6 +26,7 @@ import { useThingFormState } from '../lib/thingFormState'
 import { useSettingsStore } from '../stores/settings'
 import ImportModal from './ImportModal.vue'
 import PlaceField from './PlaceField.vue'
+import StatusInsideCheckbox from './StatusInsideCheckbox.vue'
 import ThingFormClassBlock from './ThingFormClassBlock.vue'
 import ThingFormDetails from './ThingFormDetails.vue'
 import ThingFormNotes from './ThingFormNotes.vue'
@@ -132,6 +134,19 @@ const title = computed(() =>
 )
 // An edit that changes the status may say why; a new Thing's status is no change.
 const statusChanged = computed(() => !!props.thing && draft.value.status !== props.thing.status)
+// "Also mark the N things inside": asked anew, unticked, for each status picked.
+const inside = useInsideCount()
+const insideCount = inside.count
+watch(
+  () => [show.value, draft.value.status] as const,
+  ([open, status]) => {
+    draft.value.status_inside = false
+    const thing = props.thing
+    if (open && thing && status !== thing.status && thing.descendants_count > 0)
+      void inside.ask([thing.id], status)
+    else inside.forget()
+  },
+)
 const statusOptions = (['owned', 'wanted', 'gone'] as ThingStatus[]).map((value) => ({
   value,
   label: STATUS_LABELS[value],
@@ -304,6 +319,12 @@ const saveKeys = useSaveShortcut(
                 aria-label="Why the status changes"
               />
             </Field>
+            <StatusInsideCheckbox
+              v-if="statusChanged"
+              v-model="draft.status_inside"
+              :count="insideCount"
+              :status="draft.status"
+            />
             <div class="t-form__name">
               <Field label="Name" :error="errors.name" data-focus="name">
                 <TextInput

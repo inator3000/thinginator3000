@@ -157,18 +157,24 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     void loader.load()
   }
 
-  /** Whether the status was changed; `note` says why, on its history entry. A failure is
+  /** Whether the status was changed; `note` says why, on its history entry; `inside`:
+   * everything inside takes it too (`status_inside`). A failure is
    * shown only while `current()` holds: the question that asked is still the one open. */
   async function setStatus(
     status: ThingStatus,
     note = '',
     current: () => boolean = () => true,
+    inside = false,
   ): Promise<boolean> {
     if (!thing.value) return false
     const id = thing.value.id
     statusError.value = ''
     try {
-      const updated = await api.updateThing(id, note ? { status, status_note: note } : { status })
+      const updated = await api.updateThing(id, {
+        status,
+        ...(note ? { status_note: note } : {}),
+        ...(inside ? { status_inside: true } : {}),
+      })
       // The page may show another Thing by now.
       if (thingId.value !== id) return true
       thing.value = updated

@@ -10,6 +10,8 @@ export type ThingDraft = {
   status: ThingStatus
   /** Why the status changes: sent only with a change of status. */
   status_note: string
+  /** "Also mark the N things inside": sent only with a change of status, as `status_inside`. */
+  status_inside: boolean
   /** Empty while the field is cleared; Save wants at least 1. */
   quantity: number | null
   manufacturer: string
@@ -59,6 +61,7 @@ export function emptyDraft(
     is_place: false,
     status: 'owned',
     status_note: '',
+    status_inside: false,
     quantity: 1,
     manufacturer: '',
     model: '',
@@ -83,6 +86,7 @@ export function draftFrom(thing: Thing, defaultCurrency: string): ThingDraft {
     is_place: thing.is_place,
     status: thing.status,
     status_note: '',
+    status_inside: false,
     quantity: thing.quantity,
     manufacturer: thing.manufacturer ?? '',
     model: thing.model ?? '',
@@ -169,5 +173,6 @@ export function patchPayload(draft: ThingDraft, thing: Thing): ThingPatch {
   if ('price' in patch && next.price !== null) patch.currency = next.currency
   const note = draft.status_note.trim()
   if ('status' in patch && note) patch.status_note = note
+  if ('status' in patch && draft.status_inside) patch.status_inside = true
   return patch as ThingPatch
 }

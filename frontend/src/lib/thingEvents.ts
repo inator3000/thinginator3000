@@ -347,10 +347,16 @@ function describeKnownEvent(
       const to = String(payload.to) as ThingStatus
       const from = String(payload.from) as ThingStatus
       const note = typeof payload.note === 'string' ? payload.note.trim() : ''
+      // Marked with the Thing it is inside ("Also mark the things inside").
+      const container = payload.container as Ref | undefined
+      const meta = [
+        `was ${(STATUS_LABELS[from] ?? from).toLowerCase()}`,
+        container ? `with ${name(container, 'another thing')}` : '',
+      ]
       return {
         kind: 'status',
         title: `Marked ${(STATUS_LABELS[to] ?? to).toLowerCase()}`,
-        meta: `was ${(STATUS_LABELS[from] ?? from).toLowerCase()}`,
+        meta: meta.filter(Boolean).join(' · '),
         ...(note ? { note } : {}),
       }
     }
