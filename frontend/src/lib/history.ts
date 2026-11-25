@@ -1,4 +1,4 @@
-import { localDateKey } from '@inator/ui-kit/v2'
+import { addLocalDays, todayKey } from '@inator/ui-kit/v2'
 import type { MaintenanceEntry, ThingEvent } from '../api/contracts'
 import {
   describeEvent,
@@ -8,7 +8,7 @@ import {
   isEdit,
   isFieldEdit,
 } from './thingEvents'
-import { formatDate, whenText } from './things'
+import { formatDate, whenText, zoneDayKey } from './things'
 
 /** A row of the History card: one entry, or the field edits of one save. */
 type HistoryRow = EventView & {
@@ -98,9 +98,10 @@ export function rowWhen(
 ): string {
   const day = row.maintenance?.done_on
   if (!day) return whenText(row.at, now)
-  if (day === localDateKey(now)) {
-    return localDateKey(new Date(row.at)) === day ? whenText(row.at, now) : 'Today'
+  const today = todayKey(now)
+  if (day === today) {
+    const at = new Date(row.at)
+    return !Number.isNaN(at.getTime()) && zoneDayKey(at) === day ? whenText(row.at, now) : 'Today'
   }
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
-  return day === localDateKey(yesterday) ? 'Yesterday' : formatDate(day)
+  return day === addLocalDays(today, -1) ? 'Yesterday' : formatDate(day)
 }

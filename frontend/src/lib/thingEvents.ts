@@ -1,4 +1,3 @@
-import { localDateKey } from '@inator/ui-kit/v2'
 import type { ThingEvent, ThingStatus } from '../api/contracts'
 import { assetLabel } from './assetIds'
 import { formatMoney } from './currency'
@@ -280,7 +279,7 @@ function describeKnownEvent(
         return {
           kind: 'created',
           title: asset ? `Created in Homebox as ${asset}` : 'Created in Homebox',
-          meta: [imported && `Imported ${formatDate(localDateKey(imported))}`, where]
+          meta: [imported && `Imported ${formatDate(imported.toISOString())}`, where]
             .filter(Boolean)
             .join(' · '),
         }

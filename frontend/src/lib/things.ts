@@ -26,18 +26,22 @@ export const STATUS_TONES: Record<ThingStatus, 'success' | 'warning' | 'neutral'
 }
 
 /**
- * The local calendar day an ISO value names. A pure date (`2026-02-03`) is
- * that day; a timestamp (`2026-02-02T22:30:00Z`) is the reader's day of that
- * moment, which east of UTC is often the day after its first ten characters.
+ * The calendar day an ISO value names, as a local-midnight `Date`. A pure date
+ * (`2026-02-03`) is that day; a timestamp (`2026-02-02T22:30:00Z`) is the day
+ * of that moment on the page's zone's clock (the account's zone, else the
+ * browser's), which east of UTC is often the day after its first ten characters.
  */
 function localDay(value: string): Date | null {
   if (value.length > 10) {
     const at = new Date(value)
-    if (!Number.isNaN(at.getTime())) {
-      return new Date(at.getFullYear(), at.getMonth(), at.getDate())
-    }
+    if (!Number.isNaN(at.getTime())) return parseLocalDate(zoneDayKey(at))
   }
   return parseLocalDate(value.slice(0, 10))
+}
+
+/** The day `now` is on the page's zone's clock, as a local-midnight `Date`. */
+function zoneDay(now: Date): Date {
+  return parseLocalDate(todayKey(now)) as Date
 }
 
 /**
@@ -60,18 +64,19 @@ export function agoText(value: string | null | undefined, today: Date = new Date
   const days = -daysUntil(value, today)
   if (days < 0) return ''
   if (days === 0) return 'today'
-  let months = (today.getFullYear() - day.getFullYear()) * 12 + today.getMonth() - day.getMonth()
-  if (today.getDate() < day.getDate()) months -= 1
+  const on = zoneDay(today)
+  let months = (on.getFullYear() - day.getFullYear()) * 12 + on.getMonth() - day.getMonth()
+  if (on.getDate() < day.getDate()) months -= 1
   if (months < 1) return `${days}d ago`
   if (months < 12) return `${months}mo ago`
   return `${Math.floor(months / 12)}y ago`
 }
 
-/** Whole local days from `today` to the ISO date or timestamp; negative once it has passed. */
+/** Whole days from `today` (its day on the page's zone's clock) to the ISO date or timestamp; negative once it has passed. */
 export function daysUntil(value: string, today: Date = new Date()): number {
   const day = localDay(value)
   if (!day) return Number.NaN
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  const start = zoneDay(today)
   return Math.round((day.getTime() - start.getTime()) / DAY_MS)
 }
 

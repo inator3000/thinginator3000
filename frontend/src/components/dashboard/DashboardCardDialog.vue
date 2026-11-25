@@ -14,7 +14,7 @@ import {
   SegmentedPicker,
   Select,
   TextInput,
-  localDateKey,
+  todayKey,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -216,7 +216,7 @@ async function refresh() {
   try {
     const answer = await api.previewDashboardCard(request, {
       signal: own.signal,
-      query: { today: localDateKey() },
+      query: { today: todayKey() },
     })
     if (controller !== own) return
     preview.value = answer

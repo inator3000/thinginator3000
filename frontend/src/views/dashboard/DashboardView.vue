@@ -10,10 +10,10 @@ import {
   Icon,
   InlineNotice,
   Loading,
-  localDateKey,
   PageAction,
   PageShell,
   type ReorderPlace,
+  todayKey,
   useConfirmAction,
   useReorderLists,
   useToast,
@@ -89,7 +89,7 @@ const cardsGate = createLatestRequestGate()
 async function readCards(id: string): Promise<boolean> {
   const request = cardsGate.start()
   try {
-    const body = await api.dashboardCards(id, { query: { today: localDateKey() } })
+    const body = await api.dashboardCards(id, { query: { today: todayKey() } })
     if (!request.isCurrent()) return false
     cards.value = body.cards
     confirmed = body.cards.map(placed)
@@ -155,8 +155,8 @@ function maintenanceChanged() {
 async function load() {
   failure.value = ''
   try {
-    // Overdue and days left count on the browser's calendar, like each row's chip.
-    const [summary] = await Promise.all([api.dashboard(localDateKey()), loadCards()])
+    // Overdue and days left count on the page's calendar (the account's zone, else the browser's), like each row's chip.
+    const [summary] = await Promise.all([api.dashboard(todayKey()), loadCards()])
     board.value = summary
     if (fallback.value) cards.value = defaultCards(summary)
   } catch (error) {
@@ -301,7 +301,7 @@ async function sendLayout(id: string, body: ReturnType<typeof layoutBody>): Prom
   try {
     const saved = await api.saveDashboardLayout(id, body)
     // Only the places: the page shows them already, and what each card shows
-    // stays as read for the browser's day (the answer is the server's).
+    // stays as read for the page's day (the answer is the server's).
     if (id === dashboardId.value) confirmed = saved.cards.map(placed)
     return true
   } catch (error) {

@@ -1,4 +1,4 @@
-import { localDateKey } from '@inator/ui-kit/v2'
+import { todayKey } from '@inator/ui-kit/v2'
 import type {
   MaintenanceEntry,
   MaintenanceScheduled,
@@ -9,9 +9,9 @@ import { formatMoney } from './currency'
 import { nextOn, type RepeatAnchor, type RepeatUnit } from './recurrence'
 import { daysUntil, formatDate } from './things'
 
-/** The browser's calendar day, `YYYY-MM-DD`. */
+/** The day `day` is on the page's zone's clock (the account's zone, else the browser's), `YYYY-MM-DD`. */
 export function dayKey(day: Date): string {
-  return localDateKey(day) ?? ''
+  return todayKey(day)
 }
 
 /** A cost the form takes: `149.99` or `149,99`. */
@@ -46,7 +46,7 @@ export function dueState(
 
 /**
  * The dashboard's chip for an entry planned for `day`: short, counted on the
- * browser's calendar like the Thing page's `dueState`.
+ * page's calendar (the account's zone, else the browser's) like the Thing page's `dueState`.
  */
 export function dueChip(day: string, today?: Date): { text: string; tone: 'danger' | 'warning' } {
   const days = daysUntil(day, today)

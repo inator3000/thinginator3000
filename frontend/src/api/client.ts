@@ -1,6 +1,6 @@
 import { createInatorApiContext, createKitRoutes, type ApiRequestOptions } from '@inator/ui-kit/api'
 import { createSsoRoutes } from '@inator/ui-kit/v2'
-import { localDateKey } from '@inator/ui-kit/v2'
+import { todayKey } from '@inator/ui-kit/v2'
 import type {
   ApiToken,
   AuthTokens,
@@ -280,7 +280,7 @@ export const api = {
   places: (init: ApiRequestOptions = {}) => request<{ items: PlaceSummary[] }>('/places', init),
   placeTree: (init: ApiRequestOptions = {}) =>
     request<{ items: PlaceNode[] }>('/places/tree', init),
-  /** The dashboard as of `today`, the browser's calendar day (`YYYY-MM-DD`). */
+  /** The dashboard as of `today`, the page's day (`todayKey()`: the account's zone, else the browser's; `YYYY-MM-DD`). */
   dashboard: (today: string | null, init: ApiRequestOptions = {}) =>
     request<Dashboard>('/dashboard', { ...init, query: { today } }),
   /** The dashboards the member sees: the shared ones, then their own; the one opened last. */
@@ -356,18 +356,18 @@ export const api = {
       method: 'POST',
       json: data,
     }),
-  /** The writes that answer with cards count their maintenance from the browser's day, as the read does. */
+  /** The writes that answer with cards count their maintenance from the page's day, as the read does. */
   createDashboardCard: (dashboardId: string, data: DashboardCardInput) =>
     request<DashboardCard>(path`/dashboards/${dashboardId}/cards`, {
       method: 'POST',
       json: data,
-      query: { today: localDateKey() },
+      query: { today: todayKey() },
     }),
   updateDashboardCard: (id: string, data: DashboardCardPatch) =>
     request<DashboardCard>(path`/dashboard-cards/${id}`, {
       method: 'PATCH',
       json: data,
-      query: { today: localDateKey() },
+      query: { today: todayKey() },
     }),
   previewDashboardGroup: (data: DashboardGroupInput, init: ApiRequestOptions = {}) =>
     request<DashboardGroupPreview>('/dashboard-groups/preview', {
@@ -398,14 +398,14 @@ export const api = {
     request<DashboardCard>(path`/dashboard-cards/${id}/duplicate`, {
       method: 'POST',
       json: { dashboard_id: dashboardId },
-      query: { today: localDateKey() },
+      query: { today: todayKey() },
     }),
   /** Every card in a new order, each in its column and span, hidden or not; 409 when the cards changed meanwhile. */
   saveDashboardLayout: (dashboardId: string, data: DashboardLayout) =>
     request<DashboardCards>(path`/dashboards/${dashboardId}/layout`, {
       method: 'PUT',
       json: data,
-      query: { today: localDateKey() },
+      query: { today: todayKey() },
     }),
   lists: (init: ApiRequestOptions = {}) => request<{ items: ThingList[] }>('/lists', init),
   getList: (id: string, init: ApiRequestOptions = {}) =>
