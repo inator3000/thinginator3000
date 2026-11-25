@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import {
   Button,
   Card,
+  CardAction,
   CardContent,
   CardRows,
   EmptyState,
@@ -15,6 +16,7 @@ import {
   PageShell,
   Row,
   SearchInput,
+  SectionHeader,
   ToneChip,
   icons,
   useStoredChoice,
@@ -135,7 +137,7 @@ onMounted(load)
       <Card v-else-if="searching && !shownClasses.length && !shownBuiltins.length">
         <EmptyState
           title="No class matches"
-          :description="`Nothing has “${query.trim()}” in its name or its fields.`"
+          :description="`Nothing has “${query.trim()}” in its name, description or fields.`"
         />
       </Card>
       <Card v-else-if="shownClasses.length">
@@ -164,20 +166,24 @@ onMounted(load)
         </CardRows>
       </Card>
       <section v-if="builtins.length && (!searching || shownBuiltins.length)" class="c-group">
-        <button
-          type="button"
-          class="c-group__head"
-          aria-controls="c-builtin-rows"
-          :aria-expanded="builtinOpen"
-          :disabled="searching"
-          @click="toggleBuiltin"
+        <SectionHeader
+          title="Built-in"
+          :hint="String(searching ? shownBuiltins.length : builtins.length)"
+          size="sm"
         >
-          <span class="c-group__title">Built-in</span>
-          <span class="c-group__count t-mono">{{
-            searching ? shownBuiltins.length : builtins.length
-          }}</span>
-          <Icon class="c-group__chevron" :size="16" aria-hidden="true"><icons.expand /></Icon>
-        </button>
+          <template #actions>
+            <CardAction
+              :label="builtinOpen ? 'Hide built-in classes' : 'Show built-in classes'"
+              :aria-expanded="builtinOpen"
+              :aria-controls="builtinOpen ? 'c-builtin-rows' : undefined"
+              :disabled="searching"
+              class="c-group__toggle"
+              @click="toggleBuiltin"
+            >
+              <icons.expand />
+            </CardAction>
+          </template>
+        </SectionHeader>
         <Card v-if="builtinOpen" id="c-builtin-rows">
           <CardRows>
             <Row
@@ -218,45 +224,15 @@ onMounted(load)
   display: grid;
   gap: 8px;
 }
-/* The group's heading is its toggle: the whole line takes the press. */
-.c-group__head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--color-text-strong);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-.c-group__head:disabled {
-  cursor: default;
-}
-.c-group__head:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
-}
-.c-group__count {
-  color: var(--color-text-muted);
-  font-size: 12px;
-  font-weight: 500;
-}
-.c-group__chevron {
-  margin-left: auto;
-  color: var(--color-text-muted);
+/* The fold's chevron points down while folded, up while open. */
+.c-group__toggle :deep(svg) {
   transition: transform 0.15s ease;
 }
-.c-group__head[aria-expanded='true'] .c-group__chevron {
+.c-group__toggle[aria-expanded='true'] :deep(svg) {
   transform: rotate(180deg);
 }
 @media (prefers-reduced-motion: reduce) {
-  .c-group__chevron {
+  .c-group__toggle :deep(svg) {
     transition: none;
   }
 }

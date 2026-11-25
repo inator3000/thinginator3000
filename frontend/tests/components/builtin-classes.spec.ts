@@ -331,8 +331,11 @@ describe('the Classes page', () => {
 
   beforeEach(() => localStorage.clear())
 
+  // The group's fold: one button, named for what it does.
   const group = () =>
-    document.body.querySelector<HTMLElement>('button[aria-controls="c-builtin-rows"]')
+    [...document.body.querySelectorAll<HTMLElement>('button[aria-expanded]')].find((button) =>
+      button.getAttribute('aria-label')?.endsWith('built-in classes'),
+    )
   const search = async (text: string) => {
     const input = document.body.querySelector<HTMLInputElement>(
       'input[aria-label="Search classes"]',
@@ -352,10 +355,14 @@ describe('the Classes page', () => {
     expect(document.body.querySelector('[role="switch"]')).toBeNull()
     expect(rows().some((row) => row.includes('Built-in'))).toBe(false)
     expect(group()?.getAttribute('aria-expanded')).toBe('false')
-    expect(group()?.textContent).toContain('Built-in')
+    expect(group()?.getAttribute('aria-label')).toBe('Show built-in classes')
+    // Folded, it controls nothing yet.
+    expect(group()?.hasAttribute('aria-controls')).toBe(false)
+    expect(headings()).toContain('Built-in')
 
     await press(group())
     expect(group()?.getAttribute('aria-expanded')).toBe('true')
+    expect(document.getElementById(group()?.getAttribute('aria-controls') ?? '')).not.toBeNull()
     expect(rows().map((row) => row.includes('Built-in'))).toEqual([false, false, true, true])
 
     // Open stays open on the next visit.
@@ -384,7 +391,7 @@ describe('the Classes page', () => {
     api.classes.mockResolvedValue({
       items: [
         { ...server, fields: [{ ...field('CPU'), id: 'f1' }] },
-        { ...server, id: 'c2', name: 'Phone' },
+        { ...server, id: 'c2', name: 'Phone', description: 'The handset in the drawer' },
       ],
     })
     api.builtinClasses.mockResolvedValue({ items: builtins })
@@ -400,6 +407,11 @@ describe('the Classes page', () => {
 
     // Every word, any case and accent.
     await search('phóne')
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]).toContain('Phone')
+
+    // A word only a description has.
+    await search('handset')
     expect(rows()).toHaveLength(1)
     expect(rows()[0]).toContain('Phone')
 
