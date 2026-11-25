@@ -657,8 +657,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 - **Account pictures.** Settings → Account uploads a picture (up to
   10 MiB), crops it square (drag the square or a corner, or the arrows and
   + / −) and removes it; it is kept as a 256 px WebP without the file's
-  metadata and shows, always round, in Settings → Account, the account menu
-  and on Members (`PUT`/`DELETE /api/auth/avatar`, migration
+  metadata and shows, always round and with no square frame around it, in
+  Settings → Account, the account menu and on Members (`PUT`/`DELETE /api/auth/avatar`, migration
   `0035_user_avatars`). Workspaces keep their rounded square. Members
   and Settings → Users show each person the same way: the round avatar (the
   initials without a picture), the name, "you", and a disabled account
