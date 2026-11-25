@@ -62,6 +62,8 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.LIST_ITEM_EXISTS: application_error_http_spec(ErrorKind.CONFLICT),
     errors.LIST_ITEM_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.LIST_ITEM_LIMIT: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.SCAN_ITEM_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.SCAN_ITEM_LIMIT: application_error_http_spec(ErrorKind.CONFLICT),
     errors.LIST_ORDER_STALE: application_error_http_spec(ErrorKind.CONFLICT),
     errors.LIST_RESERVATIONS_STATIC: _unprocessable(),
     errors.RESERVATION_FULL: application_error_http_spec(ErrorKind.CONFLICT),

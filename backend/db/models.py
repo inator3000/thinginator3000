@@ -1177,6 +1177,65 @@ class DashboardLastOpened(WorkspaceOwnedMixin, Base):
     dashboard_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
 
 
+class ScanSession(WorkspaceOwnedMixin, Base):
+    """A member's Scan several in a workspace: the Things gathered on the Scan
+    page, on any of their devices (``ScanSessionItem``). ``updated_at``: the
+    last change; 24 hours after it the session is over. ``added``: how many
+    Things it took in, the next one's ``position``. Goes with the membership."""
+
+    __tablename__ = "scan_sessions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "user_id"],
+            ["workspace_memberships.workspace_id", "workspace_memberships.user_id"],
+            name="fk_scan_sessions_membership",
+            ondelete="CASCADE",
+        ),
+    )
+
+    # The workspace's own column (scoped as every workspace table is), first of the key.
+    workspace_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    added: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+
+
+class ScanSessionItem(WorkspaceOwnedMixin, Base):
+    """A Thing in a member's Scan several, once, at ``position`` (the newest
+    the highest). Goes with the session and with the Thing."""
+
+    __tablename__ = "scan_session_items"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["workspace_id", "user_id"],
+            ["scan_sessions.workspace_id", "scan_sessions.user_id"],
+            name="fk_scan_session_items_session",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["thing_id", "workspace_id"],
+            ["things.id", "things.workspace_id"],
+            name="fk_scan_session_items_thing_workspace",
+            ondelete="CASCADE",
+        ),
+        Index("ix_scan_session_items_workspace_thing", "workspace_id", "thing_id"),
+    )
+
+    workspace_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer)
+    added_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+
+
 class DashboardCard(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
     """A card of a dashboard, at ``position``, in its ``column`` (or across the
     ``row``), shown unless ``hidden``.

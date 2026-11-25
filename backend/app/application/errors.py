@@ -946,3 +946,20 @@ def dashboard_layout_stale() -> ConflictError:
         DASHBOARD_LAYOUT_STALE,
         "The dashboard changed meanwhile: its cards are not the ones in this order",
     )
+
+
+# Scan several, kept on the server (scan_session.py).
+SCAN_ITEM_NOT_FOUND = "scan.item_not_found"
+SCAN_ITEM_LIMIT = "scan.item_limit"
+
+
+def scan_item_not_found() -> NotFoundError:
+    return NotFoundError(SCAN_ITEM_NOT_FOUND, "This Thing is not in the scanned selection")
+
+
+def scan_item_limit(most: int) -> ConflictError:
+    return ConflictError(
+        SCAN_ITEM_LIMIT,
+        f"A scanned selection holds at most {most} Things",
+        params={"most": most},
+    )

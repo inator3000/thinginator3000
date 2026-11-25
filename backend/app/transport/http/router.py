@@ -17,6 +17,7 @@ from app.transport.http import (
     preferences,
     public_lists,
     push,
+    scan,
     search,
     settings,
     thing_classes,
@@ -29,6 +30,7 @@ from app.transport.http import (
 router = APIRouter()
 router.include_router(workspaces.router, prefix="/api")
 router.include_router(things.router, prefix="/api")
+router.include_router(scan.router, prefix="/api")
 router.include_router(places.router, prefix="/api")
 router.include_router(dashboard.router, prefix="/api")
 router.include_router(thing_classes.router, prefix="/api")

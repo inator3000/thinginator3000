@@ -198,6 +198,7 @@ NO_ID_ROUTES = {
     "POST /api/workspaces": "creates a workspace of the caller's: no id",
     "POST /api/tokens": "mints the caller's token in the header's workspace: no id in the body",
     "PUT /api/settings": "the header's workspace's settings: no id in the body",
+    "DELETE /api/scan-session": "ends the caller's own Scan several in the header's workspace: no id",
     "POST /api/dashboards": "adds a page to the header's workspace: no id",
     "PUT /api/dashboards/definition": (
         "a page's id names a page of the body's own ``read``, which the runner cannot "
@@ -585,6 +586,13 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                             {"thing_id": thing["id"]},
                         )
                     return {"list_id": fresh["id"], "thing_id": thing["id"]}
+                # Remove takes a Thing out of A's Scan several: a fresh one A put in.
+                if route == "DELETE /api/scan-session/items/{thing_id}":
+                    thing = await _send(client_a, "POST", "/api/things", {"name": "probe scan"})
+                    await _send(
+                        client_a, "POST", "/api/scan-session/items", {"thing_id": thing["id"]}
+                    )
+                    return {"thing_id": thing["id"]}
                 # Removing reservations takes them away: a fresh list of A's with one.
                 if route.startswith("DELETE /api/lists/{list_id}/reservations"):
                     fresh = await _send(
@@ -832,6 +840,11 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                             "POST /api/lists/{list_id}/items:bulk",
                         )
                     },
+                    "POST /api/scan-session/items:remove": (
+                        "answers 200 with the caller's own selection, B's ids taking out nothing "
+                        "as never-existing ones do, so no refusal status for the probe to read; "
+                        "test_scan_session removes B's Thing from A's and B keeps it"
+                    ),
                     "POST /api/things:inside": (
                         "answers 200 with a count, B's ids holding nothing as never-existing "
                         "ones do, so no refusal status for the probe to read; "
@@ -927,6 +940,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         "place_id": ids["place_id"],
                     },
                     "POST /api/lists/{list_id}/items": lambda ids: {"thing_id": ids["thing_id"]},
+                    "POST /api/scan-session/items": lambda ids: {"thing_id": ids["thing_id"]},
                     "PATCH /api/lists/{list_id}/items/{thing_id}": {"note": "probe note"},
                     "PUT /api/lists/{list_id}/order": lambda ids: {"thing_ids": [ids["thing_id"]]},
                     # B's page first, then A's others: A's control is A's order as it is.
@@ -985,6 +999,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 "POST /api/things:bulk",
                 "POST /api/lists/{list_id}/items:bulk",
                 "POST /api/things:inside",
+                "POST /api/scan-session/items:remove",
                 "GET /api/things/children",
                 *NO_ID_ROUTES,
                 *SSO_ROUTES,
