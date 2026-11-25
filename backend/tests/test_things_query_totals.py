@@ -329,6 +329,7 @@ async def test_a_total_column_comes_in_the_csv(api_database) -> None:
 async def test_a_total_page_takes_the_same_statements_however_big_the_tree(api_database) -> None:
     alice = await member(api_database, "total-count")
     statements: list[str] = []
+    seen: list[list[str]] = []
 
     def count(_conn, _cursor, statement, *_args) -> None:
         statements.append(statement)
@@ -346,6 +347,9 @@ async def test_a_total_page_takes_the_same_statements_however_big_the_tree(api_d
         finally:
             event.remove(api_database.engine.sync_engine, "before_cursor_execute", count)
         recursive = sum("RECURSIVE" in statement.upper() for statement in statements)
+        # The page's own statements (its count and its rows), not those whose
+        # IN list grows with the page.
+        seen.append([one for one in statements if "RECURSIVE subtree(" in one])
         return len(statements), len(page["items"]), recursive
 
     await _rack(alice)
@@ -362,3 +366,6 @@ async def test_a_total_page_takes_the_same_statements_however_big_the_tree(api_d
     assert listed == 38
     assert many == few
     assert more_recursive == recursive
+    # The same SQL for the same query, so the database keeps its prepared plans.
+    assert len(seen[0]) == 2
+    assert seen[0] == seen[1]

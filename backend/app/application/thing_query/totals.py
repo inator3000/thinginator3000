@@ -18,16 +18,20 @@ Only numbers add up: a text field, a slot or any other key is refused.
 One recursive walk (``Totals.closure``: each Thing with itself and every
 Thing below it) serves every ``total(...)`` of a statement, its filters and
 its sorts; each total is a ``GROUP BY`` over it, joined, never a subquery per
-row.
+row. The walk and its sums are one object per workspace (and total), named
+the same every time: every statement that reads them is the same SQL text,
+which the compiled-statement and prepared-statement caches keep, and two
+readers of one statement share them instead of naming two walks alike.
 """
 
 from __future__ import annotations
 
-import itertools
 import re
-from collections.abc import Iterable
+from collections import OrderedDict
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from decimal import Decimal
+from functools import partial
 from uuid import UUID
 
 from sqlalchemy import CTE, ColumnElement, Numeric, case, func, select
@@ -42,8 +46,20 @@ from db.models import Thing, ThingFieldValue
 # A column of the Things table, ``GET /things?fields=total(price)``.
 TOTAL_PATH = re.compile(r"^total\([\w-]{1,200}(?:\.[\w-]{1,200})?\)$", re.IGNORECASE)
 _KINDS = {"text": "a text field", "url": "a link field", "item": "a slot"}
-# Each statement's walks by a name of their own.
-_walks = itertools.count(1)
+# The walks and sums of the workspaces lately read, by what they are.
+_SHARED_MAX = 512
+_shared: OrderedDict[tuple, CTE] = OrderedDict()
+
+
+def _shared_cte(key: tuple, build: Callable[[], CTE]) -> CTE:
+    found = _shared.get(key)
+    if found is None:
+        found = _shared[key] = build()
+        if len(_shared) > _SHARED_MAX:
+            _shared.popitem(last=False)
+    else:
+        _shared.move_to_end(key)
+    return found
 
 
 def _fail(message: str, span: Span) -> QueryError:
@@ -132,38 +148,53 @@ class Totals:
         every Thing below it, and the root's status."""
 
         if self._closure is None:
-            start = select(
-                Thing.id.label("root_id"),
-                Thing.id.label("id"),
-                Thing.status.label("status"),
-                Thing.workspace_id.label("workspace_id"),
-            ).where(Thing.workspace_id == self.workspace_id)
-            if self.roots is not None:
-                start = start.where(Thing.id.in_(self.roots))
-            walk = start.cte(f"subtree_{next(_walks)}", recursive=True)
-            child = aliased(Thing)
-            # ``UNION``: a cycle in the table ends the walk (``things.tree``).
-            # The workspace as the walk carries it (every row's is the start's,
-            # held to the workspace): both halves of the index on
-            # ``(workspace_id, parent_id)`` then come from the row walked from, so
-            # SQLite looks children up by it instead of reading the whole
-            # workspace for each row (10 s to 50 ms over 5,000 Things).
-            self._closure = walk.union(
-                select(walk.c.root_id, child.id, walk.c.status, walk.c.workspace_id).where(
-                    child.workspace_id == walk.c.workspace_id,
-                    child.parent_id == walk.c.id,
-                )
-            )
+            if self.roots is None:
+                self._closure = _shared_cte(("walk", self.workspace_id), self._walk)
+            else:
+                self._closure = self._walk()
         return self._closure
+
+    def _walk(self) -> CTE:
+        start = select(
+            Thing.id.label("root_id"),
+            Thing.id.label("id"),
+            Thing.status.label("status"),
+            Thing.workspace_id.label("workspace_id"),
+        ).where(Thing.workspace_id == self.workspace_id)
+        if self.roots is not None:
+            start = start.where(Thing.id.in_(self.roots))
+        walk = start.cte("subtree" if self.roots is None else "subtree_of", recursive=True)
+        child = aliased(Thing)
+        # ``UNION``: a cycle in the table ends the walk (``things.tree``).
+        # The workspace as the walk carries it (every row's is the start's,
+        # held to the workspace): both halves of the index on
+        # ``(workspace_id, parent_id)`` then come from the row walked from, so
+        # SQLite looks children up by it instead of reading the whole
+        # workspace for each row (10 s to 50 ms over 5,000 Things).
+        return walk.union(
+            select(walk.c.root_id, child.id, walk.c.status, walk.c.workspace_id).where(
+                child.workspace_id == walk.c.workspace_id,
+                child.parent_id == walk.c.id,
+            )
+        )
 
     def sums(self, total: Total, currency: str | None = None) -> CTE:
         """``(root_id, value)`` for each root with something to add up;
         ``value`` is NULL for a price total of several currencies (none
         asked for)."""
 
-        key = (total.what, total.found[1].id if total.found else None, currency)
-        if key in self._sums:
-            return self._sums[key]
+        cls_id, field_id = (total.found[0].id, total.found[1].id) if total.found else (None, None)
+        key = (total.what, cls_id, field_id, currency)
+        if key not in self._sums:
+            build = partial(self._sum, total, currency)
+            self._sums[key] = (
+                _shared_cte(("sums", self.workspace_id, *key), build)
+                if self.roots is None
+                else build()
+            )
+        return self._sums[key]
+
+    def _sum(self, total: Total, currency: str | None) -> CTE:
         walk = self.closure()
         statement = (
             select(walk.c.root_id)
@@ -192,9 +223,10 @@ class Totals:
                 & (ThingFieldValue.field_id == item.id),
             ).where(ThingFieldValue.number_value.is_not(None), cls.carried(self.workspace_id))
             value = func.sum(ThingFieldValue.number_value * Thing.quantity, type_=Numeric())
-        sums = statement.add_columns(value.label("value")).cte(f"{walk.name}_sum_{len(self._sums)}")
-        self._sums[key] = sums
-        return sums
+        name = total.what if total.found is None else f"field_{total.found[1].id.hex}"
+        if currency is not None:
+            name += f"_in_{currency.encode().hex()}"
+        return statement.add_columns(value.label("value")).cte(f"{walk.name}_{name}")
 
 
 def _lines(rows: Iterable[tuple[str, Decimal, int]], first: str | None) -> str:
