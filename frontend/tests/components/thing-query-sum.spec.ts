@@ -124,6 +124,22 @@ describe('what the search box offers for sum( )', () => {
     expect(offered('sort:sum(price)‸')).toEqual(['sort:sum(price):desc ‸', 'sort:sum(price):asc ‸'])
   })
 
+  it('offers sum( ) after sort: whatever letter the field starts with; total( ) only as typed', () => {
+    const towers = {
+      classes: [{ name: 'Tower', fields: [{ name: 'RAM', type: 'number' }] }],
+      tags: [],
+      places: [],
+    }
+    const at = (withCaret: string) => {
+      const caret = withCaret.indexOf('‸')
+      const text = withCaret.replace('‸', '')
+      return suggestions(text, caret, towers).map((item) => item.label)
+    }
+    expect(at('sort:tow‸')).toEqual(['tower.ram', 'sum(tower.ram)'])
+    expect(at('sort:t‸').filter((label) => label.includes('('))).toEqual(['sum(tower.ram)'])
+    expect(at('sort:tot‸')).toEqual(['total(price)', 'total(qty)', 'total(tower.ram)'])
+  })
+
   it('offers sum(price) where the price key is offered', () => {
     const found = offers('pri‸')
     expect(found.map((one) => one.at)).toEqual(['price:‸', 'sum(price)‸'])

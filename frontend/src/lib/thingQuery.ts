@@ -780,8 +780,11 @@ function sortOffers(
       })),
   )
   // Each sum right after its field (`price`, `sum(price)`), the classes' after them all.
-  // A total( ) as typed is offered as typed.
-  const name = prefix.startsWith('t') ? 'total' : 'sum'
+  // A total( ) as typed is offered as typed: once the prefix spells it (`tot`),
+  // not for any field that starts with a t (`tower.ram`, `sum(tower.ram)`).
+  const spellsTotal =
+    prefix.startsWith('total(') || (prefix.length >= 3 && 'total('.startsWith(prefix))
+  const name = spellsTotal ? 'total' : 'sum'
   const sums = totalFields(vocabulary).map(([inside, detail]) => ({
     key: `${name}(${inside})`,
     detail,
