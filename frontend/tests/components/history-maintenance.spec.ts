@@ -188,7 +188,7 @@ describe('a done maintenance entry in History', () => {
     expect(hiddenEdits).toBe(1)
   })
 
-  it('opened, offers Edit (framed) and Delete (quiet, red)', async () => {
+  it('opened, offers Edit (soft) and Delete (quiet, red)', async () => {
     await openHistory()
     await press(rows()[1]?.querySelector('.t-timeline__toggle'))
     const edit = button('Edit', rows()[1] as Element)

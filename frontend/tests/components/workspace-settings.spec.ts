@@ -313,11 +313,11 @@ describe('a workspace’s General page', () => {
     const contents = row('In this workspace')
     expect(button('Export', contents).disabled).toBe(false)
     expect(contents.textContent).not.toContain('Import')
-    // Alone in its row, the export is the row's framed action.
+    // Alone in its row, the export is the row's soft action.
     expect(look(button('Export', contents))).toBe('soft neutral')
   })
 
-  it('frames one action in a row and puts leaving and deleting as quiet red buttons', async () => {
+  it('puts one soft action in a row and leaving and deleting as quiet red buttons', async () => {
     await open(detail())
     const contents = row('In this workspace')
     expect(look(button('Import', contents))).toBe('soft neutral')
@@ -783,7 +783,7 @@ describe('a workspace’s member invites', () => {
     expect(await create?.json()).toEqual({ role: 'editor', expires_in_days: 7, note: null })
     const link = dialog().querySelector<HTMLInputElement>('input[aria-label="Invite link"]')
     expect(link?.value).toBe(`${window.location.origin}/join/code-123`)
-    // As the kit's own invite reveal: Done is the dialog's one primary, Copy link framed.
+    // As the kit's own invite reveal: Done is the dialog's one primary, Copy link soft.
     const primaries = [...dialog().querySelectorAll<HTMLElement>('.ik-button--primary')].filter(
       (one) => !one.closest('.ik-confirm'),
     )

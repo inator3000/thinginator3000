@@ -1,5 +1,5 @@
 // A button's look follows the kit's rule (`Button`: `ik-button--{variant}`
-// and `ik-button--{tone}` on the rendered element): at most one framed
+// and `ik-button--{tone}` on the rendered element): at most one soft
 // button in a row, whatever stands beside it quiet.
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
