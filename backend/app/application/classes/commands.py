@@ -166,7 +166,7 @@ async def fill_fields(
             )
 
 
-async def _flush_name(db: AsyncSession) -> None:
+async def flush_name(db: AsyncSession) -> None:
     try:
         async with db.begin_nested():
             await db.flush()
@@ -210,7 +210,7 @@ async def create_class(
             workspace_id=workspace_id, name=payload.name, description=payload.description
         )
         db.add(cls)
-        await _flush_name(db)
+        await flush_name(db)
         for position, spec in enumerate(payload.fields):
             item = ClassField(workspace_id=workspace_id, class_id=cls.id, accepts=[])
             write_field(item, spec, position)
@@ -242,7 +242,7 @@ async def update_class(
         cls.name = payload.name
         cls.description = payload.description
         cls.updated_at = utc_now()
-        await _flush_name(db)
+        await flush_name(db)
         result = await _result(db, workspace_id, cls.id)
         await uow.commit()
         return result

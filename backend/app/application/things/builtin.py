@@ -348,7 +348,7 @@ def _check_hidden(block: Block, hidden: list[str]) -> list[str]:
     return [item.column for item in block.fields if item.column in hidden]
 
 
-async def _own_row(db: AsyncSession, workspace_id: UUID, block: Block) -> ThingClass:
+async def own_row(db: AsyncSession, workspace_id: UUID, block: Block) -> ThingClass:
     """The workspace's row of the block, made now if it has none. The caller
     holds the tree lock: two first changes cannot both make one."""
 
@@ -397,7 +397,7 @@ async def update_builtin(
         await class_commands.check_sources(
             db, workspace_id, specs, row.fields if row is not None else ()
         )
-        row = await _own_row(db, workspace_id, block)
+        row = await own_row(db, workspace_id, block)
         await class_commands.replace_fields(
             db, workspace_id, row, [spec.as_class_field() for spec in payload.fields]
         )

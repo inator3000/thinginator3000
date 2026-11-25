@@ -171,6 +171,9 @@ BUILTIN_ORDER_INVALID = "class.builtin_order_invalid"
 FIELD_DEFAULT_INVALID = "class.field_default_invalid"
 FIELD_SOURCE_INVALID = "class.field_source_invalid"
 DEFAULT_CLASS_NOT_FOUND = "settings.default_class_not_found"
+CLASS_FILE_OUTSIDE = "class.file_reference_outside"
+CLASS_FILE_REFERENCE = "class.file_reference_invalid"
+CLASS_IMPORT_UNRESOLVED = "class.import_unresolved"
 
 
 def class_not_found() -> NotFoundError:
@@ -286,6 +289,37 @@ def field_source_invalid(field: str, reason: str) -> InvalidInputError:
         FIELD_SOURCE_INVALID,
         "A field can follow a field or built-in field of its own type that follows nothing",
         params={"field": field, "reason": reason},
+    )
+
+
+def class_file_outside(field: str, reference: str, how: str) -> InvalidInputError:
+    """A class file's field that refers to a class not in the file: the file
+    would not hold together on its own."""
+
+    what = "follows" if how == "follows" else "accepts the class"
+    return InvalidInputError(
+        CLASS_FILE_OUTSIDE,
+        f"{field} {what} {reference}, which is not in the file: export the classes it "
+        "refers to together with it",
+        params={"field": field, "reference": reference},
+    )
+
+
+def class_file_reference(field: str, reference: str, reason: str) -> InvalidInputError:
+    return InvalidInputError(
+        CLASS_FILE_REFERENCE,
+        f"{field} follows {reference}: {reason}",
+        params={"field": field, "reference": reference, "reason": reason},
+    )
+
+
+def class_import_unresolved(names: list[str]) -> ConflictError:
+    # Classes the preview did not show as conflicts: one was added meanwhile.
+    return ConflictError(
+        CLASS_IMPORT_UNRESOLVED,
+        "This workspace has classes of these keys now, and the import does not say "
+        "what to do with them: look at the preview again",
+        params={"classes": ", ".join(names)},
     )
 
 

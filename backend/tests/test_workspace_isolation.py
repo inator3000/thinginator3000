@@ -143,6 +143,14 @@ NO_ID_ROUTES = {
         )
     },
     "PUT /api/account/maintenance-digest": "the caller's own digest setting: no id",
+    **{
+        route: (
+            "a classes file names classes and fields by key, never by id: the import "
+            "reads and writes the caller's workspace only (test_class_files: an id in "
+            "a file is refused, another workspace's classes stay out)"
+        )
+        for route in ("POST /api/classes/import/preview", "POST /api/classes/import")
+    },
     "PUT /api/auth/avatar": "the caller's own picture (backend-kit avatars): no id",
     "DELETE /api/auth/avatar": "the caller's own picture (backend-kit avatars): no id",
     "PATCH /api/auth/preferences": "the caller's own date and time preferences (backend-kit preferences): no id",

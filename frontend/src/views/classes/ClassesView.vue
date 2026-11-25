@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  ActionMenu,
+  type ActionMenuOption,
   Button,
   Card,
   CardAction,
@@ -17,15 +19,30 @@ import {
   Row,
   SearchInput,
   SectionHeader,
+  SelectionBar,
   ToneChip,
   icons,
+  IK_MOBILE_BREAKPOINT,
+  useMediaQuery,
+  useRowSelection,
+  useSelectionMode,
   useStoredChoice,
+  useToast,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
+import { downloadBlob } from '@inator/ui-kit/runtime'
 import { api } from '../../api/client'
-import type { BuiltinClass, ThingClass } from '../../api/contracts'
+import type { BuiltinClass, ClassImported, ThingClass } from '../../api/contracts'
+import ClassImportDialog from '../../components/ClassImportDialog.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
+import {
+  CLASS_FILE_MIME,
+  type ClassFileFormat,
+  classFileName,
+  writeClassFile,
+} from '../../lib/classFile'
 import { classSummary, matchesWords, searchWords } from '../../lib/classes'
+import { loadDataFormat } from '../../lib/dataFormat'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
@@ -80,6 +97,104 @@ async function load() {
   }
 }
 
+// Export: all custom classes, or the ones picked (Select classes…), each
+// with the classes it refers to; as YAML or JSON, and with the order the
+// workspace gave the built-in classes' fields when it gave one.
+const toast = useToast()
+const phone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
+const sel = useRowSelection(shownClasses, shownClasses)
+const { selecting, toggleSelecting, onRow } = useSelectionMode(sel, phone, (cls) =>
+  router.push(`/classes/${cls.id}`),
+)
+const exporting = ref(false)
+const importing = ref(false)
+const builtinOrdered = computed(() => builtins.value.some((cls) => cls.updated_at !== null))
+const pickedCount = computed(() => (selecting.value ? sel.pickedItems.value.length : 0))
+
+const FORMATS: { key: ClassFileFormat; label: string }[] = [
+  { key: 'yaml', label: 'YAML file' },
+  { key: 'json', label: 'JSON file' },
+]
+function exportOptions(picked: boolean): ActionMenuOption[] {
+  const scope = picked
+    ? `${pickedCount.value} selected`
+    : `All ${classes.value.length} ${classes.value.length === 1 ? 'class' : 'classes'}`
+  const options: ActionMenuOption[] = [
+    { type: 'group', key: 'scope', label: scope, children: [...FORMATS] },
+  ]
+  if (builtinOrdered.value)
+    options.push({
+      key: 'builtin',
+      label: 'With built-in field order',
+      children: FORMATS.map((one) => ({ key: `builtin-${one.key}`, label: one.label })),
+    })
+  if (!picked)
+    options.push(
+      { type: 'divider', key: 'line' },
+      { key: 'select', label: 'Select classes…', disabled: !classes.value.length },
+    )
+  return options
+}
+const headerExport = computed(() => exportOptions(pickedCount.value > 0))
+const barExport = computed(() => exportOptions(true))
+
+function exportPick(key: string | number) {
+  if (key === 'select') {
+    if (!selecting.value) toggleSelecting()
+    return
+  }
+  const name = String(key)
+  const format: ClassFileFormat = name.endsWith('json') ? 'json' : 'yaml'
+  void exportFile(format, name.startsWith('builtin-'))
+}
+
+async function exportFile(format: ClassFileFormat, builtinOrder: boolean) {
+  const picked = selecting.value ? sel.pickedItems.value : []
+  exporting.value = true
+  try {
+    const [file, codec] = await Promise.all([
+      api.exportClasses(
+        picked.map((cls) => cls.id),
+        builtinOrder,
+      ),
+      loadDataFormat(),
+    ])
+    downloadBlob(
+      new Blob([writeClassFile(codec, file, format)], { type: CLASS_FILE_MIME[format] }),
+      classFileName(file, format),
+    )
+    const chosen = new Set(picked.map((cls) => cls.name))
+    const added = picked.length ? file.classes.filter((cls) => !chosen.has(cls.name)) : []
+    if (added.length)
+      toast.info(
+        `Also exported ${added.map((cls) => cls.name).join(', ')}: the selected classes refer to ${added.length === 1 ? 'it' : 'them'}`,
+      )
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The classes could not be exported'))
+  } finally {
+    exporting.value = false
+  }
+}
+
+function imported(result: ClassImported) {
+  const said = [
+    ...(result.created.length ? [`${result.created.length} created`] : []),
+    ...(result.replaced.length ? [`${result.replaced.length} replaced`] : []),
+    ...(result.skipped.length ? [`${result.skipped.length} skipped`] : []),
+  ]
+  toast.success(`Classes imported: ${said.join(', ') || 'field order set'}`)
+  void load()
+}
+
+// Esc leaves selection unless a dialog over the page takes it.
+function onKey(event: KeyboardEvent) {
+  if (event.key !== 'Escape' || !selecting.value || event.defaultPrevented) return
+  if (document.querySelector('dialog[open]')) return
+  toggleSelecting()
+}
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+
 function usedBy(cls: Pick<ThingClass, 'things_count'>) {
   if (!cls.things_count) return 'unused'
   return `${cls.things_count} ${cls.things_count === 1 ? 'thing' : 'things'}`
@@ -100,7 +215,20 @@ onMounted(load)
       reserve-description
     >
       <template #actions>
-        <PageAction v-if="canEdit" label="New class" to="/classes/new">
+        <Button v-if="canEdit" variant="quiet" @click="importing = true">
+          <template #icon><Icon name="upload" /></template>
+          Import
+        </Button>
+        <ActionMenu
+          :options="headerExport"
+          label="Export"
+          aria-label="Export classes"
+          :disabled="!classes.length && !builtinOrdered"
+          @select="exportPick"
+        >
+          <template #icon><Icon name="download" /></template>
+        </ActionMenu>
+        <PageAction v-if="canEdit && !selecting" label="New class" to="/classes/new">
           <template #icon><Icon name="add" /></template>
         </PageAction>
       </template>
@@ -145,7 +273,8 @@ onMounted(load)
           <Row
             v-for="cls in shownClasses"
             :key="cls.id"
-            @activate="router.push(`/classes/${cls.id}`)"
+            :selected="selecting ? sel.picked.value.has(cls.id) : undefined"
+            @activate="onRow($event, cls)"
           >
             <template #leading><ThingAvatar :name="cls.name" /></template>
             <span class="t-line t-strong">{{ cls.name }}</span>
@@ -216,6 +345,30 @@ onMounted(load)
         </Card>
       </section>
     </template>
+    <SelectionBar
+      v-if="selecting"
+      :count="sel.count.value"
+      :all-picked="sel.allPicked.value"
+      :busy="exporting"
+      label="Selected classes"
+      @pick-all="sel.pickAll"
+      @done="toggleSelecting"
+    >
+      <template #actions>
+        <ActionMenu
+          :options="barExport"
+          label="Export"
+          aria-label="Export the selected classes"
+          size="small"
+          align="start"
+          :disabled="!sel.count.value || exporting"
+          @select="exportPick"
+        >
+          <template #icon><Icon name="download" /></template>
+        </ActionMenu>
+      </template>
+    </SelectionBar>
+    <ClassImportDialog v-if="canEdit && importing" v-model:show="importing" @imported="imported" />
   </PageShell>
 </template>
 

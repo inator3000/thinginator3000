@@ -473,6 +473,16 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   field may also follow a built-in field such as Price. Every value written this way is in the
   Thing's history, saying why. A source removed leaves its followers on
   their own, with their values.
+- **Classes as a file.** Classes → Export writes all custom classes, or the
+  ones picked with Select classes… (with every class they refer to), as a
+  `.classes.yaml` or `.json` file: names, fields in order with their
+  settings, defaults and what they follow, by key; no Things, no values, no
+  ids, and the built-in classes' field order only when asked. Import takes
+  such a file (chosen or pasted), previews what it adds and which classes
+  the workspace already has (by key), each to Replace, Keep both (under a
+  free name, "Server 2") or Skip, and saves it all at once or nothing. A
+  reference to a class outside the file, or a file of another version, is
+  refused with a message.
 - **Default classes for new things** (Settings → General, owners and
   editors): the add form starts with them picked, and a Thing made without
   naming its classes gets them; a place gets none.
@@ -953,6 +963,15 @@ token alone with its account (`username`), `via`, `token_name`,
   `default_classes` in `/settings` and the workspace, used by `POST
   /things` when it names no `class_ids` (migration
   `0040_field_defaults_follow`).
+  `GET /classes/export` (`class_id` repeated, `builtin_order`) answers a
+  classes file (`kind: classes`, `version: 1`, `classes`, `builtin`);
+  `POST /classes/import/preview` (`{file}`) says what an import would do
+  (`create`, `conflicts`, `builtin`) and `POST /classes/import` (`{file,
+  resolutions, builtin_order}`, `resolutions` by class key: `replace`,
+  `keep_both`, `skip`) imports it in one transaction: 422
+  `class.file_reference_outside` or `class.file_reference_invalid` for a
+  reference the file cannot keep, 409 `class.import_unresolved` for a
+  conflict without a choice; another `kind` or `version` is a 422 naming it.
 - Files: `/things/{id}/photos` (order, cover, thumbnail, original) and
   `/things/{id}/documents`.
 - Maintenance: `GET`/`POST /things/{id}/maintenance` (planned first, then

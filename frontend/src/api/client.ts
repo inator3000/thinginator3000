@@ -7,6 +7,10 @@ import type {
   BuiltinBlock,
   BuiltinClass,
   BuiltinClassInput,
+  ClassConflictChoice,
+  ClassFile,
+  ClassImported,
+  ClassImportPreview,
   BulkResult,
   ChildrenPolicy,
   ClassDeleted,
@@ -487,6 +491,27 @@ export const api = {
   /** Like `updateClass`: 409 `class.stale` when the block changed since `updated_at`. */
   updateBuiltinClass: (block: BuiltinBlock, data: BuiltinClassInput) =>
     request<BuiltinClass>(path`/classes/builtin/${block}`, { method: 'PUT', json: data }),
+  /** Classes as a file: `classIds` (none: all) and the classes they refer to. */
+  exportClasses: (classIds: string[], builtinOrder: boolean) =>
+    request<ClassFile>('/classes/export', {
+      query: { class_id: classIds, builtin_order: builtinOrder || undefined },
+    }),
+  /** What importing `file` would do, saving nothing. */
+  previewClassImport: (file: unknown) =>
+    request<ClassImportPreview>('/classes/import/preview', {
+      method: 'POST',
+      json: { file },
+    }),
+  /** One transaction; 409 `class.import_unresolved` when a conflict has no choice. */
+  importClasses: (
+    file: unknown,
+    resolutions: Record<string, ClassConflictChoice>,
+    builtinOrder: boolean,
+  ) =>
+    request<ClassImported>('/classes/import', {
+      method: 'POST',
+      json: { file, resolutions, builtin_order: builtinOrder },
+    }),
   getClass: (id: string, init: ApiRequestOptions = {}) =>
     request<ThingClass>(path`/classes/${id}`, init),
   createClass: (data: ClassInput) =>

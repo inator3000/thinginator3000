@@ -551,6 +551,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/classes/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Classes
+         * @description Class definitions as a file (``kind: classes``, ``version: 1``): names,
+         *     fields with their settings, defaults and what they follow, by key. No
+         *     Things, no values, no ids. Import reads it back, into any workspace.
+         */
+        get: operations["export_classes_api_classes_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/classes/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Classes
+         * @description Import a classes file in one transaction: new classes are added, each
+         *     conflict resolved as ``resolutions`` says. Replace saves the class as the
+         *     editor does (a field the file leaves out is deleted with its values, in
+         *     the Things' history); nothing is saved if any part is refused.
+         */
+        post: operations["import_classes_api_classes_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/classes/import/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Class Import
+         * @description What importing a classes file would do, saving nothing: the classes it
+         *     adds, and those whose key a class of the workspace has (a conflict, for
+         *     Replace, Keep both or Skip). A file of another version is a 422 naming it.
+         */
+        post: operations["preview_class_import_api_classes_import_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/classes/{class_id}": {
         parameters: {
             query?: never;
@@ -3662,6 +3729,11 @@ export interface components {
          * @enum {string}
          */
         ChildrenPolicy: "move_to_parent" | "delete_subtree";
+        /**
+         * ClassConflict
+         * @enum {string}
+         */
+        ClassConflict: "replace" | "keep_both" | "skip";
         /** ClassCountOut */
         ClassCountOut: {
             /**
@@ -3746,6 +3818,217 @@ export interface components {
             unit: string | null;
             /** Values Count */
             values_count: number;
+        };
+        /**
+         * ClassFileBuiltinIn
+         * @description A built-in class's fields in the workspace's order: its own by their
+         *     search key (``maker``, ``price``), its custom fields by key.
+         */
+        ClassFileBuiltinIn: {
+            block: components["schemas"]["BuiltinBlock"];
+            /** Order */
+            order: string[];
+        };
+        /** ClassFileBuiltinOut */
+        ClassFileBuiltinOut: {
+            block: components["schemas"]["BuiltinBlock"];
+            /** Order */
+            order: string[];
+        };
+        /** ClassFileClassIn */
+        ClassFileClassIn: {
+            /** Description */
+            description?: string | null;
+            /** Fields */
+            fields?: components["schemas"]["ClassFileFieldIn"][];
+            /** Key */
+            key?: string | null;
+            /** Name */
+            name: string;
+        };
+        /** ClassFileClassOut */
+        ClassFileClassOut: {
+            /** Description */
+            description?: string | null;
+            /** Fields */
+            fields: components["schemas"]["ClassFileFieldOut"][];
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * ClassFileFieldIn
+         * @description One field of a class in the file, as the class editor has it.
+         */
+        ClassFileFieldIn: {
+            /** Accepts */
+            accepts?: string[];
+            /** Default */
+            default?: string | null;
+            /** Follows */
+            follows?: string | null;
+            /** Key */
+            key?: string | null;
+            /** Max */
+            max?: number | null;
+            /**
+             * Min
+             * @default 0
+             */
+            min?: number;
+            /** Name */
+            name: string;
+            /**
+             * Required
+             * @default false
+             */
+            required?: boolean;
+            type: components["schemas"]["FieldType"];
+            /** Unit */
+            unit?: string | null;
+        };
+        /** ClassFileFieldOut */
+        ClassFileFieldOut: {
+            /** Accepts */
+            accepts?: string[] | null;
+            /** Default */
+            default?: string | null;
+            /** Follows */
+            follows?: string | null;
+            /** Key */
+            key: string;
+            /** Max */
+            max?: number | null;
+            /** Min */
+            min?: number | null;
+            /** Name */
+            name: string;
+            /** Required */
+            required?: boolean | null;
+            type: components["schemas"]["FieldType"];
+            /** Unit */
+            unit?: string | null;
+        };
+        /**
+         * ClassFileIn
+         * @description A classes file (``kind: classes``, ``version: 1``).
+         */
+        ClassFileIn: {
+            /** Builtin */
+            builtin?: components["schemas"]["ClassFileBuiltinIn"][];
+            /** Classes */
+            classes?: components["schemas"]["ClassFileClassIn"][];
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "classes";
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+        };
+        /**
+         * ClassFileOut
+         * @description What Export writes. Settings at their default are left out (the
+         *     response leaves out what is ``null``), so the file reads short.
+         */
+        ClassFileOut: {
+            /** Builtin */
+            builtin?: components["schemas"]["ClassFileBuiltinOut"][] | null;
+            /** Classes */
+            classes: components["schemas"]["ClassFileClassOut"][];
+            /**
+             * Kind
+             * @default classes
+             * @constant
+             */
+            kind?: "classes";
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version?: 1;
+        };
+        /** ClassImportBuiltinOut */
+        ClassImportBuiltinOut: {
+            block: components["schemas"]["BuiltinBlock"];
+            /** Name */
+            name: string;
+            /** Unknown */
+            unknown: string[];
+        };
+        /** ClassImportConflictOut */
+        ClassImportConflictOut: {
+            /**
+             * Existing Id
+             * Format: uuid
+             */
+            existing_id: string;
+            /** Existing Name */
+            existing_name: string;
+            /** Keep Both Name */
+            keep_both_name: string;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Replace Drops */
+            replace_drops: string[];
+            /** Things Count */
+            things_count: number;
+        };
+        /**
+         * ClassImportIn
+         * @description ``resolutions``: what to do with each class of the file whose key a
+         *     class of the workspace has (``ClassImportPreviewOut.conflicts``), by key;
+         *     every such class needs one.
+         */
+        ClassImportIn: {
+            /**
+             * Builtin Order
+             * @default true
+             */
+            builtin_order?: boolean;
+            file: components["schemas"]["ClassFileIn"];
+            /** Resolutions */
+            resolutions?: {
+                [key: string]: components["schemas"]["ClassConflict"];
+            };
+        };
+        /** ClassImportNewOut */
+        ClassImportNewOut: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+        };
+        /** ClassImportPreviewIn */
+        ClassImportPreviewIn: {
+            file: components["schemas"]["ClassFileIn"];
+        };
+        /** ClassImportPreviewOut */
+        ClassImportPreviewOut: {
+            /** Builtin */
+            builtin: components["schemas"]["ClassImportBuiltinOut"][];
+            /** Conflicts */
+            conflicts: components["schemas"]["ClassImportConflictOut"][];
+            /** Create */
+            create: components["schemas"]["ClassImportNewOut"][];
+        };
+        /** ClassImportedOut */
+        ClassImportedOut: {
+            /** Builtin */
+            builtin: components["schemas"]["BuiltinBlock"][];
+            /** Created */
+            created: components["schemas"]["ClassImportNewOut"][];
+            /** Replaced */
+            replaced: components["schemas"]["ClassImportNewOut"][];
+            /** Skipped */
+            skipped: string[];
         };
         /**
          * ClassIn
@@ -10893,6 +11176,478 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "class.field_type_in_use" | "class.stale";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body is larger than 1048576 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    export_classes_api_classes_export_get: {
+        parameters: {
+            query?: {
+                /** @description The classes to export (repeat it), with every class they refer to (a slot's accepted classes, the class of a field one follows). None: every custom class. */
+                class_id?: string[];
+                /** @description Also the order the workspace gave the built-in classes' fields. */
+                builtin_order?: boolean;
+            };
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassFileOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: class.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "class.not_found" | "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    import_classes_api_classes_import_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassImportedOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The workspace does not exist or the user is not a member of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body was not received in time */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: class.field_type_in_use, class.import_unresolved, class.name_taken, thing.slot_max_below_count */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "class.field_type_in_use" | "class.import_unresolved" | "class.name_taken" | "thing.slot_max_below_count";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body is larger than 1048576 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    preview_class_import_api_classes_import_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClassImportPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassImportPreviewOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The workspace does not exist or the user is not a member of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body was not received in time */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_timeout";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

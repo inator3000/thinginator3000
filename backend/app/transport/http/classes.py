@@ -7,8 +7,15 @@ from inator_backend_kit.context import OperationContext
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.classes import commands, queries
+from app.application.classes import commands, files, queries
 from app.application.things import builtin
+from app.contracts.class_files import (
+    ClassFileOut,
+    ClassImportedOut,
+    ClassImportIn,
+    ClassImportPreviewIn,
+    ClassImportPreviewOut,
+)
 from app.contracts.classes import (
     BuiltinClassIn,
     ClassDeletedOut,
@@ -93,6 +100,88 @@ async def create_class(
     db: AsyncSession = Depends(get_db),
 ):
     return await commands.create_class(
+        payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+    )
+
+
+@router.get(
+    "/classes/export",
+    response_model=ClassFileOut,
+    response_model_exclude_none=True,
+    responses=error_responses(errors.CLASS_NOT_FOUND),
+)
+async def export_classes(
+    class_id: list[UUID] = Query(
+        default_factory=list,
+        description=(
+            "The classes to export (repeat it), with every class they refer to (a slot's "
+            "accepted classes, the class of a field one follows). None: every custom class."
+        ),
+    ),
+    builtin_order: bool = Query(
+        default=False,
+        description="Also the order the workspace gave the built-in classes' fields.",
+    ),
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Class definitions as a file (``kind: classes``, ``version: 1``): names,
+    fields with their settings, defaults and what they follow, by key. No
+    Things, no values, no ids. Import reads it back, into any workspace."""
+
+    return await files.export_classes(
+        class_ids=class_id, builtin_order=builtin_order, workspace=workspace, db=db
+    )
+
+
+@router.post(
+    "/classes/import/preview",
+    response_model=ClassImportPreviewOut,
+    responses=error_responses(
+        errors.CLASS_FILE_OUTSIDE,
+        errors.CLASS_FILE_REFERENCE,
+        errors.CLASS_NAME_RESERVED,
+        errors.FIELD_SOURCE_INVALID,
+    ),
+)
+async def preview_class_import(
+    payload: ClassImportPreviewIn,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """What importing a classes file would do, saving nothing: the classes it
+    adds, and those whose key a class of the workspace has (a conflict, for
+    Replace, Keep both or Skip). A file of another version is a 422 naming it."""
+
+    return await files.preview_import(file=payload.file, workspace=workspace, db=db)
+
+
+@router.post(
+    "/classes/import",
+    response_model=ClassImportedOut,
+    responses=error_responses(
+        errors.CLASS_FILE_OUTSIDE,
+        errors.CLASS_FILE_REFERENCE,
+        errors.CLASS_IMPORT_UNRESOLVED,
+        errors.CLASS_NAME_TAKEN,
+        errors.CLASS_NAME_RESERVED,
+        errors.CLASS_FIELD_TYPE_IN_USE,
+        errors.SLOT_MAX_BELOW_COUNT,
+        errors.FIELD_DEFAULT_INVALID,
+        errors.FIELD_SOURCE_INVALID,
+    ),
+)
+async def import_classes(
+    payload: ClassImportIn,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Import a classes file in one transaction: new classes are added, each
+    conflict resolved as ``resolutions`` says. Replace saves the class as the
+    editor does (a field the file leaves out is deleted with its values, in
+    the Things' history); nothing is saved if any part is refused."""
+
+    return await files.import_classes(
         payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
     )
 
