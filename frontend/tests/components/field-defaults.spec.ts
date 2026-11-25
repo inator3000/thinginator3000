@@ -126,16 +126,17 @@ describe('Duplicate field', () => {
     return list
   }
 
-  async function duplicate(index: number) {
+  async function menu(index: number, label: string) {
     const trigger = document.body.querySelectorAll('[aria-label="Field actions"]')[index]
     await click(trigger)
-    const menu = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
+    const items = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
     await click(
-      [...(menu?.querySelectorAll('[role="menuitem"]') ?? [])].find(
-        (option) => option.textContent?.trim() === 'Duplicate field',
+      [...(items?.querySelectorAll('[role="menuitem"]') ?? [])].find(
+        (option) => option.textContent?.trim() === label,
       ),
     )
   }
+  const duplicate = (index: number) => menu(index, 'Duplicate field')
 
   it('puts a copy under a saved field that follows it and starts with its values', async () => {
     const list = card([
@@ -167,6 +168,15 @@ describe('Duplicate field', () => {
     // Another copy is named apart.
     await duplicate(0)
     expect(list.value[1]?.name).toBe('Height (copy 2)')
+
+    // The original deleted: its copies follow nothing and start empty.
+    await menu(0, 'Delete field')
+    expect(list.value.map((field) => [field.name, field.follows, field.copyValues])).toEqual([
+      ['Height (copy 2)', null, false],
+      ['Height (copy)', null, false],
+      ['Colour', null, false],
+    ])
+    expect(document.body.textContent).not.toContain('Follows Box → Height')
   })
 
   it('copies a slot, or a field not saved yet, without a source', () => {
