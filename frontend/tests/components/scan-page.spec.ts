@@ -684,6 +684,42 @@ describe('Scan several', () => {
     }
   })
 
+  it('a Remove the server refuses while a read is open puts the Thing back at once', async () => {
+    vi.useFakeTimers({ toFake: TIMERS })
+    try {
+      await open()
+      several()
+      await typeAndFind('41')
+      await typeAndFind('42')
+      await vi.waitFor(() => expect(picked()).toEqual(['Box 42', 'Box 41']))
+      // A read is open (slow), answering what the server held when asked.
+      let answer: () => void = () => {}
+      api.scanSession.mockImplementationOnce(() => {
+        const then = server.items.map((one) => ({ thing: one, added_at: '2026-11-25T10:00:00Z' }))
+        return new Promise((resolve) => {
+          answer = () => resolve({ items: then, expires_at: '2026-11-26T10:00:00Z' })
+        })
+      })
+      vi.advanceTimersByTime(5000)
+      await flushPromises()
+      api.removeFromScanSession.mockRejectedValueOnce(
+        new ApiError(new Response(null, { status: 503 }), 'Unavailable', {}, 'DELETE'),
+      )
+      selectionCard()!
+        .querySelector<HTMLButtonElement>(
+          'button[aria-label="Remove “Box 41” from the selection"]',
+        )!
+        .click()
+      await flushPromises()
+      answer()
+      for (let turn = 0; turn < 3; turn += 1) await flushPromises()
+      // No tick has passed: the selection is the server's again already.
+      expect(picked()).toEqual(['Box 42', 'Box 41'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('a selection that is full says how many it holds', async () => {
     api.addToScanSession.mockRejectedValue(
       new ApiError(
