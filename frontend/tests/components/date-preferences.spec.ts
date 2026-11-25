@@ -5,7 +5,7 @@
 // vitest.config.ts pins TZ=Europe/Kyiv (UTC+2 in November).
 import { useDateTimePreferences } from '@inator/ui-kit/v2'
 import { afterEach, expect, it } from 'vitest'
-import { formatDate, whenText } from '../../src/lib/things'
+import { addedText, formatDate, whenText } from '../../src/lib/things'
 
 const prefs = useDateTimePreferences()
 // Back to the specs' own (setup-date-preferences.ts).
@@ -41,4 +41,23 @@ it("says today's time on the account's clock", () => {
   expect(whenText(justAfterMidnight, now)).toBe('00:30')
   prefs.time.value = '12h'
   expect(whenText(justAfterMidnight, now)).toMatch(/^12:30\s?AM$/)
+})
+
+it("counts today and yesterday on the chosen zone's clock", () => {
+  // Noon UTC on the 19th; the moment is 00:30 on the 19th in Kyiv, 22:30 on the 18th in UTC.
+  const now = new Date('2026-11-19T12:00:00Z')
+  prefs.date.value = 'iso'
+  prefs.timeZone.value = 'UTC'
+  expect(whenText(justAfterMidnight, now)).toBe('Yesterday')
+  expect(whenText('2026-11-17T12:00:00Z', now)).toBe('2026-11-17')
+})
+
+it("calls a thing added today on the chosen zone's clock", () => {
+  // Noon UTC on the 19th. 00:30 on the 19th in Kyiv is the 18th in UTC.
+  const now = new Date('2026-11-19T12:00:00Z')
+  prefs.timeZone.value = 'UTC'
+  expect(addedText(justAfterMidnight, now)).not.toBe('Today')
+  // 23:30 on the 18th in Kyiv is the 19th in Tokyo, as is noon UTC.
+  prefs.timeZone.value = 'Asia/Tokyo'
+  expect(addedText('2026-11-18T21:30:00Z', now)).toBe('Today')
 })
