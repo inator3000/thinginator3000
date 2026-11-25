@@ -4445,6 +4445,11 @@ export interface components {
             custom_fields: number;
             /** Exported At */
             exported_at: string | null;
+            /**
+             * Known Things
+             * @default 0
+             */
+            known_things?: number;
             /** New Tags */
             new_tags: number;
             /** Skipped Thumbnails */

@@ -11,9 +11,9 @@ Importing again what is already here: a Thing whose asset id is taken can be
 left out (``skip``). The preview counts those, so "skipped" and "new" add up
 before the start as the run finds them. An asset id is only a number each
 workspace hands out, so the preview also says how many of the export's
-Things are known to be here (``known_things``): the same Thing (an export of
-this workspace brought back) or one imported from an earlier export of it.
-Only then is leaving the taken numbers out the safe default.
+Things are known to be here (``known_things``): most likely the same Thing (an export of
+this workspace brought back), its taken asset id held by a Thing of the same
+name. Only then is leaving the taken numbers out the safe default.
 """
 
 from __future__ import annotations

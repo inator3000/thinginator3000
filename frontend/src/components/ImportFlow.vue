@@ -40,11 +40,13 @@ const SUGGESTED_TAGS = ['homebox']
 const job = ref<ThingImport | null>(null)
 const lastDone = ref<ThingImport | null>(null)
 const files = ref<File[]>([])
-// A Thing whose asset id is taken here is left out unless the owner unticks
-// "Skip existing": then it comes in with the next free number. Ticked for
-// every new preview, so importing an export of what is here (a backup, a new
-// export of the same Homebox) makes no second copy of it.
-const policy = ref<ConflictPolicy>('skip')
+// "Skip existing (by asset id)": a Thing whose asset id is taken here is left
+// out; unticked, it comes in with the next free number. An asset id is a
+// number every workspace and Homebox hand out from 1, so a taken one alone is
+// no sign of the same thing: the box is ticked by itself only when a Thing of
+// the same name holds every taken number (an export of what is here brought
+// back, which would otherwise come in again as copies).
+const policy = ref<ConflictPolicy>('renumber')
 const skipExisting = computed({
   get: () => policy.value === 'skip',
   set: (skip: boolean) => {
@@ -121,8 +123,9 @@ async function load() {
     lastDone.value = items.find((item) => item.status === 'done') ?? null
     // A finished import from another visit is history, not the card's state.
     job.value = latest && latest.status !== 'done' ? latest : null
-    // One that stopped carries on as it ran; one not started yet is ticked, as a new one is.
-    policy.value = job.value?.status === 'failed' ? job.value.conflict_policy : 'skip'
+    // One that stopped carries on as it ran; one not started yet as a new one starts.
+    policy.value =
+      job.value?.status === 'failed' ? job.value.conflict_policy : suggestedPolicy(job.value)
   } catch (error) {
     if (isApiError(error) && error.status === 403) forbidden.value = true
     else failure.value = requestFailureMessage(error, 'Imports could not be loaded')
@@ -169,7 +172,7 @@ async function upload() {
       props.source === 'thinginator'
         ? await api.uploadThinginatorExport(file)
         : await api.uploadHomeboxExport(file)
-    policy.value = 'skip'
+    policy.value = suggestedPolicy(job.value)
     resetChoices()
     showAllWarnings.value = false
     files.value = []
@@ -178,6 +181,11 @@ async function upload() {
   } finally {
     uploading.value = false
   }
+}
+
+function suggestedPolicy(shown: ThingImport | null): ConflictPolicy {
+  const taken = shown?.preview.asset_id_conflicts ?? 0
+  return taken > 0 && shown?.preview.known_things === taken ? 'skip' : 'renumber'
 }
 
 async function start() {
@@ -267,9 +275,20 @@ const facts = computed(() => {
 })
 const policyHint = computed(() =>
   skipExisting.value
-    ? 'A thing whose asset id is already here is left out; what it holds goes to the place above.'
+    ? 'A thing whose asset id is taken here is left out; what it holds goes to the place above.'
     : 'Your things keep their numbers; the imported ones get the next free numbers.',
 )
+// How many taken numbers a thing of the same name holds here: most likely the same thing.
+const knownText = computed(() => {
+  const shown = preview.value
+  const known = shown?.known_things ?? 0
+  if (!shown || !known) return ''
+  if (known === shown.asset_id_conflicts) {
+    const verb = known === 1 ? 'is' : 'are'
+    return `${plural(known, 'thing')} in this export ${verb} already here: same asset id and name.`
+  }
+  return `${known} of the ${shown.asset_id_conflicts} taken asset ids ${known === 1 ? 'is' : 'are'} on a thing of the same name here.`
+})
 // What the start makes of the preview: skipped (an earlier import's, and
 // with the box ticked the taken asset ids) against new.
 const tally = computed(() => {
@@ -377,6 +396,7 @@ const builtinChanges = computed(() =>
         <Checkbox v-model="skipExisting" :description="policyHint"
           >Skip existing (by asset id)</Checkbox
         >
+        <p v-if="knownText" class="t-import__note">{{ knownText }}</p>
         <p class="t-import__tally t-mono" aria-live="polite">{{ tally }}</p>
       </div>
       <InlineNotice v-if="preview.warnings.length" tone="warning">

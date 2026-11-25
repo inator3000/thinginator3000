@@ -441,6 +441,13 @@ describe('importing what is already here', () => {
     },
   )
 
+  it('leaves it unticked when only some taken numbers are on a thing of the same name', async () => {
+    api.imports.mockResolvedValue({ items: [known('thinginator', 1)] })
+    await open('thinginator')
+    expect(skipBox()?.checked).toBe(false)
+    expect(text()).toContain('1 of the 2 taken asset ids is on a thing of the same name here.')
+  })
+
   it('counts what an earlier import brought among the skipped', async () => {
     const ready = known('thinginator', 2)
     ready.preview.already_imported = 3

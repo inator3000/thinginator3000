@@ -53,6 +53,22 @@ async def imported_refs(db: AsyncSession, workspace_id: UUID, refs: list[str]) -
     return found
 
 
+async def _taken_names(
+    db: AsyncSession, workspace_id: UUID, asset_ids: list[int]
+) -> dict[int, str]:
+    """The name keys of the workspace's Things holding these asset ids."""
+
+    names: dict[int, str] = {}
+    for chunk in _chunks(asset_ids):
+        rows = await db.execute(
+            select(Thing.asset_id, Thing.name).where(
+                Thing.workspace_id == workspace_id, Thing.asset_id.in_(chunk)
+            )
+        )
+        names.update((asset_id, name_key(name)) for asset_id, name in rows.tuples())
+    return names
+
+
 async def measure(db: AsyncSession, workspace_id: UUID, export: HomeboxExport) -> dict:
     """The preview: what an import would add, against the workspace as it is now."""
 
@@ -60,14 +76,7 @@ async def measure(db: AsyncSession, workspace_id: UUID, export: HomeboxExport) -
     pending = [entity for entity in export.entities if entity.import_ref not in already]
 
     wanted_ids = sorted({entity.asset_id for entity in pending if entity.asset_id is not None})
-    taken: set[int] = set()
-    for chunk in _chunks(wanted_ids):
-        rows = await db.execute(
-            select(Thing.asset_id).where(
-                Thing.workspace_id == workspace_id, Thing.asset_id.in_(chunk)
-            )
-        )
-        taken.update(rows.scalars())
+    taken = await _taken_names(db, workspace_id, wanted_ids)
 
     tag_keys = sorted({name_key(tag) for entity in pending for tag in entity.tags})
     existing_tags: set[str] = set()
@@ -92,6 +101,15 @@ async def measure(db: AsyncSession, workspace_id: UUID, export: HomeboxExport) -
         "new_tags": len(set(tag_keys) - existing_tags),
         "already_imported": len(export.entities) - len(pending),
         "asset_id_conflicts": sum(1 for entity in pending if entity.asset_id in taken),
+        # Of those, the ones a Thing of the same name holds: an asset id is a
+        # number every workspace and Homebox hand out from 1, so a taken one
+        # alone says nothing; with the name too it is most likely the same
+        # thing (an export of what is here brought back).
+        "known_things": sum(
+            1
+            for entity in pending
+            if entity.asset_id in taken and taken[entity.asset_id] == name_key(entity.name)
+        ),
         "custom_fields": export.custom_fields,
         "skipped_thumbnails": export.skipped_thumbnails,
         "exported_at": export.exported_at,

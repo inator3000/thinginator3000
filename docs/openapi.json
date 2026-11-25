@@ -4208,6 +4208,11 @@
             ],
             "title": "Exported At"
           },
+          "known_things": {
+            "default": 0,
+            "title": "Known Things",
+            "type": "integer"
+          },
           "new_tags": {
             "title": "New Tags",
             "type": "integer"

@@ -82,6 +82,10 @@ class ImportPreviewOut(StrictResponseModel):
     already_imported: int
     # Things whose asset id a Thing of the workspace already holds.
     asset_id_conflicts: int
+    # Of those, the ones whose asset id a Thing of the same name (whatever its
+    # case) holds: most likely the same thing, as in an export of this
+    # workspace brought back. A taken asset id alone says nothing of that.
+    known_things: int = 0
     custom_fields: int
     # Homebox's own photo thumbnails; Thinginator makes its own.
     skipped_thumbnails: int
