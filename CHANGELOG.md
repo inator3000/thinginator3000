@@ -466,6 +466,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   both are instant. The neighbouring months' days are dimmer. The keyboard
   focus ring is neutral, so it cannot be confused with today's ring
   (UI kit 2.16.0).
+- **Settings → Account → Preferences.** No line under the heading. The Date
+  format and Time zone fields sit at the end of their row, like the other
+  rows; on a phone every field goes under its name. While a setting is on
+  Auto, its hint says what Auto is in this browser: "Auto: 24h, from
+  browser's language", "Auto: Sunday, from browser's language", "Auto:
+  Europe/Kyiv, from this device". A chosen value has no hint. Date format
+  keeps "Now: …" (UI kit 2.16.1).
 - **The Classes page.** One search finds classes by name, description and
   field names, the built-in classes' too (any case, accents ignored). The
   built-in classes are a folded group after the custom ones instead of a
