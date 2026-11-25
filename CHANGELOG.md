@@ -439,6 +439,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   fields (quantity and price stay) or add fields of its own. Under "Warranty
   until", +1y / +2y / +3y count calendar years from "Bought on" (29 February
   lands on 28 February), or from today without it.
+- **The Classes page.** One search finds classes by name, description and
+  field names, the built-in classes' too (any case, accents ignored). The
+  built-in classes are a folded group after the custom ones instead of a
+  "Show built-in" switch; whether it is open is remembered.
 - **Photos and documents.** Up to 20 photos per Thing, the first is its cover
   in lists, cards, places, pickers and the dashboard (a card, and a row's
   small square at its start, show it whole, never cropped, inside the same
