@@ -155,24 +155,24 @@ async def held(
     ids: Sequence[UUID],
     status: str,
     left_out: Iterable[UUID] = (),
+    *,
+    lock: bool = True,
 ) -> dict[UUID, tuple[str, UUID]]:
     """Every Thing the set holds, at any depth and not one of it, that is not
     ``status`` yet: its status and the nearest Thing of the set that holds
     it. A Thing ``left_out`` (let go out of a search) stays as it is, and so
-    does what it holds. Read ``FOR UPDATE``."""
+    does what it holds. Read ``FOR UPDATE`` for a change, under the tree
+    lock; ``lock=False`` for a count that only asks (it waits for no row)."""
 
     walk = tree.descendants_cte(workspace_id, ids)
-    rows = list(
-        await db.execute(
-            select(Thing.id, Thing.parent_id, Thing.status)
-            .where(
-                Thing.workspace_id == workspace_id,
-                Thing.id.in_(select(walk.c.id)),
-                Thing.id.not_in(ids),
-            )
-            .with_for_update(of=Thing)
-        )
+    statement = select(Thing.id, Thing.parent_id, Thing.status).where(
+        Thing.workspace_id == workspace_id,
+        Thing.id.in_(select(walk.c.id)),
+        Thing.id.not_in(ids),
     )
+    if lock:
+        statement = statement.with_for_update(of=Thing)
+    rows = list(await db.execute(statement))
     found = set(ids)
     let_go = set(left_out)
     parent_of = {row.id: row.parent_id for row in rows}

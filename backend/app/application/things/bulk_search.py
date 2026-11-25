@@ -61,9 +61,11 @@ async def count_inside(
     if len(found) > BULK_SEARCH_MAX:
         raise errors.bulk_too_many(len(found), BULK_SEARCH_MAX)
     ids = [thing_id for thing_id, _name in found]
-    return len(
-        await set_based.held(db, workspace_id, ids, payload.status.value, payload.exclude_ids)
+    # Only a question: read without locking a row, as the count by ids is.
+    marked = await set_based.held(
+        db, workspace_id, ids, payload.status.value, payload.exclude_ids, lock=False
     )
+    return len(marked)
 
 
 async def _found(
