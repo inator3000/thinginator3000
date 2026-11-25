@@ -54,7 +54,7 @@ export type FieldMenuKey = 'up' | 'down' | 'duplicate' | 'delete'
 
 /** A field (or a built-in field, by `column`) another one follows; `name` as
  * "Box → Height". */
-export type FieldSource = { field_id: string | null; column: string | null; name: string }
+type FieldSource = { field_id: string | null; column: string | null; name: string }
 
 export type ClassDraft = {
   name: string
