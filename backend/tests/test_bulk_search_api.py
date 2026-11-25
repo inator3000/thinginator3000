@@ -10,11 +10,16 @@ action is committed."""
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import event, select
+from sqlalchemy.engine import Engine
 
+from db.models import ThingEvent
 from tests.files_support import PDF
 from tests.things_support import member
 
@@ -345,3 +350,213 @@ async def test_more_than_the_limit_is_refused_whole(api_database, monkeypatch) -
     )
     assert status == 400 and body["detail"]["code"] == "thing.bulk_too_many", body
     assert await names(alice, status="gone") == []
+
+
+# --- The action's writes: one set, not a loop over the Things -----------------
+
+
+@contextmanager
+def statements() -> Iterator[list[str]]:
+    """Every SQL statement sent while the block runs."""
+
+    sent: list[str] = []
+
+    def note(_conn, _cursor, statement, _parameters, _context, _executemany) -> None:
+        sent.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", note)
+    try:
+        yield sent
+    finally:
+        event.remove(Engine, "before_cursor_execute", note)
+
+
+async def _history(api_database, thing_id: str) -> list[tuple[str, dict]]:
+    """A Thing's History as stored, newest last; a deleted Thing's too."""
+
+    async with api_database.session_factory() as db:
+        rows = await db.execute(
+            select(ThingEvent.event_type, ThingEvent.payload)
+            .where(ThingEvent.thing_id == UUID(thing_id))
+            .order_by(ThingEvent.created_at, ThingEvent.id)
+        )
+        return [(kind, payload) for kind, payload in rows]
+
+
+async def _set_up(alice, action: str, n: int) -> dict:
+    """``n`` Things "Item …" for ``action``, shaped so each Thing takes every
+    path the action has: some inside a box, some carrying the class already,
+    each box holding one Thing the search does not find."""
+
+    if action == "class":
+        cls = await alice.ok("POST", "/api/classes", {"name": "Tool"})
+        for i in range(n):
+            await alice.thing(f"Item {i}", class_ids=[cls["id"]] if i % 3 == 0 else [])
+        return {"action": "class", "class_id": cls["id"]}
+    if action == "move":
+        shelf = await alice.thing("Shelf", is_place=True)
+        box = await alice.thing("Box", is_place=True)
+        for i in range(n):
+            await alice.thing(f"Item {i}", parent_id=box["id"] if i % 2 else None)
+        return {"action": "move", "parent_id": shelf["id"]}
+    if action.startswith("delete"):
+        for i in range(n):
+            item = await alice.thing(f"Item {i}", is_place=True)
+            await alice.thing(f"Inner {i}", parent_id=item["id"])
+        return {"action": "delete", "children": action.split(":")[1]}
+    for i in range(n):
+        await alice.thing(f"Item {i}", status="wanted" if i % 2 else "owned")
+    return {"action": "status", "status": "gone"}
+
+
+@pytest.mark.parametrize(
+    "action", ["status", "class", "move", "delete:move_to_parent", "delete:delete_subtree"]
+)
+async def test_the_statements_an_action_sends_do_not_grow_with_the_things_it_changes(
+    api_database, action
+) -> None:
+    """The tree lock is held while the action writes: a statement per Thing
+    holds it for seconds over thousands. 4 Things or 16, the same statements."""
+
+    sent = {}
+    for n in (4, 16):
+        alice = await member(api_database, f"statements{n}")
+        payload = await _set_up(alice, action, n)
+        payload |= {"search": {"q": "item"}, "count": n}
+        # Whatever the route reads once per process is read before counting.
+        status, _body, _ = await alice.call("POST", ROUTE, {**payload, "count": n + 1})
+        assert status == 409
+        with statements() as seen:
+            body = await alice.ok("POST", ROUTE, payload)
+        assert body["count"] == n, body
+        sent[n] = len(seen)
+    assert sent[4] == sent[16], sent
+
+
+async def test_every_thing_changed_gets_its_own_history_entry(api_database) -> None:
+    alice = await member(api_database, "searchhistory")
+    shelf = await alice.thing("Shelf", is_place=True)
+    server_class = await alice.ok(
+        "POST", "/api/classes", {"name": "Server", "fields": [{"name": "Bay", "type": "item"}]}
+    )
+    bay = server_class["fields"][0]["id"]
+    rack = await alice.ok("POST", "/api/classes", {"name": "Rack"})
+    server = await alice.thing("Server", is_place=True, class_ids=[server_class["id"], rack["id"]])
+    in_bay = await alice.thing("Disk A", parent_id=server["id"], slot_field_id=bay)
+    loose = await alice.thing("Disk B")
+    on_shelf = await alice.thing("Disk C", parent_id=shelf["id"])
+
+    # Into the shelf: two move, one is there already; the one in the bay leaves it.
+    body = await alice.ok(
+        "POST",
+        ROUTE,
+        {"action": "move", "search": {"q": "disk"}, "count": 3, "parent_id": shelf["id"]},
+    )
+    assert body == {"count": 3, "done": 3, "unchanged": 0}
+    moved = (await _history(api_database, in_bay["id"]))[-1]
+    assert moved[0] == "moved"
+    assert moved[1]["from"]["name"] == "Server" and moved[1]["to"]["name"] == "Shelf"
+    assert moved[1]["slot"]["from"]["name"] == "Bay" and moved[1]["slot"]["to"] is None
+    assert (await alice.ok("GET", f"/api/things/{in_bay['id']}"))["slot"] is None
+    cleared = (await _history(api_database, server["id"]))[-1]
+    assert cleared[0] == "slot_cleared" and cleared[1]["child"]["name"] == "Disk A"
+    assert (await _history(api_database, loose["id"]))[-1][1]["from"] is None
+    assert [kind for kind, _ in await _history(api_database, on_shelf["id"])] == ["created"]
+
+    # Each marked one says from what; one marked already writes nothing.
+    await alice.ok("PATCH", f"/api/things/{loose['id']}", {"status": "gone"})
+    body = await alice.ok(
+        "POST", ROUTE, {"action": "status", "search": {"q": "disk"}, "count": 3, "status": "gone"}
+    )
+    assert body["count"] == 3
+    for thing in (in_bay, on_shelf):
+        kind, payload = (await _history(api_database, thing["id"]))[-1]
+        assert (kind, payload["from"], payload["to"]) == ("status_changed", "owned", "gone")
+    assert [kind for kind, _ in await _history(api_database, loose["id"])].count(
+        "status_changed"
+    ) == 1
+
+    # A class: each Thing that did not carry it records it, after its other classes.
+    tool = await alice.ok("POST", "/api/classes", {"name": "Tool"})
+    body = await alice.ok(
+        "POST",
+        ROUTE,
+        {"action": "class", "search": {"q": "server"}, "count": 1, "class_id": tool["id"]},
+    )
+    assert body == {"count": 1, "done": 1, "unchanged": 0}
+    got = await alice.ok("GET", f"/api/things/{server['id']}")
+    assert [cls["name"] for cls in got["classes"]] == ["Server", "Rack", "Tool"]
+    kind, payload = (await _history(api_database, server["id"]))[-1]
+    assert (kind, payload["class"]["name"]) == ("class_applied", "Tool")
+
+
+async def test_a_delete_by_search_records_each_thing_and_moves_what_it_held_to_the_nearest_kept(
+    api_database,
+) -> None:
+    alice = await member(api_database, "searchdeletehistory")
+    room = await alice.thing("Room", is_place=True)
+    crate = await alice.thing("Old crate", parent_id=room["id"], is_place=True)
+    tray = await alice.thing("Old tray", parent_id=crate["id"], is_place=True)
+    screws = await alice.thing("Screws", parent_id=tray["id"])
+    nails = await alice.thing("Nails", parent_id=crate["id"])
+
+    body = await alice.ok(
+        "POST",
+        ROUTE,
+        {"action": "delete", "search": {"q": "old"}, "count": 2, "children": "move_to_parent"},
+    )
+    assert body == {"count": 2, "done": 2, "unchanged": 0}
+    # Both held Things move up past the deleted crate and tray, into the room.
+    assert await names(alice, parent_id=room["id"]) == ["Nails", "Screws"]
+    for thing, held_by in ((screws, "Old tray"), (nails, "Old crate")):
+        kind, payload = (await _history(api_database, thing["id"]))[-1]
+        assert kind == "moved" and payload["reason"] == "parent_deleted"
+        assert (payload["from"]["name"], payload["to"]["name"]) == (held_by, "Room")
+    for thing in (crate, tray):
+        kind, payload = (await _history(api_database, thing["id"]))[-1]
+        assert kind == "deleted" and payload["children"] == "move_to_parent", payload
+    room_history = await _history(api_database, room["id"])
+    assert [
+        payload["child"]["name"] for kind, payload in room_history if kind == "child_deleted"
+    ] == ["Old crate"], "the room lost the crate; the tray was inside the crate"
+
+    # With all it holds: each found Thing says how many went with it.
+    box = await alice.thing("Old box", is_place=True)
+    bag = await alice.thing("Old bag", parent_id=box["id"], is_place=True)
+    await alice.thing("Coin", parent_id=bag["id"])
+    body = await alice.ok(
+        "POST",
+        ROUTE,
+        {"action": "delete", "search": {"q": "old"}, "count": 2, "children": "delete_subtree"},
+    )
+    assert body == {"count": 2, "done": 2, "unchanged": 0}
+    assert await names(alice, q="coin") == []
+    counts = {
+        thing["name"]: (await _history(api_database, thing["id"]))[-1][1]["deleted_descendants"]
+        for thing in (box, bag)
+    }
+    assert counts == {"Old box": 2, "Old bag": 1}
+
+
+async def test_a_failure_after_the_first_write_leaves_nothing_changed(
+    api_database, monkeypatch
+) -> None:
+    """All or nothing: the statuses are written, then the History fails."""
+
+    from app.application import errors
+    from app.application.things import set_based
+
+    alice = await member(api_database, "searchmidway")
+    lamps = [await alice.thing(f"Lamp {n}") for n in range(3)]
+
+    async def broken(*_args, **_kwargs) -> None:
+        raise errors.thing_not_found()
+
+    monkeypatch.setattr(set_based, "add_events", broken)
+    status, body, _ = await alice.call(
+        "POST", ROUTE, {"action": "status", "search": {"q": "lamp"}, "count": 3, "status": "gone"}
+    )
+    assert status == 404, body
+    for lamp in lamps:
+        assert (await alice.ok("GET", f"/api/things/{lamp['id']}"))["status"] == "owned"
+        assert [kind for kind, _ in await _history(api_database, lamp["id"])] == ["created"]
