@@ -8324,6 +8324,7 @@
       },
       "ThingEventOut": {
         "additionalProperties": false,
+        "description": "A history entry, or a done maintenance entry (``event_type``\n``maintenance_record``, the entry in ``maintenance``, ``id`` its id).",
         "properties": {
           "created_at": {
             "format": "date-time",
@@ -8359,6 +8360,16 @@
             "title": "Linkable Thing Ids",
             "type": "array"
           },
+          "maintenance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MaintenanceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "payload": {
             "additionalProperties": true,
             "title": "Payload",
@@ -8390,7 +8401,8 @@
           "save_id",
           "created_by_id",
           "created_at",
-          "linkable_thing_ids"
+          "linkable_thing_ids",
+          "maintenance"
         ],
         "title": "ThingEventOut",
         "type": "object"
@@ -63300,6 +63312,7 @@
     },
     "/api/things/{thing_id}/events": {
       "get": {
+        "description": "The Thing's History, newest first: its history entries and its done\nmaintenance entries in one feed. ``kind`` keeps the maintenance (done\nentries and the history entries about maintenance) or the rest; a page's\ncursor carries on its own ``kind`` only.",
         "operationId": "list_thing_events_api_things__thing_id__events_get",
         "parameters": [
           {
@@ -63339,6 +63352,21 @@
                 }
               ],
               "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "all",
+              "enum": [
+                "all",
+                "maintenance",
+                "changes"
+              ],
+              "title": "Kind",
+              "type": "string"
             }
           },
           {

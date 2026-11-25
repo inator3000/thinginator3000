@@ -11,7 +11,6 @@ import {
   maintenanceDraft,
   nextPreview,
   seriesBody,
-  splitEntries,
 } from '../../src/lib/maintenance'
 import { nextOn, type RepeatRule, repeatText } from '../../src/lib/recurrence'
 import { describeEvent } from '../../src/lib/thingEvents'
@@ -117,17 +116,6 @@ describe('a repeat in the form', () => {
       currency: 'EUR',
     })
   })
-})
-
-it('splits entries into Scheduled and History, opening on History when nothing is scheduled', () => {
-  const entry = (state: 'planned' | 'done' | 'skipped') =>
-    ({ id: state, state }) as unknown as Parameters<typeof splitEntries>[0][number]
-  const both = splitEntries([entry('planned'), entry('done'), entry('skipped')])
-  expect(both.scheduled.map((item) => item.id)).toEqual(['planned'])
-  expect(both.history.map((item) => item.id)).toEqual(['done', 'skipped'])
-  expect(both.opensOn).toBe('scheduled')
-  expect(splitEntries([entry('done')]).opensOn).toBe('history')
-  expect(splitEntries([]).opensOn).toBe('scheduled')
 })
 
 describe('the history of a repeating entry', () => {

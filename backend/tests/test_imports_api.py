@@ -1343,8 +1343,11 @@ async def test_the_chosen_currency_prices_purchases_sales_and_maintenance(
         "Maintenance": (None, None, None, None, "Filter"),
     }
     assert listed["spent"] == []
+    # The import writes no history entry for them (History shows the done ones themselves).
     history = await alice.ok("GET", f"/api/things/{kettle_out['id']}/events")
-    assert [e["event_type"] for e in history["items"]] == ["created"]
+    assert [
+        e["event_type"] for e in history["items"] if e["event_type"] != "maintenance_record"
+    ] == ["created"]
 
 
 async def test_an_import_started_without_a_currency_takes_the_workspace_default(

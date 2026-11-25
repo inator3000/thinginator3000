@@ -262,8 +262,13 @@ async def test_an_export_made_before_0014_brings_its_old_history_as_entries(
     # No time of its own: written when imported.
     assert nameless["done_on"] == "2025-02-01"
     assert nameless["created_at"][:10] == datetime.now(UTC).date().isoformat()
+    # The old history entries became the entries: no history entry is left of
+    # them (History shows the done ones themselves).
     history = [event["event_type"] for event in await events_of(bob, boiler)]
-    assert sorted(history) == ["imported", "updated"]
+    assert sorted(kind for kind in history if kind != "maintenance_record") == [
+        "imported",
+        "updated",
+    ]
 
 
 async def test_old_history_entries_count_toward_the_limit(api_database, storage) -> None:

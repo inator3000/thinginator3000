@@ -18,6 +18,8 @@ export type EventKind =
   | 'photo'
   | 'document'
   | 'maintenance'
+  /** A done maintenance entry, standing in History for itself. */
+  | 'done'
 
 /** A piece of an entry's title; one with `to` is a link to that page. */
 export type TitlePart = { text: string; to?: string }
@@ -221,7 +223,7 @@ function dayOf(value: unknown): Date | null {
 }
 
 type DescribedEvent = Pick<ThingEvent, 'event_type' | 'payload'> &
-  Partial<Pick<ThingEvent, 'id' | 'linkable_thing_ids'>>
+  Partial<Pick<ThingEvent, 'id' | 'linkable_thing_ids' | 'maintenance'>>
 type DescribeOptions = {
   /** The entries' ids hold the time each was first written: no import of an
    * export has replayed this history. Without that, an id says nothing. */
@@ -481,6 +483,19 @@ function describeKnownEvent(
       }
     case 'document_removed':
       return { kind: 'removed', title: 'Document removed', meta: name(payload.document as Ref, '') }
+    case 'maintenance_record': {
+      // A done maintenance entry ("Broke", "Repaired"): its title, its cost
+      // and its whole notes. Its day is the row's time.
+      const entry = event.maintenance
+      if (!entry) return { kind: 'done', title: 'Maintenance', meta: '' }
+      const notes = entry.notes?.trim() ?? ''
+      return {
+        kind: 'done',
+        title: entry.title,
+        meta: formatMoney(entry.cost, entry.currency),
+        ...(notes ? { note: notes } : {}),
+      }
+    }
     case 'maintenance': {
       // Imported from Homebox, on the day it was done (or planned for).
       const cost = formatMoney(payload.cost as string | null, payload.currency as string | null)

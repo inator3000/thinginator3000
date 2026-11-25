@@ -66,6 +66,12 @@
 .t-meta > .t-path {
   flex: 1 1 60px;
 }
+/* A maintenance entry's notes under its row: one line, cut short. */
+.t-note-line {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
 .t-stack {
   display: grid;
   gap: var(--ik-card-step);

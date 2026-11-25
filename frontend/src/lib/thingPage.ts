@@ -4,7 +4,7 @@ import { ref, watch, type Ref } from 'vue'
 import { useCursorPager, useScopedLoader } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
-import type { Thing, ThingEvent, ThingStatus, ThingSummary } from '../api/contracts'
+import type { HistoryKind, Thing, ThingEvent, ThingStatus, ThingSummary } from '../api/contracts'
 import { useStoredSort } from './view'
 
 // What "Inside" lists while the gone ones are left out.
@@ -103,10 +103,20 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     },
   )
 
+  // History's filter: all of it, the maintenance only or the Thing's own changes.
+  const historyKind = ref<HistoryKind>('all')
   const history = useCursorPager<ThingEvent>({
     fetchPage: (cursor, { signal }) =>
-      api.thingEvents(thingId.value, { cursor, limit: 20 }, { signal }),
+      api.thingEvents(
+        thingId.value,
+        { cursor, limit: 20, ...(historyKind.value === 'all' ? {} : { kind: historyKind.value }) },
+        { signal },
+      ),
     errorMessage: (error) => requestFailureMessage(error, 'History could not be loaded'),
+  })
+  watch(historyKind, () => {
+    history.clear()
+    if (thingId.value) void history.reset()
   })
   watch(
     thingId,
@@ -114,6 +124,8 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
       // The route reuses this page from one Thing to the next: drop the last
       // Thing's children and history at once, not when the new pages arrive.
       goneInside.value = 0
+      // A new Thing's History shows all of it (the watch above reloads it once).
+      historyKind.value = 'all'
       for (const pager of [inside, history]) {
         pager.clear()
         if (id) void pager.reset()
@@ -215,6 +227,7 @@ export function useThingPage(thingId: Readonly<Ref<string>>) {
     showGone,
     goneInside,
     history,
+    historyKind,
     refresh,
     filesChanged,
     setStatus,

@@ -600,29 +600,6 @@ class ThingDeletedOut(StrictResponseModel):
     moved_children: int
 
 
-class ThingEventOut(StrictResponseModel):
-    id: UUID
-    thing_id: UUID
-    event_type: str
-    payload: dict
-    # The field edits one save wrote share it (History shows them as one entry);
-    # null on other entries and on those older than it.
-    save_id: UUID | None
-    created_by_id: UUID | None
-    created_at: datetime
-    # Of the Things the entry links to (a ``slot_changed`` entry's ``from``/``to``
-    # ``parent``, the other half of a ``split_into``/``split_from``), those
-    # still in the workspace: History links these and leaves a deleted one
-    # plain text.
-    linkable_thing_ids: list[UUID]
-
-
-class ThingEventPageOut(StrictResponseModel):
-    items: list[ThingEventOut]
-    next_cursor: str | None
-    has_more: bool
-
-
 class TagOut(StrictResponseModel):
     id: UUID
     name: str

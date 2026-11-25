@@ -2249,7 +2249,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Thing Events */
+        /**
+         * List Thing Events
+         * @description The Thing's History, newest first: its history entries and its done
+         *     maintenance entries in one feed. ``kind`` keeps the maintenance (done
+         *     entries and the history entries about maintenance) or the rest; a page's
+         *     cursor carries on its own ``kind`` only.
+         */
         get: operations["list_thing_events_api_things__thing_id__events_get"];
         put?: never;
         post?: never;
@@ -5814,7 +5820,11 @@ export interface components {
             /** Ok */
             ok: boolean;
         };
-        /** ThingEventOut */
+        /**
+         * ThingEventOut
+         * @description A history entry, or a done maintenance entry (``event_type``
+         *     ``maintenance_record``, the entry in ``maintenance``, ``id`` its id).
+         */
         ThingEventOut: {
             /**
              * Created At
@@ -5832,6 +5842,7 @@ export interface components {
             id: string;
             /** Linkable Thing Ids */
             linkable_thing_ids: string[];
+            maintenance: components["schemas"]["MaintenanceOut"] | null;
             /** Payload */
             payload: {
                 [key: string]: unknown;
@@ -24960,6 +24971,7 @@ export interface operations {
             query?: {
                 limit?: number;
                 cursor?: string | null;
+                kind?: "all" | "maintenance" | "changes";
             };
             header?: {
                 "X-Workspace-ID"?: string | null;

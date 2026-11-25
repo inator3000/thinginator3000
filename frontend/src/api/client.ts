@@ -10,6 +10,7 @@ import type {
   BulkResult,
   ChildrenPolicy,
   ClassDeleted,
+  HistoryKind,
   ClassInput,
   ClassUpdateInput,
   Dashboard,
@@ -264,7 +265,7 @@ export const api = {
     request<BulkResult>('/things:bulk', { method: 'POST', json: data }),
   thingEvents: (
     id: string,
-    query: { cursor?: string | null; limit?: number },
+    query: { cursor?: string | null; limit?: number; kind?: HistoryKind },
     init: ApiRequestOptions = {},
   ) => request<ThingEventPage>(path`/things/${id}/events`, { ...init, query }),
   deleteThingEvent: (thingId: string, eventId: string) =>

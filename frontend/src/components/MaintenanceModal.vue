@@ -35,15 +35,17 @@ import { useSettingsStore } from '../stores/settings'
 import { useSaveShortcut } from '../lib/saveShortcut'
 
 /**
- * One maintenance form, five jobs:
+ * One maintenance form, six jobs:
  * - `add`: a new entry, planned or done, that may repeat;
+ * - `log`: History's "+ Log", something that happened ("Broke", "Repaired"):
+ *   a done entry on a day (today unless another is picked), no plan;
  * - `edit`: this entry only (a series' rule changes through `repeat`);
  * - `done`: Mark done on a day, with what it cost; a series' next one shows;
  * - `postpone`: only this entry's day moves, or a series with no open entry
  *   gets its next one on that day;
  * - `repeat`: Edit repeat, the series' rule and what its next entries copy.
  */
-export type MaintenanceMode = 'add' | 'edit' | 'done' | 'postpone' | 'repeat'
+export type MaintenanceMode = 'add' | 'log' | 'edit' | 'done' | 'postpone' | 'repeat'
 
 const props = defineProps<{
   thingId: string
@@ -111,7 +113,11 @@ watch(show, async (open) => {
   const fresh =
     mode.value === 'repeat' && props.series
       ? seriesDraft(props.series, currency)
-      : maintenanceDraft(props.entry ?? null, currency, mode.value === 'done')
+      : maintenanceDraft(
+          props.entry ?? null,
+          currency,
+          mode.value === 'done' || mode.value === 'log',
+        )
   if (mode.value === 'postpone' && !props.entry) fresh.scheduled_on = null
   // Closing asks first only once something was typed: marking done's own
   // day is not a change of the user's.
@@ -125,6 +131,7 @@ const title = computed(
   () =>
     ({
       add: 'Add maintenance',
+      log: 'Log',
       edit: 'Edit maintenance',
       done: 'Mark done',
       postpone: props.entry ? 'Postpone' : 'Plan the next one',
@@ -133,7 +140,9 @@ const title = computed(
 )
 const saveLabel = computed(
   () =>
-    ({ add: 'Add', edit: 'Save', done: 'Mark done', postpone: 'Save', repeat: 'Save' })[mode.value],
+    ({ add: 'Add', log: 'Log', edit: 'Save', done: 'Mark done', postpone: 'Save', repeat: 'Save' })[
+      mode.value
+    ],
 )
 const errors = computed(() => {
   if (mode.value === 'postpone') {
@@ -166,6 +175,11 @@ async function send() {
   switch (mode.value) {
     case 'add':
       return api.addMaintenance(thingId, draftBody(draft.value))
+    case 'log':
+      return api.addMaintenance(
+        thingId,
+        draftBody({ ...draft.value, done: true, repeat: REPEAT_OFF }),
+      )
     case 'edit': {
       // An entry's own edit never makes it repeat.
       const { repeat: _repeat, ...body } = draftBody({ ...draft.value, repeat: REPEAT_OFF })
@@ -224,7 +238,9 @@ async function save() {
         <TextInput
           v-model="draft.title"
           maxlength="200"
-          placeholder="Oil change, new filter, descaling"
+          :placeholder="
+            mode === 'log' ? 'Broke, repaired, cleaned' : 'Oil change, new filter, descaling'
+          "
         />
       </Field>
       <Field v-if="stateShown" label="State" group>

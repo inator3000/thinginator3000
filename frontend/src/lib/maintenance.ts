@@ -84,19 +84,6 @@ export function scheduledText(counts: MaintenanceScheduled, narrowed: boolean): 
   return counts.overdue ? `${shown} scheduled · ${counts.overdue} overdue` : `${shown} scheduled`
 }
 
-/**
- * The card's two tabs: what is still to do (Scheduled) and what was done or
- * skipped (History, the latest first). It opens on Scheduled while anything
- * is open, else on History.
- */
-export function splitEntries(entries: readonly MaintenanceEntry[]) {
-  const scheduled = entries.filter((entry) => entry.state === 'planned')
-  const history = entries.filter((entry) => entry.state !== 'planned')
-  const opensOn: 'scheduled' | 'history' =
-    scheduled.length || !history.length ? 'scheduled' : 'history'
-  return { scheduled, history, opensOn }
-}
-
 export type RepeatDraft = {
   /** Off: a one-off entry. */
   on: boolean

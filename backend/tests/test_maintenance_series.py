@@ -17,7 +17,7 @@ import pytest
 from sqlalchemy import func, make_url, select
 
 from app.application.maintenance.recurrence import next_on
-from db.models import MaintenanceSeries, ThingMaintenance, WorkspaceMembership
+from db.models import MaintenanceSeries, ThingEvent, ThingMaintenance, WorkspaceMembership
 from tests.app_http import app_request
 from tests.databases import database_bundle
 from tests.things_support import member
@@ -42,6 +42,20 @@ def _day(text: str | None) -> date | None:
 
 async def _events(person, thing: dict) -> list[dict]:
     return (await person.ok("GET", f"/api/things/{thing['id']}/events"))["items"]
+
+
+async def _done_entries_written(database, thing: dict) -> list[dict]:
+    """The ``maintenance_done`` history entries written for the Thing. History
+    shows a done entry in their place, so they are read where they are kept."""
+
+    async with database.session_factory() as db:
+        rows = await db.execute(
+            select(ThingEvent).where(
+                ThingEvent.thing_id == UUID(thing["id"]),
+                ThingEvent.event_type == "maintenance_done",
+            )
+        )
+        return [{"event_type": row.event_type, "payload": row.payload} for row in rows.scalars()]
 
 
 def _open(listed: dict) -> list[dict]:
@@ -153,9 +167,7 @@ async def test_mark_done_plans_exactly_one_next_and_a_second_mark_done_is_refuse
     assert listed["series"][0]["open_id"] == following["id"]
     # Only the done one counts as spent.
     assert listed["spent"] == [{"currency": "EUR", "total": "55.50", "entries": 1}]
-    done_event = next(
-        event for event in await _events(alice, car) if event["event_type"] == "maintenance_done"
-    )
+    [done_event] = await _done_entries_written(api_database, car)
     assert done_event["payload"]["next"] == {"id": following["id"], "scheduled_on": "2027-02-17"}
 
 
@@ -186,9 +198,7 @@ async def test_a_done_day_sent_by_patch_plans_the_next_as_mark_done_does(api_dat
     assert patched["state"] == "done"
     [following] = _open(await alice.ok("GET", _path(boiler)))
     assert following["scheduled_on"] == "2027-10-03"
-    done_event = next(
-        event for event in await _events(alice, boiler) if event["event_type"] == "maintenance_done"
-    )
+    [done_event] = await _done_entries_written(api_database, boiler)
     assert done_event["payload"]["next"]["id"] == following["id"]
 
 

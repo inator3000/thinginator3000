@@ -11,8 +11,17 @@ from inator_backend_kit.dependency_error_responses import cursor_error_responses
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.things import asset_ids, bulk, commands, duplicate, queries, shops
+from app.application.things import (
+    asset_ids,
+    bulk,
+    commands,
+    duplicate,
+    history_feed,
+    queries,
+    shops,
+)
 from app.contracts.bulk import BulkOut, ThingBulkIn
+from app.contracts.history import HistoryKind, ThingEventPageOut
 from app.contracts.query_text import QueryText
 from app.contracts.things import (
     ChildrenPolicy,
@@ -22,7 +31,6 @@ from app.contracts.things import (
     TagOut,
     ThingChildrenOut,
     ThingDeletedOut,
-    ThingEventPageOut,
     ThingIn,
     ThingMoveIn,
     ThingOut,
@@ -439,11 +447,17 @@ async def list_thing_events(
     thing_id: UUID,
     limit: int = Query(default=50, ge=1, le=200),
     cursor: str | None = Query(default=None, max_length=2048),
+    kind: HistoryKind = Query(default="all"),
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ):
-    return await queries.list_events(
-        thing_id=thing_id, limit=limit, cursor=cursor, workspace=workspace, db=db
+    """The Thing's History, newest first: its history entries and its done
+    maintenance entries in one feed. ``kind`` keeps the maintenance (done
+    entries and the history entries about maintenance) or the rest; a page's
+    cursor carries on its own ``kind`` only."""
+
+    return await history_feed.list_history(
+        thing_id=thing_id, limit=limit, cursor=cursor, kind=kind, workspace=workspace, db=db
     )
 
 

@@ -76,6 +76,10 @@ export type ThingDeleted = SuccessJson<'/api/things/{thing_id}', 'delete'>
 export type ThingBulkInput = JsonRequest<'/api/things:bulk', 'post'>
 export type BulkResult = Component<'BulkOut'>
 export type ThingEvent = Component<'ThingEventOut'>
+/** History's filter: everything, the maintenance done and planned, or the Thing's own changes. */
+export type HistoryKind = NonNullable<
+  NonNullable<Operation<'/api/things/{thing_id}/events', 'get'>['parameters']['query']>['kind']
+>
 export type ThingEventPage = SuccessJson<'/api/things/{thing_id}/events', 'get'>
 export type Tag = Component<'TagOut'>
 export type PlaceSummary = Component<'PlaceSummaryOut'>

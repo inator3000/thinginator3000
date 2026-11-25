@@ -84,6 +84,7 @@ const {
   showGone,
   goneInside,
   history,
+  historyKind,
   refresh,
   filesChanged,
   setStatus,
@@ -92,6 +93,9 @@ const {
 } = useThingPage(thingId)
 
 const editing = ref(false)
+// Counts up when History logged, edited or deleted maintenance: the
+// Maintenance card reads its plan again (an edit can make an entry planned).
+const maintenanceVersion = ref(0)
 // Where a card's pencil opened the form; the page header's Edit opens it at the top.
 const editFocus = ref<ThingFormFocus | null>(null)
 const moving = ref(false)
@@ -512,7 +516,12 @@ function afterDelete() {
             @drop="dropInside"
           />
 
-          <ThingHistory :thing-id="thingId" :pager="history" />
+          <ThingHistory
+            v-model:kind="historyKind"
+            :thing-id="thingId"
+            :pager="history"
+            @maintenance-changed="maintenanceVersion += 1"
+          />
         </div>
 
         <div v-show="stackShown" class="t-stack t-cols__side">
@@ -529,7 +538,11 @@ function afterDelete() {
             :drop="dropState('documents')"
             @changed="filesChanged"
           />
-          <ThingMaintenance :thing-id="thing.id" @changed="filesChanged" />
+          <ThingMaintenance
+            :thing-id="thing.id"
+            :version="maintenanceVersion"
+            @changed="filesChanged"
+          />
         </div>
       </div>
 

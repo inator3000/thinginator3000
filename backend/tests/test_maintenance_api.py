@@ -18,7 +18,7 @@ import pytest
 from sqlalchemy import func, make_url, select, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from db.models import ThingMaintenance, WorkspaceMembership
+from db.models import ThingEvent, ThingMaintenance, WorkspaceMembership
 from tests.app_http import app_request
 from tests.databases import database_bundle
 from tests.things_support import member
@@ -224,15 +224,29 @@ async def test_only_a_planned_entry_given_a_done_day_is_done(api_database) -> No
     await alice.ok("PATCH", _path(bike, planned), {"notes": "Oil it well"})
     await alice.ok("PATCH", _path(bike, planned), {"notes": "Oil it well", "done_on": None})
 
-    events = [event for event in await _events(alice, bike) if event["event_type"] != "created"]
-    assert [(event["event_type"], event["payload"].get("fields")) for event in events] == [
+    # Every history entry written, those History shows a done entry in place of too.
+    async with api_database.session_factory() as db:
+        events = (
+            (
+                await db.execute(
+                    select(ThingEvent)
+                    .where(
+                        ThingEvent.thing_id == UUID(bike["id"]), ThingEvent.event_type != "created"
+                    )
+                    .order_by(ThingEvent.created_at.desc(), ThingEvent.id.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
+    assert [(event.event_type, event.payload.get("fields")) for event in events] == [
         ("maintenance_updated", ["notes"]),
         ("maintenance_updated", ["done_on"]),
         ("maintenance_updated", ["title"]),
         ("maintenance_added", None),
         ("maintenance_added", None),
     ]
-    assert events[0]["payload"]["changes"] == {}
+    assert events[0].payload["changes"] == {}
 
 
 async def test_two_adds_at_once_never_pass_the_limit(postgres_database: str) -> None:

@@ -1,4 +1,5 @@
-import type { ThingEvent } from '../api/contracts'
+import { localDateKey } from '@inator/ui-kit/v2'
+import type { MaintenanceEntry, ThingEvent } from '../api/contracts'
 import {
   describeEvent,
   type EventView,
@@ -7,6 +8,7 @@ import {
   isEdit,
   isFieldEdit,
 } from './thingEvents'
+import { formatDate, whenText } from './things'
 
 /** A row of the History card: one entry, or the field edits of one save. */
 type HistoryRow = EventView & {
@@ -18,6 +20,8 @@ type HistoryRow = EventView & {
   at: string
   /** Field edits of several fields: a line per field, shown on demand. */
   lines: { title: string; meta: string }[]
+  /** A done maintenance entry: edited and deleted as maintenance, not as a history entry. */
+  maintenance: MaintenanceEntry | null
 }
 
 export type HistoryRows = { rows: HistoryRow[]; hiddenEdits: number }
@@ -53,7 +57,12 @@ export function historyRows(events: readonly ThingEvent[], showEdits: boolean): 
       hiddenEdits += 1
       continue
     }
-    const base = { id: first.id, ids: group.map((event) => event.id), at: first.created_at }
+    const base = {
+      id: first.id,
+      ids: group.map((event) => event.id),
+      at: first.created_at,
+      maintenance: first.maintenance ?? null,
+    }
     if (!isFieldEdit(first)) {
       rows.push({ ...base, ...describeEvent(first, { idsAreWriteTimes }), lines: [] })
       continue
@@ -76,4 +85,22 @@ function lineViews(event: ThingEvent) {
     // An imported entry may hold anything: it reads as an edit of no field.
     return []
   }
+}
+
+/**
+ * When a row happened, short. A done maintenance entry has a day, not a
+ * moment: "Yesterday" or "3 Mar 2026", and today the time it was logged at
+ * (where it stands in History) when that is today too.
+ */
+export function rowWhen(
+  row: Pick<HistoryRow, 'at' | 'maintenance'>,
+  now: Date = new Date(),
+): string {
+  const day = row.maintenance?.done_on
+  if (!day) return whenText(row.at, now)
+  if (day === localDateKey(now)) {
+    return localDateKey(new Date(row.at)) === day ? whenText(row.at, now) : 'Today'
+  }
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1)
+  return day === localDateKey(yesterday) ? 'Yesterday' : formatDate(day)
 }

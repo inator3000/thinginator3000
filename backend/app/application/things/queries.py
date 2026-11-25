@@ -36,7 +36,6 @@ from db.models import (
     Thing,
     ThingClass,
     ThingClassLink,
-    ThingEvent,
     ThingMaintenance,
     ThingTag,
     Workspace,
@@ -142,9 +141,6 @@ DEFAULT_DIRECTIONS = {
     ThingSort.CREATED_DESC: DESC,
     ThingSort.UPDATED_DESC: DESC,
 }
-EVENT_CURSOR = BindableCursorCodec(
-    namespace="thinginator.thing-events", sort="created_desc", key_types=(datetime, UUID)
-)
 MAINTENANCE_DUE_SHOWN = 8
 # Two rows of the dashboard's tiles at five a row; the page shows whole rows of them.
 RECENTLY_ADDED_SHOWN = 10
@@ -627,60 +623,6 @@ async def list_children(
 async def get_thing(thing_id: UUID, workspace: OperationContext, db: AsyncSession) -> dict:
     thing = await get_owned_thing(db, workspace.workspace_id, thing_id)
     return await presenters.detail(db, workspace.workspace_id, thing)
-
-
-async def list_events(
-    thing_id: UUID,
-    limit: int,
-    cursor: str | None,
-    workspace: OperationContext,
-    db: AsyncSession,
-) -> dict:
-    workspace_id = workspace.workspace_id
-    await get_owned_thing(db, workspace_id, thing_id)
-    query = {"thing_id": thing_id}
-    rows = list(
-        (
-            await db.execute(
-                apply_keyset(
-                    select(ThingEvent).where(
-                        ThingEvent.workspace_id == workspace_id, ThingEvent.thing_id == thing_id
-                    ),
-                    columns=(ThingEvent.created_at, ThingEvent.id),
-                    values=EVENT_CURSOR.decode(cursor, query=query) if cursor else None,
-                    page_size=limit,
-                    direction="desc",
-                )
-            )
-        )
-        .scalars()
-        .all()
-    )
-    items = rows[:limit]
-    has_more = len(rows) > limit
-    next_cursor = None
-    if has_more and items:
-        last = items[-1]
-        next_cursor = EVENT_CURSOR.encode(last.created_at, UUID(str(last.id)), query=query)
-    # The Things the page's entries link to (``linked_thing_ids``) that are
-    # still here: one lookup for the page, so History links those and names the rest.
-    named = set().union(*(presenters.linked_thing_ids(event) for event in items))
-    present = (
-        set(
-            (
-                await db.execute(
-                    select(Thing.id).where(Thing.workspace_id == workspace_id, Thing.id.in_(named))
-                )
-            ).scalars()
-        )
-        if named
-        else set()
-    )
-    return {
-        "items": [presenters.event_out(event, present) for event in items],
-        "next_cursor": next_cursor,
-        "has_more": has_more,
-    }
 
 
 async def list_tags(workspace: OperationContext, db: AsyncSession) -> list[dict]:

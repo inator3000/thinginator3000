@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useId, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   ActionMenu,
   type ActionMenuOption,
@@ -14,7 +14,6 @@ import {
   Loading,
   Row,
   RowTile,
-  TextTabs,
   ToneChip,
   useConfirmAction,
   useScopedLoader,
@@ -25,13 +24,14 @@ import type { MaintenanceEntry, MaintenanceSeries, MaintenanceSpent } from '../a
 import { useCanEdit, useEditMode } from '../lib/editMode'
 import { refreshMaintenanceSummary } from '../lib/maintenanceSummary'
 import { useSideCard } from '../lib/sideColumn'
-import { dayKey, dueState, entryMeta, spentText, splitEntries } from '../lib/maintenance'
+import { dayKey, dueState, entryMeta, spentText } from '../lib/maintenance'
 import { repeatText } from '../lib/recurrence'
 import MaintenanceModal, { type MaintenanceMode } from './MaintenanceModal.vue'
 
-// A Thing's maintenance in two tabs: what is scheduled (the soonest first)
-// and its history (done and skipped, the latest first).
-const props = defineProps<{ thingId: string }>()
+// A Thing's maintenance plan: what is scheduled (the soonest first) and the
+// series waiting for their next one. What was done stands in the Thing's
+// History. `version`: the page counts up when History changed maintenance.
+const props = defineProps<{ thingId: string; version?: number }>()
 const emit = defineEmits<{ changed: [] }>()
 
 // In view mode the card lists entries and nothing else: no add, no card without any.
@@ -46,7 +46,6 @@ const modalOpen = ref(false)
 const editing = ref<MaintenanceEntry | null>(null)
 const editingSeries = ref<MaintenanceSeries | null>(null)
 const mode = ref<MaintenanceMode>('add')
-const tab = ref<'scheduled' | 'history'>('scheduled')
 const actionError = ref('')
 const confirmAction = useConfirmAction()
 
@@ -54,14 +53,10 @@ const loader = useScopedLoader({
   scope: () => props.thingId || null,
   load: (id: string, { signal }) => api.maintenance(id, { signal }),
   apply: (loaded) => {
-    const first = !entries.value.length && !series.value.length
     entries.value = loaded.items
     series.value = loaded.series ?? []
     spent.value = loaded.spent
     limit.value = loaded.limit
-    // It opens on Scheduled while anything is open or waits for its next one.
-    const waits = (loaded.series ?? []).some((item) => !item.open_id)
-    if (first) tab.value = waits ? 'scheduled' : splitEntries(loaded.items).opensOn
   },
   reset: () => {
     entries.value = []
@@ -72,37 +67,22 @@ const loader = useScopedLoader({
   errorMessage: (error) => requestFailureMessage(error, 'Maintenance could not be loaded'),
 })
 
-// The page's side column waits for the first load: a spinner alone opens none.
-useSideCard(() => edit.value || !!entries.value.length || !!loader.error.value)
-
-const split = computed(() => splitEntries(entries.value))
-const seriesById = computed(() => new Map(series.value.map((item) => [item.id, item])))
-// A series whose open entry was deleted waits on the Scheduled tab for its next one.
-const waiting = computed(() => series.value.filter((item) => !item.open_id))
-// Light text tabs, "Scheduled  History 2": a tab with nothing in it shows no 0.
-const tabs = computed(() => [
-  {
-    label: 'Scheduled',
-    value: 'scheduled' as const,
-    count: split.value.scheduled.length + waiting.value.length,
-  },
-  { label: 'History', value: 'history' as const, count: split.value.history.length },
-])
-const panelId = useId()
-const shown = computed(() =>
-  tab.value === 'history' ? split.value.history : split.value.scheduled,
-)
-// A Thing whose card went empty opens on Scheduled again.
 watch(
-  () => entries.value.length,
-  (count) => {
-    if (!count) tab.value = 'scheduled'
-  },
+  () => props.version,
+  () => void loader.load(),
 )
 
-const hint = computed(
-  () => spentText(spent.value) || (entries.value.length ? String(entries.value.length) : ''),
-)
+const seriesById = computed(() => new Map(series.value.map((item) => [item.id, item])))
+// What is still to do; the done and skipped ones are History's.
+const shown = computed(() => entries.value.filter((entry) => !entry.done_on && !entry.skipped_on))
+// A series whose open entry was deleted waits here for its next one.
+const waiting = computed(() => series.value.filter((item) => !item.open_id))
+const planned = computed(() => shown.value.length + waiting.value.length)
+
+// The page's side column waits for the first load: a spinner alone opens none.
+useSideCard(() => edit.value || !!planned.value || !!loader.error.value)
+
+const hint = computed(() => spentText(spent.value) || (planned.value ? String(planned.value) : ''))
 
 function seriesOf(entry: MaintenanceEntry): MaintenanceSeries | null {
   return entry.series_id ? (seriesById.value.get(entry.series_id) ?? null) : null
@@ -126,13 +106,6 @@ async function saved() {
 }
 
 function menu(entry: MaintenanceEntry): ActionMenuOption[] {
-  if (entry.state === 'skipped') return [{ key: 'delete', label: 'Delete', tone: 'danger' }]
-  if (entry.state === 'done') {
-    return [
-      { key: 'edit', label: 'Edit' },
-      { key: 'delete', label: 'Delete', tone: 'danger' },
-    ]
-  }
   const repeating = !!seriesOf(entry)
   return [
     { key: 'done', label: 'Mark done' },
@@ -230,7 +203,7 @@ function onWaitingMenu(of: MaintenanceSeries, key: string | number) {
 </script>
 
 <template>
-  <Card v-show="edit || entries.length || loader.loading.value || loader.error.value">
+  <Card v-show="edit || planned || loader.loading.value || loader.error.value">
     <CardHeader title="Maintenance" :hint="hint">
       <template v-if="edit" #actions>
         <CardAction label="Add maintenance" :disabled="entries.length >= limit" @click="open(null)">
@@ -238,49 +211,24 @@ function onWaitingMenu(of: MaintenanceSeries, key: string | number) {
         </CardAction>
       </template>
     </CardHeader>
-    <CardContent v-if="loader.loading.value && !entries.length">
+    <CardContent v-if="loader.loading.value && !entries.length && !series.length">
       <Loading compact />
     </CardContent>
     <CardContent v-else-if="loader.error.value">
       <InlineNotice tone="error">{{ loader.error.value }}</InlineNotice>
     </CardContent>
-    <CardEmpty v-else-if="!entries.length && !series.length" @click="open(null)"
-      >Add maintenance</CardEmpty
-    >
+    <CardEmpty v-else-if="!planned" @click="open(null)">Add maintenance</CardEmpty>
     <template v-else>
-      <CardContent class="t-maint__tabs">
-        <TextTabs
-          v-model="tab"
-          :tabs="tabs"
-          :panel-id="panelId"
-          hide-zero
-          aria-label="Maintenance"
-        />
-      </CardContent>
-      <CardRows
-        :id="panelId"
-        role="tabpanel"
-        :aria-label="tab === 'history' ? 'History' : 'Scheduled'"
-      >
+      <CardRows aria-label="Scheduled">
         <Row
           v-for="entry in shown"
           :key="entry.id"
           :interactive="canEdit"
-          @activate="canEdit && entry.state !== 'skipped' && open(entry)"
+          @activate="canEdit && open(entry)"
         >
           <template #leading>
-            <RowTile
-              :class="
-                entry.state === 'done'
-                  ? 't-maint__icon--done'
-                  : entry.state === 'skipped'
-                    ? 't-maint__icon--skipped'
-                    : `t-maint__icon--${dueState(entry)?.tone ?? 'info'}`
-              "
-            >
-              <icons.success v-if="entry.state === 'done'" />
-              <icons.next v-else-if="entry.state === 'skipped'" />
-              <icons.maintenance v-else />
+            <RowTile :class="`t-maint__icon--${dueState(entry)?.tone ?? 'info'}`">
+              <icons.maintenance />
             </RowTile>
           </template>
           <span class="t-strong t-clamp-2">{{ entry.title }}</span>
@@ -288,11 +236,12 @@ function onWaitingMenu(of: MaintenanceSeries, key: string | number) {
             <ToneChip v-if="dueState(entry)" :tone="dueState(entry)?.tone" compact>{{
               dueState(entry)?.text
             }}</ToneChip>
-            <ToneChip v-if="entry.state === 'planned' && seriesOf(entry)" tone="info" compact
+            <ToneChip v-if="seriesOf(entry)" tone="info" compact
               >↻ {{ repeatText(seriesOf(entry)!) }}</ToneChip
             >
             <span class="t-maint__when">{{ entryMeta(entry) }}</span>
           </span>
+          <span v-if="entry.notes" class="t-line t-note-line">{{ entry.notes }}</span>
           <template v-if="canEdit" #actions>
             <ActionMenu
               :options="menu(entry)"
@@ -301,7 +250,7 @@ function onWaitingMenu(of: MaintenanceSeries, key: string | number) {
             />
           </template>
         </Row>
-        <template v-if="tab === 'scheduled'">
+        <template v-if="waiting.length">
           <Row v-for="item in waiting" :key="item.id">
             <template #leading>
               <RowTile class="t-maint__icon--skipped"><icons.maintenance /></RowTile>
@@ -320,13 +269,6 @@ function onWaitingMenu(of: MaintenanceSeries, key: string | number) {
             </template>
           </Row>
         </template>
-        <CardContent
-          v-if="!shown.length && !(tab === 'scheduled' && waiting.length)"
-          class="t-meta"
-          >{{
-            tab === 'history' ? 'Nothing done yet' : 'Nothing scheduled'
-          }}</CardContent
-        >
       </CardRows>
     </template>
     <CardContent v-if="actionError">
@@ -371,18 +313,7 @@ function onWaitingMenu(of: MaintenanceSeries, key: string | number) {
 .t-maint__icon--info {
   color: var(--thing-info);
 }
-.t-maint__icon--done {
-  color: var(--thing-ok);
-}
 .t-maint__icon--skipped {
   color: var(--color-text-muted);
-}
-/* The rows start right under the tabs (the look Misaka chose); the tabs
-   stand above them, so the 4px a tab takes a press under its line (the
-   kit's 40px target) fall on the tab and not on the first row's inset. */
-.t-maint__tabs {
-  position: relative;
-  z-index: 1;
-  padding-bottom: 0;
 }
 </style>

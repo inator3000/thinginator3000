@@ -373,6 +373,7 @@ const empty = computed(() => {
               <ToneChip v-if="entry.series_id" tone="info" compact>↻</ToneChip>
               <span>{{ entry.thing.name }} · {{ entryMeta(entry) }}</span>
             </span>
+            <span v-if="entry.notes" class="t-line t-note-line">{{ entry.notes }}</span>
             <template v-if="canEdit && entry.state === 'planned'" #actions>
               <Button size="small" @click.stop="markDone(entry)">Done</Button>
             </template>

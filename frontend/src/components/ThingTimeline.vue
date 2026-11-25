@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { type Component, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { CardAction, Icon, icons, useMediaQuery } from '@inator/ui-kit/v2'
+import { Button, CardAction, Icon, icons, useMediaQuery } from '@inator/ui-kit/v2'
 import type { EventKind, TitlePart } from '../lib/thingEvents'
 import '../styles/things.css'
 
@@ -17,12 +17,15 @@ defineProps<{
     when: string
     /** A line per field, under the entry once it is opened. */
     lines?: { title: string; meta: string }[]
+    /** A done maintenance entry the reader may change: opened, it offers Edit
+     * and Delete, and no bin stands in its time's place. */
+    changeable?: boolean
   }[]
   dense?: boolean
   /** Each entry offers "Delete entry"; the parent confirms and deletes. */
   deletable?: boolean
 }>()
-const emit = defineEmits<{ delete: [id: string] }>()
+const emit = defineEmits<{ delete: [id: string]; edit: [id: string] }>()
 
 // The bin takes the time's place at the row's end. With a mouse it shows on
 // the row under the pointer (or holding keyboard focus) and the time comes back as
@@ -48,6 +51,7 @@ const eventIcons: Record<EventKind, Component> = {
   photo: icons.camera,
   document: icons.document,
   maintenance: icons.maintenance,
+  done: icons.maintenance,
 }
 </script>
 
@@ -59,7 +63,7 @@ const eventIcons: Record<EventKind, Component> = {
       class="t-timeline__item"
       :class="[
         `t-timeline__item--${event.kind}`,
-        { 't-timeline__item--swap': deletable && hover },
+        { 't-timeline__item--swap': deletable && hover && !event.changeable },
       ]"
     >
       <span class="t-timeline__dot">
@@ -67,7 +71,7 @@ const eventIcons: Record<EventKind, Component> = {
       </span>
       <div class="t-timeline__body">
         <button
-          v-if="event.lines?.length"
+          v-if="event.lines?.length || event.changeable"
           type="button"
           class="t-timeline__toggle"
           :aria-expanded="opened.has(event.id)"
@@ -86,6 +90,12 @@ const eventIcons: Record<EventKind, Component> = {
         <span v-else class="t-timeline__title">{{ event.title }}</span>
         <span v-if="event.meta" class="t-timeline__meta">{{ event.meta }}</span>
         <span v-if="event.note" class="t-timeline__note">{{ event.note }}</span>
+        <span v-if="event.changeable && opened.has(event.id)" class="t-timeline__buttons">
+          <Button size="small" variant="soft" @click="emit('edit', event.id)">Edit</Button>
+          <Button size="small" variant="quiet" tone="danger" @click="emit('delete', event.id)"
+            >Delete</Button
+          >
+        </span>
         <ul v-if="event.lines?.length && opened.has(event.id)" class="t-timeline__lines">
           <li v-for="(line, index) in event.lines" :key="index">
             {{ line.title
@@ -94,8 +104,10 @@ const eventIcons: Record<EventKind, Component> = {
         </ul>
       </div>
       <span class="t-timeline__end">
-        <span v-if="!deletable || hover" class="t-timeline__when t-mono">{{ event.when }}</span>
-        <span v-if="deletable" class="t-timeline__action">
+        <span v-if="!deletable || hover || event.changeable" class="t-timeline__when t-mono">{{
+          event.when
+        }}</span>
+        <span v-if="deletable && !event.changeable" class="t-timeline__action">
           <CardAction label="Delete entry" @click="emit('delete', event.id)">
             <icons.delete />
           </CardAction>
@@ -169,6 +181,10 @@ const eventIcons: Record<EventKind, Component> = {
 .t-timeline__item--document .t-timeline__dot {
   border-color: color-mix(in srgb, var(--thing-info) 35%, transparent);
   color: var(--thing-info);
+}
+.t-timeline__item--done .t-timeline__dot {
+  border-color: rgba(91, 231, 169, 0.35);
+  color: var(--thing-ok);
 }
 .t-timeline__item--removed .t-timeline__dot {
   border-color: color-mix(in srgb, var(--color-brand) 40%, transparent);
@@ -306,6 +322,13 @@ const eventIcons: Record<EventKind, Component> = {
   font-size: 13px;
   line-height: 1.35;
   overflow-wrap: anywhere;
+}
+/* Edit and Delete under an opened done entry, in line with its text. */
+.t-timeline__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
 }
 .t-timeline__line-meta {
   color: var(--color-text-muted);

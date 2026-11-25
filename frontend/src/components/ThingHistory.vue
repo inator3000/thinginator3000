@@ -1,29 +1,57 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import {
   AutoLoadMore,
+  Button,
   Card,
+  CardContent,
   CardHeader,
   ConfirmDialog,
   type CursorPager,
+  Icon,
+  icons,
   InlineNotice,
   Loading,
+  TextTabs,
+  useConfirmAction,
   useMediaQuery,
   useToast,
 } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
-import type { ThingEvent } from '../api/contracts'
+import type { HistoryKind, MaintenanceEntry, ThingEvent } from '../api/contracts'
 import { useCanEdit, useEditMode } from '../lib/editMode'
-import { type HistoryRows, historyRows } from '../lib/history'
-import { whenText } from '../lib/things'
+import { type HistoryRows, historyRows, rowWhen } from '../lib/history'
+import { entryMeta } from '../lib/maintenance'
+import { refreshMaintenanceSummary } from '../lib/maintenanceSummary'
+import MaintenanceModal, { type MaintenanceMode } from './MaintenanceModal.vue'
 import ThingTimeline from './ThingTimeline.vue'
 
-// The Thing page's History card. The page owns the pager (it reloads the
-// history after its own changes); this card shows it and deletes entries.
+// The Thing page's History card: what changed and what was done (its done
+// maintenance entries, on the day each was done). The page owns the pager (it
+// reloads the history after its own changes) and its filter; this card shows
+// them, deletes entries, logs a done one ("+ Log") and edits or deletes a done
+// one as maintenance, telling the page (its Maintenance card plans).
 const props = defineProps<{ thingId: string; pager: CursorPager<ThingEvent> }>()
+const kind = defineModel<HistoryKind>('kind', { default: 'all' })
+const emit = defineEmits<{ 'maintenance-changed': [] }>()
 
 const toast = useToast()
+const confirmAction = useConfirmAction()
+
+const kinds: { label: string; value: HistoryKind }[] = [
+  { label: 'All', value: 'all' },
+  { label: 'Maintenance', value: 'maintenance' },
+  { label: 'Changes', value: 'changes' },
+]
+const panelId = useId()
+
+// The maintenance form: "+ Log" (a done entry, no plan) or a done entry's Edit.
+// Made the first time it is asked for: most visits to a Thing log nothing.
+const formMade = ref(false)
+const formOpen = ref(false)
+const formMode = ref<MaintenanceMode>('log')
+const formEntry = ref<MaintenanceEntry | null>(null)
 
 // The last few entries are enough most days; the rest are one tap away, and a
 // new Thing on the page starts folded again.
@@ -53,6 +81,7 @@ watch(
     expanded.value = false
     asked.value = null
     confirming.value = false
+    formOpen.value = false
   },
 )
 
@@ -63,7 +92,11 @@ const listed = computed(() =>
   ),
 )
 const timeline = computed(() =>
-  listed.value.rows.map((row) => ({ ...row, when: whenText(row.at) })),
+  listed.value.rows.map((row) => ({
+    ...row,
+    when: rowWhen(row),
+    changeable: canEdit && !!row.maintenance,
+  })),
 )
 const folded = computed(
   () => !expanded.value && (timeline.value.length > FOLDED || props.pager.hasMore.value),
@@ -98,8 +131,54 @@ function setDeleted(ids: readonly string[], gone: boolean) {
 function remove(id: string) {
   const row = listed.value.rows.find((item) => item.id === id)
   if (!row) return
+  if (row.maintenance) {
+    void removeEntry(row.maintenance)
+    return
+  }
   asked.value = row
   confirming.value = true
+}
+
+async function openForm(mode: MaintenanceMode, entry: MaintenanceEntry | null = null) {
+  formMode.value = mode
+  formEntry.value = entry
+  formMade.value = true
+  // Made closed, then opened: the form fills itself in as it opens.
+  await nextTick()
+  formOpen.value = true
+}
+
+function edit(id: string) {
+  const entry = listed.value.rows.find((item) => item.id === id)?.maintenance
+  if (entry) void openForm('edit', entry)
+}
+
+/** Maintenance changed here: History, the Maintenance card and the nav's count follow. */
+function maintenanceChanged() {
+  void props.pager.reset()
+  emit('maintenance-changed')
+  void refreshMaintenanceSummary()
+}
+
+// A done entry is deleted as maintenance, as its card always did: asked
+// about by name, gone for everyone.
+async function removeEntry(entry: MaintenanceEntry) {
+  const yes = await confirmAction({
+    title: `Delete “${entry.title}”?`,
+    content: `${entryMeta(entry)}. The entry goes for everyone in this workspace.`,
+    confirmLabel: 'Delete',
+    tone: 'danger',
+  })
+  if (!yes) return
+  try {
+    await api.deleteMaintenance(props.thingId, entry.id)
+  } catch (error) {
+    if (!isNotFoundFailure(error)) {
+      toast.error(requestFailureMessage(error, 'The entry could not be deleted'))
+      return
+    }
+  }
+  maintenanceChanged()
 }
 
 async function removeConfirmed() {
@@ -121,8 +200,20 @@ async function removeConfirmed() {
 
 <template>
   <Card>
-    <CardHeader title="History" :hint="hint" />
-    <div class="t-history">
+    <CardHeader title="History" :hint="hint">
+      <template v-if="canEdit" #actions>
+        <Button size="small" variant="soft" @click="void openForm('log')">
+          <template #icon>
+            <Icon :size="14"><icons.add /></Icon>
+          </template>
+          Log
+        </Button>
+      </template>
+    </CardHeader>
+    <CardContent class="t-history__tabs">
+      <TextTabs v-model="kind" :tabs="kinds" :panel-id="panelId" aria-label="Show in History" />
+    </CardContent>
+    <div :id="panelId" role="tabpanel" class="t-history" :aria-label="`History: ${kind}`">
       <InlineNotice v-if="pager.loadError.value" tone="error">{{
         pager.loadError.value
       }}</InlineNotice>
@@ -131,6 +222,7 @@ async function removeConfirmed() {
         :events="shown"
         :deletable="deletable"
         @delete="remove"
+        @edit="edit"
       />
       <Loading v-else-if="pager.loading.value" compact />
       <p
@@ -140,7 +232,7 @@ async function removeConfirmed() {
         {{ hiddenText }}
       </p>
       <p v-else-if="pager.loaded.value && !pager.hasMore.value" class="t-history__empty">
-        No entries left.
+        {{ kind === 'maintenance' ? 'Nothing done yet.' : 'No entries left.' }}
       </p>
       <button
         v-if="folded"
@@ -162,6 +254,14 @@ async function removeConfirmed() {
       @confirm="removeConfirmed"
       @cancel="asked = null"
     />
+    <MaintenanceModal
+      v-if="formMade"
+      v-model:show="formOpen"
+      :thing-id="thingId"
+      :entry="formEntry"
+      :mode="formMode"
+      @saved="maintenanceChanged"
+    />
   </Card>
 </template>
 
@@ -174,6 +274,10 @@ async function removeConfirmed() {
   margin: 10px 0;
   color: var(--color-text-muted);
   font-size: 14px;
+}
+/* The filter's tabs stand right above the entries, as the Maintenance card's did. */
+.t-history__tabs {
+  padding-bottom: 0;
 }
 /* Under the last shown entry, in line with the entries' text. */
 .t-history__more {
