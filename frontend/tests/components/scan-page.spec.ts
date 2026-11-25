@@ -1,10 +1,12 @@
 // Scan, over a camera the spec fakes (a stream from getUserMedia, and a
 // BarcodeDetector that sees the codes `inView` holds): a Thing's QR code or
-// a label number shows its Thing, which Open opens; anything else is
-// searched for; What's inside puts a card with the Thing and what is in it
-// over its code; without a camera a number typed does what a code would.
-// The Things shown are listed under Recent scans, newest first, kept on the
-// device for each workspace.
+// a label number opens its Thing as soon as it is found (no Open to press);
+// a code that finds none says why; anything else is searched for; What's
+// inside puts a card with the Thing and what is in it over its code; Scan
+// several gathers the Things scanned into a selection the bar acts on;
+// without a camera a number typed does what a code would. The Things found
+// are listed under Recent scans, newest first, kept on the device for each
+// workspace.
 import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
@@ -16,6 +18,9 @@ const api = vi.hoisted(() => ({
   thingByAsset: vi.fn(),
   getThing: vi.fn(),
   listThings: vi.fn(),
+  bulkThings: vi.fn(),
+  placeTree: vi.fn(),
+  insideCount: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -156,29 +161,33 @@ const inside = () => ({
 })
 
 describe('Scan, showing what a code leads to', () => {
-  it('a Thing’s QR code shows its Thing, and Open opens its label’s page in its workspace', async () => {
+  it('a Thing’s QR code opens its Thing at once, in its workspace', async () => {
     api.thingByAsset.mockResolvedValue(box())
     api.listThings.mockResolvedValue(inside())
     const router = await open()
     inView = [`${origin}/a/000-042?workspace=7`]
-    await vi.waitFor(() => expect(scanned()?.textContent).toContain('Box of cables'))
-    expect(scanned()!.textContent).toContain('000-042')
-    expect(scanned()!.textContent).toContain('HDMI cable')
+    await vi.waitFor(() => expect(where(router)).toBe(`/things/${box().id}?workspace=7`))
     expect(api.thingByAsset).toHaveBeenCalledWith('42')
-    // The camera stays: the page is Scan until Open.
-    expect(where(router)).toBe('/scan')
-    button(scanned()!, 'Open').click()
-    await vi.waitFor(() => expect(where(router)).toBe('/a/000-042?workspace=7'))
   })
 
-  it('a code of a label number alone shows the Thing with that number', async () => {
+  it('a code of a label number alone opens the Thing with that number', async () => {
     api.thingByAsset.mockResolvedValue(box())
     api.listThings.mockResolvedValue(inside())
     const router = await open()
     inView = ['000042']
-    await vi.waitFor(() => expect(scanned()?.textContent).toContain('Box of cables'))
-    button(scanned()!, 'Open').click()
-    await vi.waitFor(() => expect(where(router)).toBe('/a/000-042'))
+    await vi.waitFor(() => expect(where(router)).toBe(`/things/${box().id}?workspace=7`))
+  })
+
+  it('while it is looked up the page says so and stays; then it opens', async () => {
+    let answer = (_thing: unknown) => {}
+    api.thingByAsset.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    api.listThings.mockResolvedValue(inside())
+    const router = await open()
+    inView = ['000042']
+    await vi.waitFor(() => expect(scanned()?.textContent).toContain('Looking it up'))
+    expect(where(router)).toBe('/scan')
+    answer(box())
+    await vi.waitFor(() => expect(where(router)).toBe(`/things/${box().id}?workspace=7`))
   })
 
   it('a code it does not know searches the Things for its text', async () => {
@@ -197,15 +206,27 @@ describe('Scan, showing what a code leads to', () => {
     expect(scanned()!.textContent).toContain('000-077')
   })
 
-  it('Scan another puts the result away; the Thing stays under Recent scans, which opens it', async () => {
-    api.thingByAsset.mockResolvedValue(box())
-    api.listThings.mockResolvedValue(inside())
-    const router = await open()
-    inView = ['000042']
+  it('Scan another puts away a code that found nothing', async () => {
+    api.thingByAsset.mockRejectedValue(
+      new ApiError(new Response(null, { status: 404 }), 'Thing not found', {}, 'GET'),
+    )
+    await open()
+    inView = ['000077']
     await vi.waitFor(() => expect(scanned()).not.toBeNull())
     button(scanned()!, 'Scan another').click()
     await flushPromises()
     expect(scanned()).toBeNull()
+  })
+
+  it('the Thing opened stays under Recent scans, which opens it', async () => {
+    api.thingByAsset.mockResolvedValue(box())
+    api.listThings.mockResolvedValue(inside())
+    let router = await open()
+    inView = ['000042']
+    await vi.waitFor(() => expect(where(router)).not.toBe('/scan'))
+    wrapper!.unmount()
+    inView = []
+    router = await open()
     expect(recentNames()).toEqual(['Box of cables'])
     const row = recentRows()[0]!
     expect(row.textContent).toContain('000-042')
@@ -219,19 +240,19 @@ describe('Scan, showing what a code leads to', () => {
       ...thing(`Box ${number}`),
       asset_label: `000-0${number}`,
     }))
-    await open()
     for (const number of ['41', '42', '41']) {
+      const router = await open()
       await typeAndFind(number)
-      await vi.waitFor(() => expect(scanned()?.textContent).toContain(`Box ${number}`))
-      button(scanned()!, 'Scan another').click()
-      await flushPromises()
+      await vi.waitFor(() => expect(where(router)).not.toBe('/scan'))
+      wrapper!.unmount()
     }
+    await open()
     expect(recentNames()).toEqual(['Box 41', 'Box 42'])
   })
 
-  it('a slow look-up keeps its place: the list is in the order the Things were shown', async () => {
-    // All three showings in one millisecond, as a fast machine gives them.
-    vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000)
+  it('a slow look-up overtaken by a later scan does not open; the later one does', async () => {
+    let clock = 0
+    vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1000))
     let answerSlow = () => {}
     api.thingByAsset.mockImplementation((number: string) => {
       const one = { ...thing(`Box ${number}`), asset_label: `000-0${number}` }
@@ -241,39 +262,17 @@ describe('Scan, showing what a code leads to', () => {
           })
         : Promise.resolve(one)
     })
-    await open()
-    await typeAndFind('42')
-    await vi.waitFor(() => expect(recentNames()).toEqual(['Box 42']))
-    // 41 is shown and still looking up when 42, known already, is shown again.
+    const router = await open()
     await typeAndFind('41')
+    expect(where(router)).toBe('/scan')
     await typeAndFind('42')
-    await vi.waitFor(() => expect(recentNames()).toEqual(['Box 42']))
-    answerSlow()
-    await vi.waitFor(() => expect(recentNames()).toEqual(['Box 42', 'Box 41']))
-  })
-
-  it('a Thing shown twice by two codes keeps the later place, whichever look-up answers last', async () => {
-    // A clock that moves on at each reading, so every showing has its own time.
-    let clock = 0
-    vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1000))
-    let answerSlow = () => {}
-    let first = true
-    api.thingByAsset.mockImplementation((number: string) => {
-      const one = { ...thing(`Box ${number}`), asset_label: `000-0${number}` }
-      if (number !== '42' || !first) return Promise.resolve(one)
-      first = false
-      return new Promise((resolve) => {
-        answerSlow = () => resolve(one)
-      })
-    })
-    await open()
-    // 42 typed (slow to answer), then 41, then 42 again by its label number.
-    await typeAndFind('42')
-    await typeAndFind('41')
-    await typeAndFind('000-042')
-    await vi.waitFor(() => expect(recentNames()).toEqual(['Box 42', 'Box 41']))
+    await vi.waitFor(() => expect(where(router)).toBe(`/things/${thing('Box 42').id}?workspace=7`))
     answerSlow()
     await flushPromises()
+    expect(where(router)).toBe(`/things/${thing('Box 42').id}?workspace=7`)
+    // Both were scanned: the later first.
+    wrapper!.unmount()
+    await open()
     expect(recentNames()).toEqual(['Box 42', 'Box 41'])
   })
 
@@ -292,7 +291,6 @@ describe('Scan, showing what a code leads to', () => {
     api.listThings.mockResolvedValue(inside())
     await open()
     await typeAndFind('42')
-    await vi.waitFor(() => expect(recentNames()).toEqual(['Box of cables']))
     wrapper!.unmount()
     workspaceStore.setActiveWorkspace('8')
     await open()
@@ -351,9 +349,7 @@ describe('Scan without a camera', () => {
     )
     expect(document.querySelector('.t-trouble')!.textContent).toContain('Try again')
     await typeAndFind('42')
-    await vi.waitFor(() => expect(scanned()?.textContent).toContain('Box of cables'))
-    button(scanned()!, 'Open').click()
-    await vi.waitFor(() => expect(where(router)).toBe('/a/000-042'))
+    await vi.waitFor(() => expect(where(router)).toBe(`/things/${box().id}?workspace=7`))
   })
 
   it('a camera refused while Scan is open is told in an alert that was there already', async () => {
@@ -382,13 +378,13 @@ describe('Scan without a camera', () => {
     camera = async () => {
       throw new DOMException('no', 'NotAllowedError')
     }
-    await open()
+    const router = await open()
     await vi.waitFor(() => expect(document.querySelector('.t-trouble')).not.toBeNull())
     camera = async () => fakeStream()
     button(document.querySelector('.t-trouble')!, 'Try again').click()
     await vi.waitFor(() => expect(document.querySelector('.t-trouble')).toBeNull())
     inView = ['000042']
-    await vi.waitFor(() => expect(scanned()?.textContent).toContain('Box of cables'))
+    await vi.waitFor(() => expect(where(router)).toBe(`/things/${box().id}?workspace=7`))
   })
 
   it('a page that is not HTTPS says so, and text typed is searched for', async () => {
@@ -399,5 +395,161 @@ describe('Scan without a camera', () => {
     )
     await typeAndFind('Winter tyres')
     expect(where(router)).toBe('/things?q=Winter+tyres')
+  })
+})
+
+describe('Scan several', () => {
+  const GARAGE = {
+    id: thing('Garage').id,
+    name: 'Garage',
+    parent_id: null,
+    cover: null,
+    children: [],
+  }
+  const boxes = (number: string) => ({ ...thing(`Box ${number}`), asset_label: `000-0${number}` })
+  const several = () =>
+    (
+      [...document.querySelectorAll('[role="radio"]')].find((one) =>
+        one.textContent?.includes('Scan several'),
+      ) as HTMLElement
+    ).click()
+  const selectionCard = () =>
+    [...document.querySelectorAll<HTMLElement>('section, .ik-card, [class*="card"]')].find(
+      (one) => one.querySelector('h2, h3')?.textContent?.trim() === 'Selection',
+    )
+  const picked = () =>
+    [...(selectionCard()?.querySelectorAll<HTMLElement>('.t-line') ?? [])].map((one) =>
+      one.textContent?.trim(),
+    )
+  const took = () => document.querySelector('.t-scan__took')?.textContent?.trim()
+  const bar = () => document.querySelector<HTMLElement>('.ik-selection-bar')
+  const count = () => bar()?.querySelector('.ik-selection-bar__count strong')?.textContent?.trim()
+  const dialog = () => document.querySelector<HTMLElement>('dialog[open]')
+  async function settle() {
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    await flushPromises()
+  }
+  const outcome = (done: string[], failed: string[] = []) => ({
+    done: done.length,
+    unchanged: 0,
+    failed: failed.length,
+    results: [
+      ...done.map((id) => ({ id, outcome: 'done', code: null, message: null })),
+      ...failed.map((id) => ({
+        id,
+        outcome: 'failed',
+        code: 'thing.move_cycle',
+        message: 'A thing cannot be moved into itself or into a thing inside it',
+      })),
+    ],
+  })
+
+  beforeEach(() => {
+    api.thingByAsset.mockImplementation(async (number: string) => boxes(number))
+    api.placeTree.mockResolvedValue({ items: [GARAGE] })
+  })
+
+  it('gathers each Thing scanned once, newest first, and opens none', async () => {
+    const router = await open()
+    several()
+    await flushPromises()
+    expect(selectionCard()).toBeTruthy()
+    expect(bar()).toBeNull()
+    inView = ['000041']
+    await vi.waitFor(() => expect(picked()).toEqual(['Box 41']))
+    expect(took()).toBe('Added “Box 41”')
+    inView = ['000042']
+    await vi.waitFor(() => expect(picked()).toEqual(['Box 42', 'Box 41']))
+    // The same Thing by another of its codes is in it already.
+    inView = [`${origin}/a/000-041?workspace=7`]
+    await vi.waitFor(() => expect(took()).toBe('“Box 41” is in the selection already'))
+    expect(picked()).toEqual(['Box 42', 'Box 41'])
+    expect(where(router)).toBe('/scan')
+    expect(count()).toBe('2 selected')
+  })
+
+  it('a number typed joins it too; a code that finds no Thing does not, and says why', async () => {
+    api.thingByAsset.mockImplementation(async (number: string) => {
+      if (number === '77')
+        throw new ApiError(new Response(null, { status: 404 }), 'Thing not found', {}, 'GET')
+      return boxes(number)
+    })
+    await open()
+    several()
+    await typeAndFind('41')
+    await vi.waitFor(() => expect(picked()).toEqual(['Box 41']))
+    inView = ['000077']
+    await vi.waitFor(() => expect(took()).toBe('000-077: No thing has this label yet'))
+    expect(picked()).toEqual(['Box 41'])
+    expect(scanned()).toBeNull()
+  })
+
+  it('Remove takes one out of it, and Clear all of them', async () => {
+    await open()
+    several()
+    await typeAndFind('41')
+    await typeAndFind('42')
+    await vi.waitFor(() => expect(picked()).toEqual(['Box 42', 'Box 41']))
+    const remove = selectionCard()!.querySelector<HTMLButtonElement>(
+      'button[aria-label="Remove “Box 41” from the selection"]',
+    )
+    remove!.click()
+    await flushPromises()
+    expect(picked()).toEqual(['Box 42'])
+    expect(count()).toBe('1 selected')
+    bar()!.querySelector<HTMLButtonElement>('button[aria-label="Clear the selection"]')!.click()
+    await flushPromises()
+    expect(picked()).toEqual([])
+    expect(bar()).toBeNull()
+  })
+
+  it('Move puts them all into one place; those moved leave it, one that failed stays', async () => {
+    api.bulkThings.mockResolvedValue(outcome([boxes('42').id], [boxes('41').id]))
+    await open()
+    several()
+    await typeAndFind('41')
+    await typeAndFind('42')
+    await vi.waitFor(() => expect(picked()).toEqual(['Box 42', 'Box 41']))
+    ;[...bar()!.querySelectorAll<HTMLButtonElement>('button')]
+      .find((one) => one.textContent?.trim() === 'Move')!
+      .click()
+    await settle()
+    const garage = [...(dialog()?.querySelectorAll<HTMLElement>('.ik-row__main') ?? [])].find(
+      (one) => one.textContent?.includes('Garage'),
+    )
+    garage!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    await settle()
+    expect(api.bulkThings).toHaveBeenCalledExactlyOnceWith({
+      action: 'move',
+      ids: [boxes('42').id, boxes('41').id],
+      parent_id: GARAGE.id,
+    })
+    expect(picked()).toEqual(['Box 41'])
+  })
+
+  it('Status sets theirs; all done, the selection is empty', async () => {
+    api.bulkThings.mockResolvedValue(outcome([boxes('41').id]))
+    await open()
+    several()
+    await typeAndFind('41')
+    await vi.waitFor(() => expect(picked()).toEqual(['Box 41']))
+    const trigger = [...bar()!.querySelectorAll<HTMLElement>('button')].find(
+      (one) => one.textContent?.trim() === 'Status',
+    )!
+    trigger.click()
+    await flushPromises()
+    const menu = document.getElementById(trigger.getAttribute('aria-controls') ?? '')
+    ;[...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+      .find((one) => one.textContent?.trim() === 'Gone')!
+      .click()
+    await settle()
+    expect(api.bulkThings).toHaveBeenCalledExactlyOnceWith({
+      action: 'status',
+      ids: [boxes('41').id],
+      status: 'gone',
+    })
+    expect(picked()).toEqual([])
+    expect(bar()).toBeNull()
   })
 })
