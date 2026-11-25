@@ -147,6 +147,9 @@ auth = create_auth_bundle(
     # (app/application/accounts/rules.py), after the kit's own flags.
     setting_model=KitSetting,
     admin_user_row_fn=account_row,
+    # Each account row carries its picture (``avatar``) for the Users page;
+    # can_view_avatar lets the admin see every account's.
+    avatar_model=UserAvatar,
     # The first account registers with BOOTSTRAP_CODE and is the admin. With
     # no account and no code the app refuses to start; once accounts exist
     # the variable is ignored.
