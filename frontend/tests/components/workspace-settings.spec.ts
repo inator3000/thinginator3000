@@ -22,6 +22,7 @@ vi.mock('@inator/ui-kit/v2', async (original) => ({
 import { ConfirmHost } from '@inator/ui-kit/v2'
 import { setTokensFromResponse, type User, type WorkspaceDetail } from '../../src/api/client'
 import NewWorkspaceModal from '../../src/components/NewWorkspaceModal.vue'
+import { GENERAL_ANCHORS } from '../../src/lib/settingsLinks'
 import { useAuthStore } from '../../src/stores/auth'
 import MemberInvites from '../../src/views/settings/MemberInvites.vue'
 import WorkspaceGeneral from '../../src/views/settings/WorkspaceGeneral.vue'
@@ -507,6 +508,22 @@ describe('a workspace’s General page', () => {
       expect(row('Default classes').textContent).toContain('owners and editors change them')
       expect(row('Default classes').querySelector('input')).toBeNull()
     })
+  })
+
+  // A link or the dialog's search lands on a General setting by its key, so
+  // each key names exactly one row, and every setting this page adds has one.
+  // Name and Leave are the kit page's own rows.
+  it('gives each setting a link anchor, one row per key, none without one', async () => {
+    await open(detail(), {
+      'GET /api/classes': () => Response.json({ items: [] }),
+    })
+    const rows = [...document.body.querySelectorAll<HTMLElement>('.ik-settings-row')]
+    const keyed = rows.map((one) => one.getAttribute('data-settings-anchor')).filter(Boolean)
+    expect(keyed.sort()).toEqual(GENERAL_ANCHORS.map((anchor) => anchor.key).sort())
+    const unkeyed = rows
+      .filter((one) => !one.hasAttribute('data-settings-anchor'))
+      .map((one) => spoken(one.querySelector('.ik-settings-row__label')))
+    expect(unkeyed.map((label) => label.split(' ')[0])).toEqual(['Name', 'Leave'])
   })
 
   it('deletes it only once its name is typed, then starts over in the default workspace, in place', async () => {
