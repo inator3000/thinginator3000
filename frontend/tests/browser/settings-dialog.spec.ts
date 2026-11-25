@@ -45,6 +45,7 @@ const homeDetail = {
   warranty_ended_days: 7,
   default_search: 'status:owned -is:place',
   created_at: '2026-10-01T10:00:00Z',
+  default_classes: [],
   contents: { things: 37, places: 4, classes: 3, photos: 12, documents: 1, file_bytes: 0 },
   members: [
     {
