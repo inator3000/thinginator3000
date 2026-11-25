@@ -694,12 +694,20 @@ describe('a workspace’s member invites', () => {
     expect(look(button('Copy link', dialog()))).toBe('soft neutral')
   })
 
-  it('shows each pending invite as someone invited: a circle with the note’s first letter and Pending, no avatar', async () => {
+  it('shows each pending invite as an invite: an envelope, no letter, no avatar, and Pending said once by the group', async () => {
     await open()
     const invite = row('for rei')
     expect(invite.querySelector('.ik-avatar')).toBeNull()
-    expect(invite.querySelector('[aria-hidden="true"]')?.textContent?.trim()).toBe('F')
-    expect(invite.textContent).toContain('Pending')
+    const mark = invite.querySelector('.ik-account-identity')?.firstElementChild
+    expect(mark?.getAttribute('aria-hidden')).toBe('true')
+    expect(mark?.querySelector('svg')).not.toBeNull()
+    // A letter there read as somebody's initial.
+    expect(mark?.textContent?.trim()).toBe('')
+    // The group is titled Pending; each row saying it again was noise.
+    expect(invite.textContent).not.toContain('Pending')
+    expect(spoken(invite.querySelector('.ik-settings-row__label'))).toBe('for rei')
+    const group = invite.closest('.ik-settings-group')
+    expect(group?.textContent).toContain('Pending')
   })
 
   it('lists the pending invites and revokes one', async () => {
