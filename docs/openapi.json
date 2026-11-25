@@ -80988,6 +80988,7 @@
                         "code": {
                           "enum": [
                             "thing.bulk_count_changed",
+                            "thing.bulk_left_out_inside",
                             "thing.has_children",
                             "thing.move_cycle"
                           ],
@@ -81033,7 +81034,7 @@
                 }
               }
             },
-            "description": "Application error: thing.bulk_count_changed, thing.has_children, thing.move_cycle"
+            "description": "Application error: thing.bulk_count_changed, thing.bulk_left_out_inside, thing.has_children, thing.move_cycle"
           },
           "413": {
             "content": {

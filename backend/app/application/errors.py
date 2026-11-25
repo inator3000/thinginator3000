@@ -29,6 +29,7 @@ CHILDREN_TOO_MANY = "thing.children_too_many"
 COLUMNS_INVALID = "thing.columns_invalid"
 BULK_COUNT_CHANGED = "thing.bulk_count_changed"
 BULK_TOO_MANY = "thing.bulk_too_many"
+BULK_LEFT_OUT_INSIDE = "thing.bulk_left_out_inside"
 
 
 def thing_not_found() -> NotFoundError:
@@ -77,6 +78,16 @@ def bulk_count_changed(count: int, expected: int) -> ConflictError:
         f"The search finds {count} {'thing' if count == 1 else 'things'} now, not {expected}: "
         "nothing was changed, look again and confirm",
         params={"count": count},
+    )
+
+
+def bulk_left_out_inside(left_out: str, holder: str) -> ConflictError:
+    # Deleting a found Thing with all it holds would take one the user let go.
+    return ConflictError(
+        BULK_LEFT_OUT_INSIDE,
+        f"{left_out} was left out, but it is inside {holder}, which would be deleted "
+        "with all it holds: nothing was changed",
+        params={"left_out": left_out, "holder": holder},
     )
 
 

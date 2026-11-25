@@ -39,7 +39,7 @@ from app.contracts.bulk import (
     ThingSearchMoveIn,
     ThingSearchStatusIn,
 )
-from app.contracts.things import ThingMoveIn, ThingPatch
+from app.contracts.things import ChildrenPolicy, ThingMoveIn, ThingPatch
 from app.ports.files import FileStore
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import Thing
@@ -116,6 +116,23 @@ async def _found(
     return [(row[0], row[1]) for row in rows]
 
 
+async def _refuse_left_out_inside(
+    left_out: list[UUID], found: list[tuple[UUID, str]], workspace_id: UUID, db: AsyncSession
+) -> None:
+    """A Thing let go that sits inside a found one: deleting the found one with
+    all it holds would take it too, so the action is refused whole."""
+    names = dict(found)
+    walk = tree.ancestors_cte(workspace_id, left_out, name="left_out_ancestors")
+    rows = (await db.execute(select(walk.c.start_id, walk.c.id).order_by(walk.c.start_id))).all()
+    holder = next(((start, above) for start, above in rows if above in names), None)
+    if holder is None:
+        return
+    left = await db.scalar(
+        select(Thing.name).where(Thing.workspace_id == workspace_id, Thing.id == holder[0])
+    )
+    raise errors.bulk_left_out_inside(left or "A Thing", names[holder[1]])
+
+
 async def run(
     payload: ThingSearchBulkIn,
     workspace: OperationContext,
@@ -142,6 +159,12 @@ async def run(
             raise errors.bulk_too_many(len(found), BULK_SEARCH_MAX)
         if len(found) != payload.count:
             raise errors.bulk_count_changed(len(found), payload.count)
+        if (
+            isinstance(payload, ThingSearchDeleteIn)
+            and payload.children == ChildrenPolicy.DELETE_SUBTREE
+            and payload.exclude_ids
+        ):
+            await _refuse_left_out_inside(payload.exclude_ids, found, workspace_id, db)
 
         one = _action(payload, workspace, db, steps, files)
         for thing_id, name in found:

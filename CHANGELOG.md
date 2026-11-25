@@ -1009,8 +1009,10 @@ token alone with its account (`username`), `via`, `token_name`,
   changes nothing (409 `thing.bulk_count_changed`, `params.count` the count
   now), a Thing refused fails it whole with that Thing's code and its name
   before the message, files of the Things deleted leave the disk after the
-  commit. At most 5000 (400 `thing.bulk_too_many`). Answers `{count, done,
-  unchanged}`.
+  commit. A Thing left out inside one deleted with all it holds
+  (`delete_subtree`) refuses it whole (409 `thing.bulk_left_out_inside`);
+  with `move_to_parent` it moves up and stays. At most 5000 (400
+  `thing.bulk_too_many`). Answers `{count, done, unchanged}`.
 - Classes and slots: `/classes`, `/classes/builtin`, `/things/{id}/classes`,
   `/things/{id}/fields`, `/things/{id}/slot`, `/things/{id}/slots/{field_id}`
   (with `/candidates`), `/things/{id}/builtin/{details|purchase}`. `PUT

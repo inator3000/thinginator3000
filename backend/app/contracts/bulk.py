@@ -131,7 +131,10 @@ class ThingSearchIn(StrictRequestModel):
 class _BySearch(StrictRequestModel):
     # What the search finds, as the page shows it.
     search: ThingSearchIn
-    # The Things picked out of it: the action leaves them as they are.
+    # The Things picked out of it: the action leaves them as they are. One
+    # inside a Thing deleted moves up with what it holds (``move_to_parent``);
+    # with ``delete_subtree`` it would go too, so the action is refused whole
+    # (409 thing.bulk_left_out_inside).
     exclude_ids: ExcludeIds = Field(default_factory=list)
     # How many the page said the action changes ("Move 312 things"), the
     # search's total less those left out. The server finds them again as it

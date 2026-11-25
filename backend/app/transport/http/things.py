@@ -246,6 +246,7 @@ async def count_inside(
         errors.CLASS_NOT_FOUND,
         errors.BULK_COUNT_CHANGED,
         errors.BULK_TOO_MANY,
+        errors.BULK_LEFT_OUT_INSIDE,
         errors.QUERY_INVALID,
         errors.FILTER_CONFLICT,
         errors.MOVE_CYCLE,

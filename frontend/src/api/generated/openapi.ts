@@ -31232,7 +31232,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: thing.bulk_count_changed, thing.has_children, thing.move_cycle */
+            /** @description Application error: thing.bulk_count_changed, thing.bulk_left_out_inside, thing.has_children, thing.move_cycle */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -31241,7 +31241,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "thing.bulk_count_changed" | "thing.has_children" | "thing.move_cycle";
+                            code: "thing.bulk_count_changed" | "thing.bulk_left_out_inside" | "thing.has_children" | "thing.move_cycle";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
