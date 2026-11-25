@@ -721,7 +721,7 @@ async def test_a_status_by_search_marks_what_they_hold_too_each_naming_its_neare
         "/api/things:inside",
         {"search": search, "exclude_ids": [crate["id"]], "status": "gone"},
     )
-    assert left_out == {"count": 3}, "the crate let go is inside the room: counted as held"
+    assert left_out == {"count": 1}, "the rug: the crate let go stays as it is, with its nails"
 
     body = await alice.ok(
         "POST",
@@ -736,3 +736,30 @@ async def test_a_status_by_search_marks_what_they_hold_too_each_naming_its_neare
     assert [kind for kind, _ in await _history(api_database, lamp["id"])] == ["created"]
     kind, payload = (await _history(api_database, crate["id"]))[-1]
     assert kind == "status_changed" and "container" not in payload, "found itself, not held"
+
+
+async def test_a_thing_let_go_keeps_its_status_and_so_does_what_it_holds(api_database) -> None:
+    alice = await member(api_database, "searchinsideletgo")
+    room = await alice.thing("Old room", is_place=True)
+    crate = await alice.thing("Old crate", is_place=True, parent_id=room["id"])
+    nails = await alice.thing("Nails", parent_id=crate["id"])
+    rug = await alice.thing("Rug", parent_id=room["id"])
+    body = await alice.ok(
+        "POST",
+        ROUTE,
+        {
+            "action": "status",
+            "search": {"q": "old"},
+            "exclude_ids": [crate["id"]],
+            "count": 1,
+            "status": "gone",
+            "inside": True,
+        },
+    )
+    assert body == {"count": 1, "done": 1, "unchanged": 0}
+    got = {
+        thing["name"]: (await alice.ok("GET", f"/api/things/{thing['id']}"))["status"]
+        for thing in (room, crate, nails, rug)
+    }
+    assert got == {"Old room": "gone", "Old crate": "owned", "Nails": "owned", "Rug": "gone"}
+    assert [kind for kind, _ in await _history(api_database, nails["id"])] == ["created"]

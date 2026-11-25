@@ -4,7 +4,7 @@
 // remembered); ticked, the change says so (`status_inside`, bulk `inside`) and
 // the server marks them in the same transaction. Not asked when nothing inside
 // would change. Their History entries say which Thing they went with.
-import { SegmentedPicker } from '@inator/ui-kit/v2'
+import { ConfirmHost, SegmentedPicker } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -393,7 +393,7 @@ describe('bulk Status over a whole search (Select all N)', () => {
     allPicked: true,
     count: 9,
     allCount: 10,
-    scope: { kind: 'search', excludeIds: [left], count: 9 },
+    scope: { kind: 'search' as const, excludeIds: [left], count: 9 },
     search,
   }
   async function mountBar() {
@@ -402,11 +402,17 @@ describe('bulk Status over a whole search (Select all N)', () => {
       routes: [{ path: '/', component: { render: () => null } }],
     })
     await router.push('/')
-    wrapper = mount(ThingsSelectionBar, {
-      props: { picked: [item('amp'), item('crate', 2)], columns: [], ...wholeSearch },
-      attachTo: document.body,
-      global: { plugins: [router] },
-    })
+    // With the kit's ConfirmHost: the whole search is confirmed first.
+    const picked = [item('amp'), item('crate', 2)]
+    wrapper = mount(
+      {
+        render: () => [
+          h(ThingsSelectionBar, { picked, columns: [], ...wholeSearch }),
+          h(ConfirmHost),
+        ],
+      },
+      { attachTo: document.body, global: { plugins: [router] } },
+    )
     await flushPromises()
   }
   async function status(label: string) {
@@ -422,11 +428,16 @@ describe('bulk Status over a whole search (Select all N)', () => {
     await flushPromises()
   }
 
-  it('counts what the whole search holds by the search; ticked, marks it too, by the search', async () => {
+  it('says first that it is the whole search, then counts what it holds by the search; ticked, marks it too', async () => {
     api.insideCountBySearch.mockResolvedValue({ count: 3 })
     api.bulkThingsBySearch.mockResolvedValue({ count: 9, done: 9, unchanged: 0 })
     await mountBar()
     await status('Gone')
+    expect(document.body.textContent).toContain(
+      'Every thing the search finds but the 1 you let go, loaded or not.',
+    )
+    expect(api.insideCountBySearch).not.toHaveBeenCalled()
+    await click('Mark gone')
     expect(api.insideCount).not.toHaveBeenCalled()
     expect(api.insideCountBySearch).toHaveBeenCalledExactlyOnceWith(search, [left], 'gone')
     expect(questionText()).toBe(QUESTION)
@@ -449,6 +460,7 @@ describe('bulk Status over a whole search (Select all N)', () => {
     api.bulkThingsBySearch.mockResolvedValue({ count: 9, done: 9, unchanged: 0 })
     await mountBar()
     await status('Gone')
+    await click('Mark gone')
     await click('Mark as gone')
     expect(api.bulkThingsBySearch).toHaveBeenCalledExactlyOnceWith({
       action: 'status',
