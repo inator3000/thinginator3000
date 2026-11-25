@@ -102,9 +102,23 @@ function onKey(event: KeyboardEvent, index: number) {
 }
 
 function onMenu(index: number, key: FieldMenuKey) {
-  if (key === 'delete') fields.value.splice(index, 1)
+  if (key === 'delete') remove(index)
   else if (key === 'duplicate') duplicate(index)
   else reorder.move(index, key === 'up' ? index - 1 : index + 1)
+}
+
+// A field deleted is no source: the fields that followed it, or were to
+// start with its values, live on their own.
+function remove(index: number) {
+  const [gone] = fields.value.splice(index, 1)
+  if (!gone?.id) return
+  for (const field of fields.value) {
+    if (field.follows?.field_id === gone.id) field.follows = null
+    if (field.copyFrom?.field_id === gone.id) {
+      field.copyFrom = null
+      field.copyValues = false
+    }
+  }
 }
 
 // The copy lands right under its field, its name field focused to rename it.

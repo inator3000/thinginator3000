@@ -33,7 +33,7 @@ from app.application import builtin_fields, errors
 from app.application.classes import state
 from app.application.things import presenters
 from app.application.things.history import event
-from app.contracts.classes import FieldSourceIn
+from app.contracts.classes import ClassFieldIn, FieldSourceIn
 from app.contracts.links import web_link
 from db.models import (
     ClassField,
@@ -180,9 +180,14 @@ async def check_source(
     field_type: str,
     own_id: UUID | None,
     source: FieldSourceIn,
+    *,
+    saved: dict[UUID, ClassFieldIn] | None = None,
+    following: bool = True,
 ) -> None:
-    """A source ``name`` (of ``field_type``) may follow or copy from: of its type,
-    following nothing, not itself, a field of the workspace or a built-in column."""
+    """A source ``name`` (of ``field_type``) may follow (``following``) or copy
+    from: of its type, not itself, a field of the workspace or a built-in
+    column; one it follows follows nothing itself. A field of the save being
+    checked (``saved``, by id) is judged as the save leaves it."""
 
     if source.column is not None:
         spec = _column(source.column)
@@ -193,33 +198,65 @@ async def check_source(
         return
     if source.field_id == own_id:
         raise errors.field_source_invalid(name, "itself")
-    found = (
-        await db.execute(
-            select(ClassField).where(
-                ClassField.workspace_id == workspace_id, ClassField.id == source.field_id
+    in_save = (saved or {}).get(source.field_id)
+    if in_save is not None:
+        source_type = in_save.type.value
+        source_follows = in_save.follows is not None
+    else:
+        found = (
+            await db.execute(
+                select(ClassField).where(
+                    ClassField.workspace_id == workspace_id, ClassField.id == source.field_id
+                )
             )
-        )
-    ).scalar_one_or_none()
-    if found is None:
-        raise errors.field_source_invalid(name, "no such field")
-    if found.field_type == "item" or found.field_type != field_type:
+        ).scalar_one_or_none()
+        if found is None:
+            raise errors.field_source_invalid(name, "no such field")
+        source_type, source_follows = found.field_type, follows(found)
+    if source_type == "item" or source_type != field_type:
         raise errors.field_source_invalid(name, "another type")
-    if follows(found):
+    if following and source_follows:
         raise errors.field_source_invalid(name, "a field that follows another")
 
 
-async def check_not_followed(db: AsyncSession, workspace_id: UUID, item: ClassField) -> None:
-    """A field others follow cannot start following one itself: a chain."""
+async def check_followers(db: AsyncSession, workspace_id: UUID, fields: list[ClassFieldIn]) -> None:
+    """A field of the save that others follow (fields outside the save as
+    they are, the save's own as it leaves them) neither follows one itself
+    (a chain) nor changes its type (they would get nothing, or another type)."""
 
-    followed = (
+    saved = {spec.id: spec for spec in fields if spec.id is not None}
+    if not saved:
+        return
+    outside = (
         await db.execute(
-            select(ClassField.id)
-            .where(ClassField.workspace_id == workspace_id, ClassField.follows_field_id == item.id)
-            .limit(1)
+            select(ClassField.follows_field_id).where(
+                ClassField.workspace_id == workspace_id,
+                ClassField.follows_field_id.in_(list(saved)),
+                ClassField.id.not_in(list(saved)),
+            )
         )
-    ).first()
-    if followed is not None:
-        raise errors.field_source_invalid(item.name, "other fields follow it")
+    ).scalars()
+    followed = set(outside) | {
+        spec.follows.field_id
+        for spec in fields
+        if spec.follows is not None and spec.follows.field_id is not None
+    }
+    current = {
+        item.id: item.field_type
+        for item in (
+            await db.execute(
+                select(ClassField).where(
+                    ClassField.workspace_id == workspace_id, ClassField.id.in_(list(followed))
+                )
+            )
+        ).scalars()
+    }
+    for field_id in followed & set(saved):
+        spec = saved[field_id]
+        if spec.follows is not None:
+            raise errors.field_source_invalid(spec.name, "other fields follow it")
+        if field_id in current and current[field_id] != spec.type.value:
+            raise errors.field_source_invalid(spec.name, "other fields follow it")
 
 
 async def _things_applied(db: AsyncSession, workspace_id: UUID, cls: ThingClass) -> list[UUID]:

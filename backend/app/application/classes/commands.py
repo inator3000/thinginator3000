@@ -9,6 +9,7 @@ the class the editor read, never one saved meanwhile.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -117,20 +118,38 @@ def write_field(item: ClassField, spec: ClassFieldIn, position: int) -> None:
     item.follows_column = spec.follows.column if spec.follows else None
 
 
-async def check_sources(db: AsyncSession, workspace_id: UUID, fields: list[ClassFieldIn]) -> None:
-    """What each field follows or copies from is a source it may take
-    (``follow.check_source``), and a field others follow follows nothing."""
+async def check_sources(
+    db: AsyncSession,
+    workspace_id: UUID,
+    fields: list[ClassFieldIn],
+    existing: Sequence[ClassField] = (),
+) -> None:
+    """What each field follows or copies from is a source it may take, judged
+    on the class as this save leaves it (``existing``: its fields now): a
+    field the save deletes is no source, a field of the save is the type and
+    follows what the save says, and no field both follows and is followed.
+    A field others follow keeps its type (``follow.check_source``)."""
 
+    saved = {spec.id: spec for spec in fields if spec.id is not None}
+    removed = {item.id for item in existing} - set(saved)
     for spec in fields:
         for source in (spec.follows, spec.copy_values_from):
-            if source is not None:
-                await follow.check_source(
-                    db, workspace_id, spec.name, spec.type.value, spec.id, source
-                )
-        if spec.follows is not None and spec.id is not None:
-            followed = await db.get(ClassField, spec.id)
-            if followed is not None:
-                await follow.check_not_followed(db, workspace_id, followed)
+            if source is None:
+                continue
+            if source.field_id is not None and source.field_id in removed:
+                raise errors.field_source_invalid(spec.name, "no such field")
+            await follow.check_source(
+                db,
+                workspace_id,
+                spec.name,
+                spec.type.value,
+                spec.id,
+                source,
+                saved=saved,
+                # A copy takes values: from a field that follows another too.
+                following=source is spec.follows,
+            )
+    await follow.check_followers(db, workspace_id, fields)
 
 
 async def fill_fields(
@@ -218,7 +237,7 @@ async def update_class(
         check_unchanged(cls.updated_at, payload.updated_at)
         await _name_free(db, workspace_id, payload.name, cls.id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, cls.id)
-        await check_sources(db, workspace_id, payload.fields)
+        await check_sources(db, workspace_id, payload.fields, cls.fields)
         await replace_fields(db, workspace_id, cls, payload.fields)
         cls.name = payload.name
         cls.description = payload.description

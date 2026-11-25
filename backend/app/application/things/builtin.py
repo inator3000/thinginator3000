@@ -394,7 +394,9 @@ async def update_builtin(
         row = (await class_state.builtin_rows(db, workspace_id)).get(block.key.value)
         class_commands.check_unchanged(row.updated_at if row else None, payload.updated_at)
         specs = [spec.as_class_field() for spec in payload.fields]
-        await class_commands.check_sources(db, workspace_id, specs)
+        await class_commands.check_sources(
+            db, workspace_id, specs, row.fields if row is not None else ()
+        )
         row = await _own_row(db, workspace_id, block)
         await class_commands.replace_fields(
             db, workspace_id, row, [spec.as_class_field() for spec in payload.fields]
