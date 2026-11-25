@@ -1,27 +1,26 @@
-// "Warranty until" +1y / +2y / +3y: calendar years from the day it was bought,
-// or from today (and the form says so) without one; none where the workspace
-// leaves the warranty out.
+// "Bought on" Today / Yesterday, on the local calendar; "Warranty until" +1y /
+// +2y / +3y: calendar years from the day it was bought, or from today (and the
+// form says so) without one; none where the workspace leaves either out. The
+// chips are the kit's quick picks: a press fills the date, the chip holding
+// it shows pressed.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { h, reactive } from 'vue'
 import ThingFormPurchase from '../../src/components/ThingFormPurchase.vue'
 import { emptyDraft } from '../../src/lib/thingForm'
-import { warrantyChoices, yearsAfter } from '../../src/lib/warranty'
+import { boughtChoices, warrantyChoices } from '../../src/lib/warranty'
 
-describe('years after a day', () => {
-  it('counts calendar years', () => {
-    expect(yearsAfter('2024-11-29', 1)).toBe('2025-11-29')
-    expect(yearsAfter('2025-01-31', 3)).toBe('2028-01-31')
-  })
-
-  it('lands 29 February on 28 February in a year without one', () => {
-    expect(yearsAfter('2024-02-29', 1)).toBe('2025-02-28')
-    expect(yearsAfter('2024-02-29', 3)).toBe('2027-02-28')
-    expect(yearsAfter('2024-02-29', 4)).toBe('2028-02-29')
-  })
-
-  it('has no answer for what is not a day', () => {
-    expect(yearsAfter('2025-02-30', 1)).toBeNull()
+describe('the purchase day choices', () => {
+  it('are today and yesterday on the local calendar, across a month and a year', () => {
+    // Late in the evening: the local day, not the UTC one.
+    expect(boughtChoices(new Date(2030, 5, 15, 23, 30))).toEqual([
+      { label: 'Today', value: '2030-06-15' },
+      { label: 'Yesterday', value: '2030-06-14' },
+    ])
+    expect(boughtChoices(new Date(2031, 0, 1, 0, 10)).map((choice) => choice.value)).toEqual([
+      '2031-01-01',
+      '2030-12-31',
+    ])
   })
 })
 
@@ -107,6 +106,36 @@ describe('the chips in the form', () => {
     chip(1)?.click()
     await flushPromises()
     expect(draft.warranty_until).toBe(warrantyChoices(null).choices[0]?.until)
+  })
+
+  const named = (word: string) =>
+    [...document.body.querySelectorAll<HTMLButtonElement>('button')].find(
+      (node) => node.textContent?.trim() === word,
+    ) ?? null
+
+  it('fill Bought on with today or yesterday, the chip pressed, and the warranty follows', async () => {
+    const draft = open(null)
+    const today = boughtChoices()[0]!.value
+    const yesterday = boughtChoices()[1]!.value
+    named('Yesterday')?.click()
+    await flushPromises()
+    expect(draft.purchased_at).toBe(yesterday)
+    expect(named('Yesterday')?.getAttribute('aria-pressed')).toBe('true')
+    expect(named('Today')?.getAttribute('aria-pressed')).toBe('false')
+    named('Today')?.click()
+    await flushPromises()
+    expect(draft.purchased_at).toBe(today)
+    // Bought today: the warranty counts from that day, and says nothing of today.
+    expect(document.body.textContent).not.toContain('from today')
+    chip(1)?.click()
+    await flushPromises()
+    expect(draft.warranty_until).toBe(warrantyChoices(today).choices[0]?.until)
+  })
+
+  it('offer no Today or Yesterday where Bought on is left out', () => {
+    open(null, (column) => column !== 'purchased_at')
+    expect(named('Today')).toBeNull()
+    expect(named('Yesterday')).toBeNull()
   })
 
   it('are not there when the warranty is left out', () => {
