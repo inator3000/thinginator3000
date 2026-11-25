@@ -10,6 +10,7 @@ action is committed."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -349,6 +350,11 @@ async def test_more_than_the_limit_is_refused_whole(api_database, monkeypatch) -
         "POST", ROUTE, {"action": "status", "search": {"q": "bolt"}, "count": 2, "status": "gone"}
     )
     assert status == 400 and body["detail"]["code"] == "thing.bulk_too_many", body
+    # Nor is what they hold counted for one.
+    status, body, _ = await alice.call(
+        "POST", "/api/things:inside", {"search": {"q": "bolt"}, "status": "gone"}
+    )
+    assert status == 400 and body["detail"]["code"] == "thing.bulk_too_many", body
     assert await names(alice, status="gone") == []
 
 
@@ -405,12 +411,15 @@ async def _set_up(alice, action: str, n: int) -> dict:
             await alice.thing(f"Inner {i}", parent_id=item["id"])
         return {"action": "delete", "children": action.split(":")[1]}
     for i in range(n):
-        await alice.thing(f"Item {i}", status="wanted" if i % 2 else "owned")
-    return {"action": "status", "status": "gone"}
+        item = await alice.thing(f"Item {i}", is_place=True, status="wanted" if i % 2 else "owned")
+        if action == "status:inside":
+            await alice.thing(f"Inner {i}", parent_id=item["id"])
+    return {"action": "status", "status": "gone", "inside": action == "status:inside"}
 
 
 @pytest.mark.parametrize(
-    "action", ["status", "class", "move", "delete:move_to_parent", "delete:delete_subtree"]
+    "action",
+    ["status", "status:inside", "class", "move", "delete:move_to_parent", "delete:delete_subtree"],
 )
 async def test_the_statements_an_action_sends_do_not_grow_with_the_things_it_changes(
     api_database, action
@@ -592,7 +601,11 @@ async def _written(api_database, things: dict[str, str], act) -> list[tuple]:
     await act()
     return sorted(
         (
-            (names[row.thing_id], row.event_type, repr(_without_ids(row.payload)))
+            (
+                names[row.thing_id],
+                row.event_type,
+                json.dumps(_without_ids(row.payload), sort_keys=True),
+            )
             for row in await rows()
             if row.id not in before
         ),
@@ -631,6 +644,7 @@ SINGLE_AND_BY_SEARCH = {
     "move out of a slot, same parent": ("Disk", "move", {"parent_id": "Server"}),
     "move to the top level": ("Lamp", "move", {"parent_id": None}),
     "status": ("Lamp", "status", {"status": "gone"}),
+    "status with what it holds": ("Room", "status", {"status": "gone", "inside": True}),
     "class": ("Lamp", "class", {"class_name": "Tool"}),
     "delete a leaf": ("Lamp", "delete", {}),
     "delete, what it held moves up": ("Crate", "delete", {"children": "move_to_parent"}),
@@ -658,8 +672,10 @@ async def test_a_thing_changed_by_search_gets_the_history_the_single_route_write
             single = ("POST", f"/api/things/{thing_id}/move", {"parent_id": target}, {})
             extra = {"parent_id": target}
         elif action == "status":
-            single = ("PATCH", f"/api/things/{thing_id}", {"status": args["status"]}, {})
-            extra = {"status": args["status"]}
+            inside = args.get("inside", False)
+            patch = {"status": args["status"], **({"status_inside": True} if inside else {})}
+            single = ("PATCH", f"/api/things/{thing_id}", patch, {})
+            extra = {"status": args["status"], **({"inside": True} if inside else {})}
         elif action == "class":
             class_id = classes[args["class_name"]]
             single = ("POST", f"/api/things/{thing_id}/classes", {"class_id": class_id}, {})
@@ -669,7 +685,7 @@ async def test_a_thing_changed_by_search_gets_the_history_the_single_route_write
             extra = dict(args)
         by_search_payload = {
             "action": action,
-            "search": {"q": name.lower(), "is_place": action == "delete" and name == "Crate"},
+            "search": {"q": name.lower(), "is_place": name in ("Crate", "Room")},
             "count": 1,
             **extra,
         }
@@ -684,3 +700,39 @@ async def test_a_thing_changed_by_search_gets_the_history_the_single_route_write
         written.append(await _written(api_database, things, act))
     assert written[0], "the single route wrote History"
     assert written[1] == written[0]
+
+
+async def test_a_status_by_search_marks_what_they_hold_too_each_naming_its_nearest_found_holder(
+    api_database,
+) -> None:
+    alice = await member(api_database, "searchinside")
+    room = await alice.thing("Old room", is_place=True)
+    crate = await alice.thing("Old crate", is_place=True, parent_id=room["id"])
+    nails = await alice.thing("Nails", parent_id=crate["id"])
+    lamp = await alice.thing("Lamp", parent_id=room["id"], status="gone")
+    rug = await alice.thing("Rug", parent_id=room["id"])
+    search = {"q": "old"}
+
+    # What it changes besides them, counted by the same search as the page asks it.
+    counted = await alice.ok("POST", "/api/things:inside", {"search": search, "status": "gone"})
+    assert counted == {"count": 2}, "the nails and the rug; the lamp is gone already"
+    left_out = await alice.ok(
+        "POST",
+        "/api/things:inside",
+        {"search": search, "exclude_ids": [crate["id"]], "status": "gone"},
+    )
+    assert left_out == {"count": 3}, "the crate let go is inside the room: counted as held"
+
+    body = await alice.ok(
+        "POST",
+        ROUTE,
+        {"action": "status", "search": search, "count": 2, "status": "gone", "inside": True},
+    )
+    assert body == {"count": 2, "done": 2, "unchanged": 0}
+    for thing, holder in ((nails, "Old crate"), (rug, "Old room")):
+        assert (await alice.ok("GET", f"/api/things/{thing['id']}"))["status"] == "gone"
+        kind, payload = (await _history(api_database, thing["id"]))[-1]
+        assert kind == "status_changed" and payload["container"]["name"] == holder, payload
+    assert [kind for kind, _ in await _history(api_database, lamp["id"])] == ["created"]
+    kind, payload = (await _history(api_database, crate["id"]))[-1]
+    assert kind == "status_changed" and "container" not in payload, "found itself, not held"

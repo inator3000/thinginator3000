@@ -27,7 +27,9 @@ const api = vi.hoisted(() => ({
   documents: vi.fn(),
   maintenance: vi.fn(),
   insideCount: vi.fn(),
+  insideCountBySearch: vi.fn(),
   bulkThings: vi.fn(),
+  bulkThingsBySearch: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -290,14 +292,14 @@ describe('bulk Status on the Things page', () => {
     results: ids.map((id) => ({ id, outcome: 'done', code: null, message: null })),
   })
 
-  async function mountBar(picked: ReturnType<typeof item>[]) {
+  async function mountBar(picked: ReturnType<typeof item>[], extra: Record<string, unknown> = {}) {
     const router = createRouter({
       history: createMemoryHistory(),
       routes: [{ path: '/', component: { render: () => null } }],
     })
     await router.push('/')
     wrapper = mount(ThingsSelectionBar, {
-      props: { picked, allPicked: false, loadedOf: '', columns: [] },
+      props: { picked, allPicked: false, columns: [], ...extra },
       attachTo: document.body,
       global: { plugins: [router] },
     })
@@ -373,6 +375,87 @@ describe('bulk Status on the Things page', () => {
       action: 'status',
       ids: [picked[0].id],
       status: 'gone',
+    })
+  })
+})
+
+describe('bulk Status over a whole search (Select all N)', () => {
+  const item = (name: string, children = 0) => ({
+    ...box,
+    id: `019f0000-0000-7000-8000-${name.padStart(12, '0')}`,
+    name,
+    children_count: children,
+    fields: {},
+  })
+  const left = item('lamp').id
+  const search = { q: 'old' }
+  const wholeSearch = {
+    allPicked: true,
+    count: 9,
+    allCount: 10,
+    scope: { kind: 'search', excludeIds: [left], count: 9 },
+    search,
+  }
+  async function mountBar() {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/', component: { render: () => null } }],
+    })
+    await router.push('/')
+    wrapper = mount(ThingsSelectionBar, {
+      props: { picked: [item('amp'), item('crate', 2)], columns: [], ...wholeSearch },
+      attachTo: document.body,
+      global: { plugins: [router] },
+    })
+    await flushPromises()
+  }
+  async function status(label: string) {
+    const trigger = [...document.body.querySelectorAll<HTMLElement>('button')].find(
+      (one) => one.textContent?.trim() === 'Status',
+    )
+    trigger?.click()
+    await flushPromises()
+    const menu = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
+    ;[...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+      .find((one) => one.textContent?.trim() === label)
+      ?.click()
+    await flushPromises()
+  }
+
+  it('counts what the whole search holds by the search; ticked, marks it too, by the search', async () => {
+    api.insideCountBySearch.mockResolvedValue({ count: 3 })
+    api.bulkThingsBySearch.mockResolvedValue({ count: 9, done: 9, unchanged: 0 })
+    await mountBar()
+    await status('Gone')
+    expect(api.insideCount).not.toHaveBeenCalled()
+    expect(api.insideCountBySearch).toHaveBeenCalledExactlyOnceWith(search, [left], 'gone')
+    expect(questionText()).toBe(QUESTION)
+    expect(question()?.checked).toBe(false)
+    await tick()
+    await click('Mark as gone')
+    expect(api.bulkThings).not.toHaveBeenCalled()
+    expect(api.bulkThingsBySearch).toHaveBeenCalledExactlyOnceWith({
+      action: 'status',
+      status: 'gone',
+      inside: true,
+      search,
+      exclude_ids: [left],
+      count: 9,
+    })
+  })
+
+  it('unticked, only what the search finds changes', async () => {
+    api.insideCountBySearch.mockResolvedValue({ count: 3 })
+    api.bulkThingsBySearch.mockResolvedValue({ count: 9, done: 9, unchanged: 0 })
+    await mountBar()
+    await status('Gone')
+    await click('Mark as gone')
+    expect(api.bulkThingsBySearch).toHaveBeenCalledExactlyOnceWith({
+      action: 'status',
+      status: 'gone',
+      search,
+      exclude_ids: [left],
+      count: 9,
     })
   })
 })
