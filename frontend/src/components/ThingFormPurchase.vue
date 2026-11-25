@@ -41,7 +41,8 @@ const emit = defineEmits<{ remove: []; undo: []; currency: [value: string | numb
 
 // "Bought on" in one press: today or yesterday, as the form opens.
 const bought = boughtChoices()
-// From the day it was bought, a day the form may leave out: then from today.
+// From the day it was bought, a day the form may leave out: then from today,
+// with no line saying so (it stretched the form).
 const warranty = computed(() =>
   warrantyChoices(props.shows('purchased_at') ? props.draft.purchased_at : null),
 )
@@ -53,12 +54,6 @@ const warrantyOptions = computed<QuickChipOption[]>(() =>
     ariaLabel: `${choice.label}: warranty for ${choice.years} ${choice.years === 1 ? 'year' : 'years'}`,
   })),
 )
-const warrantyHint = computed(() => {
-  if (!warranty.value.fromToday) return ''
-  return props.shows('purchased_at')
-    ? 'counted from today: no Bought on date'
-    : 'counted from today'
-})
 
 // A link typed or pasted names the shop while Shop is empty or still the name
 // this form put there, never over one typed or saved, and only while Shop is
@@ -161,7 +156,6 @@ const cleared = computed(() =>
             v-model="draft.warranty_until"
             :options="warrantyOptions"
             label="Warranty length"
-            :hint="warrantyHint"
           />
         </Field>
         <Field

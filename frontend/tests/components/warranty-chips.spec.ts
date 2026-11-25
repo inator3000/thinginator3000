@@ -43,7 +43,6 @@ describe('the warranty choices', () => {
 
   it('go from the day it was bought', () => {
     expect(warrantyChoices('2024-02-29', evening, 'America/New_York')).toEqual({
-      fromToday: false,
       choices: [
         { years: 1, label: '+1y', until: '2025-02-28' },
         { years: 2, label: '+2y', until: '2026-02-28' },
@@ -54,8 +53,7 @@ describe('the warranty choices', () => {
 
   it("go from today, on the page's zone's calendar, without that day", () => {
     for (const bought of [null, '', 'not a day']) {
-      const { fromToday, choices } = warrantyChoices(bought, evening, 'America/New_York')
-      expect(fromToday).toBe(true)
+      const { choices } = warrantyChoices(bought, evening, 'America/New_York')
       expect(choices.map((choice) => choice.until)).toEqual([
         '2031-06-15',
         '2032-06-15',

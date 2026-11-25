@@ -19,19 +19,18 @@ export function boughtChoices(now: Date = new Date(), timeZone?: string): DateCh
 
 /**
  * "Warranty until" one, two or three years on: from the day it was bought, or
- * from today without one (`fromToday`, which the form says), today on the
- * page's zone's calendar as for `boughtChoices`.
+ * from today without one, today on the page's zone's calendar as for
+ * `boughtChoices`.
  */
 export function warrantyChoices(
   bought: string | null | undefined,
   now: Date = new Date(),
   timeZone?: string,
-): { fromToday: boolean; choices: WarrantyChoice[] } {
-  const fromToday = !bought || !parseLocalDate(bought)
-  const base = fromToday ? todayKey(now, timeZone) : (bought as string)
+): { choices: WarrantyChoice[] } {
+  const base = bought && parseLocalDate(bought) ? bought : todayKey(now, timeZone)
   const choices = [1, 2, 3].flatMap((years) => {
     const until = addLocalYears(base, years)
     return until ? [{ years, label: `+${years}y`, until }] : []
   })
-  return { fromToday, choices }
+  return { choices }
 }
