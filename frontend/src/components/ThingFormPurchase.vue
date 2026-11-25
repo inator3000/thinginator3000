@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ComboBox, DateInput, Field, FormGrid, FormSection, TextInput } from '@inator/ui-kit/v2'
+import {
+  ComboBox,
+  DateInput,
+  Field,
+  FormGrid,
+  FormSection,
+  QuickChips,
+  type QuickChipOption,
+  TextInput,
+} from '@inator/ui-kit/v2'
 import { clearedText } from '../lib/builtin'
 import { orderedBlock } from '../lib/builtinFields'
 import { api } from '../api/client'
@@ -8,7 +17,7 @@ import { linkDomain, siteName } from '../lib/links'
 import type { CurrencyChoice } from '../lib/currency'
 import type { ThingDraft } from '../lib/thingForm'
 import { filledCount, type BlockField } from '../lib/thingFormBlocks'
-import { warrantyChoices } from '../lib/warranty'
+import { boughtChoices, warrantyChoices } from '../lib/warranty'
 import ClassFieldInput from './ClassFieldInput.vue'
 
 // The Thing form's Purchase & warranty block; it fills the form's draft and
@@ -30,10 +39,26 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ remove: []; undo: []; currency: [value: string | number | null] }>()
 
+// "Bought on" in one press: today or yesterday, as the form opens.
+const bought = boughtChoices()
 // From the day it was bought, a day the form may leave out: then from today.
 const warranty = computed(() =>
   warrantyChoices(props.shows('purchased_at') ? props.draft.purchased_at : null),
 )
+const warrantyOptions = computed<QuickChipOption[]>(() =>
+  warranty.value.choices.map((choice) => ({
+    label: choice.label,
+    value: choice.until,
+    // Named by what it shows first ("+2y"), then what it does.
+    ariaLabel: `${choice.label}: warranty for ${choice.years} ${choice.years === 1 ? 'year' : 'years'}`,
+  })),
+)
+const warrantyHint = computed(() => {
+  if (!warranty.value.fromToday) return ''
+  return props.shows('purchased_at')
+    ? 'counted from today: no Bought on date'
+    : 'counted from today'
+})
 
 // A link typed or pasted names the shop while Shop is empty or still the name
 // this form put there, never over one typed or saved, and only while Shop is
@@ -123,6 +148,7 @@ const cleared = computed(() =>
           data-focus="purchased_at"
         >
           <DateInput v-model="draft.purchased_at" clearable placeholder="Pick a date" />
+          <QuickChips v-model="draft.purchased_at" :options="bought" label="Bought on" />
         </Field>
         <Field
           v-else-if="entry.field.column === 'warranty_until' && shows('warranty_until')"
@@ -131,24 +157,12 @@ const cleared = computed(() =>
           data-focus="warranty_until"
         >
           <DateInput v-model="draft.warranty_until" clearable placeholder="Pick a date" />
-          <span class="t-warranty-chips">
-            <!-- Neutral chips, not buttons in a frame: a quick pick beside the date.
-                 The kit has no chip that is a control (its ToneChip is a label). -->
-            <button
-              v-for="choice in warranty.choices"
-              :key="choice.years"
-              type="button"
-              class="t-warranty-chip"
-              :aria-label="`${choice.label}: warranty for ${choice.years} ${choice.years === 1 ? 'year' : 'years'}`"
-              :aria-pressed="draft.warranty_until === choice.until"
-              @click="draft.warranty_until = choice.until"
-            >
-              {{ choice.label }}
-            </button>
-            <span v-if="warranty.fromToday" class="t-warranty-chips__hint">{{
-              shows('purchased_at') ? 'counted from today: no Bought on date' : 'counted from today'
-            }}</span>
-          </span>
+          <QuickChips
+            v-model="draft.warranty_until"
+            :options="warrantyOptions"
+            label="Warranty length"
+            :hint="warrantyHint"
+          />
         </Field>
         <Field
           v-else-if="entry.field.column === 'vendor' && shows('vendor')"
@@ -203,56 +217,5 @@ const cleared = computed(() =>
 /* A field that takes both columns of the block's grid (the spec's span 2). */
 .t-form-wide {
   grid-column: 1 / -1;
-}
-.t-warranty-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.t-warranty-chip {
-  display: inline-flex;
-  align-items: center;
-  height: 24px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-text-strong) 8%, transparent);
-  color: var(--color-text);
-  font: inherit;
-  font-family: var(--ik-font-mono, inherit);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    background-color 0.12s ease,
-    color 0.12s ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  .t-warranty-chip:hover {
-    background: color-mix(in srgb, var(--color-text-strong) 14%, transparent);
-    color: var(--color-text-strong);
-  }
-}
-.t-warranty-chip:active {
-  background: color-mix(in srgb, var(--color-text-strong) 18%, transparent);
-}
-.t-warranty-chip:focus-visible {
-  outline: 2px solid var(--color-brand);
-  outline-offset: 2px;
-}
-/* The date it set: the chip in the brand's tint. */
-.t-warranty-chip[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--color-brand) 18%, transparent);
-  color: var(--color-brand);
-}
-@media (prefers-reduced-motion: reduce) {
-  .t-warranty-chip {
-    transition: none;
-  }
-}
-.t-warranty-chips__hint {
-  color: var(--color-text-muted);
-  font-size: var(--inator-font-caption);
 }
 </style>
