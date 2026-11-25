@@ -719,8 +719,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   `0035_user_avatars`). Workspaces keep their rounded square. Members
   and Settings → Users show each person the same way: the round avatar (the
   initials without a picture), the name, "you", and a disabled account
-  greyed with a Disabled mark; a pending member invite is a dashed circle
-  with the note's first letter, marked Pending.
+  greyed with a Disabled mark; a pending member invite shows an envelope
+  where the avatar would be, under the Pending group's title (UI kit 2.14.0).
 - **Lists by keyboard.** Every list moves the same way: the arrows,
   Home/End, and one Tab stop per list (UI kit 2.10.0).
 - **Dates** are written one way, as 3 Feb 2026 with a 24-hour clock in

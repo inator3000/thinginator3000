@@ -21,8 +21,9 @@ import { ROLE_LABELS } from '../../lib/workspaces'
 
 // Settings → Workspace → Member invites, for the workspace's owners: the
 // links that let an account here join it, each used once, and a new one.
-// Each is a pending person (`AccountIdentity` state pending): a dashed
-// circle with the note's first letter and a Pending chip.
+// Each is a pending person (`AccountIdentity` state pending): an envelope
+// where the avatar would be and the note muted. The group's title says
+// Pending once, so the rows have no Pending chip of their own.
 // (Settings → Account → Invites are the codes that make an account.)
 const props = defineProps<{ id: string; name: string }>()
 const toast = useToast()
@@ -96,7 +97,7 @@ const inviting = ref(false)
   <SettingsGroup v-else title="Pending" :count="invites.length">
     <SettingsRow v-for="invite in invites" :key="invite.id" :label="inviteName(invite)">
       <template #label>
-        <AccountIdentity :name="inviteName(invite)" state="pending" />
+        <AccountIdentity :name="inviteName(invite)" state="pending" :state-chip="false" />
       </template>
       <template #meta>
         {{ ROLE_LABELS[invite.role].toLowerCase() }}
