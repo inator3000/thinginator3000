@@ -74,9 +74,9 @@ describe('the Thinginator import', () => {
     expect(text()).toContain('History')
     expect(text()).toContain('2 new classes, 1 class is already here')
     expect(text()).toContain('Сервер has other fields than yours: it comes as Сервер (2)')
-    // Taken asset ids are left out unless the owner says otherwise, as for Homebox.
+    // Offered as for Homebox; another workspace's numbers say nothing of what is here.
     expect(text()).toContain('Skip existing (by asset id)')
-    expect(text()).toContain('2 skipped · 2 new')
+    expect(text()).toContain('4 new, 2 of them with new asset ids')
     // Homebox's questions do not apply: its prices name their currency.
     expect(text()).not.toContain('Prices are in')
     expect(text()).toContain('Put it in')
@@ -92,7 +92,7 @@ describe('the Thinginator import', () => {
     await flushPromises()
 
     expect(api.startImport).toHaveBeenCalledExactlyOnceWith(ID, {
-      conflict_policy: 'skip',
+      conflict_policy: 'renumber',
       destination_id: null,
       tags: [],
     })

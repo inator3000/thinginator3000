@@ -62,6 +62,7 @@ function job(overrides: Partial<ThingImport> = {}): ThingImport {
       new_tags: 1,
       already_imported: 0,
       asset_id_conflicts: 3,
+      known_things: 0,
       custom_fields: 2,
       skipped_thumbnails: 4,
       exported_at: '2026-10-19T14:47:37Z',
@@ -146,13 +147,14 @@ describe('the Homebox import card', () => {
 
     const text = () => document.body.textContent ?? ''
     expect(text()).toContain('Skip existing (by asset id)')
-    expect(text()).toMatch(/3 skipped · \d+ new/)
+    // Its numbers are Homebox's own: the same number is no sign of the same thing.
+    expect(text()).toContain('7 new, 3 of them with new asset ids')
     expect(text()).toContain('Homebox type “test” is not carried over')
-    expect(text()).toContain('whose asset id is already here is left out')
+    expect(text()).toContain('the imported ones get the next free numbers')
     button('Import').click()
     await flushPromises()
     expect(api.startImport).toHaveBeenCalledExactlyOnceWith(ID, {
-      conflict_policy: 'skip',
+      conflict_policy: 'renumber',
       currency: 'UAH',
       tags: ['homebox'],
     })
@@ -187,7 +189,7 @@ describe('the Homebox import card', () => {
     expect(api.importStatus).toHaveBeenCalledTimes(1)
   })
 
-  it('sends the renumber choice when the owner unticks Skip existing', async () => {
+  it('sends the skip choice when the owner ticks Skip existing', async () => {
     api.imports.mockResolvedValue({ items: [job()] })
     api.startImport.mockResolvedValue(job({ status: 'done', done: 7 }))
     wrapper = mount(ImportFlow, { attachTo: document.body })
@@ -195,14 +197,14 @@ describe('the Homebox import card', () => {
     const skip = [...document.body.querySelectorAll('label')]
       .find((element) => element.textContent?.includes('Skip existing (by asset id)'))
       ?.querySelector('input') as HTMLInputElement
-    expect(skip.checked).toBe(true)
+    expect(skip.checked).toBe(false)
     skip.click()
     await flushPromises()
     button('Import').click()
     await flushPromises()
     expect(api.startImport).toHaveBeenCalledExactlyOnceWith(
       ID,
-      expect.objectContaining({ conflict_policy: 'renumber' }),
+      expect.objectContaining({ conflict_policy: 'skip' }),
     )
   })
 
@@ -240,7 +242,7 @@ describe('the Homebox import card', () => {
     button('Import').click()
     await flushPromises()
     expect(api.startImport).toHaveBeenCalledExactlyOnceWith(ID, {
-      conflict_policy: 'skip',
+      conflict_policy: 'renumber',
       currency: 'USD',
       tags: ['homebox', 'Garage'],
     })

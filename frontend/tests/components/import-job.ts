@@ -45,6 +45,7 @@ export function job(overrides: Partial<ThingImport> = {}): ThingImport {
       new_tags: 1,
       already_imported: 0,
       asset_id_conflicts: 2,
+      known_things: 0,
       custom_fields: 0,
       skipped_thumbnails: 0,
       exported_at: '2026-11-01T10:00:00+00:00',

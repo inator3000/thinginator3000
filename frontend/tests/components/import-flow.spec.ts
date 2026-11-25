@@ -184,7 +184,7 @@ describe('moving between imports', () => {
     await flushPromises()
     skipBox()!.click()
     await flushPromises()
-    expect(skipBox()!.checked).toBe(false)
+    expect(skipBox()!.checked).toBe(true)
 
     await click('Discard')
     expect(button('Upload and preview').disabled).toBe(true)
@@ -193,7 +193,7 @@ describe('moving between imports', () => {
     await click('Import')
 
     expect(api.startImport.mock.calls[0][1]).toEqual({
-      conflict_policy: 'skip',
+      conflict_policy: 'renumber',
       currency: 'UAH',
       tags: ['homebox'],
     })
@@ -284,8 +284,10 @@ describe('moving between imports', () => {
     expect(api.startImport.mock.calls[0][1].conflict_policy).toBe('renumber')
   })
 
-  it('reopens a preview not started yet with Skip existing ticked', async () => {
-    api.imports.mockResolvedValue({ items: [homebox({ conflict_policy: 'renumber' })] })
+  it('reopens a preview not started yet with Skip existing ticked when its things are known here', async () => {
+    const known = homebox({ conflict_policy: 'renumber' })
+    known.preview.known_things = 2
+    api.imports.mockResolvedValue({ items: [known] })
     api.startImport.mockResolvedValue(homebox({ status: 'queued' }))
     await open('homebox')
     expect(skipBox()!.checked).toBe(true)
@@ -406,39 +408,57 @@ describe('what it says', () => {
 
 describe('importing what is already here', () => {
   // job(): 1 place and 3 Things new to this workspace, 2 of them with an asset id taken here.
+  function known(source: 'homebox' | 'thinginator', count: number) {
+    const ready = job({ source })
+    ready.preview.known_things = count
+    return ready
+  }
+
+  it('ticks Skip existing (by asset id) when the export’s things are known here, and counts what is skipped and what is new', async () => {
+    api.imports.mockResolvedValue({ items: [known('thinginator', 2)] })
+    api.startImport.mockResolvedValue(job({ status: 'queued' }))
+    await open('thinginator')
+    expect(skipBox()?.checked).toBe(true)
+    expect(text()).toContain('2 skipped · 2 new')
+    expect(text()).toContain('2 things in this export are already here')
+
+    await click('Import')
+    expect(api.startImport.mock.calls[0][1].conflict_policy).toBe('skip')
+  })
+
   it.each(['homebox', 'thinginator'] as const)(
-    'offers Skip existing (by asset id) ticked for a %s export, and counts what is skipped and what is new',
+    'offers it unticked for a %s export whose things are not known here: a taken number is no sign of the same thing',
     async (source) => {
-      api.imports.mockResolvedValue({ items: [job({ source })] })
+      api.imports.mockResolvedValue({ items: [known(source, 0)] })
       api.startImport.mockResolvedValue(job({ source, status: 'queued' }))
       await open(source)
-      expect(skipBox()?.checked).toBe(true)
-      expect(text()).toContain('2 skipped · 2 new')
+      expect(skipBox()?.checked).toBe(false)
+      expect(text()).toContain('4 new, 2 of them with new asset ids')
+      expect(text()).not.toContain('skipped ·')
 
       await click('Import')
-      expect(api.startImport.mock.calls[0][1].conflict_policy).toBe('skip')
+      expect(api.startImport.mock.calls[0][1].conflict_policy).toBe('renumber')
     },
   )
 
   it('counts what an earlier import brought among the skipped', async () => {
-    const ready = job()
+    const ready = known('thinginator', 2)
     ready.preview.already_imported = 3
     api.imports.mockResolvedValue({ items: [ready] })
     await open()
     expect(text()).toContain('5 skipped · 2 new')
   })
 
-  it('unticked, the taken ones come in with new numbers, and the count says so', async () => {
+  it('ticked by the owner, the taken ones are left out, and the count says so', async () => {
     api.imports.mockResolvedValue({ items: [job()] })
     api.startImport.mockResolvedValue(job({ status: 'queued' }))
     await open()
     skipBox()!.click()
     await flushPromises()
-    expect(text()).toContain('4 new, 2 of them with new asset ids')
-    expect(text()).not.toContain('skipped ·')
+    expect(text()).toContain('2 skipped · 2 new')
 
     await click('Import')
-    expect(api.startImport.mock.calls[0][1].conflict_policy).toBe('renumber')
+    expect(api.startImport.mock.calls[0][1].conflict_policy).toBe('skip')
   })
 
   it('offers no choice when no asset id is taken', async () => {

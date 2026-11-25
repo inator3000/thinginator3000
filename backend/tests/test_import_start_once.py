@@ -9,7 +9,11 @@ PostgreSQL queue it once and both get it.
 
 Importing again what is already here: a Thing whose asset id is taken can be
 left out (``skip``). The preview counts those, so "skipped" and "new" add up
-before the start as the run finds them.
+before the start as the run finds them. An asset id is only a number each
+workspace hands out, so the preview also says how many of the export's
+Things are known to be here (``known_things``): the same Thing (an export of
+this workspace brought back) or one imported from an earlier export of it.
+Only then is leaving the taken numbers out the safe default.
 """
 
 from __future__ import annotations
@@ -174,3 +178,57 @@ async def test_a_new_export_of_this_workspace_skips_what_is_here(api_database, s
     assert done["result"]["skipped_conflicts"] == 1
     assert done["result"]["renumbered"] == 0
     assert sorted(await things_by_name(alice)) == ["Chair", "Kettle", "Lamp"]
+
+
+async def test_an_export_of_this_workspace_brought_back_is_known_here(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("Lamp", asset_id=5)
+    await alice.thing("Kettle", asset_id=6)
+    data = (await fetch_export(alice)).raw
+
+    status, preview = await upload_own(alice, data)
+
+    assert status == 201
+    assert preview["preview"]["known_things"] == 2
+    assert preview["preview"]["asset_id_conflicts"] == 2
+
+
+async def test_a_newer_export_of_things_imported_before_is_known_here(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    await alice.thing("Lamp", asset_id=5)
+    await import_own(api_database, bob, (await fetch_export(alice)).raw)
+    await alice.thing("Chair", asset_id=8)
+
+    # A new export: its refs carry another export id, so nothing matches as imported.
+    status, preview = await upload_own(bob, (await fetch_export(alice)).raw)
+
+    assert status == 201
+    assert preview["preview"]["already_imported"] == 0
+    assert preview["preview"]["known_things"] == 1
+    assert preview["preview"]["asset_id_conflicts"] == 1
+
+
+async def test_unrelated_things_with_the_same_numbers_are_not_known_here(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    for number, name in enumerate(["Drill", "Saw", "Ladder"], start=1):
+        await alice.thing(name, asset_id=number)
+        await bob.thing(f"Bob's {name}", asset_id=number)
+    shed = entity("Shed", place=True, asset_id=1)
+    homebox = await _uploaded(
+        alice, homebox_zip([shed, entity("Bike", parent=shed["id"], asset_id=2)])
+    )
+    status, other = await upload_own(alice, (await fetch_export(bob)).raw)
+
+    assert homebox["preview"]["asset_id_conflicts"] == 2
+    assert homebox["preview"]["known_things"] == 0
+    assert status == 201
+    assert other["preview"]["asset_id_conflicts"] == 3
+    assert other["preview"]["known_things"] == 0
