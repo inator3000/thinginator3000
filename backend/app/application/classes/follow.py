@@ -21,7 +21,7 @@ classes and values (``tree.lock_tree``).
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 from decimal import Decimal
 from uuid import UUID
@@ -219,43 +219,43 @@ async def check_source(
         raise errors.field_source_invalid(name, "a field that follows another")
 
 
-async def check_followers(db: AsyncSession, workspace_id: UUID, fields: list[ClassFieldIn]) -> None:
-    """A field of the save that others follow (fields outside the save as
-    they are, the save's own as it leaves them) neither follows one itself
-    (a chain) nor changes its type (they would get nothing, or another type)."""
+async def check_followers(
+    db: AsyncSession,
+    workspace_id: UUID,
+    fields: list[ClassFieldIn],
+    removed: Collection[UUID] = (),
+) -> None:
+    """A field of the save that others follow, as the save leaves them (fields
+    outside the save as they are, less those it deletes; the save's own as it
+    says), neither follows one itself (a chain) nor takes a type its followers
+    outside the save do not have (they would get nothing, or another type).
+    Followers inside the save are matched to it by ``check_source``."""
 
     saved = {spec.id: spec for spec in fields if spec.id is not None}
     if not saved:
         return
-    outside = (
+    outside: dict[UUID, set[str]] = {}
+    for source_id, field_type in (
         await db.execute(
-            select(ClassField.follows_field_id).where(
+            select(ClassField.follows_field_id, ClassField.field_type).where(
                 ClassField.workspace_id == workspace_id,
                 ClassField.follows_field_id.in_(list(saved)),
-                ClassField.id.not_in(list(saved)),
+                ClassField.id.not_in([*saved, *removed]),
             )
         )
-    ).scalars()
-    followed = set(outside) | {
+    ).all():
+        outside.setdefault(source_id, set()).add(field_type)
+    inside = {
         spec.follows.field_id
         for spec in fields
         if spec.follows is not None and spec.follows.field_id is not None
     }
-    current = {
-        item.id: item.field_type
-        for item in (
-            await db.execute(
-                select(ClassField).where(
-                    ClassField.workspace_id == workspace_id, ClassField.id.in_(list(followed))
-                )
-            )
-        ).scalars()
-    }
-    for field_id in followed & set(saved):
-        spec = saved[field_id]
+    for field_id, spec in saved.items():
+        if field_id not in outside and field_id not in inside:
+            continue
         if spec.follows is not None:
             raise errors.field_source_invalid(spec.name, "other fields follow it")
-        if field_id in current and current[field_id] != spec.type.value:
+        if outside.get(field_id, set()) - {spec.type.value}:
             raise errors.field_source_invalid(spec.name, "other fields follow it")
 
 

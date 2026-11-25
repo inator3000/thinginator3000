@@ -149,7 +149,7 @@ async def check_sources(
                 # A copy takes values: from a field that follows another too.
                 following=source is spec.follows,
             )
-    await follow.check_followers(db, workspace_id, fields)
+    await follow.check_followers(db, workspace_id, fields, removed)
 
 
 async def fill_fields(
