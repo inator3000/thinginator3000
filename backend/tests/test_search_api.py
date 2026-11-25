@@ -13,6 +13,7 @@ from __future__ import annotations
 from uuid import UUID
 
 import pytest
+from inator_backend_kit import search as kit_search
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.search_testing import search_isolation_problems
 
@@ -22,6 +23,24 @@ from tests.test_workspaces_api import personal_id
 from tests.things_support import Member, member
 
 pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture(autouse=True)
+def _no_search_budget(monkeypatch) -> None:
+    """The search's budget is wall time: past 2 s the groups not asked yet
+    answer ``timeout``, with no hits. On a loaded runner a request can take
+    that long, and then Gone (asked last) and Wanted come back empty or stand
+    where a test says they are not. What each group holds is what these
+    tests are about, so the budget is lifted, as the kit's own
+    ``search_isolation_problems`` does; the budget is the kit's to test."""
+
+    real = kit_search.run_search
+
+    async def unhurried(*args, **kwargs):
+        kwargs["budget_seconds"] = float("inf")
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(kit_search, "run_search", unhurried)
 
 
 async def _seed(someone: Member) -> dict:
