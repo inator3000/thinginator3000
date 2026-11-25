@@ -691,7 +691,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   their roles, and for its owners the pending invites. Owners rename it,
   change roles, remove members, invite (a link for someone with an account
   here, as editor or viewer, valid 1 to 30 days, shown once; they open it
-  signed in, `/join/<code>`) and delete it, after typing its name; a delete
+  signed in, `/join/<code>`), revoke a pending invite once they confirm, and
+  delete it, after typing its name; a delete
   takes its things, places, classes, photos and documents, and is refused
   while an import into it runs. Any member leaves it, except its last owner;
   the question says the API tokens that act in it stop working. A personal
