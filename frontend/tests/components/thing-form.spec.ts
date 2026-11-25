@@ -250,7 +250,7 @@ describe('photos on a new thing', () => {
     toasts.unmount()
   })
 
-  it('has no photos in the edit form', async () => {
+  it('takes photos in the edit form, and no documents', async () => {
     await openForm({
       id: 't-lamp',
       name: 'Lamp',
@@ -265,7 +265,12 @@ describe('photos on a new thing', () => {
       classes: [],
       path: [],
     })
-    expect(document.body.querySelector('input[type="file"]')).toBeNull()
+    // Photos: the Thing's own, and more to add (thing-form-photos.spec);
+    // documents stay the page's once the Thing exists.
+    const inputs = [...document.body.querySelectorAll<HTMLInputElement>('input[type="file"]')]
+    expect(inputs.length).toBeGreaterThan(0)
+    expect(inputs.every((input) => !input.accept.includes('application/pdf'))).toBe(true)
+    expect(document.body.textContent).not.toContain('Add documents')
   })
 })
 

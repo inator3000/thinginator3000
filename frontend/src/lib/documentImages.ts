@@ -12,7 +12,7 @@ import type { AuthedImages } from '@inator/ui-kit/v2'
 
 /** The raster types the viewer shows as they are. */
 const RASTER_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'])
-export const SVG_TYPE = 'image/svg+xml'
+const SVG_TYPE = 'image/svg+xml'
 /** The longest edge an SVG is drawn at. */
 const SVG_EDGE = 2048
 

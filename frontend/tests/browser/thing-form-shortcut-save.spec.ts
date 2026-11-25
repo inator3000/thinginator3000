@@ -22,6 +22,8 @@ const api = vi.hoisted(() => ({
   builtinClasses: vi.fn(async () => ({ items: [] })),
   placeTree: vi.fn(async () => ({ items: [] })),
   settings: vi.fn(async () => ({ default_currency: 'UAH' })),
+  // The Edit form lists the Thing's photos.
+  photos: vi.fn(async () => ({ items: [], limit: 20 })),
   updateThing: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
