@@ -684,6 +684,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   initials without a picture), the name, "you", and a disabled account
   greyed with a Disabled mark; a pending member invite is a dashed circle
   with the note's first letter, marked Pending.
+- **Date and time preferences.** Settings → Account → Preferences sets the
+  date format, the clock, the first day of the week and the time zone, and
+  the dates and calendars the UI kit draws follow them. They are kept in this browser
+  (UI kit 2.9.0; kept on the account once the server moves to backend-kit
+  2.8.0).
+- **Lists by keyboard.** Every list moves the same way: the arrows,
+  Home/End, and one Tab stop per list (UI kit 2.10.0).
 - **Settings → Admin** (admins only): every account with when it joined and
   was last seen, drawn as Members (All / Admins / Disabled, a Role column,
   each account's picture; on a phone the role and "joined" under the name),

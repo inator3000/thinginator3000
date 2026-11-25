@@ -101,21 +101,25 @@ describe.each([[1280], [390]])('a row of a list that takes reservations at %ipx'
     expect(reserveButton()).toBeDefined()
   })
 
-  it.each([['Enter'], ['Space']])('is a Tab stop and opens its Thing on %s', async (key) => {
-    await open(width)
-    const restore = [...document.querySelectorAll('button')].find(
-      (one) => one.textContent?.trim() === 'Enter code',
-    )
-    restore?.focus()
-    await userEvent.keyboard('{Tab}')
-    expect(row('Tripod').contains(document.activeElement)).toBe(true)
-    await userEvent.keyboard('{Tab}')
-    expect(row('Lens 35mm').contains(document.activeElement)).toBe(true)
-    await userEvent.keyboard(key === 'Enter' ? '{Enter}' : ' ')
-    await settle()
-    expect(dialog()?.querySelector('h2')?.textContent).toBe('Lens 35mm')
-    expect(reserveButton()).toBeDefined()
-  })
+  it.each([['Enter'], ['Space']])(
+    'is reached by Tab and the arrows and opens its Thing on %s',
+    async (key) => {
+      await open(width)
+      const restore = [...document.querySelectorAll('button')].find(
+        (one) => one.textContent?.trim() === 'Enter code',
+      )
+      restore?.focus()
+      await userEvent.keyboard('{Tab}')
+      expect(row('Tripod').contains(document.activeElement)).toBe(true)
+      // The list is one Tab stop; the arrows move between its rows.
+      await userEvent.keyboard('{ArrowDown}')
+      expect(row('Lens 35mm').contains(document.activeElement)).toBe(true)
+      await userEvent.keyboard(key === 'Enter' ? '{Enter}' : ' ')
+      await settle()
+      expect(dialog()?.querySelector('h2')?.textContent).toBe('Lens 35mm')
+      expect(reserveButton()).toBeDefined()
+    },
+  )
 
   it('gives the focus back to the row when its dialog closes', async () => {
     await open(width)
