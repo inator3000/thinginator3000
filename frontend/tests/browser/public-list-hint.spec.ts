@@ -1,6 +1,6 @@
 // The reserve hint on a list's public page is the top row of the card the
-// things are in: "Open a thing to reserve it" on the left and a borderless
-// "Enter code" on the right, or "My code" once this browser holds
+// things are in: "Open a thing to reserve it" on the left and "Enter code" on
+// the right, a quiet button with the kit's thin frame (UI kit 2.17.0), or "My code" once this browser holds
 // reservations there. On a phone it stays one row, as high in both states,
 // and nothing on the page is wider than the screen. Run in Chromium, which
 // lays the row out for real.
@@ -136,13 +136,13 @@ describe('the reserve hint', () => {
     },
   )
 
-  it('has a button with no frame at rest', async () => {
+  it("has a button with the quiet frame at rest and no fill, as the reserve box's code button", async () => {
     await open(390, 'cards', false)
     const style = getComputedStyle(byText('Enter code')!)
     const invisible = (colour: string) =>
       colour === 'transparent' || /rgba\(.*,\s*0\)$/.test(colour)
     expect(
-      style.borderTopWidth === '0px' || invisible(style.borderTopColor),
+      style.borderTopWidth === '1px' && !invisible(style.borderTopColor),
       `border ${style.borderTopWidth} ${style.borderTopColor}`,
     ).toBe(true)
     expect(invisible(style.backgroundColor), `background ${style.backgroundColor}`).toBe(true)
