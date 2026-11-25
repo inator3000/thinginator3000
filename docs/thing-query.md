@@ -401,6 +401,34 @@ picked. The Places filter shows and writes one top-level `-is:place`
 ("Without places") or `is:place` ("Only places"). Each filter set shows as
 a chip under the toolbar, and its × takes the term out.
 
+The Filters panel has the other keys worth a control the same way, each
+its query's own top-level term, so the panel and the field read the same
+both ways (a change of either shows in the other):
+
+| Control | Shows and writes |
+| --- | --- |
+| Only: Incomplete, Has photo | `is:incomplete`, `has:photo` (beside `is:place` and `has:children`, which stay) |
+| Maintenance | Any, Planned `maintenance:*`, Due in 30 days `maintenance:due`, Overdue `maintenance:overdue`, None planned `!maintenance` |
+| Price From/To | `price:100..500`, `price>=100`, `price<=500` (one term) |
+| Bought, Warranty, Added, Changed From/To | `bought:2025-03-01..2025-04-30`, `bought:2025-03-01` (one day), `bought>=2025-03-01`, `bought<=2025-04-30` |
+
+A From/To shows a year or a month as its first and last day
+(`bought:2025` is 2025-01-01 to 2025-12-31), `>` and `<` as the day after
+or before, and several terms on its key together (`added>=… added<=…`).
+What two fields cannot say leaves them empty: a relative date
+(`added>-7d`), an amount in one currency (`price>100eur`), `price>100`,
+`*`, a quoted value, a negated term or one in a group or an `OR`; a pick
+replaces the key's top-level terms with its one. `is:` is one key, so
+Incomplete keeps what Places shows: over the default search it writes
+`is:incomplete -is:place`, and off again `is:any` where "With places" was
+picked. Reset takes these out too, and the Filters button counts each.
+
+The panel has no control for the keys the field's text already finds
+(`name`, `maker`, `model`, `serial`, `shop`, `notes`, `link`, `asset`),
+for `in:` and `parent:` (the Place filter), `list:` (the list switcher
+opens a list), `currency` (`price>100eur`), nor for `sort:` and `layout:`,
+whose Sort menu and view switcher sit beside the panel.
+
 The page opens on `status:owned -is:place` (what one owns, not the places
 that hold it) when its address says nothing of what to find: no `q`,
 `status`, `tag`, `place` or `list`. That address leaves the default query

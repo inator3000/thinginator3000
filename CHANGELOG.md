@@ -79,7 +79,11 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   and 8 levels of parentheses. The Things list filters by class (writing
   `class:x` into the query), status, place and tag
   (a tag on a Thing's page opens it filtered by that tag) and whether places
-  show (`-is:place`, `is:place`). Every key takes `any`, no filter on it
+  show (`-is:place`, `is:place`); the Filters panel also has Incomplete and
+  Has photo, Maintenance (planned, due, overdue, none), and From/To for
+  Price, Bought, Warranty, Added and Changed (the kit's date fields with
+  their calendar), each the query's own term and kept in step with the
+  field both ways. Every key takes `any`, no filter on it
   (`status:any`, `is:any`, `server.gpu:any`; `key:"any"` is the value "any",
   `-key:any` is refused), which also lets go of the terms before it about
   that key. The page opens with its search box empty on the workspace's
