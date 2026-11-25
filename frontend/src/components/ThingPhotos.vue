@@ -128,7 +128,12 @@ async function upload(files: File[]) {
   strip.value?.showEnd()
 }
 
-defineExpose({ addFiles: add })
+// The Edit form took photos off or added some: the card shows what is there now.
+async function reload() {
+  await loader.load()
+}
+
+defineExpose({ addFiles: add, reload })
 
 // The kit's full-screen viewer, by photo id: it stays on its photo while the
 // order changes (a new cover goes first) and closes when the photo goes.

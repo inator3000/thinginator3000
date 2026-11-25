@@ -66,6 +66,8 @@ const emit = defineEmits<{
   importClosed: [imported: boolean]
   /** "Add and add another" added this Thing; the dialog stays open for the next. */
   addedAnother: [thing: Thing]
+  /** The saved edit took photos off or added some: the page's Photos card reloads. */
+  photosChanged: []
 }>()
 
 const {
@@ -109,6 +111,7 @@ const {
   show,
   (saved) => {
     emit('saved', saved)
+    if (editing.value && (removedPhotos.value.length || photos.value.length)) emit('photosChanged')
     show.value = false
   },
   (saved) => {

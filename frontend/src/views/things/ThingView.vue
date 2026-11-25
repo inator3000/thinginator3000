@@ -551,6 +551,7 @@ function afterDelete() {
         :thing="thing"
         :focus="editFocus"
         @saved="refresh"
+        @photos-changed="photosCard?.reload()"
         @limits="openLimits"
       />
       <ThingFormModal
