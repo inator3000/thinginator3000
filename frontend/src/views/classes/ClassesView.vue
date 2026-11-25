@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import {
   Button,
   Card,
+  CardContent,
   CardRows,
   EmptyState,
   Icon,
@@ -13,15 +14,16 @@ import {
   PageHeader,
   PageShell,
   Row,
-  ToggleField,
+  SearchInput,
   ToneChip,
+  icons,
   useStoredChoice,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { BuiltinClass, ThingClass } from '../../api/contracts'
 import ThingAvatar from '../../components/ThingAvatar.vue'
-import { classSummary } from '../../lib/classes'
+import { classSummary, matchesWords, searchWords } from '../../lib/classes'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
@@ -29,13 +31,36 @@ const router = useRouter()
 // A viewer of the workspace creates no class.
 const canEdit = useSettingsStore().canEdit()
 const classes = ref<ThingClass[]>([])
-// Details and Purchase & warranty, listed first when shown.
+// Details and Purchase & warranty: a group of their own after the custom
+// classes, folded until opened (the choice is remembered).
 const builtins = ref<BuiltinClass[]>([])
 const builtinChoice = useStoredChoice('thinginator.classes.builtin', ['hidden', 'shown'], 'hidden')
-const showBuiltin = computed({
-  get: () => builtinChoice.value === 'shown',
-  set: (shown: boolean) => (builtinChoice.value = shown ? 'shown' : 'hidden'),
-})
+const query = ref('')
+const words = computed(() => searchWords(query.value))
+const searching = computed(() => words.value.length > 0)
+
+const builtinFieldNames = (cls: BuiltinClass) => [
+  ...cls.fields.filter((field) => !field.hidden).map((field) => field.name),
+  ...cls.custom_fields.map((field) => field.name),
+]
+// A class is found by its name, its description and its fields' names.
+const shownClasses = computed(() =>
+  classes.value.filter((cls) =>
+    matchesWords(words.value, [
+      cls.name,
+      cls.description ?? '',
+      ...cls.fields.map((field) => field.name),
+    ]),
+  ),
+)
+const shownBuiltins = computed(() =>
+  builtins.value.filter((cls) => matchesWords(words.value, [cls.name, ...builtinFieldNames(cls)])),
+)
+// While searching, a built-in class that matches shows whether the group is open or not.
+const builtinOpen = computed(() => searching.value || builtinChoice.value === 'shown')
+function toggleBuiltin() {
+  builtinChoice.value = builtinChoice.value === 'shown' ? 'hidden' : 'shown'
+}
 const loading = ref(true)
 const failure = ref('')
 
@@ -66,12 +91,13 @@ onMounted(load)
     <PageHeader
       title="Classes"
       :description="
-        classes.length ? `${classes.length} custom ${classes.length === 1 ? 'class' : 'classes'}` : ''
+        classes.length
+          ? `${classes.length} custom ${classes.length === 1 ? 'class' : 'classes'}`
+          : ''
       "
       reserve-description
     >
       <template #actions>
-        <ToggleField v-model="showBuiltin" label="Show built-in" class="c-builtin" />
         <PageAction v-if="canEdit" label="New class" to="/classes/new">
           <template #icon><Icon name="add" /></template>
         </PageAction>
@@ -86,41 +112,17 @@ onMounted(load)
     </InlineNotice>
     <Loading v-if="loading && !builtins.length" label="Loading classes…" />
     <template v-else>
-      <Card v-if="showBuiltin && builtins.length">
-        <CardRows>
-          <Row
-            v-for="cls in builtins"
-            :key="cls.key"
-            @activate="router.push(`/classes/built-in/${cls.key}`)"
-          >
-            <template #leading><ThingAvatar :name="cls.name" /></template>
-            <span class="c-list__name">
-              <span class="t-line t-strong">{{ cls.name }}</span>
-              <ToneChip compact>Built-in</ToneChip>
-            </span>
-            <span class="t-meta"
-              ><span class="t-line">{{
-                [...cls.fields.filter((field) => !field.hidden), ...cls.custom_fields]
-                  .map((field) => field.name)
-                  .join(', ')
-              }}</span></span
-            >
-            <template #trailing>
-              <span class="t-trail">
-                <span
-                  class="t-mono t-row__trailing"
-                  :class="cls.things_count ? 't-muted' : 't-dim'"
-                  >{{
-                    usedBy(cls)
-                  }}</span
-                >
-                <Icon name="forward" :size="16" class="t-dim" />
-              </span>
-            </template>
-          </Row>
-        </CardRows>
+      <Card v-if="classes.length || builtins.length">
+        <CardContent padding="compact">
+          <SearchInput
+            v-model="query"
+            clearable
+            placeholder="Search classes and fields…"
+            aria-label="Search classes"
+          />
+        </CardContent>
       </Card>
-      <Card v-if="!classes.length && !failure">
+      <Card v-if="!classes.length && !failure && !searching">
         <EmptyState
           title="No classes of your own yet"
           description="A class is a template: a Server has a CPU, RAM and a PSU, a Display a size. Give a thing a class and its fields and slots appear on its page."
@@ -130,9 +132,19 @@ onMounted(load)
           </template>
         </EmptyState>
       </Card>
-      <Card v-else-if="classes.length">
+      <Card v-else-if="searching && !shownClasses.length && !shownBuiltins.length">
+        <EmptyState
+          title="No class matches"
+          :description="`Nothing has “${query.trim()}” in its name or its fields.`"
+        />
+      </Card>
+      <Card v-else-if="shownClasses.length">
         <CardRows>
-          <Row v-for="cls in classes" :key="cls.id" @activate="router.push(`/classes/${cls.id}`)">
+          <Row
+            v-for="cls in shownClasses"
+            :key="cls.id"
+            @activate="router.push(`/classes/${cls.id}`)"
+          >
             <template #leading><ThingAvatar :name="cls.name" /></template>
             <span class="t-line t-strong">{{ cls.name }}</span>
             <span class="t-meta"><span class="t-line">{{ classSummary(cls) }}</span></span>
@@ -151,11 +163,103 @@ onMounted(load)
           </Row>
         </CardRows>
       </Card>
+      <section v-if="builtins.length && (!searching || shownBuiltins.length)" class="c-group">
+        <button
+          type="button"
+          class="c-group__head"
+          aria-controls="c-builtin-rows"
+          :aria-expanded="builtinOpen"
+          :disabled="searching"
+          @click="toggleBuiltin"
+        >
+          <span class="c-group__title">Built-in</span>
+          <span class="c-group__count t-mono">{{
+            searching ? shownBuiltins.length : builtins.length
+          }}</span>
+          <Icon class="c-group__chevron" :size="16" aria-hidden="true"><icons.expand /></Icon>
+        </button>
+        <Card v-if="builtinOpen" id="c-builtin-rows">
+          <CardRows>
+            <Row
+              v-for="cls in shownBuiltins"
+              :key="cls.key"
+              @activate="router.push(`/classes/built-in/${cls.key}`)"
+            >
+              <template #leading><ThingAvatar :name="cls.name" /></template>
+              <span class="c-list__name">
+                <span class="t-line t-strong">{{ cls.name }}</span>
+                <ToneChip compact>Built-in</ToneChip>
+              </span>
+              <span class="t-meta"
+                ><span class="t-line">{{ builtinFieldNames(cls).join(", ") }}</span></span
+              >
+              <template #trailing>
+                <span class="t-trail">
+                  <span
+                    class="t-mono t-row__trailing"
+                    :class="cls.things_count ? 't-muted' : 't-dim'"
+                    >{{
+                      usedBy(cls)
+                    }}</span
+                  >
+                  <Icon name="forward" :size="16" class="t-dim" />
+                </span>
+              </template>
+            </Row>
+          </CardRows>
+        </Card>
+      </section>
     </template>
   </PageShell>
 </template>
 
 <style scoped>
+.c-group {
+  display: grid;
+  gap: 8px;
+}
+/* The group's heading is its toggle: the whole line takes the press. */
+.c-group__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--color-text-strong);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.c-group__head:disabled {
+  cursor: default;
+}
+.c-group__head:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+.c-group__count {
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.c-group__chevron {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  transition: transform 0.15s ease;
+}
+.c-group__head[aria-expanded='true'] .c-group__chevron {
+  transform: rotate(180deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .c-group__chevron {
+    transition: none;
+  }
+}
 .c-list__name {
   display: flex;
   flex-wrap: wrap;

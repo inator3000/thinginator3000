@@ -367,3 +367,19 @@ export function pluralName(name: string): string {
   if (/(s|x|ch|sh)$/i.test(name)) return `${name}es`
   return `${name}s`
 }
+
+/** A search's words, lower case and without accents: what `matchesWords` looks for. */
+export function searchWords(query: string): string[] {
+  return foldText(query).split(/\s+/).filter(Boolean)
+}
+
+function foldText(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase()
+}
+
+/** Whether every word is somewhere in `texts` (any case, accents ignored); no words match all. */
+export function matchesWords(words: readonly string[], texts: readonly string[]): boolean {
+  if (!words.length) return true
+  const haystack = foldText(texts.join('\n'))
+  return words.every((word) => haystack.includes(word))
+}
