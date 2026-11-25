@@ -24,23 +24,28 @@ import ScanArCards from './scan/ScanArCards.vue'
 import ScanResult from './scan/ScanResult.vue'
 import { type Mode, placeOf, useScan } from './scan/useScan'
 
-// Scan, in two columns: at the left what works on any computer, the label
-// number and the recent scans (and a read code that found no Thing, saying
-// why); at the right the camera in a card of its own, the mode in its header.
+// Scan: first the mode, across the page, for the camera and the label
+// number alike; then two columns: at the left what works on any computer,
+// the label number and the recent scans (and a read code that found no
+// Thing, saying why); at the right the camera in a card of its own.
 // Open opens the Thing a code (or a typed number) leads to as soon as it is
 // found; What's inside leaves the camera on and puts a card under each of our
 // codes in view, the Thing's name and what is directly inside it, a tap
 // opening it; Scan several gathers the Things read into the Selection (in
 // place of the recent scans), each once, and the Things page's bar acts on
-// them all: Move, Status, Add to list, … With no camera the right card
+// them all: Move, Status, Add to list, … The selection is the account's on
+// the server: another device sees it and adds to it. With no camera the right card
 // shrinks to a line and a drawing; the left one does the work. On a phone
 // the camera comes first, the number and the lists under it.
-const scan = useScan()
-const { mode, camera, result, typed, cards, recents, selection, took } = scan
 const acting = ref(false)
-// Three modes beside "Camera" need a 360 phone's width; narrower (a 390
-// phone at Android's 130 % page zoom lays the page out 300 wide) they take
-// a row of their own under it, by their short names.
+const scan = useScan(() => acting.value)
+const { mode, camera, result, typed, cards, recents, selection, took } = scan
+watch(acting, (now) => {
+  if (now) scan.acting()
+})
+// The three modes share the page's width equally; narrower than a 360
+// phone (a 390 one at Android's 130 % page zoom lays the page out 300
+// wide) by their short names.
 const narrow = useMediaQuery('(max-width: 359px)')
 const SHORT: Record<Mode, string> = { open: 'Open', look: 'Inside', several: 'Several' }
 const shortTabs = scan.tabs.map((tab) => ({ ...tab, label: SHORT[tab.value] }))
@@ -75,6 +80,14 @@ const ago = (at: number) => {
 <template>
   <PageShell>
     <PageHeader title="Scan" description="A label’s QR code or its number opens its thing." />
+    <SegmentedPicker
+      class="t-scan__modes"
+      :model-value="mode"
+      :options="narrow ? shortTabs : scan.tabs"
+      fit="equal"
+      aria-label="What a code does"
+      @update:model-value="(value: Mode) => scan.setMode(value)"
+    />
     <div class="t-scan">
       <div class="t-scan__side">
         <ScanResult
@@ -159,28 +172,8 @@ const ago = (at: number) => {
       <Card class="t-scan__camera-card">
         <CardHeader title="Camera">
           <template #icon><Icon name="camera" /></template>
-          <template v-if="!narrow" #aside>
-            <SegmentedPicker
-              :model-value="mode"
-              :options="scan.tabs"
-              size="small"
-              fit="content"
-              aria-label="What a code does"
-              @update:model-value="(value: Mode) => scan.setMode(value)"
-            />
-          </template>
         </CardHeader>
         <CardContent>
-          <SegmentedPicker
-            v-if="narrow"
-            class="t-scan__modes"
-            :model-value="mode"
-            :options="shortTabs"
-            size="small"
-            fit="content"
-            aria-label="What a code does"
-            @update:model-value="(value: Mode) => scan.setMode(value)"
-          />
           <div role="alert">
             <div v-if="problem" class="t-scan__trouble">
               <CameraTrouble :problem="problem" :retry="retry" :row="problem === 'none'" />
@@ -267,7 +260,6 @@ const ago = (at: number) => {
 }
 .t-scan__modes {
   width: 100%;
-  margin-bottom: 12px;
 }
 .t-scan__took {
   margin: 6px 0 0;

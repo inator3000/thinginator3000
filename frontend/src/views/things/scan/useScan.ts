@@ -6,14 +6,16 @@ import { api, workspaceStore } from '../../../api/client'
 import type { Thing, ThingListItem } from '../../../api/contracts'
 import { assetLabel } from '../../../lib/assetIds'
 import { readScannedCode, type ScannedCode } from '../../../lib/thingCodes'
+import { useScanSession } from './useScanSession'
 
 // The Scan page's state: the mode (Open / What's inside / Scan several), the
 // camera's state as the page sees it, the look-ups behind the AR cards, the
 // typed number, the last result and the selection. In Open a read code (or a
 // typed number) that finds its Thing opens it at once; one that finds none
 // stays as a result that says why. Scan several gathers each Thing found into
-// a selection, once, newest first, for the bar to act on; it is kept for the
-// visit. The Things found are the recent scans, newest first, kept on the
+// a selection, once, newest first, for the bar to act on; it is kept on the
+// server for the account and workspace (useScanSession.ts), so another device
+// sees it and adds to it. The Things found are the recent scans, newest first, kept on the
 // device for each workspace (as the Things table's columns are): a Thing's id
 // means nothing in another one.
 
@@ -39,7 +41,8 @@ export interface Recent {
 const MODE_KEY = 'thinginator.scan.mode'
 const RECENT_KEY = 'thinginator.scan.recent'
 
-export function useScan() {
+/** `holding`: the bar is acting on the selection; it does not change meanwhile. */
+export function useScan(holding: () => boolean = () => false) {
   const router = useRouter()
 
   const kept = read(MODE_KEY)
@@ -150,7 +153,8 @@ export function useScan() {
 
   // Scan several: each Thing a code finds joins the selection once, newest
   // first; `took` says what came of the last code read.
-  const selection = ref<ThingListItem[]>([])
+  const session = useScanSession(() => mode.value === 'several', holding)
+  const selection = session.selection
   const took = ref('')
   let reading = 0
   function collect(value: string) {
@@ -171,24 +175,35 @@ export function useScan() {
         )
       }
       remember(entry, at)
-      if (selection.value.some((one) => one.id === thing.id))
-        return say(`“${thing.name}” is in the selection already`)
-      selection.value = [{ ...thing, fields: {} }, ...selection.value]
-      say(`Added “${thing.name}”`)
+      void session.add(thing.id).then((added) =>
+        say(
+          {
+            added: `Added “${thing.name}”`,
+            already: `“${thing.name}” is in the selection already`,
+            full: `“${thing.name}” is not added: the selection holds 200 things at most`,
+            failed: `“${thing.name}” could not be added`,
+          }[added],
+        ),
+      )
     })
   }
-  function drop(id: string) {
-    selection.value = selection.value.filter((one) => one.id !== id)
-  }
+  const drop = (id: string) => session.drop(id)
   function clearSelection() {
-    selection.value = []
+    session.clear()
     took.value = ''
   }
-  /** A bar action ran: what failed stays selected, the rest leaves. What the
-   * codes found is looked up again from now on: it may have moved. */
+  // The Things a bar action is done to: those selected as it starts.
+  let actingOn: string[] = []
+  function acting() {
+    actingOn = selection.value.map((one) => one.id)
+  }
+  /** A bar action ran: what failed stays selected, the rest leaves (on every
+   * device), and what was scanned meanwhile stays. What the codes found is
+   * looked up again from now on: it may have moved. */
   function acted(failed: string[]) {
     const kept = new Set(failed)
-    selection.value = selection.value.filter((one) => kept.has(one.id))
+    session.done(actingOn.filter((id) => !kept.has(id)))
+    actingOn = []
     lookups.clear()
     settled.clear()
   }
@@ -255,6 +270,7 @@ export function useScan() {
     took,
     drop,
     clearSelection,
+    acting,
     acted,
   }
 }

@@ -63,6 +63,8 @@ import type {
   ImportList,
   ImportStart,
   RegisterInput,
+  ScanSession,
+  ScanSessionAdd,
   SlotCandidates,
   ListInput,
   ListItem,
@@ -273,6 +275,20 @@ export const api = {
   /** How many Things inside `ids` (any depth, not named) are not `status` yet. */
   insideCount: (ids: string[], status: ThingStatus) =>
     request<ThingsInside>('/things:inside', { method: 'POST', json: { ids, status } }),
+  /** The account's Scan several in this workspace, as all of its devices see it. */
+  scanSession: (init: ApiRequestOptions = {}) => request<ScanSession>('/scan-session', init),
+  /** `added: false`: it was in it already. */
+  addToScanSession: (thingId: string) =>
+    request<ScanSessionAdd>('/scan-session/items', { method: 'POST', json: { thing_id: thingId } }),
+  removeFromScanSession: (thingId: string) =>
+    request<ScanSession>(path`/scan-session/items/${thingId}`, { method: 'DELETE' }),
+  /** Takes out the Things an action was done to; nothing left ends the session. */
+  removeManyFromScanSession: (thingIds: string[]) =>
+    request<ScanSession>('/scan-session/items:remove', {
+      method: 'POST',
+      json: { thing_ids: thingIds },
+    }),
+  clearScanSession: () => request<void>('/scan-session', { method: 'DELETE' }),
   thingEvents: (
     id: string,
     query: { cursor?: string | null; limit?: number; kind?: HistoryKind },
