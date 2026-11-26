@@ -111,13 +111,11 @@ it('a digest turned on in the preferences is not turned off by a later time chan
   const view = await open()
   // The digest's Push box: the old switch, saved through the preferences.
   api.maintenanceDigest.mockResolvedValue({ ...OFF, enabled: true })
-  const digestRow = document.body.querySelector(
-    '[role="group"][aria-label="Daily maintenance digest"]',
+  const push = document.body.querySelector<HTMLInputElement>(
+    'input[type="checkbox"][aria-label="Daily maintenance digest via Push"]',
   )
-  const push = [...(digestRow?.querySelectorAll('label') ?? [])].find(
-    (label) => label.textContent?.trim() === 'Push',
-  )
-  push?.querySelector('input')?.click()
+  expect(push).not.toBeNull()
+  push?.click()
   await flushPromises()
   expect(transport.put).toHaveBeenCalledWith('/notifications/preferences', {
     events: { 'maintenance.digest': { push: true } },
@@ -142,8 +140,11 @@ it('a server without Web Push says so and offers no Push box', async () => {
   })
   await open()
   expect(document.body.textContent).toContain('This server does not send notifications.')
-  const labels = [...document.body.querySelectorAll('label')].map((el) => el.textContent?.trim())
-  expect(labels).not.toContain('Push')
+  // The App column is there; no Push column, no Push box in any row.
+  expect(
+    document.body.querySelector('input[aria-label="Daily maintenance digest via App"]'),
+  ).not.toBeNull()
+  expect(document.body.querySelector('input[aria-label$=" via Push"]')).toBeNull()
   expect(transport.get).not.toHaveBeenCalledWith('/push/devices')
 })
 

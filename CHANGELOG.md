@@ -607,7 +607,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   Unread (the default) and All, Mark all as read, and a gear to Settings →
   Notifications; on a phone it is a sheet. Settings → Notifications picks, per event
   (maintenance due, overdue, the daily digest) and channel (in the app,
-  push, ntfy), what is sent. ntfy is each account's own: a topic URL
+  push, ntfy), what is sent: a table whose columns are headed App · Push ·
+  ntfy, each with an ⓘ saying where it goes (the bell here; the browsers
+  and phones under Devices; your ntfy topic), and an All box per column
+  that is on, off, or a dash when only some events have it, and turns the
+  whole column on or off in one save. The boxes in the rows carry no words
+  of their own; a screen reader hears "Maintenance due via Push". On a
+  phone the three columns fit beside the names (UI kit 2.19.0). ntfy is each account's own: a topic URL
   (`https://ntfy.sh/<topic>` or a server of one's own; Generate fills a
   random ntfy.sh topic), an optional access token that is never shown
   again, and Send test. The server needs no setting for it; a topic URL
