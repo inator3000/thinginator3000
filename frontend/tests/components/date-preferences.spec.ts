@@ -4,7 +4,7 @@
 // warranty) stays the day it names in every zone.
 // vitest.config.ts pins TZ=Europe/Kyiv (UTC+2 in November).
 import { useDateTimePreferences } from '@inator/ui-kit/v2'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { rowWhen } from '../../src/lib/history'
 import { dayKey } from '../../src/lib/maintenance'
 import { addedText, agoText, daysUntil, formatDate, whenText } from '../../src/lib/things'
@@ -62,6 +62,20 @@ it("calls a thing added today on the chosen zone's clock", () => {
   // 23:30 on the 18th in Kyiv is the 19th in Tokyo, as is noon UTC.
   prefs.timeZone.value = 'Asia/Tokyo'
   expect(addedText('2026-11-18T21:30:00Z', now)).toBe('Today')
+})
+
+it('writes an earlier day of this year on a Recently added badge as day and month, with no dot after the month', () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-11-26T12:00:00Z'))
+  try {
+    prefs.date.value = 'dotted'
+    expect(addedText('2026-11-20T09:00:00Z')).toBe('20.11')
+    expect(addedText('2025-11-20T09:00:00Z')).toBe('20.11.2025')
+    prefs.date.value = 'named'
+    expect(addedText('2026-11-20T09:00:00Z')).toBe('20 Nov')
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 it("counts a done entry's today and yesterday in History on the chosen zone's clock", () => {
