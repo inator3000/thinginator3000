@@ -1,7 +1,7 @@
 """thing bulk edits: Edit N things, kept for its undo
 
-Revision ID: 0044_thing_bulk_edits
-Revises: 0043_scan_sessions
+Revision ID: 0045_thing_bulk_edits
+Revises: 0044_push_devices
 Create Date: 2026-11-26 01:00:00
 
 New table, nothing written:
@@ -22,8 +22,8 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = "0044_thing_bulk_edits"
-down_revision: Union[str, Sequence[str], None] = "0043_scan_sessions"
+revision: str = "0045_thing_bulk_edits"
+down_revision: Union[str, Sequence[str], None] = "0044_push_devices"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

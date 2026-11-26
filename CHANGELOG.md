@@ -1067,7 +1067,7 @@ token alone with its account (`username`), `via`, `token_name`,
   in one transaction with its History, once (409
   `thing.bulk_edit_undone`); one changed again since refuses it whole (409
   `thing.bulk_edit_changed`, naming it), one deleted since stays deleted
-  (`gone`). Migration `0044_thing_bulk_edits` adds the table that keeps
+  (`gone`). Migration `0045_thing_bulk_edits` adds the table that keeps
   each edit for its undo.
 - Classes and slots: `/classes`, `/classes/builtin`, `/things/{id}/classes`,
   `/things/{id}/fields`, `/things/{id}/slot`, `/things/{id}/slots/{field_id}`
