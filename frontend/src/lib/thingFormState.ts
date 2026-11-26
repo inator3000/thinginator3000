@@ -3,7 +3,7 @@
 // holds a change, and the one request Save sends (a new Thing's photos and
 // documents follow it).
 import { computed, ref, watch, type Ref } from 'vue'
-import { isApiError, isNotFoundFailure } from '@inator/ui-kit/api'
+import { isApiError, isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { useToast } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import type { BuiltinBlock, Thing, ThingClass, ThingRef } from '../api/contracts'
@@ -29,6 +29,7 @@ import {
   type FormClass,
   type BlockField,
 } from './thingFormBlocks'
+import { fileKey, orderedFiles, savedOrder } from './photoList'
 import { uploadEach } from './uploads'
 import { useSettingsStore } from '../stores/settings'
 import { saveFailureMessage } from './saveFailure'
@@ -75,6 +76,13 @@ export function useThingFormState(
   const photos = ref<File[]>([])
   // An edited Thing's photos taken off in the form: Save deletes them.
   const removedPhotos = ref<string[]>([])
+  // The photos' order as the user left it (saved ids and picked files'
+  // keys, the first the cover); empty, as it was. How each picked photo's
+  // upload goes while Save sends it.
+  const photoOrder = ref<string[]>([])
+  const photoUploads = ref<
+    Record<string, { state: 'waiting' | 'busy' | 'done' | 'error'; message?: string }>
+  >({})
   const photoProgress = ref('')
   const documents = ref<File[]>([])
   const documentProgress = ref('')
@@ -242,6 +250,7 @@ export function useThingFormState(
       removed.value,
       photos.value.map((file) => [file.name, file.size]),
       removedPhotos.value,
+      photoOrder.value,
       documents.value.map((file) => [file.name, file.size]),
     ])
   }
@@ -300,6 +309,8 @@ export function useThingFormState(
     removed.value = { details: false, purchase: false }
     photos.value = []
     removedPhotos.value = []
+    photoOrder.value = []
+    photoUploads.value = {}
     photoProgress.value = ''
     documents.value = []
     documentProgress.value = ''
@@ -330,6 +341,8 @@ export function useThingFormState(
       ...Object.assign({}, ...formClasses.value.map((block) => block.stored)),
     }
     photos.value = []
+    photoOrder.value = []
+    photoUploads.value = {}
     photoProgress.value = ''
     documents.value = []
     documentProgress.value = ''
@@ -370,7 +383,7 @@ export function useThingFormState(
         // The Thing is saved: the photos taken off go, then the new ones come
         // in (into the room the removed ones left).
         await removePhotos(saved, removedPhotos.value)
-        await addFiles(saved, photos.value, 'photo', photoProgress, 'saved')
+        await addPhotos(saved, 'saved')
       } else {
         saved = await api.createThing({
           ...withoutBlocks(createPayload(draft.value, parentId.value || null), removed.value),
@@ -378,7 +391,7 @@ export function useThingFormState(
           // A default emptied in the form is sent as null: the server would write it.
           field_values: values,
         })
-        await addFiles(saved, photos.value, 'photo', photoProgress)
+        await addPhotos(saved, 'added')
         await addFiles(saved, documents.value, 'document', documentProgress)
       }
       if (options.another && !source.thing) {
@@ -417,6 +430,49 @@ export function useThingFormState(
     )
   }
 
+  // The picked photos go up in the order the user put them, each row saying
+  // how its upload goes; then, if the user moved any, the Thing's photos are
+  // put in that order (an upload goes last on the server).
+  async function addPhotos(thing: Thing, done: 'added' | 'saved') {
+    const files = orderedFiles(photos.value, photoOrder.value)
+    if (!files.length && !photoOrder.value.length) return
+    const uploaded = new Map<string, string>()
+    photoUploads.value = Object.fromEntries(
+      files.map((file) => [fileKey(file), { state: 'waiting' as const }]),
+    )
+    const track = (file: File, state: 'busy' | 'done' | 'error', message?: string) => {
+      photoUploads.value = { ...photoUploads.value, [fileKey(file)]: { state, message } }
+    }
+    await addFiles(thing, files, 'photo', photoProgress, done, async (file) => {
+      track(file, 'busy')
+      try {
+        const photo = await api.uploadPhoto(thing.id, file)
+        if (photo?.id) uploaded.set(fileKey(file), photo.id)
+        track(file, 'done')
+        return photo
+      } catch (error) {
+        track(file, 'error', requestFailureMessage(error, 'Could not be added'))
+        throw error
+      }
+    })
+    if (photoOrder.value.length) await orderPhotos(thing, uploaded)
+  }
+
+  // The Thing is saved by now: an order that does not go is said, never a
+  // reason to save it again.
+  async function orderPhotos(thing: Thing, uploaded: ReadonlyMap<string, string>) {
+    try {
+      const current = (await api.photos(thing.id)).items.map((photo) => photo.id)
+      const next = savedOrder(photoOrder.value, uploaded, removedPhotos.value, current)
+      if (next) await api.reorderPhotos(thing.id, next)
+    } catch {
+      toast.warning(
+        `${thing.name} was saved, but its photos could not be put in order. Order them on its page.`,
+        { duration: 0 },
+      )
+    }
+  }
+
   // The Thing exists by now: a file that does not go in is said, never a
   // reason to lose the Thing or to send it again. Its page takes it later.
   async function addFiles(
@@ -425,6 +481,7 @@ export function useThingFormState(
     noun: 'photo' | 'document',
     progress: Ref<string>,
     done: 'added' | 'saved' = 'added',
+    sendPhoto: (file: File) => Promise<unknown> = (file) => api.uploadPhoto(thing.id, file),
   ) {
     if (!files.length) return
     // As many as the workspace lets a Thing have, as its card counts them: the
@@ -438,8 +495,7 @@ export function useThingFormState(
       files,
       room,
       noun,
-      (file) =>
-        noun === 'photo' ? api.uploadPhoto(thing.id, file) : api.uploadDocument(thing.id, file, {}),
+      (file) => (noun === 'photo' ? sendPhoto(file) : api.uploadDocument(thing.id, file, {})),
       (text) => (progress.value = text),
     )
     if (!problems.length) return
@@ -454,6 +510,8 @@ export function useThingFormState(
   return {
     photos,
     removedPhotos,
+    photoOrder,
+    photoUploads,
     photoProgress,
     documents,
     documentProgress,

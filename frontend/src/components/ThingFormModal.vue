@@ -10,7 +10,6 @@ import {
   InlineNotice,
   Modal,
   ModalFooter,
-  PHOTO_ACCEPT,
   SegmentedPicker,
   TextInput,
   ToggleField,
@@ -75,6 +74,8 @@ const emit = defineEmits<{
 const {
   photos,
   removedPhotos,
+  photoOrder,
+  photoUploads,
   photoProgress,
   documents,
   documentProgress,
@@ -113,7 +114,11 @@ const {
   show,
   (saved) => {
     emit('saved', saved)
-    if (editing.value && (removedPhotos.value.length || photos.value.length)) emit('photosChanged')
+    if (
+      editing.value &&
+      (removedPhotos.value.length || photos.value.length || photoOrder.value.length)
+    )
+      emit('photosChanged')
     show.value = false
   },
   (saved) => {
@@ -361,27 +366,17 @@ const saveKeys = useSaveShortcut(
               label="It is a place"
               description="A room, shelf or box: it shows in the tree under All places."
             />
-            <!-- A new Thing's photos go in right after it is added; the first is
-                 its cover. An edited Thing's show above, to look at and take
-                 off; new ones go in once it is saved. -->
+            <!-- One list for every photo, the saved ones and those picked here,
+                 the first the cover: they go in (and in that order) once the
+                 Thing is added or saved. -->
             <Field label="Photos" optional group>
               <ThingFormPhotos
-                v-if="thing"
+                v-model:files="photos"
                 v-model:removed="removedPhotos"
-                :thing-id="thing.id"
-                :thing-name="thing.name"
-              />
-              <FileDropzone
-                v-model="photos"
-                :accept="PHOTO_ACCEPT"
-                multiple
-                title="Drop or choose photos"
-                phone-title="Choose photos"
-                camera
-                active-title="Drop photos here"
-                more-title="Add more photos"
-                hint="JPEG, PNG, WebP or AVIF"
-                remove-label="Remove"
+                v-model:order="photoOrder"
+                :uploads="photoUploads"
+                :thing-id="thing?.id"
+                :thing-name="thing?.name ?? draft.name"
               />
               <p v-if="photoProgress" class="t-form__progress" role="status">{{ photoProgress }}</p>
             </Field>

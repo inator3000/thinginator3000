@@ -549,9 +549,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   paging and the file's details. Documents (PDF, image or text, up to 50 per
   Thing) with a name and a kind (manual, receipt, warranty card…). The Add
   form takes photos and documents; they go in once the Thing exists, and one
-  that fails is named while the Thing stays. In the list of picked files (the
-  Add and Edit forms, a document's dialog, Import) a picked photo shows its
-  own picture and each row is 64px tall (UI kit 2.21.0). Photos
+  that fails is named while the Thing stays. In the Add and Edit forms every
+  photo, saved or just picked, is one row in one list: a square picture of
+  it, its name over its type and size (or "Uploading…" and what failed while
+  Save sends it), ★ Cover and Remove at its end; a handle drags a row (a
+  finger at once; Alt+↑ / Alt+↓ from the keyboard), Cover makes a photo the
+  first, and Save leaves the Thing's photos in that order, a picked one where
+  it was put (`PUT /things/{id}/photos/order` after the uploads). Photos
   and thumbnails are cached by the browser for good (they never change under
   their address); documents are never cached, so a deleted one does not stay
   on a shared device.

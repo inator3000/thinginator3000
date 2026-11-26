@@ -10,6 +10,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { h, ref } from 'vue'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { transitionsEnded } from './transitions'
 
 const THING = 't-camera'
 const api = vi.hoisted(() => ({
@@ -166,7 +167,9 @@ it('shows saved and picked photos as the same row with a square picture, the com
     if (!img?.complete || !img.naturalWidth) throw new Error('loading')
   })
   expect(names()).toEqual(['IMG_0.jpg', 'IMG_1.jpg', 'IMG_2.jpg', 'new.png'])
-  const heights = rows().map((row) => Math.round(row.getBoundingClientRect().height))
+  await transitionsEnded()
+  // As tall as each other inside the rule between rows.
+  const heights = rows().map((row) => row.clientHeight)
   expect(new Set(heights).size).toBe(1)
   for (const row of rows()) {
     const img = row.querySelector('img')!
@@ -176,6 +179,11 @@ it('shows saved and picked photos as the same row with a square picture, the com
     expect(box.width).toBeLessThanOrEqual(56)
     expect(getComputedStyle(img).objectFit).toBe('cover')
   }
+  // The cover's star is filled, the others' only drawn.
+  const starFill = (row: HTMLElement) =>
+    getComputedStyle(row.querySelector('[aria-label^="Cover photo"] svg *')!).fill
+  expect(starFill(rows()[0]!)).not.toBe('none')
+  expect(rows().slice(1).map(starFill)).toEqual(['none', 'none', 'none'])
   const list = field().querySelector('ul')!.getBoundingClientRect()
   const zone = field().querySelector('.ik-dropzone')!.getBoundingClientRect()
   expect(zone.top).toBeGreaterThanOrEqual(list.bottom)
@@ -185,6 +193,9 @@ it('shows saved and picked photos as the same row with a square picture, the com
 
 it('drags a photo by its handle below another; Save sends that order', async () => {
   await openForm()
+  // In the middle of the form's scroller: near its edge a drag scrolls it.
+  field().querySelector('ul')!.scrollIntoView({ block: 'center' })
+  await new Promise((done) => requestAnimationFrame(done))
   const handle = rows()[0]!.querySelector<HTMLElement>('[data-file-list-handle]')!
   const from = handle.getBoundingClientRect()
   const at = { x: from.left + from.width / 2, y: from.top + from.height / 2 }
