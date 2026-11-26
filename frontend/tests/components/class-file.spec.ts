@@ -1,6 +1,6 @@
 // Classes → Export and Import. Export writes the custom classes (all, or the
 // ones picked with Select classes…, with the classes they refer to) as a
-// .classes.yaml or .json file; Import reads one from a file or pasted, shows
+// .classes.yaml file; Import reads one from a file or pasted, shows
 // the server's preview (N will be created, M conflict, each conflict to
 // Replace, Keep both or Skip) and imports it in one go. YAML's words stay
 // what was written: `no`, `on` and `1.10` are text there and back.
@@ -63,22 +63,17 @@ const TRAPS: ClassFile = {
 
 describe('a classes file as text', () => {
   it('keeps no, on, off, 1.10, 012, a date and ~ as text through YAML and back', () => {
-    const text = writeClassFile(codec, TRAPS, 'yaml')
+    const text = writeClassFile(codec, TRAPS)
     expect(text).toContain("name: 'no'")
     expect(text).toContain("default: '1.10'")
-    const read = readClassFile(codec, text, 'yaml')
+    const read = readClassFile(codec, text)
     expect(read).toEqual({ value: TRAPS })
-    // Through JSON the same.
-    expect(readClassFile(codec, writeClassFile(codec, TRAPS, 'json'), 'json')).toEqual({
-      value: TRAPS,
-    })
   })
 
   it('reads hand-written YAML words as text, unquoted', () => {
     const read = readClassFile(
       codec,
       'kind: classes\nversion: 1\nclasses:\n  - name: on\n    fields:\n      - name: no\n        type: text\n        default: 1.10\n',
-      'yaml',
     )
     expect(read).toEqual({
       value: {
@@ -90,14 +85,14 @@ describe('a classes file as text', () => {
   })
 
   it('names a file of another version, or of another kind, before asking the server', () => {
-    const later = readClassFile(codec, 'kind: classes\nversion: 2\nclasses: []\n', 'yaml')
+    const later = readClassFile(codec, 'kind: classes\nversion: 2\nclasses: []\n')
     expect(later).toEqual({
       problem: 'The file is version 2 of the classes format; this Thinginator reads version 1 only',
     })
-    expect(readClassFile(codec, 'name: Garage\ncards: []\n', 'yaml')).toEqual({
+    expect(readClassFile(codec, 'name: Garage\ncards: []\n')).toEqual({
       problem: 'This is not a classes file: it has no “kind: classes”',
     })
-    expect(readClassFile(codec, 'kind: dashboard\nversion: 1\n', 'yaml')).toEqual({
+    expect(readClassFile(codec, 'kind: dashboard\nversion: 1\n')).toEqual({
       problem: 'This is not a classes file: its kind is “dashboard”',
     })
   })
@@ -139,14 +134,16 @@ function exportButton(where: 'header' | 'bar') {
   return found
 }
 
-async function pick(menu: 'header' | 'bar', item: string) {
+async function menuItems(menu: 'header' | 'bar') {
   const trigger = exportButton(menu)
   trigger.click()
   await flushPromises()
   const list = document.getElementById(trigger.getAttribute('aria-controls') ?? '') ?? document
-  const found = [...list.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-    (el) => text(el) === item,
-  )
+  return [...list.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+}
+
+async function pick(menu: 'header' | 'bar', item: string) {
+  const found = (await menuItems(menu)).find((el) => text(el) === item)
   if (!found) throw new Error(`No ${item} in ${menu}`)
   found.click()
   await flushPromises()
@@ -168,9 +165,9 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function open() {
+async function open(builtins: { updated_at: string | null }[] = []) {
   api.classes.mockResolvedValue({ items: [LAMP, PHONE, SERVER] })
-  api.builtinClasses.mockResolvedValue({ items: [] })
+  api.builtinClasses.mockResolvedValue({ items: builtins })
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -227,17 +224,34 @@ describe('Classes → Export', () => {
         { key: 'server', name: 'Server', fields: [] },
       ],
     })
-    await pick('bar', 'JSON file')
+    await pick('bar', 'YAML file')
     await vi.waitFor(() => expect(runtime.downloadBlob).toHaveBeenCalled())
 
     expect(api.exportClasses).toHaveBeenCalledWith([SERVER.id], false)
     const [written, name] = await blobText()
-    expect(name).toBe('classes.classes.json')
-    expect(JSON.parse(written).classes.map((one: { key: string }) => one.key)).toEqual([
-      'phone',
-      'server',
-    ])
+    expect(name).toBe('classes.classes.yaml')
+    const read = parseData(written, 'yaml') as { value: ClassFile }
+    expect(read.value.classes.map((one) => one.key)).toEqual(['phone', 'server'])
     expect(text(document.body)).toContain('Also exported Phone: the selected classes refer to it')
+  })
+
+  it('offers YAML only, with the built-in field order as a YAML file too', async () => {
+    await open([{ updated_at: '2026-11-20T10:00:00Z' }])
+    const offered = (await menuItems('header')).map(text)
+    expect(offered.filter((one) => /yaml|json/i.test(one))).toEqual([
+      'YAML file',
+      'YAML file with built-in field order',
+    ])
+
+    api.exportClasses.mockResolvedValue({ kind: 'classes', version: 1, classes: TRAPS.classes })
+    document.body.click()
+    await flushPromises()
+    await pick('header', 'YAML file with built-in field order')
+    await vi.waitFor(() => expect(runtime.downloadBlob).toHaveBeenCalled())
+    expect(api.exportClasses).toHaveBeenCalledWith([], true)
+    const [blob, name] = runtime.downloadBlob.mock.calls.at(-1) as [Blob, string]
+    expect(name).toBe('no.classes.yaml')
+    expect(blob.type).toBe('application/yaml')
   })
 
   it('offers a viewer Export and no Import', async () => {
@@ -389,6 +403,16 @@ describe('Classes → Import', () => {
       { server: { choice: 'replace', updated_at: '2026-11-25T12:00:00Z' } },
       true,
     )
+  })
+
+  it('takes YAML only: the field has no YAML ⇄ JSON switch', async () => {
+    await open()
+    await paste(PASTED)
+    const pickers = (wrapper?.findAllComponents(SegmentedPicker) ?? []).map((one) =>
+      String(one.props('ariaLabel')),
+    )
+    expect(pickers).not.toContain('Text format')
+    expect(text(dialog())).not.toMatch(/json/i)
   })
 
   it('shows a file of another version as the problem, and asks the server nothing', async () => {
