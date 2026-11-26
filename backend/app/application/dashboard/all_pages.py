@@ -2,7 +2,8 @@
 and Edit all pages shows (``export_pages``), Edit all pages' Save
 (``save_pages``: every page's name, order and cards, new pages and deleted
 ones, at once or not at all) and Import of such a file (``import_pages``:
-new pages, or, ``replace``, the pages of the same name made the file's). Each page is as a page's definition is
+each page as its plan says: a new page, the page of the same name made the
+file's, or skipped). Each page is as a page's definition is
 (``definitions``), with its scope and, in Edit all pages, its id.
 
 Edit all pages holds the pages the member may change: an owner's or an
@@ -309,41 +310,88 @@ async def save_pages(
     return out
 
 
+def _plan_problems(payload: DashboardsImportIn) -> list[tuple[Location, str]]:
+    """What does not hold in Import's plan: an index the file has no page
+    for, a page planned twice or not at all, or every page skipped."""
+
+    count = len(payload.definition.pages)
+    problems: list[tuple[Location, str]] = []
+    seen: set[int] = set()
+    for at, step in enumerate(payload.pages):
+        if step.index >= count:
+            problems.append(
+                (("pages", at, "index"), f"The file has {count} pages: no page {step.index}")
+            )
+        elif step.index in seen:
+            problems.append((("pages", at, "index"), f"Page {step.index} is planned twice"))
+        seen.add(step.index)
+    missing = [index for index in range(count) if index not in seen]
+    if missing:
+        names = ", ".join(f"“{payload.definition.pages[index].name}”" for index in missing)
+        problems.append((("pages",), f"Say what to do with {names}"))
+    if not problems and all(step.mode == "skip" for step in payload.pages):
+        problems.append((("pages",), "Every page is skipped: nothing is imported"))
+    return problems
+
+
 async def import_pages(
     payload: DashboardsImportIn,
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
 ) -> DashboardsOut:
-    """A new page for each of the file's, last of its scope, in the file's
-    order; no page that is there changes. ``personal``: all of them the
-    member's own. ``replace``: a page the member may change of the same
-    name and scope (only one) takes the file's page's name and cards
-    instead, where it is; none is deleted."""
+    """Each page of the file as its plan says, all at once or not at all:
+    ``add``: a new page, last of its scope, in the file's order; ``replace``:
+    the page the member may change of the same name in that scope (only
+    one) takes the file's page's name and cards, where it is; ``skip``: not
+    read, its cards not checked. No page is deleted."""
 
     workspace_id = workspace.workspace_id
     definition = payload.definition
-    scopes = [
-        "personal" if payload.scope == "personal" else page.scope for page in definition.pages
+    problems = _plan_problems(payload)
+    if problems:
+        raise errors.DashboardDefinitionInvalid(problems)
+    plan = {step.index: step for step in payload.pages}
+    # The file's pages imported, in its order, each with its scope.
+    taken = [
+        (index, page, plan[index].scope or page.scope)
+        for index, page in enumerate(definition.pages)
+        if plan[index].mode != "skip"
     ]
-    if "shared" in scopes and workspace.role not in WRITE_ROLES:
+    if any(scope == "shared" for _, _, scope in taken) and workspace.role not in WRITE_ROLES:
         raise errors.workspace_editor_required()
     async with uow_factory() as uow:
         await lock_dashboards(db, workspace_id)
+        replacing = {index for index, _, _ in taken if plan[index].mode == "replace"}
+        named: list[tuple[str, str] | None] = [None] * len(definition.pages)
+        for index, page, scope in taken:
+            if index in replacing:
+                named[index] = (scope, page.name)
         matched, unclear = _by_name(
-            [(scope, page.name) for page, scope in zip(definition.pages, scopes, strict=True)],
-            await _pages(db, workspace, editable=True) if payload.mode == "replace" else [],
+            named,
+            await _pages(db, workspace, editable=True) if replacing else [],
             which="rename one, so it is clear which one this replaces",
         )
-        new = [scope for index, scope in enumerate(scopes) if index not in matched]
+        problems = list(unclear)
+        unclear_at = {where[2] for where, _ in unclear}
+        for at, step in enumerate(payload.pages):
+            if step.index in replacing and step.index not in matched.keys() | unclear_at:
+                scope, name = named[step.index] or ("", "")
+                which = "shared page" if scope == "shared" else "page of your own"
+                problems.append(
+                    (("pages", at, "mode"), f"There is no {which} “{name}” to replace: add it")
+                )
+        new = [scope for index, _, scope in taken if index not in replacing]
         for scope, owner_id in (("shared", None), ("personal", workspace.actor_id)):
             held = await pages.held_dashboards(db, workspace_id, owner_id)
             if held + new.count(scope) > pages.MAX_DASHBOARDS:
                 raise errors.dashboard_limit(pages.MAX_DASHBOARDS)
-        problems = unclear + await _card_problems(db, workspace_id, definition)
+        for index, page, _ in taken:
+            for where, message in await _problems(db, workspace_id, _one(page)):
+                problems.append((("definition", "pages", index, *where), message))
         if problems:
             raise errors.DashboardDefinitionInvalid(problems)
-        for index, (page, scope) in enumerate(zip(definition.pages, scopes, strict=True)):
+        for index, page, scope in taken:
             if index in matched:
                 # The page of its name, where it is, with the file's cards.
                 dashboard = matched[index]
@@ -367,6 +415,7 @@ async def import_pages(
             db.add_all(cards)
             db.add_all(tiles)
             await db.flush()
+        # The answer before the commit: when it fails, nothing is imported.
         out = await dashboards_out(workspace, db)
         await uow.commit()
     return out

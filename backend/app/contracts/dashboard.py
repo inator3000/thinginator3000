@@ -600,18 +600,26 @@ class DashboardsDefinitionSaveIn(StrictRequestModel):
     )
 
 
-class DashboardsImportIn(StrictRequestModel):
-    """New pages, each last of its scope, from all pages as JSON: each in
-    the scope the file gives it (``file``; a shared one for owners and
-    editors), or all of them the member's own (``personal``). An ``id`` in
-    the file is not read. ``add``: no page that is there changes;
-    ``replace``: a page the member may change of the same name and scope
-    (case and the spaces around it aside; only one) takes its page's name
-    and cards, where it is, and the others are added; none is deleted."""
+class DashboardsImportPage(StrictRequestModel):
+    """What Import does with one page of the file (``index``, from 0):
+    ``add`` it as a new page, last of its scope; ``replace`` the page the
+    member may change of the same name in that scope (case and the spaces
+    around it aside; only one), which takes its name and cards where it is;
+    or ``skip`` it. ``scope``: ``shared`` (owners and editors) or
+    ``personal``; none, the scope the file gives the page."""
 
-    scope: Literal["file", "personal"] = "file"
-    mode: Literal["add", "replace"] = "add"
+    index: Annotated[int, Field(ge=0)]
+    mode: Literal["add", "replace", "skip"]
+    scope: Literal["shared", "personal"] | None = None
+
+
+class DashboardsImportIn(StrictRequestModel):
+    """Import of a file of pages: the file (``definition``; an ``id`` in it
+    is not read) and what to do with each of its pages (``pages``: each
+    page once, and not all of them skipped). All of it is done, or none."""
+
     definition: DashboardsDefinition
+    pages: Annotated[list[DashboardsImportPage], bounded_collection(max_length=2 * DASHBOARDS_MAX)]
 
 
 class DashboardCardOut(StrictResponseModel):

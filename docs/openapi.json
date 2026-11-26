@@ -4486,34 +4486,66 @@
       },
       "DashboardsImportIn": {
         "additionalProperties": false,
-        "description": "New pages, each last of its scope, from all pages as JSON: each in\nthe scope the file gives it (``file``; a shared one for owners and\neditors), or all of them the member's own (``personal``). An ``id`` in\nthe file is not read. ``add``: no page that is there changes;\n``replace``: a page the member may change of the same name and scope\n(case and the spaces around it aside; only one) takes its page's name\nand cards, where it is, and the others are added; none is deleted.",
+        "description": "Import of a file of pages: the file (``definition``; an ``id`` in it\nis not read) and what to do with each of its pages (``pages``: each\npage once, and not all of them skipped). All of it is done, or none.",
         "properties": {
           "definition": {
             "$ref": "#/components/schemas/DashboardsDefinition"
           },
+          "pages": {
+            "items": {
+              "$ref": "#/components/schemas/DashboardsImportPage"
+            },
+            "maxItems": 40,
+            "title": "Pages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "definition",
+          "pages"
+        ],
+        "title": "DashboardsImportIn",
+        "type": "object"
+      },
+      "DashboardsImportPage": {
+        "additionalProperties": false,
+        "description": "What Import does with one page of the file (``index``, from 0):\n``add`` it as a new page, last of its scope; ``replace`` the page the\nmember may change of the same name in that scope (case and the spaces\naround it aside; only one), which takes its name and cards where it is;\nor ``skip`` it. ``scope``: ``shared`` (owners and editors) or\n``personal``; none, the scope the file gives the page.",
+        "properties": {
+          "index": {
+            "minimum": 0.0,
+            "title": "Index",
+            "type": "integer"
+          },
           "mode": {
-            "default": "add",
             "enum": [
               "add",
-              "replace"
+              "replace",
+              "skip"
             ],
             "title": "Mode",
             "type": "string"
           },
           "scope": {
-            "default": "file",
-            "enum": [
-              "file",
-              "personal"
+            "anyOf": [
+              {
+                "enum": [
+                  "shared",
+                  "personal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
             ],
-            "title": "Scope",
-            "type": "string"
+            "title": "Scope"
           }
         },
         "required": [
-          "definition"
+          "index",
+          "mode"
         ],
-        "title": "DashboardsImportIn",
+        "title": "DashboardsImportPage",
         "type": "object"
       },
       "DashboardsOut": {
@@ -33386,7 +33418,7 @@
     },
     "/api/dashboards/import-pages": {
       "post": {
-        "description": "A new page for each of a file of all pages (as ``GET\n/dashboards/definition`` gives it), last of its scope: each in the\nfile's scope (``file``; shared ones for owners and editors) or all the\nmember's own (``personal``). An ``id`` is not read. ``mode: add``: no\npage that is there changes; ``replace``: the page of the same name and\nscope the member may change takes the file's page's name and cards\ninstead (more than one: a 422 at its ``name``); none is deleted.\nProblems are a 422 as ``PUT /dashboards/definition``'s.",
+        "description": "A file of pages (as ``GET /dashboards/definition`` gives it; an\n``id`` is not read), each page as ``pages`` plans it, all at once or not\nat all: ``add`` a new page, last of its scope; ``replace`` the page of\nthe same name in that scope the member may change, where it is (none,\nor more than one: a 422); or ``skip`` it. A plan entry's ``scope`` is\n``shared`` (owners and editors) or ``personal``; none, the file's. Each\npage is planned once and not all are skipped; what does not hold is a\n422 as ``PUT /dashboards/definition``'s (``loc``: ``body, pages, 1,\nmode``), and nothing is imported. None is deleted.",
         "operationId": "import_dashboards_api_dashboards_import_pages_post",
         "parameters": [
           {

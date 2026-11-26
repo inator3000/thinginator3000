@@ -914,14 +914,15 @@ export interface paths {
         put?: never;
         /**
          * Import Dashboards
-         * @description A new page for each of a file of all pages (as ``GET
-         *     /dashboards/definition`` gives it), last of its scope: each in the
-         *     file's scope (``file``; shared ones for owners and editors) or all the
-         *     member's own (``personal``). An ``id`` is not read. ``mode: add``: no
-         *     page that is there changes; ``replace``: the page of the same name and
-         *     scope the member may change takes the file's page's name and cards
-         *     instead (more than one: a 422 at its ``name``); none is deleted.
-         *     Problems are a 422 as ``PUT /dashboards/definition``'s.
+         * @description A file of pages (as ``GET /dashboards/definition`` gives it; an
+         *     ``id`` is not read), each page as ``pages`` plans it, all at once or not
+         *     at all: ``add`` a new page, last of its scope; ``replace`` the page of
+         *     the same name in that scope the member may change, where it is (none,
+         *     or more than one: a 422); or ``skip`` it. A plan entry's ``scope`` is
+         *     ``shared`` (owners and editors) or ``personal``; none, the file's. Each
+         *     page is planned once and not all are skipped; what does not hold is a
+         *     422 as ``PUT /dashboards/definition``'s (``loc``: ``body, pages, 1,
+         *     mode``), and nothing is imported. None is deleted.
          */
         post: operations["import_dashboards_api_dashboards_import_pages_post"];
         delete?: never;
@@ -4895,28 +4896,34 @@ export interface components {
         };
         /**
          * DashboardsImportIn
-         * @description New pages, each last of its scope, from all pages as JSON: each in
-         *     the scope the file gives it (``file``; a shared one for owners and
-         *     editors), or all of them the member's own (``personal``). An ``id`` in
-         *     the file is not read. ``add``: no page that is there changes;
-         *     ``replace``: a page the member may change of the same name and scope
-         *     (case and the spaces around it aside; only one) takes its page's name
-         *     and cards, where it is, and the others are added; none is deleted.
+         * @description Import of a file of pages: the file (``definition``; an ``id`` in it
+         *     is not read) and what to do with each of its pages (``pages``: each
+         *     page once, and not all of them skipped). All of it is done, or none.
          */
         DashboardsImportIn: {
             definition: components["schemas"]["DashboardsDefinition"];
+            /** Pages */
+            pages: components["schemas"]["DashboardsImportPage"][];
+        };
+        /**
+         * DashboardsImportPage
+         * @description What Import does with one page of the file (``index``, from 0):
+         *     ``add`` it as a new page, last of its scope; ``replace`` the page the
+         *     member may change of the same name in that scope (case and the spaces
+         *     around it aside; only one), which takes its name and cards where it is;
+         *     or ``skip`` it. ``scope``: ``shared`` (owners and editors) or
+         *     ``personal``; none, the scope the file gives the page.
+         */
+        DashboardsImportPage: {
+            /** Index */
+            index: number;
             /**
              * Mode
-             * @default add
              * @enum {string}
              */
-            mode?: "add" | "replace";
-            /**
-             * Scope
-             * @default file
-             * @enum {string}
-             */
-            scope?: "file" | "personal";
+            mode: "add" | "replace" | "skip";
+            /** Scope */
+            scope?: ("shared" | "personal") | null;
         };
         /**
          * DashboardsOut

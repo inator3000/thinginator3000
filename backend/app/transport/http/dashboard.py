@@ -298,14 +298,15 @@ async def import_dashboards(
     workspace: OperationContext = Depends(get_dashboard_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """A new page for each of a file of all pages (as ``GET
-    /dashboards/definition`` gives it), last of its scope: each in the
-    file's scope (``file``; shared ones for owners and editors) or all the
-    member's own (``personal``). An ``id`` is not read. ``mode: add``: no
-    page that is there changes; ``replace``: the page of the same name and
-    scope the member may change takes the file's page's name and cards
-    instead (more than one: a 422 at its ``name``); none is deleted.
-    Problems are a 422 as ``PUT /dashboards/definition``'s."""
+    """A file of pages (as ``GET /dashboards/definition`` gives it; an
+    ``id`` is not read), each page as ``pages`` plans it, all at once or not
+    at all: ``add`` a new page, last of its scope; ``replace`` the page of
+    the same name in that scope the member may change, where it is (none,
+    or more than one: a 422); or ``skip`` it. A plan entry's ``scope`` is
+    ``shared`` (owners and editors) or ``personal``; none, the file's. Each
+    page is planned once and not all are skipped; what does not hold is a
+    422 as ``PUT /dashboards/definition``'s (``loc``: ``body, pages, 1,
+    mode``), and nothing is imported. None is deleted."""
 
     return await all_pages.import_pages(
         payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
