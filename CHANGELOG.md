@@ -844,8 +844,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   once, for the selection bar (Move, Status, Add to list, …); the selection
   is kept on the server per account and workspace (`/api/scan-session`), so
   it survives a reload and shows on the account's other devices, a phone's
-  scans appearing on an open computer within seconds. Clear, or an action on
-  it, ends it; one left alone for 24 hours is over. The camera
+  scans appearing on an open computer within seconds. Each Thing scanned
+  into it buzzes (on a phone), beeps and lights its row for a moment; one
+  already in it plays a lower tone and says so, and the same Thing again
+  within 2 seconds stays quiet. The beep is on until Scanner sound
+  (Settings → Account → Preferences, kept on the device) turns it off. Its
+  rows show each Thing's cover, small, and open the Thing. Clear, or an
+  action on it, ends it; one left alone for 24 hours is over. The camera
   needs HTTPS; the page says when it is refused or missing, and a number can
   be typed instead.
 - **Print on Niimbot.** The label page and the QR / label dialog print
