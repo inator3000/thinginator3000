@@ -167,9 +167,11 @@ const CLASS_EVENTS: ReadonlySet<string> = new Set([
 ])
 
 /** Whether a history entry is an edit: a field edit, a photo's or document's
- * entry, or a class added to the Thing or taken off it, but not a class
- * deleted from the workspace (that was not done to this Thing). History shows
- * edits only in edit mode, and counts them outside it. */
+ * entry, or a change of the Thing's classes and the fields they give it (a
+ * class or built-in class added or taken off, a class's fields removed, which
+ * drops their values here). A class deleted from the workspace is no edit: the
+ * entry says the class itself is gone, and stays in view. History shows edits
+ * only in edit mode, and counts them outside it. */
 export function isEdit(event: Pick<ThingEvent, 'event_type' | 'payload'>): boolean {
   if (isFieldEdit(event) || FILE_EVENTS.has(event.event_type)) return true
   if (!CLASS_EVENTS.has(event.event_type)) return false
