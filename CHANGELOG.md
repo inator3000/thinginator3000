@@ -244,7 +244,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   scroll, and the next moves. Page Up and Page Down go a screen at a time;
   in the tree → opens and goes in, ← closes and goes up. "/" goes to the
   search, ↓ from it into the list, ↑ from the first Thing and Esc back.
-  Space picks a Thing (starting selection), Shift with an arrow the run.
+  Space picks a Thing (starting selection), Shift with an arrow the run
+  (UI kit 2.23.0).
 - **Links to a setting.** `/settings/general#default-search` opens Settings
   on General scrolled to the Default search, marked a moment, its field
   focused; the Things page's "default search" (and "default search
