@@ -69,34 +69,80 @@ export function sameName(held: Held[], name: string, scope: Scope): Held[] {
 export type Row = { index: number; mode: Mode; scope: Scope }
 
 /**
+ * Whether page `index` of the file may replace in `scope`: exactly one page
+ * there has its name, and no other page of the file replaces that one
+ * already (the server would not know which of them it is).
+ */
+export function canReplace(
+  rows: Row[],
+  pages: FilePage[],
+  held: Held[],
+  index: number,
+  scope: Scope,
+): boolean {
+  const page = pages[index]
+  if (!page || sameName(held, page.name, scope).length !== 1) return false
+  return !rows.some(
+    (row, at) =>
+      at !== index &&
+      row.mode === 'replace' &&
+      row.scope === scope &&
+      key(pages[at]?.name ?? '') === key(page.name),
+  )
+}
+
+/**
  * Each page's first plan: in the file's scope (one's own, for a member who
- * adds no shared page), replacing the page of its name there when exactly
- * one is, else added.
+ * adds no shared page), replacing the page of its name there when it may
+ * (the first page of the file of that name), else added.
  */
 export function firstPlan(pages: FilePage[], held: Held[], canAddShared: boolean): Row[] {
-  return pages.map((page) => {
+  const rows: Row[] = []
+  for (const page of pages) {
     const scope = canAddShared ? page.scope : 'personal'
-    const mode = sameName(held, page.name, scope).length === 1 ? 'replace' : 'add'
-    return { index: page.index, mode, scope }
+    const mode = canReplace(rows, pages, held, page.index, scope) ? 'replace' : 'add'
+    rows.push({ index: page.index, mode, scope })
+  }
+  return rows
+}
+
+/** The plan with page `index`'s scope changed: a replace it no longer may make becomes an add. */
+export function withScope(
+  rows: Row[],
+  pages: FilePage[],
+  held: Held[],
+  index: number,
+  scope: Scope,
+): Row[] {
+  return rows.map((row, at) => {
+    if (at !== index) return row
+    const mode =
+      row.mode === 'replace' && !canReplace(rows, pages, held, index, scope) ? 'add' : row.mode
+    return { ...row, scope, mode }
   })
 }
 
-/** The plan with a page's scope changed: a replace with no page there to replace becomes an add. */
-export function withScope(row: Row, scope: Scope, held: Held[], name: string): Row {
-  const mode = row.mode === 'replace' && sameName(held, name, scope).length !== 1 ? 'add' : row.mode
-  return { ...row, scope, mode }
-}
-
-/** The body of the import: the file and each page's plan (a skipped page without scope). */
+/**
+ * The body of the import: the file with only the pages imported (a skipped
+ * one is not sent, so it is not read at all), each with its plan, and the
+ * file's page each page sent is (`origin`), for the server's problems.
+ */
 export function importBody(
   file: unknown,
   rows: Row[],
-): Omit<DashboardsImportInput, 'definition'> & { definition: unknown } {
+): {
+  body: Omit<DashboardsImportInput, 'definition'> & { definition: unknown }
+  origin: number[]
+} {
+  const all = record(file)
+  const list = Array.isArray(all?.pages) ? all.pages : []
+  const kept = rows.filter((row) => row.mode !== 'skip')
   return {
-    definition: file,
-    pages: rows.map(({ index, mode, scope }) =>
-      mode === 'skip' ? { index, mode } : { index, mode, scope },
-    ),
+    body: {
+      definition: { ...all, pages: kept.map((row) => list[row.index]) },
+      pages: kept.map(({ mode, scope }, index) => ({ index, mode, scope })),
+    },
+    origin: kept.map((row) => row.index),
   }
 }
 

@@ -1218,7 +1218,8 @@ token alone with its account (`username`), `via`, `token_name`,
   `definition, pages, i`) and `POST /dashboards/import-pages`
   (`{definition, pages: [{index, mode: add|replace|skip, scope?}]}`: each
   page of the file planned once, not all skipped, in one transaction; a
-  plan that does not hold is a 422 at `pages, i`). Owners and editors write shared pages,
+  plan that does not hold is a 422 at `pages, i`; a skipped page's searches
+  are not checked, its shape is; the dialog sends only the pages it imports). Owners and editors write shared pages,
   a member their own; viewers read. The first card API
   (`/dashboard/cards`, `/dashboard/layout`) is gone: `0030_dashboards_v2`
   moves its cards onto Home.

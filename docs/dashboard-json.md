@@ -236,8 +236,10 @@ with `{definition, pages: [{index, mode: "add" | "replace" | "skip", scope?:
 not all of them skipped, `scope` none for the file's; a page's own file goes
 as a file of that one page. All of it is imported or none: a plan that does
 not hold is a `422` at its entry (`["body", "pages", 1, "index"]`, or
-`"mode"` for a replace with no page of the name in that scope), a skipped
-page's cards are not checked. A problem's `loc` names its page: `["body", "definition", "pages", 1, "cards",
+`"mode"` for a replace with no page of the name in that scope). A skipped
+page's searches are not checked against the workspace, but its shape is,
+as the whole file is read; the dialog sends only the pages it imports, so a
+page skipped there is not read at all. A problem's `loc` names its page: `["body", "definition", "pages", 1, "cards",
 2, "query"]`; a name that more than one page has, its `name`
 (`["body", "definition", "pages", 1, "name"]`). At most 20
 shared pages and 20 of one's own.

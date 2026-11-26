@@ -922,7 +922,8 @@ export interface paths {
          *     ``shared`` (owners and editors) or ``personal``; none, the file's. Each
          *     page is planned once and not all are skipped; what does not hold is a
          *     422 as ``PUT /dashboards/definition``'s (``loc``: ``body, pages, 1,
-         *     mode``), and nothing is imported. None is deleted.
+         *     mode``), and nothing is imported. A skipped page's searches are not
+         *     checked, its shape is. None is deleted.
          */
         post: operations["import_dashboards_api_dashboards_import_pages_post"];
         delete?: never;

@@ -306,7 +306,8 @@ async def import_dashboards(
     ``shared`` (owners and editors) or ``personal``; none, the file's. Each
     page is planned once and not all are skipped; what does not hold is a
     422 as ``PUT /dashboards/definition``'s (``loc``: ``body, pages, 1,
-    mode``), and nothing is imported. None is deleted."""
+    mode``), and nothing is imported. A skipped page's searches are not
+    checked, its shape is. None is deleted."""
 
     return await all_pages.import_pages(
         payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)

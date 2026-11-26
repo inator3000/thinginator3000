@@ -33418,7 +33418,7 @@
     },
     "/api/dashboards/import-pages": {
       "post": {
-        "description": "A file of pages (as ``GET /dashboards/definition`` gives it; an\n``id`` is not read), each page as ``pages`` plans it, all at once or not\nat all: ``add`` a new page, last of its scope; ``replace`` the page of\nthe same name in that scope the member may change, where it is (none,\nor more than one: a 422); or ``skip`` it. A plan entry's ``scope`` is\n``shared`` (owners and editors) or ``personal``; none, the file's. Each\npage is planned once and not all are skipped; what does not hold is a\n422 as ``PUT /dashboards/definition``'s (``loc``: ``body, pages, 1,\nmode``), and nothing is imported. None is deleted.",
+        "description": "A file of pages (as ``GET /dashboards/definition`` gives it; an\n``id`` is not read), each page as ``pages`` plans it, all at once or not\nat all: ``add`` a new page, last of its scope; ``replace`` the page of\nthe same name in that scope the member may change, where it is (none,\nor more than one: a 422); or ``skip`` it. A plan entry's ``scope`` is\n``shared`` (owners and editors) or ``personal``; none, the file's. Each\npage is planned once and not all are skipped; what does not hold is a\n422 as ``PUT /dashboards/definition``'s (``loc``: ``body, pages, 1,\nmode``), and nothing is imported. A skipped page's searches are not\nchecked, its shape is. None is deleted.",
         "operationId": "import_dashboards_api_dashboards_import_pages_post",
         "parameters": [
           {

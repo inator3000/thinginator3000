@@ -21,6 +21,7 @@ import {
   type Mode,
   type Row as Planned,
   type Scope,
+  canReplace,
   firstPlan,
   importBody,
   plural,
@@ -138,16 +139,13 @@ function setMode(index: number, mode: string | number | null) {
 }
 
 function setScope(index: number, scope: string | number | null) {
-  const row = rows.value[index]
-  const page = pages.value[index]
-  if (!row || !page || (scope !== 'shared' && scope !== 'personal')) return
-  rows.value[index] = withScope(row, scope, held.value, page.name)
+  if (scope !== 'shared' && scope !== 'personal') return
+  rows.value = withScope(rows.value, pages.value, held.value, index, scope)
 }
 
 const replaceable = (index: number) => {
   const row = rows.value[index]
-  const page = pages.value[index]
-  return !!row && !!page && sameName(held.value, page.name, row.scope).length === 1
+  return !!row && canReplace(rows.value, pages.value, held.value, index, row.scope)
 }
 
 function actions(index: number) {
@@ -182,14 +180,17 @@ async function save() {
   const file = read.value.file
   failure.value = ''
   problems.value = []
+  // Only the pages imported are sent: a skipped one is not read at all.
+  const { body, origin } = importBody(file, rows.value)
   saving.value = true
   try {
-    emit('imported', await api.importDashboards(importBody(file, rows.value)))
+    emit('imported', await api.importDashboards(body))
     show.value = false
   } catch (error) {
     const parsed = codec.value.parseData(text.value, 'yaml')
     const value = 'value' in parsed ? parsed.value : file
-    const found = refused(error, file, { text: text.value, value, locate: codec.value.locateKey })
+    const written = { text: text.value, value, locate: codec.value.locateKey }
+    const found = refused(error, file, written, origin)
     if (found) problems.value = found
     else failure.value = requestFailureMessage(error, 'Nothing could be imported')
   } finally {

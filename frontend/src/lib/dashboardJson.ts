@@ -90,21 +90,37 @@ function unknownKey(loc: unknown[], value: unknown, written?: Written): Problem 
   }
 }
 
+/** A `loc` with the page it names (`pages, n`) as `value`'s page `origin[n]`. */
+function remapped(loc: unknown[], origin?: number[]): unknown[] {
+  const at = loc.indexOf('pages')
+  const sent = loc[at + 1]
+  if (!origin || at < 0 || typeof sent !== 'number') return loc
+  return [...loc.slice(0, at + 1), origin[sent] ?? sent, ...loc.slice(at + 2)]
+}
+
 /**
  * The server's 422 for `value` (as it was `written`, where a problem's
  * line is) as problems with their places; null for any other failure.
+ * `origin`: the page of `value` each page sent is, when only some were.
  */
-export function refused(error: unknown, value: unknown, written?: Written): Problem[] | null {
+export function refused(
+  error: unknown,
+  value: unknown,
+  written?: Written,
+  origin?: number[],
+): Problem[] | null {
   if (!isApiError(error) || error.status !== 422) return null
   const detail = (error.body as { detail?: unknown } | null)?.detail
   if (!Array.isArray(detail)) return null
-  return detail.map(
-    (item: { loc?: unknown[]; msg?: string; type?: string }) =>
-      (item.type === 'extra_forbidden' && unknownKey(item.loc ?? [], value, written)) || {
-        at: where(item.loc ?? [], value),
+  return detail.map((item: { loc?: unknown[]; msg?: string; type?: string }) => {
+    const loc = remapped(item.loc ?? [], origin)
+    return (
+      (item.type === 'extra_forbidden' && unknownKey(loc, value, written)) || {
+        at: where(loc, value),
         message: item.msg ?? '',
-      },
-  )
+      }
+    )
+  })
 }
 
 type Held = DashboardsDefinition['pages'][number]

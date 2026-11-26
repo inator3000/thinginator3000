@@ -343,8 +343,9 @@ async def import_pages(
     """Each page of the file as its plan says, all at once or not at all:
     ``add``: a new page, last of its scope, in the file's order; ``replace``:
     the page the member may change of the same name in that scope (only
-    one) takes the file's page's name and cards, where it is; ``skip``: not
-    read, its cards not checked. No page is deleted."""
+    one) takes the file's page's name and cards, where it is; ``skip``: its
+    cards' searches are not checked against the workspace (their shape is,
+    as the whole file is read). No page is deleted."""
 
     workspace_id = workspace.workspace_id
     definition = payload.definition
