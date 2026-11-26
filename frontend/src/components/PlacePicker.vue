@@ -30,6 +30,9 @@ const props = defineProps<{
   /** A choice is being saved: every row waits. */
   busy?: boolean
   failure?: string
+  /** Of a Thing of several, how many go when fewer than all of them: where
+   * it is now is then a choice too ("Split N here"), a split right there. */
+  splitHere?: number
 }>()
 const emit = defineEmits<{ pick: [id: string | null, path: ThingRef[]] }>()
 
@@ -111,7 +114,10 @@ watch(query, () => {
 })
 onBeforeUnmount(() => clearTimeout(searchTimer))
 
-// Where it is now and every row while a choice saves are disabled buttons.
+// Where it is now (unless a split lands there) and every row while a choice
+// saves are disabled buttons.
+const splitting = computed(() => (props.splitHere ?? 0) > 0)
+const closed = (id: string | null) => (id === props.current && !splitting.value) || props.busy
 function pick(id: string | null, path: ThingRef[]) {
   emit('pick', id, path)
 }
@@ -127,23 +133,25 @@ function pick(id: string | null, path: ThingRef[]) {
     <InlineNotice v-if="failure || loadFailure" tone="error">{{
       failure || loadFailure
     }}</InlineNotice>
-    <!-- One group to pick from; where it is now says so with the chip and takes no pick. -->
+    <!-- One group to pick from; where it is now says so with the chip and takes no
+         pick, unless fewer than all of them go: then it splits them off there. -->
     <ListSection>
-      <Row :disabled="current === null || busy" @activate="pick(null, [])">
+      <Row :disabled="closed(null)" @activate="pick(null, [])">
         <template #leading>
           <span class="t-place-picker__top"><Icon name="up" :size="16" /></span></template
         >
         <span class="t-line t-strong">Top level</span>
         <span class="t-meta"><span class="t-line">Not inside anything</span></span>
         <template v-if="current === null" #trailing>
-          <ToneChip compact>here now</ToneChip>
+          <ToneChip v-if="splitting" compact tone="brand">Split {{ splitHere }} here</ToneChip>
+          <ToneChip v-else compact>here now</ToneChip>
         </template>
       </Row>
       <template v-if="searching">
         <Row
           v-for="item in results"
           :key="item.id"
-          :disabled="item.id === current || busy"
+          :disabled="closed(item.id)"
           @activate="pick(item.id, [...item.path, { id: item.id, name: item.name, is_place: item.is_place }])"
         >
           <template #leading>
@@ -155,7 +163,8 @@ function pick(id: string | null, path: ThingRef[]) {
             <span v-else class="t-line">Top level</span>
           </span>
           <template v-if="item.id === current" #trailing>
-            <ToneChip compact>here now</ToneChip>
+            <ToneChip v-if="splitting" compact tone="brand">Split {{ splitHere }} here</ToneChip>
+            <ToneChip v-else compact>here now</ToneChip>
           </template>
         </Row>
       </template>
@@ -164,7 +173,7 @@ function pick(id: string | null, path: ThingRef[]) {
           v-for="row in rows"
           :key="row.id"
           :indent="row.depth"
-          :disabled="row.id === current || busy"
+          :disabled="closed(row.id)"
           @activate="pick(row.id, [...row.path, { id: row.id, name: row.name, is_place: true }])"
         >
           <template #leading>
@@ -172,7 +181,8 @@ function pick(id: string | null, path: ThingRef[]) {
           </template>
           <span class="t-line t-strong">{{ row.name }}</span>
           <template v-if="row.id === current" #trailing>
-            <ToneChip compact>here now</ToneChip>
+            <ToneChip v-if="splitting" compact tone="brand">Split {{ splitHere }} here</ToneChip>
+            <ToneChip v-else compact>here now</ToneChip>
           </template>
         </Row>
       </template>

@@ -465,10 +465,10 @@ describe("the Add form's Where it lives", () => {
 // them unless changed. Fewer than all splits it on the server; all is the
 // plain move. A Thing of one is asked nothing.
 describe('Move, how many', () => {
-  function openMove(quantity: number) {
+  function openMove(quantity: number, parent_id: string | null = GARAGE) {
     const show = ref(true)
     const moved: unknown[] = []
-    const thing = { id: 'cells', name: 'Батарейки', parent_id: GARAGE, quantity } as never
+    const thing = { id: 'cells', name: 'Батарейки', parent_id, quantity } as never
     mountIn(() =>
       h(MoveModal, {
         thing,
@@ -541,6 +541,45 @@ describe('Move, how many', () => {
     await count('0')
     await choose('Кімната')
     expect(api.moveThing).toHaveBeenLastCalledWith('cells', ROOM, null, 1)
+  })
+
+  // Fewer than all of them, where it is now is a choice too: the split
+  // lands right there, a Thing of its own beside the rest.
+  it('splits that many off where it is now, the row saying so', async () => {
+    const split = { id: 'cells-2', parent_id: GARAGE, quantity: 2 }
+    api.moveThing.mockResolvedValue(split)
+    const { show, moved } = openMove(5)
+    await flushPromises()
+    expect(rowNamed('Гараж')?.textContent).toContain('here now')
+
+    await count('2')
+    expect(rowNamed('Гараж')?.textContent).toContain('Split 2 here')
+    expect(rowNamed('Кімната')?.textContent).not.toContain('Split')
+    await choose('Гараж')
+
+    expect(api.moveThing).toHaveBeenCalledWith('cells', GARAGE, null, 2)
+    expect(moved).toEqual([split])
+    expect(show.value).toBe(false)
+  })
+
+  it('offers no choice of where it is now while all of them would go', async () => {
+    openMove(5)
+    await flushPromises()
+    await count('3')
+    await count('5')
+    expect(rowNamed('Гараж')?.textContent).not.toContain('Split')
+    await choose('Гараж')
+    expect(api.moveThing).not.toHaveBeenCalled()
+  })
+
+  it('splits at the top level too, when that is where it is', async () => {
+    api.moveThing.mockResolvedValue({ id: 'cells-2', parent_id: null, quantity: 1 })
+    openMove(3, null)
+    await flushPromises()
+    await count('1')
+    expect(rowNamed('Top level')?.textContent).toContain('Split 1 here')
+    await choose('Top level')
+    expect(api.moveThing).toHaveBeenCalledWith('cells', null, null, 1)
   })
 
   it('starts at all of them again when opened again', async () => {

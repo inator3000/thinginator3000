@@ -238,10 +238,24 @@ describe('a done maintenance entry in History', () => {
 })
 
 describe('+ Log', () => {
+  // Something that happened is logged while reading the page, not only in
+  // edit mode; in the header it is a frameless (ghost) button, small as before.
+  it('stands in the header outside edit mode too, a small ghost button', async () => {
+    for (const edit of [false, true]) {
+      await openHistory(undefined, { edit })
+      const log = button('Log')
+      expect(log, `edit mode ${edit}`).toBeDefined()
+      expect(log?.classList.contains('ik-button--ghost')).toBe(true)
+      expect(log?.classList.contains('ik-button--small')).toBe(true)
+      wrapper?.unmount()
+      wrapper = undefined
+      document.body.innerHTML = ''
+    }
+  })
+
   it('writes a done entry, today unless another day is picked, with no plan', async () => {
     await openHistory()
     const log = button('Log')
-    expect(log?.className).toMatch(/soft/)
     await press(log)
     expect(openDialog()?.textContent).toContain('Log')
     // Done, on today's date: no state or repeat to choose.

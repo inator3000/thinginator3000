@@ -163,6 +163,98 @@ async def test_a_split_reads_in_the_history_of_both_naming_the_other(api_databas
     assert (await _events(alice, source["id"]))[0]["linkable_thing_ids"] == []
 
 
+async def test_some_of_them_split_off_where_they_already_are(api_database) -> None:
+    # The Move dialog's "Split N here": the move names the place the Thing is
+    # in, with fewer than all of them. A new Thing of that many stands beside
+    # the rest, each with its own history naming the other.
+    alice = await member(api_database, "alice")
+    t = await _batteries(alice)
+    source, garage = t["batteries"], t["garage"]
+
+    split = await alice.ok(
+        "POST", f"/api/things/{source['id']}/move", {"parent_id": garage["id"], "quantity": 2}
+    )
+
+    assert split["id"] != source["id"]
+    assert split["parent_id"] == garage["id"] and split["quantity"] == 2
+    assert split["asset_id"] != source["asset_id"]
+    rest = await alice.ok("GET", f"/api/things/{source['id']}")
+    assert rest["parent_id"] == garage["id"] and rest["quantity"] == 3
+    assert _what_it_is(await alice.ok("GET", f"/api/things/{split['id']}")) == _what_it_is(rest)
+    garage_now = await alice.ok("GET", f"/api/things/{garage['id']}")
+    assert garage_now["children_count"] == 2
+    value = garage_now["contents_value"]["total"]
+    assert [(row["currency"], row["total"]) for row in value] == [("EUR", "12.50")]
+
+    into = (await _events(alice, source["id"]))[0]
+    assert into["event_type"] == "split_into"
+    assert into["payload"]["count"] == 2
+    assert into["payload"]["quantity"] == {"from": 5, "to": 3}
+    assert into["payload"]["to"]["id"] == garage["id"]
+    assert into["linkable_thing_ids"] == [split["id"]]
+    history = await _events(alice, split["id"])
+    assert [event["event_type"] for event in history] == ["split_from"]
+    assert history[0]["payload"]["count"] == 2
+    assert history[0]["payload"]["parent"]["id"] == garage["id"]
+    assert history[0]["linkable_thing_ids"] == [source["id"]]
+
+    # Split again, here: one more Thing; the source keeps what is left.
+    again = await alice.ok(
+        "POST", f"/api/things/{source['id']}/move", {"parent_id": garage["id"], "quantity": 1}
+    )
+    assert again["id"] not in {source["id"], split["id"]} and again["quantity"] == 1
+    assert (await alice.ok("GET", f"/api/things/{source['id']}"))["quantity"] == 2
+    assert (await alice.ok("GET", f"/api/things/{garage['id']}"))["children_count"] == 3
+
+
+async def test_some_of_them_split_off_at_the_top_level_where_they_are(api_database) -> None:
+    alice = await member(api_database, "alice")
+    cables = await alice.thing("USB-C cable", quantity=4)
+
+    split = await alice.ok(
+        "POST", f"/api/things/{cables['id']}/move", {"parent_id": None, "quantity": 1}
+    )
+
+    assert split["id"] != cables["id"]
+    assert split["parent_id"] is None and split["quantity"] == 1
+    assert (await alice.ok("GET", f"/api/things/{cables['id']}"))["quantity"] == 3
+    into = (await _events(alice, cables["id"]))[0]
+    assert into["event_type"] == "split_into" and into["payload"]["to"] is None
+
+
+async def test_a_split_where_it_is_leaves_the_slot_with_the_source(api_database) -> None:
+    # Fans filling a slot, split where they are without naming a slot: the
+    # new Thing is loose inside the same parent, the rest still fill the slot.
+    alice = await member(api_database, "alice")
+    server_class, fan = await _server(alice)
+    box = await alice.thing("eva-02", class_ids=[server_class["id"]])
+    fans = await alice.thing("Noctua", parent_id=box["id"], slot_field_id=fan, quantity=3)
+
+    split = await alice.ok(
+        "POST", f"/api/things/{fans['id']}/move", {"parent_id": box["id"], "quantity": 1}
+    )
+
+    assert split["parent_id"] == box["id"] and split["slot_field_id"] is None
+    rest = await alice.ok("GET", f"/api/things/{fans['id']}")
+    assert rest["slot_field_id"] == fan and rest["quantity"] == 2
+
+
+async def test_moving_more_than_there_are_where_they_are_is_refused(api_database) -> None:
+    alice = await member(api_database, "alice")
+    t = await _batteries(alice)
+    source = t["batteries"]
+
+    status, body, _ = await alice.call(
+        "POST",
+        f"/api/things/{source['id']}/move",
+        {"parent_id": t["garage"]["id"], "quantity": 6},
+    )
+
+    assert status == 409 and body["detail"]["code"] == "thing.move_quantity"
+    assert (await alice.ok("GET", f"/api/things/{source['id']}"))["quantity"] == 5
+    assert (await alice.ok("GET", f"/api/things/{t['garage']['id']}"))["children_count"] == 1
+
+
 async def test_moving_all_of_them_is_the_plain_move(api_database) -> None:
     alice = await member(api_database, "alice")
     t = await _batteries(alice)
@@ -290,6 +382,28 @@ async def test_the_new_thing_has_copies_of_the_photos_and_documents(
         assert status == 200
     status, _headers, body = await alice.download(f"{new_base}/documents/{documents[0]['id']}/file")
     assert status == 200 and body == PDF
+
+
+async def test_a_split_where_it_is_stores_files_of_its_own_never_a_hard_link(
+    api_database, file_store
+) -> None:
+    # The runtime launcher refuses a store holding a hard-linked file.
+    alice = await member(api_database, "alice")
+    t = await _batteries(alice)
+    base = f"/api/things/{t['batteries']['id']}"
+    status, _ = await alice.upload(f"{base}/photos", image_bytes("red"), "p.png")
+    assert status == 201
+    status, _ = await alice.upload(f"{base}/documents", PDF, "manual.pdf", kind="manual")
+    assert status == 201
+
+    split = await alice.ok("POST", f"{base}/move", {"parent_id": t["garage"]["id"], "quantity": 1})
+
+    new_base = f"/api/things/{split['id']}"
+    assert len((await alice.ok("GET", f"{new_base}/photos"))["items"]) == 1
+    assert len((await alice.ok("GET", f"{new_base}/documents"))["items"]) == 1
+    stored = [path for path in file_store.root.rglob("*") if path.is_file()]
+    assert stored
+    assert [path for path in stored if path.stat().st_nlink != 1] == []
 
 
 async def test_a_split_that_fails_leaves_no_copied_file_behind(api_database, file_store) -> None:

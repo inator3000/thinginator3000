@@ -14,7 +14,8 @@ const emit = defineEmits<{ moved: [thing: Thing] }>()
 const moving = ref(false)
 const failure = ref('')
 // Of a Thing of several, how many go: all of them unless changed. Fewer
-// splits it (the server makes a new Thing of that many there).
+// splits it (the server makes a new Thing of that many there), where it is
+// now too: "Split N here" leaves a Thing of that many beside the rest.
 const total = computed(() => props.thing.quantity ?? 1)
 const count = ref<number | null>(total.value)
 watch(show, (open) => {
@@ -74,6 +75,7 @@ async function moveTo(parentId: string | null) {
         :moving="thing.id"
         :busy="moving"
         :failure="failure"
+        :split-here="staying > 0 ? going : 0"
         @pick="moveTo"
       />
     </div>

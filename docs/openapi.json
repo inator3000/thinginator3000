@@ -11277,7 +11277,7 @@
       },
       "ThingMoveIn": {
         "additionalProperties": false,
-        "description": "The new parent; ``null`` moves the Thing to the top level. A move leaves\nthe Thing's slot unless ``slot_field_id`` names one of the new parent's.\n\n``quantity``: how many of it go. Left out, or all of them, the Thing itself\nmoves. Fewer splits it: a new Thing of that many (the same in every field,\nwith copies of its photos and documents and the next free asset id) goes\nthere, and the Thing stays where it is with the rest. More than the Thing\nhas now is a 409 ``thing.move_quantity`` naming how many it has.",
+        "description": "The new parent; ``null`` moves the Thing to the top level. A move leaves\nthe Thing's slot unless ``slot_field_id`` names one of the new parent's.\n\n``quantity``: how many of it go. Left out, or all of them, the Thing itself\nmoves. Fewer splits it: a new Thing of that many (the same in every field,\nwith copies of its photos and documents and the next free asset id) goes\nthere, and the Thing stays where it is with the rest. ``parent_id`` may be\nthe place the Thing is in: the new Thing then stands beside it, a split\nwhere it is. More than the Thing has now is a 409 ``thing.move_quantity``\nnaming how many it has.",
         "properties": {
           "parent_id": {
             "anyOf": [

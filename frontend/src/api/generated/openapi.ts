@@ -7273,8 +7273,10 @@ export interface components {
          *     ``quantity``: how many of it go. Left out, or all of them, the Thing itself
          *     moves. Fewer splits it: a new Thing of that many (the same in every field,
          *     with copies of its photos and documents and the next free asset id) goes
-         *     there, and the Thing stays where it is with the rest. More than the Thing
-         *     has now is a 409 ``thing.move_quantity`` naming how many it has.
+         *     there, and the Thing stays where it is with the rest. ``parent_id`` may be
+         *     the place the Thing is in: the new Thing then stands beside it, a split
+         *     where it is. More than the Thing has now is a 409 ``thing.move_quantity``
+         *     naming how many it has.
          */
         ThingMoveIn: {
             /** Parent Id */

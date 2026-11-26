@@ -269,7 +269,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   splits it, a new Thing of that many going there with the next label number,
   everything recorded about it and copies of its photos and documents, while the
   rest stay; History on each says "Split 3 into / from …", a link to the other
-  (`quantity` on `POST /things/{id}/move`; more than it has now is a 409
+  (`quantity` on `POST /things/{id}/move`). With fewer than all of them where
+  it is now is a choice too, "Split 3 here": the new Thing stands beside the
+  rest (`parent_id` its own place; more than it has now is a 409
   `thing.move_quantity`). Filling a slot from a Thing of several takes one of
   them; moving many at once from the selection bar still moves whole Things. Saving any of
   it keeps the page where it is, and an answer that arrives after you moved on
@@ -721,7 +723,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   UTC midnight), newest first
   by `(created_at, id)` across both; `kind=maintenance` keeps the maintenance
   (done entries and the entries about maintenance) and `kind=changes` the rest,
-  each with cursors of its own. "+ Log" writes something that happened
+  each with cursors of its own. "+ Log" (in History's header, outside edit
+  mode too) writes something that happened
   ("Broke", "Repaired") as a done entry, today unless another day is picked,
   with an optional cost and notes and no plan, so the Maintenance page, the
   costs and the digest count it; in edit mode a done entry's row has a pencil

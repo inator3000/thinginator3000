@@ -199,7 +199,7 @@ async function removeConfirmed() {
   <Card>
     <CardHeader title="History" :hint="hint">
       <template v-if="canEdit" #actions>
-        <Button size="small" variant="soft" @click="void openForm('log')">
+        <Button size="small" variant="ghost" @click="void openForm('log')">
           <template #icon>
             <Icon :size="14"><icons.add /></Icon>
           </template>
