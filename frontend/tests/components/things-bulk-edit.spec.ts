@@ -7,7 +7,7 @@
 // would do, Thing by Thing (was → will be), and names those it cannot be
 // applied to; Apply sends the same edit, and the toast's Undo puts them all
 // back.
-import { ConfirmHost, clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { ConfirmHost, clearToasts, Toaster, toasts as toastQueue } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'
@@ -295,6 +295,9 @@ describe('Edit N things', () => {
     expect(dialog()).toBeNull()
     expect(bar()).toBeNull()
     expect(toasts()).toContain('Edited 2 things')
+    // Undo is the only way back: its toast stays until dismissed, so a
+    // keyboard user who Tabs to it last still finds it.
+    expect(toastQueue.find((item) => item.text === 'Edited 2 things')?.duration).toBe(0)
     const loads = api.listThings.mock.calls.length
 
     click(document.querySelector<HTMLElement>('.ik-toast__action'))
