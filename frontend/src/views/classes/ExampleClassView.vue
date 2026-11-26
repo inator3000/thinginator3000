@@ -22,9 +22,17 @@ const router = useRouter()
 const canEdit = useSettingsStore().canEdit()
 
 const example = computed(() => findExample(String(route.params.slug ?? '')))
-// The classes a slot accepts, by the examples' names (what the duplicate
-// looks for among the workspace's classes).
-const names = CLASS_TEMPLATES.map((item) => ({ id: item.name, name: item.name }))
+// The classes a slot accepts, by name: the examples' own and every name a
+// slot asks for (Storage: Drive, SSD, HDD or NVMe), as the duplicate looks
+// for them among the workspace's classes.
+const names = [
+  ...new Set(
+    CLASS_TEMPLATES.flatMap((item) => [
+      item.name,
+      ...item.fields.flatMap((field) => field.accepts ?? []),
+    ]),
+  ),
+].map((name) => ({ id: name, name }))
 const acceptsOptions = names.map((item) => ({ label: item.name, value: item.id }))
 const draft = computed(() =>
   example.value

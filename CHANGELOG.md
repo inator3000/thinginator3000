@@ -458,10 +458,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   the code for this list, to copy or as a link carrying it in its fragment
   (`#r=…`, read and taken out of the address on load), and "I reserved
   something — enter code" restores it on another browser.
-- **Classes and slots.** A class (Server, Phone, Camera; a workspace being created starts with Desktop PC, Laptop,
-  Server, Phone, Display, Memory module and Drive, their RAM and storage
-  slots accepting the last two, unless `THING_STARTER_CLASSES=0`; an
-  existing workspace keeps the classes it has) gives its Things text, number, link and item fields, and a
+- **Classes and slots.** A class (Server, Phone, Camera; a workspace being
+  created starts with Desktop PC, Laptop, Server, Phone, Display, Memory
+  module and Drive, their RAM and storage slots accepting the last two,
+  unless `THING_STARTER_CLASSES=0`; an existing workspace keeps the classes
+  it has) gives its Things text, number, link and item fields, and a
   description of several lines. A link field (`url`) takes an `http://` or
   `https://` address of at most 2000 characters (422 `thing.invalid_url`
   naming the field otherwise, by name and by id: `params.field`,

@@ -122,6 +122,11 @@ describe('the example classes', () => {
         ?.closest('fieldset')?.disabled,
     ).toBe(true)
     expect(button('Save changes')).toBeUndefined()
+    // A slot names every class it asks for, as the duplicate looks for them.
+    const storage = [...document.body.querySelectorAll('[data-field-row]')].find(
+      (node) => node.querySelector<HTMLInputElement>('input')?.value === 'Storage',
+    )
+    expect(storage?.textContent).toContain('Drive, SSD, HDD or NVMe')
   })
 
   it('duplicates an example into a new class, its slots accepting the classes it names', async () => {
