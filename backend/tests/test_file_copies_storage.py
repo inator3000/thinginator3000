@@ -12,9 +12,10 @@ from __future__ import annotations
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from uuid import UUID
 
 import pytest
-from inator_backend_kit import DiskSpaceGuard
+from inator_backend_kit import DiskSpaceGuard, uuid7
 from inator_backend_kit.runtime_launcher import UnsafeRuntimeStorage
 from inator_backend_kit.runtime_security import prepare_fd_pinned_ownership
 
@@ -121,11 +122,9 @@ async def test_copies_outlive_the_thing_they_came_from(api_database, file_store)
 
 
 async def test_a_copy_is_its_own_file_on_disk(file_store) -> None:
-    from uuid import uuid4
-
     from app.ports.files import Variant
 
-    workspace, source, target = uuid4(), uuid4(), uuid4()
+    workspace, source, target = uuid7(), uuid7(), uuid7()
     data = image_bytes("green")
     file_store.write(workspace, source, {Variant.ORIGINAL: data})
 
@@ -141,3 +140,62 @@ async def test_a_copy_is_its_own_file_on_disk(file_store) -> None:
     assert sorted(p.name for p in copied.parent.iterdir()) == sorted([original.name, copied.name])
     file_store.remove(workspace, source)
     assert copied.read_bytes() == data
+
+
+def _stored_ids(store: DiskFileStore) -> set[str]:
+    return {UUID(path.name.split(".")[0]).hex for path in _stored(store)}
+
+
+async def _photo_ids(alice: Member, *things: dict) -> set[str]:
+    return {
+        UUID(photo["id"]).hex
+        for thing in things
+        for photo in (await alice.ok("GET", f"/api/things/{thing['id']}/photos"))["items"]
+    }
+
+
+async def test_photos_deleted_or_added_while_the_copies_are_stored(
+    api_database, file_store, monkeypatch
+) -> None:
+    """The bytes are copied before the workspace lock: what changes in
+    between is what the copy gets, and nothing stored for it is left over."""
+
+    from app.application.things.file_copies import FileCopies
+
+    alice = await member(api_database, "alice")
+    lamp, _office, photos = await _thing_with_files(alice)
+    base = f"/api/things/{lamp['id']}"
+    first = (await alice.ok("GET", f"{base}/photos"))["items"][0]
+    green = image_bytes("green")
+    stage = FileCopies.stage
+
+    async def stage_then_change(self, *args, **kwargs) -> None:
+        await stage(self, *args, **kwargs)
+        await alice.ok("DELETE", f"{base}/photos/{first['id']}")
+        status, _ = await alice.upload(f"{base}/photos", green, "late.png")
+        assert status == 201
+
+    monkeypatch.setattr(FileCopies, "stage", stage_then_change)
+    copy = await alice.ok("POST", f"{base}/duplicate")
+
+    assert await _photo_files(alice, copy) == [photos[1], green]
+    things = (await alice.ok("GET", "/api/things"))["items"]
+    documents = {
+        UUID(document["id"]).hex
+        for thing in things
+        for document in (await alice.ok("GET", f"/api/things/{thing['id']}/documents"))["items"]
+    }
+    assert _stored_ids(file_store) == await _photo_ids(alice, *things) | documents
+    _launcher_accepts(file_store)
+
+
+async def test_moving_all_of_a_thing_stores_no_copies(api_database, file_store) -> None:
+    alice = await member(api_database, "alice")
+    lamp, office, _photos = await _thing_with_files(alice)
+    stored = _stored(file_store)
+
+    await alice.ok(
+        "POST", f"/api/things/{lamp['id']}/move", {"parent_id": office["id"], "quantity": 3}
+    )
+
+    assert _stored(file_store) == stored

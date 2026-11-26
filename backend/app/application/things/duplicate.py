@@ -130,6 +130,10 @@ async def copy_rows(db: AsyncSession, workspace_id: UUID, source_id: UUID, copy_
         )
 
 
+# What a duplicate copies of the files (documents stay with the original).
+PHOTO_ROLES = ("photo",)
+
+
 async def duplicate_thing(
     thing_id: UUID,
     workspace: OperationContext,
@@ -150,6 +154,8 @@ async def duplicate_thing(
     # A fresh session: the request's may be the one whose commit broke.
     check = CommitCheck(lambda: AsyncSession(db.bind), copy_exists)
     try:
+        # The photos' bytes before the tree lock; ``copy_files`` names what is still there.
+        await copies.stage(db.bind, thing_id, roles=PHOTO_ROLES)
         return await _duplicate(thing_id, workspace_id, db, uow_factory, copy_id, copies)
     except BaseException:
         if copies.ids:
@@ -185,8 +191,8 @@ async def _duplicate(
         db.add(copy)
         await db.flush()
         await copy_rows(db, workspace_id, source.id, copy.id)
-        # Stored before the COMMIT, their rows with it.
-        await copy_files(db, workspace_id, source.id, copy.id, copies, roles=("photo",))
+        # Stored before the lock (``duplicate_thing`` staged them), their rows with the COMMIT.
+        await copy_files(db, workspace_id, source.id, copy.id, copies, roles=PHOTO_ROLES)
         db.add(
             event(
                 workspace_id,

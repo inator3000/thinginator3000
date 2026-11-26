@@ -425,11 +425,32 @@ async def move_thing(
     # A fresh session: the request's may be the one whose commit broke.
     check = CommitCheck(lambda: AsyncSession(db.bind), new_thing_exists)
     try:
-        return await _move(thing_id, payload, workspace_id, db, uow_factory, new_id, copies, check)
+        if payload.quantity is not None and await _may_split(
+            db, workspace_id, thing_id, payload.quantity
+        ):
+            # The bytes before the tree lock; ``split_off`` names what is still there.
+            await copies.stage(db.bind, thing_id)
+        result = await _move(
+            thing_id, payload, workspace_id, db, uow_factory, new_id, copies, check
+        )
+        # Staged for a split the move turned out not to be.
+        copies.drop_unused()
+        return result
     except BaseException:
         if copies.ids:
             await remove_unless_committed(check, copies.remove)
         raise
+
+
+async def _may_split(db: AsyncSession, workspace_id: UUID, thing_id: UUID, count: int) -> bool:
+    """Whether moving ``count`` of the Thing would split it, as it stands
+    before the lock (``_move`` decides again under it)."""
+
+    async with AsyncSession(db.bind) as fresh:
+        quantity = await fresh.scalar(
+            select(Thing.quantity).where(Thing.workspace_id == workspace_id, Thing.id == thing_id)
+        )
+    return quantity is not None and count < quantity
 
 
 async def _move(

@@ -41,7 +41,8 @@ async def split_off(
 ) -> Thing:
     """``count`` of ``source`` (fewer than it has) as a new Thing in
     ``parent`` (and ``slot``). Runs under the tree lock with ``source`` locked;
-    the files are stored before the caller's COMMIT, their rows with it."""
+    the files were stored before the lock (``FileCopies.stage``), their rows
+    go with the caller's COMMIT."""
 
     moved = Thing(
         id=new_id,
