@@ -1,9 +1,8 @@
 // A page as text, from Customize: the open page's ⋮ has Edit as text (YAML,
 // JSON a switch away; its name and cards saved at once, every problem the
 // server finds named with its card, nothing saved then) and Export (a
-// .dashboard.yaml file, or .json); Add page has Import YAML or JSON… (a new
-// page, shared or just for me). A viewer exports a shared page and imports
-// only for themselves. JSON pasted where YAML is edited reads as JSON.
+// .dashboard.yaml file). A viewer exports a shared page. JSON pasted where
+// YAML is edited reads as JSON. Import is dashboard-import.spec.ts.
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -12,7 +11,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ApiError } from '@inator/ui-kit/api'
 import { DefinitionTooLarge } from '../../src/api/client'
-import { ConfirmHost, clearToasts, SegmentedPicker, Toaster } from '@inator/ui-kit/v2'
+import { ConfirmHost, clearToasts, Toaster } from '@inator/ui-kit/v2'
 import type { DashboardCard, DashboardPage } from '../../src/api/contracts'
 import { builtin, cardsBody, countsGroup } from './dashboard-support'
 import { codeField, codeText, writeCode } from './code-field'
@@ -386,7 +385,7 @@ describe('Edit as text', () => {
   })
 })
 
-describe('Export and Import', () => {
+describe('Export', () => {
   it('offers Export in YAML only, for the page and for all pages', async () => {
     await open([HOME])
     const trigger = button('Home: page actions')
@@ -411,37 +410,12 @@ describe('Export and Import', () => {
     expect(parseData(yaml, 'yaml')).toEqual({ value: DEFINITION })
   })
 
-  it('imports a page as a new one, shared or just for me, and opens it', async () => {
-    await open([HOME])
-    const made = page('lab', 'Lab', 'shared')
-    api.importDashboard.mockResolvedValue(made)
-    await pick('Add page', 'Import YAML or JSON…')
-    const definition = { ...DEFINITION, name: 'Lab' }
-    await write(JSON.stringify(definition))
-    primary('Import').click()
-    await flushPromises()
-
-    expect(api.importDashboard).toHaveBeenCalledWith({ scope: 'shared', definition })
-    expect(api.saveDashboardDefinition).not.toHaveBeenCalled()
-    expect(tabs()).toEqual(['Home', 'Lab'])
-    expect(api.dashboardCards).toHaveBeenLastCalledWith('lab', TODAY)
-  })
-
-  it('lets a viewer export a shared page and import one just for them', async () => {
+  it('lets a viewer export a shared page, not edit it', async () => {
     await open([page('home', 'Home', 'shared', false)], 'viewer')
     const actions = await items('Home: page actions')
     expect(actions).toContain('Export')
     expect(actions).not.toContain('Edit as text')
     expect(actions).not.toContain('Rename')
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    await flushPromises()
-    api.importDashboard.mockResolvedValue(page('mine', 'Lab', 'personal'))
-    await pick('Add page', 'Import YAML or JSON…')
-    expect(dialog()?.querySelector('[aria-label="New page"]')).toBeNull()
-    await write(JSON.stringify(DEFINITION))
-    primary('Import').click()
-    await flushPromises()
-    expect(api.importDashboard).toHaveBeenCalledWith({ scope: 'personal', definition: DEFINITION })
   })
 })
 
@@ -640,55 +614,6 @@ describe('All pages as text', () => {
     expect(parseData(await blob.text(), 'yaml')).toEqual({ value: pages })
   })
 
-  it('imports a file of all pages as new pages, as in the file or all just for me', async () => {
-    await open([HOME])
-    await pick('Add page', 'Import YAML or JSON…')
-    const file = { pages: ALL.pages.map(({ id: _id, ...rest }) => rest) }
-    await write(JSON.stringify(file))
-    expect(dialog()?.querySelector('[aria-label="New pages"]')).not.toBeNull()
-    expect(dialog()?.querySelector('[aria-label="New page"]')).toBeNull()
-    const made = [
-      HOME,
-      page('h2', 'Home', 'shared'),
-      page('g2', 'Garage', 'shared'),
-      page('m2', 'Mine', 'personal'),
-    ]
-    api.importDashboards.mockResolvedValue(listed(made))
-    primary('Import').click()
-    await flushPromises()
-    expect(api.importDashboards).toHaveBeenCalledWith({
-      scope: 'file',
-      mode: 'add',
-      definition: file,
-    })
-    expect(api.importDashboard).not.toHaveBeenCalled()
-    expect(tabs()).toEqual(['Home', 'Home', 'Garage', 'Mine'])
-    expect(api.dashboardCards).toHaveBeenLastCalledWith('h2', TODAY)
-  })
-
-  it('imports an older all-pages .dashboard.json export chosen as a file', async () => {
-    await open([HOME])
-    await pick('Add page', 'Import YAML or JSON…')
-    const input = dialog()?.querySelector<HTMLInputElement>('input[type="file"]')
-    if (!input) throw new Error('No file input')
-    const file = { pages: ALL.pages.map(({ id: _id, ...rest }) => rest) }
-    Object.defineProperty(input, 'files', {
-      value: [new File([JSON.stringify(file, null, 2)], 'Home.dashboard.json')],
-      configurable: true,
-    })
-    input.dispatchEvent(new Event('change'))
-    await vi.waitFor(async () => expect(await shown()).not.toBe(''))
-    await flushPromises()
-    api.importDashboards.mockResolvedValue(listed([HOME, page('g2', 'Garage', 'shared')]))
-    primary('Import').click()
-    await flushPromises()
-    expect(api.importDashboards).toHaveBeenCalledWith({
-      scope: 'file',
-      mode: 'add',
-      definition: file,
-    })
-  })
-
   // Export all pages of a workspace with Home and Buy it: a file without ids.
   const EXPORTED = JSON.parse(
     readFileSync(
@@ -697,17 +622,6 @@ describe('All pages as text', () => {
     ),
   )
   const listedPages = () => [...document.querySelectorAll('[aria-label="Pages"] li')].map(text)
-  // A segment picked (the picker sits in a Field's label, whose click
-  // happy-dom passes on to the first segment).
-  async function choose(group: string, value: string) {
-    const picker = wrapper
-      ?.findAllComponents(SegmentedPicker)
-      .find((one) => one.props('ariaLabel') === group)
-    if (!picker) throw new Error(`No picker ${group}`)
-    picker.vm.$emit('update:modelValue', value)
-    await flushPromises()
-  }
-
   it('takes a page of an exported file by its name: Home updated, not deleted and added', async () => {
     await open([HOME, GARAGE])
     const read = { pages: ALL.pages.slice(0, 2) }
@@ -792,71 +706,6 @@ describe('All pages as text', () => {
     )
   })
 
-  it('imports a file replacing the pages of the same name, after saying which', async () => {
-    await open([HOME, GARAGE])
-    await pick('Add page', 'Import YAML or JSON…')
-    await write(JSON.stringify(EXPORTED))
-    await choose('Pages of the same name', 'replace')
-    api.dashboardsDefinition.mockResolvedValue({ pages: ALL.pages })
-    primary('Import').click()
-    await flushPromises()
-
-    // Pages not in the file stay: none is deleted.
-    expect(api.dashboardsDefinition).toHaveBeenCalledWith(true)
-    expect(text(confirmBox())).toContain('Replace “Home”?')
-    expect(listedPages()).toEqual(['Home · shared · replaced (same name)', 'Buy it · shared · new'])
-    const made = [HOME, GARAGE, page('buy', 'Buy it', 'shared')]
-    api.importDashboards.mockResolvedValue(listed(made))
-    api.dashboards.mockResolvedValue(listed(made))
-    button('Replace and import', confirmBox() ?? document).click()
-    await flushPromises()
-    expect(api.importDashboards).toHaveBeenCalledWith({
-      scope: 'file',
-      mode: 'replace',
-      definition: EXPORTED,
-    })
-    expect(tabs()).toEqual(['Home', 'Garage', 'Buy it'])
-  })
-
-  it('replaces one’s own pages of the names when a file comes in all just for me', async () => {
-    await open([HOME, MINE])
-    await pick('Add page', 'Import YAML or JSON…')
-    const file = { pages: [{ name: 'Mine', scope: 'shared', cards: [] }] }
-    await write(JSON.stringify(file))
-    await choose('Pages of the same name', 'replace')
-    await choose('New pages', 'personal')
-    api.dashboardsDefinition.mockResolvedValue({ pages: ALL.pages })
-    primary('Import').click()
-    await flushPromises()
-    // The file's shared Mine is alice's own Mine, as the server takes it.
-    expect(listedPages()).toEqual(['Mine · just for me · replaced (same name)'])
-  })
-
-  it('imports one page’s file over the page of its name, in the scope picked', async () => {
-    await open([HOME, MINE])
-    await pick('Add page', 'Import YAML or JSON…')
-    await write(JSON.stringify({ name: 'mine', cards: [] }))
-    await choose('Pages of the same name', 'replace')
-    await choose('New page', 'personal')
-    api.dashboardsDefinition.mockResolvedValue({ pages: ALL.pages })
-    api.importDashboards.mockResolvedValue(listed([HOME, MINE]))
-    primary('Import').click()
-    await flushPromises()
-    expect(listedPages()).toEqual(['mine · just for me · replaced (same name)'])
-    const read = api.dashboardCards.mock.calls.length
-    button('Replace and import', confirmBox() ?? document).click()
-    await flushPromises()
-    // No page new: the open one stays, its cards read again (the file may have replaced them).
-    expect(api.dashboardCards.mock.calls.length).toBeGreaterThan(read)
-    expect(api.dashboardCards).toHaveBeenLastCalledWith('home', TODAY)
-    expect(api.importDashboards).toHaveBeenCalledWith({
-      scope: 'file',
-      mode: 'replace',
-      definition: { pages: [{ name: 'mine', cards: [], scope: 'personal' }] },
-    })
-    expect(api.importDashboard).not.toHaveBeenCalled()
-  })
-
   // The 422 a key the format does not have gets, at that key.
   const unknown = (...loc: (string | number)[]) =>
     new ApiError(new Response(null, { status: 422 }), 'Unprocessable', {
@@ -904,65 +753,6 @@ describe('All pages as text', () => {
     ])
   })
 
-  it('finds a page file’s unknown field at its line when it replaces by name', async () => {
-    await open([HOME])
-    await pick('Add page', 'Import YAML or JSON…')
-    await write('{\n  "name": "Home",\n  "version": 2,\n  "cards": []\n}')
-    await choose('Pages of the same name', 'replace')
-    api.dashboardsDefinition.mockResolvedValue({ pages: ALL.pages })
-    api.importDashboards.mockRejectedValue(unknown('version'))
-    primary('Import').click()
-    await flushPromises()
-    button('Replace and import', confirmBox() ?? document).click()
-    await flushPromises()
-    // The key stays where it was written, not moved into the page.
-    expect(api.importDashboards).toHaveBeenCalledWith(
-      expect.objectContaining({
-        definition: { version: 2, pages: [{ name: 'Home', cards: [], scope: 'shared' }] },
-      }),
-    )
-    expect(problemsShown()).toEqual(['Line 3: Unknown field "version"'])
-  })
-
-  it('finds an unknown field in a page file’s card at its line when it replaces by name', async () => {
-    await open([HOME])
-    await pick('Add page', 'Import YAML or JSON…')
-    const written = JSON.stringify(
-      { name: 'Home', cards: [{ ...ALL.pages[0].cards[0], colour: 'red' }] },
-      null,
-      2,
-    )
-    await write(written)
-    await choose('Pages of the same name', 'replace')
-    api.dashboardsDefinition.mockResolvedValue({ pages: ALL.pages })
-    // Sent as a file of that one page: the server names it in pages[0].
-    api.importDashboards.mockRejectedValue(unknown('pages', 0, 'cards', 0, 'colour'))
-    primary('Import').click()
-    await flushPromises()
-    button('Replace and import', confirmBox() ?? document).click()
-    await flushPromises()
-    const line = written.split('\n').findIndex((one) => one.includes('"colour"')) + 1
-    expect(problemsShown()).toEqual([
-      `Line ${line} · Page 1 “Home” · Card 1 “Places”: Unknown field "colour"`,
-    ])
-  })
-
-  it('reads an exported file without "version", and writes none', async () => {
-    expect(EXPORTED).not.toHaveProperty('version')
-    await open([HOME])
-    await pick('Add page', 'Import YAML or JSON…')
-    await write(JSON.stringify(EXPORTED))
-    api.importDashboards.mockResolvedValue(listed([HOME, page('h2', 'Home', 'shared')]))
-    primary('Import').click()
-    await flushPromises()
-    expect(api.importDashboards).toHaveBeenCalledWith({
-      scope: 'file',
-      mode: 'add',
-      definition: EXPORTED,
-    })
-    expect(tabs()).toEqual(['Home', 'Home'])
-  })
-
   it('lets a viewer edit only their own pages', async () => {
     await open([page('home', 'Home', 'shared', false), MINE], 'viewer')
     const actions = await items('Home: page actions')
@@ -979,21 +769,6 @@ describe('All pages as text', () => {
     expect(text(dialog())).toContain('shared pages are read-only for viewers')
     expect(((await shownData()) as { pages: { id: string }[] }).pages.map((one) => one.id)).toEqual(
       ['mine'],
-    )
-  })
-
-  it('lets a viewer import all pages only as their own', async () => {
-    await open([page('home', 'Home', 'shared', false), MINE], 'viewer')
-    await pick('Add page', 'Import YAML or JSON…')
-    await write(JSON.stringify({ pages: [{ name: 'Lab', scope: 'shared', cards: [] }] }))
-    expect(dialog()?.querySelector('[aria-label="New pages"]')).toBeNull()
-    api.importDashboards.mockResolvedValue(
-      listed([page('home', 'Home', 'shared', false), MINE, page('lab', 'Lab', 'personal')]),
-    )
-    primary('Import').click()
-    await flushPromises()
-    expect(api.importDashboards).toHaveBeenCalledWith(
-      expect.objectContaining({ scope: 'personal' }),
     )
   })
 })
@@ -1111,72 +886,6 @@ describe('As YAML, JSON a switch away', () => {
     const line = yaml.split('\n').findIndex((one) => one.includes('colour: red')) + 1
     expect(line).toBeGreaterThan(1)
     expect(problemsShown()).toEqual([`Line ${line} · Card 2 “Servers”: Unknown field "colour"`])
-  })
-
-  it('imports a YAML file, comments and all, and an older JSON export as JSON', async () => {
-    await open([HOME])
-    api.importDashboard.mockResolvedValue(page('lab', 'Lab', 'shared'))
-    await pick('Add page', 'Import YAML or JSON…')
-    const input = dialog()?.querySelector<HTMLInputElement>('input[type="file"]')
-    if (!input) throw new Error('No file input')
-    expect(input.accept).toContain('.yaml')
-    expect(input.accept).toContain('.json')
-    const choose = async (name: string, body: string) => {
-      Object.defineProperty(input, 'files', { value: [new File([body], name)], configurable: true })
-      input.dispatchEvent(new Event('change'))
-      await vi.waitFor(async () => expect(await shown()).not.toBe(''))
-      await flushPromises()
-    }
-    const yaml = '# Lab, from the garage\nname: Lab\ncards: []\n'
-    await choose('Lab.dashboard.yaml', yaml)
-    expect(await shown()).toBe(yaml)
-    await choose('Lab.dashboard.json', JSON.stringify({ name: 'Lab', cards: [] }))
-    expect(await shown()).toBe('{\n  "name": "Lab",\n  "cards": []\n}\n')
-    expect(dialog()?.querySelector('.cm-content[aria-label="Page as JSON"]')).not.toBeNull()
-    primary('Import').click()
-    await flushPromises()
-    expect(api.importDashboard).toHaveBeenCalledWith({
-      scope: 'shared',
-      definition: { name: 'Lab', cards: [] },
-    })
-  })
-
-  it('opens a file that does not read as JSON when it is named so or starts so, a YAML flow file as YAML', async () => {
-    await open([HOME])
-    await pick('Add page', 'Import YAML or JSON…')
-    const input = dialog()?.querySelector<HTMLInputElement>('input[type="file"]')
-    if (!input) throw new Error('No file input')
-    // The field by the label it should have, so nothing is read before the file has relabelled it.
-    const choose = async (name: string, body: string, as: 'JSON' | 'YAML') => {
-      Object.defineProperty(input, 'files', { value: [new File([body], name)], configurable: true })
-      input.dispatchEvent(new Event('change'))
-      await vi.waitFor(async () =>
-        expect(codeText(await codeField(`Page as ${as}`, dialog() ?? document))).toBe(body),
-      )
-      await flushPromises()
-    }
-    const broken = '{\n  "name": "Lab",\n  "cards": [}\n}\n'
-    // Named .json, whatever it starts with.
-    await choose('Lab.dashboard.json', '"name": "Lab",\n"cards": []\n', 'JSON')
-    expect(text(dialog())).toMatch(/Not JSON/)
-    // Named otherwise, by how it starts.
-    await choose('Lab.txt', broken, 'JSON')
-    expect(text(dialog())).toMatch(/Not JSON.*Line 3, column \d+/)
-    expect(text(dialog())).not.toContain('Not YAML')
-    // The field is JSON, not YAML reading JSON: no YAML label, no note about comments.
-    expect(dialog()?.querySelector('.cm-content[aria-label="Page as YAML"]')).toBeNull()
-    expect(text(dialog())).not.toContain('Comments (#) are not kept')
-    // An empty file is nothing yet, not JSON: it opens as YAML.
-    await choose('Lab.dashboard.yaml', '', 'YAML')
-    // YAML's own flow style starts with { too, and reads as YAML.
-    await choose('Lab.dashboard.yaml', '{name: Lab, cards: []}\n', 'YAML')
-    expect(text(dialog())).not.toMatch(/Not (JSON|YAML)/)
-    // Named .yaml, a broken flow file is YAML's problem, where YAML stops.
-    await choose('Lab.dashboard.yaml', '{name: Lab, cards: [}\n', 'YAML')
-    expect(text(dialog())).toMatch(/Not YAML.*Line 1, column (?!2:)\d+/)
-    // Named otherwise and not starting as JSON, a broken file is YAML's.
-    await choose('Lab.txt', 'name: Lab\ncards:\n  - kind: query\n   title: RAM\n', 'YAML')
-    expect(text(dialog())).toMatch(/Not YAML.*Line 4, column \d+/)
   })
 
   it('titles a broken JSON paste in the YAML field as JSON’s problem', async () => {

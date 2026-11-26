@@ -1,6 +1,6 @@
 // The dashboard's dialogs open with the focus inside them, on their first
 // control, so Tab and a screen reader start in the dialog: Add card, Edit
-// card, a group of tiles, a chart and Edit as text, each opened a second time
+// card, a group of tiles, a chart, Edit as text and Import, each opened a second time
 // as the page opens them (mounted all along, the form from the last time
 // swapped for a Loading while it reads again), and Mark done from
 // Maintenance due. They once opened with the focus on the page's `<body>`
@@ -59,6 +59,7 @@ vi.mock('../../src/api/client', async (original) => {
 import DashboardCardDialog from '../../src/components/dashboard/DashboardCardDialog.vue'
 import DashboardChartDialog from '../../src/components/dashboard/DashboardChartDialog.vue'
 import DashboardGroupDialog from '../../src/components/dashboard/DashboardGroupDialog.vue'
+import DashboardImportDialog from '../../src/components/dashboard/DashboardImportDialog.vue'
 import DashboardJsonDialog from '../../src/components/dashboard/DashboardJsonDialog.vue'
 import DashboardView from '../../src/views/dashboard/DashboardView.vue'
 
@@ -83,6 +84,7 @@ const DIALOGS: [string, Component, Record<string, unknown>][] = [
   ['Group of tiles', DashboardGroupDialog, { card: null, dashboardId: 'home' }],
   ['Chart', DashboardChartDialog, { card: null, dashboardId: 'home' }],
   ['Edit as text', DashboardJsonDialog, { page: home, canAddShared: true }],
+  ['Import', DashboardImportDialog, { canAddShared: true }],
 ]
 
 let wrapper: ReturnType<typeof mount> | undefined
