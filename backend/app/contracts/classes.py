@@ -106,8 +106,10 @@ class ClassFieldIn(StrictRequestModel):
     # until the field is changed by hand on that Thing. ``null``: it follows
     # nothing (one that followed lives on its own from now on).
     follows: FieldSourceIn | None = None
-    # A new field only (no ``id``): each Thing it applies to gets the value it
-    # has in this source now, in its history (Duplicate with "Copy values").
+    # Once, on this save: each Thing the field applies to and leaves empty gets
+    # the value it has in this source now, in its history (Duplicate with "Copy
+    # values", or an existing field filled from another of its class). A field
+    # of the class itself, or a built-in field.
     copy_values_from: FieldSourceIn | None = None
 
     @model_validator(mode="after")
@@ -126,8 +128,6 @@ class ClassFieldIn(StrictRequestModel):
                 raise ValueError("only item fields have min, max and accepts_class_ids")
             if self.type is not FieldType.NUMBER and self.unit is not None:
                 raise ValueError("only number fields have a unit")
-        if self.copy_values_from is not None and self.id is not None:
-            raise ValueError("copy_values_from is for a new field only")
         return self
 
 
@@ -208,8 +208,6 @@ class BuiltinFieldIn(StrictRequestModel):
     def _unit_of_numbers(self) -> BuiltinFieldIn:
         if self.type is not BuiltinFieldType.NUMBER and self.unit is not None:
             raise ValueError("only number fields have a unit")
-        if self.copy_values_from is not None and self.id is not None:
-            raise ValueError("copy_values_from is for a new field only")
         return self
 
     def as_class_field(self) -> ClassFieldIn:

@@ -43,9 +43,11 @@ export type FieldDraft = {
   /** The source the server copies each change of into this field, per Thing,
    * until it is changed by hand there. */
   follows: FieldSource | null
-  /** A duplicate not saved yet: the field whose values it starts with. */
+  /** The field whose values the save copies in where a thing leaves this
+   * one empty: a duplicate's original, or the source picked for a saved field. */
   copyFrom: FieldSource | null
-  /** Whether the save copies `copyFrom`'s values in (Duplicate's "Copy values"). */
+  /** Whether the save copies `copyFrom`'s values in (Duplicate's "Copy values",
+   * a saved field's "Copy values from"). */
   copyValues: boolean
 }
 
@@ -156,7 +158,7 @@ export function valueFieldPayload(field: FieldDraft) {
     follows: field.follows
       ? { field_id: field.follows.field_id, column: field.follows.column }
       : null,
-    ...(!field.id && field.copyValues && field.copyFrom
+    ...(field.copyValues && field.copyFrom
       ? { copy_values_from: { field_id: field.copyFrom.field_id, column: field.copyFrom.column } }
       : {}),
   }

@@ -165,17 +165,11 @@ export function showsInside(thing: Thing): boolean {
 }
 
 /** The page's ⋯ menu for an owner or editor (`canEdit`): the moves, Add
- * class in edit mode (`edit`) as the page's other class actions are, Add to
- * list, a "Mark as" submenu of the other statuses, Export, and for a Thing
+ * class (in either mode), Add to list, a "Mark as" submenu of the other statuses, Export, and for a Thing
  * holding others its contents as a CSV (off while one is being made,
  * `csvBusy`), its QR code and labels, a divider, then Delete. A viewer
  * changes nothing: only the QR code and labels. */
-export function thingMenu(
-  thing: Thing,
-  canEdit = false,
-  edit = false,
-  csvBusy = false,
-): ActionMenuOption[] {
+export function thingMenu(thing: Thing, canEdit = false, csvBusy = false): ActionMenuOption[] {
   // Its QR code and labels are a viewer's too: reading them changes nothing.
   const labels: ActionMenuOption[] = [
     { key: 'qr', label: 'QR / label' },
@@ -191,7 +185,7 @@ export function thingMenu(
   return [
     { key: 'move', label: 'Move to' },
     { key: 'inside', label: 'Add inside' },
-    ...(edit ? [{ key: 'class', label: 'Add class' }] : []),
+    { key: 'class', label: 'Add class' },
     { key: 'duplicate', label: 'Duplicate' },
     { key: 'list', label: 'Add to list' },
     { key: 'status', label: 'Mark as', children: status },

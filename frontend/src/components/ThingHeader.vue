@@ -46,7 +46,7 @@ const canEdit = settings.canEdit()
 // already), so the switch beside it is the only other control there.
 const phone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const menu = computed(() => {
-  const items = thingMenu(props.thing, canEdit, edit.value, props.csvBusy)
+  const items = thingMenu(props.thing, canEdit, props.csvBusy)
   return phone.value && canEdit ? [{ key: 'edit', label: 'Edit' }, ...items] : items
 })
 function select(key: string | number) {

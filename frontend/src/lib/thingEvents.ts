@@ -156,10 +156,24 @@ const FILE_EVENTS: ReadonlySet<string> = new Set([
   'document_removed',
 ])
 
-/** Whether a history entry is an edit: a field edit or a photo's or document's
- * entry. History shows edits only in edit mode, and counts them outside it. */
-export function isEdit(event: Pick<ThingEvent, 'event_type'>): boolean {
-  return isFieldEdit(event) || FILE_EVENTS.has(event.event_type)
+// What classes the Thing is in: a class or built-in class added or taken off,
+// a class's fields removed from it.
+const CLASS_EVENTS: ReadonlySet<string> = new Set([
+  'class_applied',
+  'class_removed',
+  'builtin_added',
+  'builtin_removed',
+  'class_fields_removed',
+])
+
+/** Whether a history entry is an edit: a field edit, a photo's or document's
+ * entry, or a class added to the Thing or taken off it, but not a class
+ * deleted from the workspace (that was not done to this Thing). History shows
+ * edits only in edit mode, and counts them outside it. */
+export function isEdit(event: Pick<ThingEvent, 'event_type' | 'payload'>): boolean {
+  if (isFieldEdit(event) || FILE_EVENTS.has(event.event_type)) return true
+  if (!CLASS_EVENTS.has(event.event_type)) return false
+  return (event.payload as { reason?: unknown } | null)?.reason !== 'class_deleted'
 }
 
 /**

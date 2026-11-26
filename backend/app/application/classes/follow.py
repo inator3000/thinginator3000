@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import builtin_fields, errors
@@ -277,9 +277,11 @@ async def fill_field(
     copy_from: FieldSourceIn | None,
     fill_default: bool,
 ) -> None:
-    """A class editor's save: each Thing ``item`` applies to gets the value it
-    has in ``copy_from`` now (Duplicate with "Copy values"), and with
-    ``fill_default`` the default where it is still empty; one history entry each."""
+    """A class editor's save: each Thing ``item`` applies to and leaves empty
+    gets the value it has in ``copy_from`` now (Duplicate with "Copy values",
+    or "Copy values from" on a saved field), and with ``fill_default`` the
+    default where it is still empty; one history entry each. A value the
+    Thing has in ``item`` stays."""
 
     thing_ids = await _things_applied(db, workspace_id, cls)
     if not thing_ids:
@@ -310,7 +312,7 @@ async def fill_field(
         old = _field_value(classes, item)
         new = old
         reason = None
-        if copy_from is not None:
+        if copy_from is not None and old is None:
             if copy_from.column is not None:
                 found = column_value(things[thing_id], copy_from.column)
             else:
@@ -336,6 +338,49 @@ async def fill_field(
                 },
             )
         )
+    await db.flush()
+
+
+async def start_following(
+    db: AsyncSession, workspace_id: UUID, cls: ThingClass, item: ClassField
+) -> None:
+    """A saved field ``item`` follows a new source from this save: on each Thing
+    it applies to it follows while it is empty or holds the value the source
+    has there; a value of its own the Thing keeps, as if changed by hand
+    (``ThingFieldUnfollowed``). What was changed by hand under an earlier
+    source counts no more."""
+
+    await db.execute(
+        delete(ThingFieldUnfollowed).where(
+            ThingFieldUnfollowed.workspace_id == workspace_id,
+            ThingFieldUnfollowed.field_id == item.id,
+        )
+    )
+    thing_ids = await _things_applied(db, workspace_id, cls)
+    if not thing_ids:
+        return
+    await db.flush()
+    loaded = await state.load(db, workspace_id, thing_ids)
+    things = {
+        thing.id: thing
+        for thing in (
+            await db.execute(
+                select(Thing).where(Thing.workspace_id == workspace_id, Thing.id.in_(thing_ids))
+            )
+        ).scalars()
+    }
+    for thing_id in thing_ids:
+        classes = loaded[thing_id]
+        if classes.field(item.id) is None:
+            continue
+        own = _field_value(classes, item)
+        if own is None:
+            continue
+        source = _source_value(things[thing_id], classes, item)
+        if source is None or source.text != own.text:
+            db.add(
+                ThingFieldUnfollowed(workspace_id=workspace_id, thing_id=thing_id, field_id=item.id)
+            )
     await db.flush()
 
 

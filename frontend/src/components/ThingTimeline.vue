@@ -27,10 +27,12 @@ defineProps<{
 }>()
 const emit = defineEmits<{ delete: [id: string]; edit: [id: string] }>()
 
-// The bin takes the time's place at the row's end, after the row's own
-// controls in Tab order. With a mouse it shows on the row under the pointer
-// or the row keyboard focus is in, and the time comes back as they leave; a touch screen has no hover, so a deletable row shows
-// the bin and no time (the parent offers deleting there in edit mode only).
+// The bin has a place of its own at the row's end, after the time and after
+// the row's own controls in Tab order: nothing lies over it, so all of it is
+// the button. With a mouse it shows on the row under the pointer or the row
+// keyboard focus is in, its place kept while it is out of sight so nothing
+// moves; a touch screen has no hover, so a deletable row shows the bin and
+// no time (the parent offers deleting there in edit mode only).
 const hover = useMediaQuery('(hover: hover)')
 
 // The entries opened to their lines; none is open at first.
@@ -63,7 +65,7 @@ const eventIcons: Record<EventKind, Component> = {
       class="t-timeline__item"
       :class="[
         `t-timeline__item--${event.kind}`,
-        { 't-timeline__item--swap': deletable && hover && !event.changeable },
+        { 't-timeline__item--reveal': deletable && hover && !event.changeable },
       ]"
     >
       <span class="t-timeline__dot">
@@ -224,16 +226,13 @@ const eventIcons: Record<EventKind, Component> = {
   font-size: 11.5px;
   white-space: nowrap;
 }
-/* The time and the bin share one cell at the row's end, the bin at the right
-   edge; the cell is as wide as the wider of the two, so nothing jumps when
-   they swap. */
+/* The time, then the bin in a place of its own at the right edge: nothing
+   lies over the bin, so the pointer and a click anywhere on it are the
+   button's. */
 .t-timeline__end {
-  display: grid;
+  display: flex;
   align-items: center;
-  justify-items: end;
-}
-.t-timeline__end > * {
-  grid-area: 1 / 1;
+  gap: 2px;
 }
 .t-timeline__action {
   display: flex;
@@ -241,11 +240,8 @@ const eventIcons: Record<EventKind, Component> = {
   /* The 28px button's glyph, not its frame, on the card's inset. */
   margin-right: -6px;
 }
-.t-timeline__item--swap .t-timeline__action {
+.t-timeline__item--reveal .t-timeline__action {
   opacity: 0;
-  transition: opacity 120ms ease;
-}
-.t-timeline__item--swap .t-timeline__when {
   transition: opacity 120ms ease;
 }
 /* The bin shows on the row under the pointer, or on the row keyboard focus is
@@ -253,27 +249,17 @@ const eventIcons: Record<EventKind, Component> = {
    on the bin itself it is ringed. While a key has put focus in a row, that
    row's is the only bin shown, whatever row the pointer rests on. A click
    leaves no keyboard focus behind, so the bin goes with the pointer. */
-.t-timeline__item--swap:hover .t-timeline__action,
-.t-timeline__item--swap:has(:focus-visible) .t-timeline__action {
+.t-timeline__item--reveal:hover .t-timeline__action,
+.t-timeline__item--reveal:has(:focus-visible) .t-timeline__action {
   opacity: 1;
 }
-.t-timeline__item--swap:hover .t-timeline__when,
-.t-timeline__item--swap:has(:focus-visible) .t-timeline__when {
-  opacity: 0;
-}
 .t-timeline:has(.t-timeline__item :focus-visible)
-  .t-timeline__item--swap:hover:not(:has(:focus-visible))
+  .t-timeline__item--reveal:hover:not(:has(:focus-visible))
   .t-timeline__action {
   opacity: 0;
 }
-.t-timeline:has(.t-timeline__item :focus-visible)
-  .t-timeline__item--swap:hover:not(:has(:focus-visible))
-  .t-timeline__when {
-  opacity: 1;
-}
 @media (prefers-reduced-motion: reduce) {
-  .t-timeline__item--swap .t-timeline__action,
-  .t-timeline__item--swap .t-timeline__when {
+  .t-timeline__item--reveal .t-timeline__action {
     transition: none;
   }
 }

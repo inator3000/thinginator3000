@@ -41,6 +41,13 @@ const props = withDefaults(
     storedDefault?: string | null
     /** Things carry the class: a new default may fill their empty fields. */
     inUse?: boolean
+    /** The class's other saved fields of this one's type, that a saved field
+     * may copy values from and follow; `followable` if it follows nothing. */
+    sources?: { value: string; label: string; followable: boolean }[]
+    /** Another field of the class follows this one: it follows nothing itself. */
+    followed?: boolean
+    /** The class's name, as a source is named ("Gadget → Price"). */
+    className?: string
   }>(),
   {
     error: '',
@@ -52,6 +59,9 @@ const props = withDefaults(
     readonly: false,
     storedDefault: null,
     inUse: false,
+    sources: () => [],
+    followed: false,
+    className: '',
   },
 )
 const field = defineModel<FieldDraft>('field', { required: true })
@@ -79,6 +89,38 @@ const canFill = computed(
     !!field.value.default.trim() &&
     field.value.default.trim() !== (props.storedDefault ?? ''),
 )
+// A saved value field may take the values of another of its class once, on
+// Save, where a thing leaves it empty, and may follow it from then on.
+const copyable = computed(
+  () =>
+    !props.readonly && !!field.value.id && field.value.type !== 'item' && props.sources.length > 0,
+)
+const sourceOptions = computed(() => props.sources.map(({ value, label }) => ({ value, label })))
+const picked = computed(() =>
+  props.sources.find((source) => source.value === field.value.copyFrom?.field_id),
+)
+const followsPicked = computed(
+  () => !!picked.value && field.value.follows?.field_id === picked.value.value,
+)
+function setCopy(id: string | null) {
+  const source = props.sources.find((item) => item.value === id)
+  const item = field.value
+  // Following what was picked before goes with it; another source stays.
+  if (item.copyFrom && item.follows?.field_id === item.copyFrom.field_id) item.follows = null
+  item.copyFrom = source
+    ? {
+        field_id: source.value,
+        column: null,
+        name: `${props.className.trim() || 'This class'} → ${source.label}`,
+      }
+    : null
+  item.copyValues = !!source
+}
+function setFollow(on: boolean) {
+  const item = field.value
+  if (on && item.copyFrom) item.follows = { ...item.copyFrom }
+  else if (!on && followsPicked.value) item.follows = null
+}
 const defaultPlaceholder = computed(
   () => ({ number: '0', url: 'https://…', text: 'Empty' })[field.value.type as 'text'] ?? '',
 )
@@ -219,7 +261,30 @@ function setType(type: FieldType | null) {
       :label="`Copy values from ${field.copyFrom.name}`"
       description="Each thing starts with the value it has there"
     />
-    <p v-if="field.type !== 'item' && field.follows" class="c-field__follows">
+    <div v-if="copyable" class="c-field__copy">
+      <Field
+        label="Copy values from"
+        optional
+        hint="Once, on Save: things that leave this field empty get the value they have there"
+      >
+        <Select
+          :model-value="field.copyFrom?.field_id ?? null"
+          :options="sourceOptions"
+          clearable
+          placeholder="Nothing"
+          :aria-label="`${field.name.trim() || `Field ${index + 1}`} copy values from`"
+          @update:model-value="setCopy"
+        />
+      </Field>
+      <ToggleField
+        v-if="picked && picked.followable && !followed"
+        :model-value="followsPicked"
+        :label="`Follow ${picked.label}`"
+        description="A change there is written here on each thing where this field is empty or held the same value"
+        @update:model-value="setFollow"
+      />
+    </div>
+    <p v-if="field.type !== 'item' && field.follows && !followsPicked" class="c-field__follows">
       <span>
         Follows <span class="t-strong">{{ field.follows.name }}</span>: a change there is written
         here on each thing, until this field is changed by hand on it.
@@ -317,6 +382,10 @@ function setType(type: FieldType | null) {
 }
 .c-field__required {
   flex: 1 1 220px;
+}
+.c-field__copy {
+  display: grid;
+  gap: 10px;
 }
 .c-field__follows {
   display: flex;

@@ -128,7 +128,8 @@ async def check_sources(
     on the class as this save leaves it (``existing``: its fields now): a
     field the save deletes is no source, a field of the save is the type and
     follows what the save says, and no field both follows and is followed.
-    A field others follow keeps its type (``follow.check_source``)."""
+    A field others follow keeps its type (``follow.check_source``). Values
+    are copied from a field of the class itself (or a built-in field)."""
 
     saved = {spec.id: spec for spec in fields if spec.id is not None}
     removed = {item.id for item in existing} - set(saved)
@@ -149,21 +150,31 @@ async def check_sources(
                 # A copy takes values: from a field that follows another too.
                 following=source is spec.follows,
             )
+        copied = spec.copy_values_from
+        if copied is not None and copied.field_id is not None and copied.field_id not in saved:
+            raise errors.field_source_invalid(spec.name, "a field of another class")
     await follow.check_followers(db, workspace_id, fields, removed)
 
 
 async def fill_fields(
     db: AsyncSession, workspace_id: UUID, cls: ThingClass, written: list[tuple]
 ) -> None:
-    """After a save: copy values into new fields that asked for them, and the
-    default into the empty ones that asked for it (``follow.fill_field``)."""
+    """After a save: copy values into the empty fields that asked for them, and
+    the default into the empty ones that asked for it (``follow.fill_field``);
+    then a saved field that follows a new source from this save keeps
+    following only where it is empty or holds that source's value
+    (``follow.start_following``). ``written``: (field, spec, what it followed
+    before the save, ``None`` for a new field)."""
 
-    for item, spec in written:
+    for item, spec, followed in written:
         fill_default = spec.fill_empty and item.default_value is not None
         if spec.copy_values_from is not None or fill_default:
             await follow.fill_field(
                 db, workspace_id, cls, item, spec.copy_values_from, fill_default
             )
+        source = (item.follows_field_id, item.follows_column)
+        if followed is not None and follow.follows(item) and source != followed:
+            await follow.start_following(db, workspace_id, cls, item)
 
 
 async def flush_name(db: AsyncSession) -> None:
@@ -280,11 +291,13 @@ async def replace_fields(
 
     written = []
     for position, spec in enumerate(fields):
+        followed = None
         if spec.id is None:
             item = ClassField(workspace_id=workspace_id, class_id=cls.id, accepts=[])
             db.add(item)
         else:
             item = existing[spec.id]
+            followed = (item.follows_field_id, item.follows_column)
             if item.field_type == "item" and spec.type.value != "item":
                 await db.execute(
                     delete(ThingSlotOverride).where(
@@ -293,7 +306,7 @@ async def replace_fields(
                     )
                 )
         write_field(item, spec, position)
-        written.append((item, spec))
+        written.append((item, spec, followed))
     await db.flush()
     # The new fields join the class's list (a view, loaded before they were added).
     await db.refresh(cls, ["fields"])

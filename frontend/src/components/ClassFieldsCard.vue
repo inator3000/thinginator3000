@@ -121,6 +121,23 @@ function remove(index: number) {
   }
 }
 
+// What a saved value field may copy values from and follow: the class's
+// other saved fields of its type.
+function sourcesOf(field: FieldDraft) {
+  if (!field.id || field.type === 'item') return []
+  return fields.value.flatMap((other) =>
+    other.id && other.id !== field.id && other.type === field.type
+      ? [
+          {
+            value: other.id,
+            label: other.name.trim() || 'Unnamed field',
+            followable: !other.follows,
+          },
+        ]
+      : [],
+  )
+}
+
 // The copy lands right under its field, its name field focused to rename it.
 function duplicate(index: number) {
   const source = fields.value[index]
@@ -166,6 +183,9 @@ function duplicate(index: number) {
         :readonly="readonly"
         :stored-default="known(field)?.default ?? null"
         :in-use="inUse"
+        :sources="sourcesOf(field)"
+        :followed="fields.some((other) => !!field.id && other.follows?.field_id === field.id)"
+        :class-name="className"
         v-bind="reorder.item(index)"
         data-field-row
         @menu="(key) => onMenu(index, key)"
