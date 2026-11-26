@@ -17,27 +17,19 @@ import {
 import { isApiError } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ClassConflictChoice, ClassImported, ClassImportPreview } from '../api/contracts'
-import {
-  CLASS_FILE_ACCEPT,
-  type ClassFileFormat,
-  importProblem,
-  readClassFile,
-} from '../lib/classFile'
+import { CLASS_FILE_ACCEPT, importProblem, readClassFile } from '../lib/classFile'
 import { loadDataFormat } from '../lib/dataFormat'
 import DashboardJsonField from './dashboard/DashboardJsonField.vue'
 
-// Classes → Import: a classes file (YAML or JSON, from a file or pasted),
+// Classes → Import: a classes file (YAML, from a file or pasted),
 // then the server's preview: the classes it adds, and each class whose key
 // the workspace has, to Replace, Keep both (under a free name) or Skip.
 // Import saves it all in one go, or nothing when the server refuses a part.
 const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{ imported: [result: ClassImported] }>()
 
-const FORMAT_NAME = { yaml: 'YAML', json: 'JSON' }
-const PLACEHOLDER = {
-  yaml: 'kind: classes\nversion: 1\nclasses:\n  - name: Server\n    fields:\n      - name: CPU\n        type: text',
-  json: '{ "kind": "classes", "version": 1, "classes": [ … ] }',
-}
+const PLACEHOLDER =
+  'kind: classes\nversion: 1\nclasses:\n  - name: Server\n    fields:\n      - name: CPU\n        type: text'
 const CHOICES: { value: ClassConflictChoice; label: string }[] = [
   { value: 'replace', label: 'Replace' },
   { value: 'keep_both', label: 'Keep both' },
@@ -46,7 +38,6 @@ const CHOICES: { value: ClassConflictChoice; label: string }[] = [
 
 const codec = shallowRef<Awaited<ReturnType<typeof loadDataFormat>> | null>(null)
 const text = ref('')
-const format = ref<ClassFileFormat>('yaml')
 const loading = ref(false)
 const busy = ref(false)
 const failure = ref('')
@@ -59,14 +50,14 @@ const choices = ref<Record<string, ClassConflictChoice>>({})
 const builtinOrder = ref(true)
 
 const read = computed(() =>
-  codec.value ? readClassFile(codec.value, text.value, format.value) : { problem: '' },
+  codec.value ? readClassFile(codec.value, text.value) : { problem: '' },
 )
 const readProblem = computed(() => ('problem' in read.value ? read.value.problem : ''))
 
 const title = computed(() => (preview.value ? 'Import classes: preview' : 'Import classes'))
 const subtitle = computed(() => {
   const shown = preview.value
-  if (!shown) return 'A .classes.yaml or .json file, or pasted: the classes’ fields, no things'
+  if (!shown) return 'A .classes.yaml file, or pasted: the classes’ fields, no things'
   const made = shown.create.length
   const clash = shown.conflicts.length
   return [
@@ -86,7 +77,6 @@ watch(show, (shown) => void (shown && open()), { immediate: true })
 
 async function open() {
   text.value = ''
-  format.value = 'yaml'
   failure.value = ''
   failureLine.value = undefined
   preview.value = null
@@ -108,23 +98,12 @@ watch(text, () => {
   failureLine.value = undefined
 })
 
-function switchFormat(next: ClassFileFormat) {
-  if (!codec.value || next === format.value) return
-  const converted = codec.value.convertData(text.value, format.value, next)
-  if (!('text' in converted)) return
-  text.value = converted.text
-  format.value = next
-}
-
 async function readFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
   if (!file || !codec.value) return
-  const raw = await file.text()
-  const json = codec.value.parseData(raw, 'json')
-  format.value = 'value' in json || /\.json$/i.test(file.name) ? 'json' : 'yaml'
-  text.value = raw
+  text.value = await file.text()
 }
 
 function refusal(error: unknown, fallback: string) {
@@ -209,12 +188,11 @@ function things(count: number) {
     <FormStack v-else-if="!preview">
       <DashboardJsonField
         v-model="text"
-        :label="`Classes as ${FORMAT_NAME[format]}`"
+        label="Classes as YAML"
         hint="kind: classes · version: 1"
-        :placeholder="PLACEHOLDER[format]"
-        :language="format"
-        :switchable="!readProblem"
-        @update:language="switchFormat"
+        :placeholder="PLACEHOLDER"
+        language="yaml"
+        fixed
       >
         <template #tools>
           <input

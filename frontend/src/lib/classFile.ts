@@ -1,35 +1,27 @@
 // Classes → Export and Import as a file (`kind: classes`, `version: 1`):
-// written and read as YAML or JSON by the kit's data-format (loaded with the
-// action, never with the page), sent to the server as JSON.
+// written and read as YAML by the kit's data-format (loaded with the action,
+// never with the page), sent to the server as JSON.
 import { isApiError } from '@inator/ui-kit/api'
 import type { ClassFile } from '../api/contracts'
 import type { loadDataFormat } from './dataFormat'
 
-export type ClassFileFormat = 'yaml' | 'json'
 type DataFormat = Awaited<ReturnType<typeof loadDataFormat>>
 
 const CLASS_FILE_KIND = 'classes'
 const CLASS_FILE_VERSION = 1
-export const CLASS_FILE_MIME: Record<ClassFileFormat, string> = {
-  yaml: 'application/yaml',
-  json: 'application/json',
-}
+export const CLASS_FILE_MIME = 'application/yaml'
 export const CLASS_FILE_ACCEPT =
-  '.yaml,.yml,.json,application/yaml,application/x-yaml,text/yaml,text/x-yaml,application/json,text/plain'
+  '.yaml,.yml,application/yaml,application/x-yaml,text/yaml,text/x-yaml,text/plain'
 
 /** `<name>.classes.yaml`: one class's key, or `classes` for several. */
-export function classFileName(file: Pick<ClassFile, 'classes'>, format: ClassFileFormat): string {
+export function classFileName(file: Pick<ClassFile, 'classes'>): string {
   const [only] = file.classes
   const stem = file.classes.length === 1 && only ? only.key : 'classes'
-  return `${stem}.classes.${format}`
+  return `${stem}.classes.yaml`
 }
 
-export function writeClassFile(
-  codec: Pick<DataFormat, 'stringifyData'>,
-  file: ClassFile,
-  format: ClassFileFormat,
-): string {
-  return codec.stringifyData(file, format)
+export function writeClassFile(codec: Pick<DataFormat, 'stringifyData'>, file: ClassFile): string {
+  return codec.stringifyData(file, 'yaml')
 }
 
 export type ClassFileRead = { value: unknown } | { problem: string; line?: number }
@@ -39,12 +31,8 @@ export type ClassFileRead = { value: unknown } | { problem: string; line?: numbe
  * asked: text that does not read, or a file of another kind or version
  * (named, as the server would; the server checks the rest).
  */
-export function readClassFile(
-  codec: Pick<DataFormat, 'parseData'>,
-  text: string,
-  format: ClassFileFormat,
-): ClassFileRead {
-  const parsed = codec.parseData(text, format)
+export function readClassFile(codec: Pick<DataFormat, 'parseData'>, text: string): ClassFileRead {
+  const parsed = codec.parseData(text, 'yaml')
   if (!('value' in parsed)) return { problem: parsed.problem, line: parsed.line }
   const value = parsed.value
   if (!value || typeof value !== 'object' || Array.isArray(value))

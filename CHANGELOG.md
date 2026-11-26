@@ -542,7 +542,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   their own, with their values.
 - **Classes as a file.** Classes → Export writes all custom classes, or the
   ones picked with Select classes… (with every class they refer to), as a
-  `.classes.yaml` or `.json` file: names, fields in order with their
+  `.classes.yaml` file (YAML only): names, fields in order with their
   settings, defaults and what they follow, by key; no Things, no values, no
   ids, and the built-in classes' field order only when asked. Import takes
   such a file (chosen or pasted), previews what it adds and which classes

@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ActionMenu,
+  type ActionMenuItem,
   type ActionMenuOption,
   Button,
   Card,
@@ -35,12 +36,7 @@ import { api } from '../../api/client'
 import type { BuiltinClass, ClassImported, ThingClass } from '../../api/contracts'
 import ClassImportDialog from '../../components/ClassImportDialog.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
-import {
-  CLASS_FILE_MIME,
-  type ClassFileFormat,
-  classFileName,
-  writeClassFile,
-} from '../../lib/classFile'
+import { CLASS_FILE_MIME, classFileName, writeClassFile } from '../../lib/classFile'
 import { classSummary, matchesWords, searchWords } from '../../lib/classes'
 import { loadDataFormat } from '../../lib/dataFormat'
 import { useSettingsStore } from '../../stores/settings'
@@ -98,8 +94,8 @@ async function load() {
 }
 
 // Export: all custom classes, or the ones picked (Select classes…), each
-// with the classes it refers to; as YAML or JSON, and with the order the
-// workspace gave the built-in classes' fields when it gave one.
+// with the classes it refers to; as a YAML file, with the order the
+// workspace gave the built-in classes' fields when it gave one and it is asked.
 const toast = useToast()
 const phone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const sel = useRowSelection(shownClasses, shownClasses)
@@ -111,23 +107,16 @@ const importing = ref(false)
 const builtinOrdered = computed(() => builtins.value.some((cls) => cls.updated_at !== null))
 const pickedCount = computed(() => (selecting.value ? sel.pickedItems.value.length : 0))
 
-const FORMATS: { key: ClassFileFormat; label: string }[] = [
-  { key: 'yaml', label: 'YAML file' },
-  { key: 'json', label: 'JSON file' },
-]
 function exportOptions(picked: boolean): ActionMenuOption[] {
   const scope = picked
     ? `${pickedCount.value} selected`
     : `All ${classes.value.length} ${classes.value.length === 1 ? 'class' : 'classes'}`
-  const options: ActionMenuOption[] = [
-    { type: 'group', key: 'scope', label: scope, children: [...FORMATS] },
-  ]
+  const files: ActionMenuItem[] = [{ key: 'yaml', label: 'YAML file' }]
   if (builtinOrdered.value)
-    options.push({
-      key: 'builtin',
-      label: 'With built-in field order',
-      children: FORMATS.map((one) => ({ key: `builtin-${one.key}`, label: one.label })),
-    })
+    files.push({ key: 'builtin', label: 'YAML file with built-in field order' })
+  const options: ActionMenuOption[] = [
+    { type: 'group', key: 'scope', label: scope, children: files },
+  ]
   if (!picked)
     options.push(
       { type: 'divider', key: 'line' },
@@ -143,12 +132,10 @@ function exportPick(key: string | number) {
     if (!selecting.value) toggleSelecting()
     return
   }
-  const name = String(key)
-  const format: ClassFileFormat = name.endsWith('json') ? 'json' : 'yaml'
-  void exportFile(format, name.startsWith('builtin-'))
+  void exportFile(key === 'builtin')
 }
 
-async function exportFile(format: ClassFileFormat, builtinOrder: boolean) {
+async function exportFile(builtinOrder: boolean) {
   const picked = selecting.value ? sel.pickedItems.value : []
   exporting.value = true
   try {
@@ -160,8 +147,8 @@ async function exportFile(format: ClassFileFormat, builtinOrder: boolean) {
       loadDataFormat(),
     ])
     downloadBlob(
-      new Blob([writeClassFile(codec, file, format)], { type: CLASS_FILE_MIME[format] }),
-      classFileName(file, format),
+      new Blob([writeClassFile(codec, file)], { type: CLASS_FILE_MIME }),
+      classFileName(file),
     )
     const chosen = new Set(picked.map((cls) => cls.name))
     const added = picked.length ? file.classes.filter((cls) => !chosen.has(cls.name)) : []

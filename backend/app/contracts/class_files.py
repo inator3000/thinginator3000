@@ -4,8 +4,8 @@ Schema only (classes, their fields in order, field settings, defaults and
 what a field follows), never Things or their values, and never an id: a class
 is named by its key (``ref_key`` of its name, as the search names it), a field
 by its class's key and its own (``server.cpu``), a built-in field by its
-section (``purchase.price``). The browser writes it as YAML or JSON; the
-server reads JSON (the browser converts YAML).
+section (``purchase.price``). The browser writes and reads it as YAML; the
+server takes and returns it as JSON (the browser converts).
 
 ``kind: classes`` and ``version: 1`` come first: a later format raises the
 version, and a server that does not read it says so instead of guessing.

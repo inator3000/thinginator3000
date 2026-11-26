@@ -7,13 +7,15 @@ import { Button, Loading, SegmentedPicker } from '@inator/ui-kit/v2'
 // loaded only when a dialog shows it, with the YAML ⇄ JSON switch, Format
 // and what the dialog adds (a file to read) above it. The dialog converts
 // the text when the switch moves (`update:language`); the switch is off
-// while the text does not read (`switchable`).
+// while the text does not read (`switchable`). A `fixed` field has its one
+// language and no switch (a classes file is YAML only).
 defineProps<{
   label: string
   hint: string
   placeholder?: string
   language: 'yaml' | 'json'
-  switchable: boolean
+  switchable?: boolean
+  fixed?: boolean
 }>()
 const emit = defineEmits<{ 'update:language': [language: 'yaml' | 'json'] }>()
 const text = defineModel<string>({ required: true })
@@ -47,6 +49,7 @@ function pick(value: string | number | null) {
       <span class="t-json__actions">
         <slot name="tools" />
         <SegmentedPicker
+          v-if="!fixed"
           :model-value="language"
           :options="FORMATS"
           size="small"
