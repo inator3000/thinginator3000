@@ -219,6 +219,9 @@ function freeName(base: string) {
   }
 }
 
+// The fields a template's text may hold, as written in it.
+const HELP_FIELDS = ['{code}', '{name}', '{place}', '{class}', '{bought}', '{field:Name}']
+
 const yamlOf = (definition: unknown) =>
   codec.value?.stringifyData(inWrittenOrder(definition), 'yaml') ?? ''
 
@@ -461,8 +464,9 @@ const subtitle = computed(() => {
         <p class="t-template-edit__help">
           Items: <code>qrcode</code> (x, y, size), <code>text</code> (x, y, width, font, lines,
           align, valign, bold, mono, shrink), <code>line</code>, <code>rect</code>. Fields:
-          <code>{ code}</code> <code>{ name}</code> <code>{ place}</code> <code>{ class}</code>
-          <code>{ bought}</code> <code>{ field:Name}</code>. Comments (#) are not kept.
+          <template v-for="(one, at) in HELP_FIELDS" :key="one"
+            >{{ at ? ' ' : '' }}<code>{{ one }}</code></template
+          >. Comments (#) are not kept.
         </p>
         <InlineNotice v-if="failure" tone="error" role="alert" :message="failure" />
       </div>
