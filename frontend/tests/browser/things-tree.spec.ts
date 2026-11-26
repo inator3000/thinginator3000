@@ -320,6 +320,45 @@ describe('the Tree view', () => {
     expect(item('hulk')).toBeTruthy()
   })
 
+  it("the head's All places and Open all are ghost triggers like the list switcher: no frame at rest, All places pressed still filled", async () => {
+    await page.viewport(1280, 800)
+    api.listChildren.mockImplementation(async ({ parent_id }: { parent_id: string[] }) => ({
+      parents: parent_id.map((id, n) => ({
+        parent_id: id,
+        items: [thing(50 + n, `part ${n}`, [home, office, rack])],
+        total: 1,
+        next_cursor: null,
+        has_more: false,
+      })),
+    }))
+    await open()
+    const head = document.querySelector<HTMLElement>('.t-results__head')!
+    const transparent = (colour: string) => /^rgba\(.*,\s*0\)$|^transparent$/.test(colour)
+    for (const selector of ['.t-all-places', '.t-open-all', '.ik-action-menu__trigger']) {
+      const button = head.querySelector<HTMLElement>(selector)!
+      expect(button, selector).not.toBeNull()
+      expect(
+        button.classList.contains('ik-button--ghost'),
+        `${selector}: ${button.className}`,
+      ).toBe(true)
+      const style = getComputedStyle(button)
+      expect(transparent(style.borderTopColor), `${selector}: frame ${style.borderTopColor}`).toBe(
+        true,
+      )
+      expect(transparent(style.backgroundColor), `${selector}: fill ${style.backgroundColor}`).toBe(
+        true,
+      )
+    }
+    const toggle = head.querySelector<HTMLButtonElement>('.t-all-places')!
+    toggle.click()
+    await settle()
+    expect(toggle.getAttribute('aria-pressed')).toBe('true')
+    expect(
+      transparent(getComputedStyle(toggle).backgroundColor),
+      'pressed All places has no fill',
+    ).toBe(false)
+  })
+
   for (const [width, height] of [
     [1280, 800],
     [390, 844],
