@@ -358,6 +358,29 @@ describe('Import, step 2: Review', () => {
     expect(optionOf('What to do with  mine ', 'replace')?.disabled).toBe(false)
   })
 
+  it('turns a Replace into Add when its scope moves onto a page another one replaces', async () => {
+    await openImport([HOME, page('ms', 'Mine', 'shared'), MINE])
+    api.dashboardsDefinition.mockResolvedValue({
+      pages: [...HELD.pages, { id: 'ms', name: 'Mine', scope: 'shared', cards: [] }],
+    })
+    const file = {
+      pages: [
+        { name: 'Mine', scope: 'personal', cards: [] },
+        { name: ' mine ', scope: 'shared', cards: [] },
+      ],
+    }
+    await write(JSON.stringify(file))
+    await review('Review 2 pages')
+    expect(rows().map((row) => row.split(' · ')[0])).toEqual([
+      'Mine Replaces yours 0 cards',
+      'mine Replaces yours 0 cards',
+    ])
+    // The second onto the page the first replaces: added instead.
+    await choose('Who sees  mine ', 'personal')
+    expect(rows()[1]).toMatch(/^mine New page/)
+    expect(optionOf('What to do with  mine ', 'replace')?.disabled).toBe(true)
+  })
+
   it('imports nothing while every page is skipped, and Back keeps the text', async () => {
     await openImport([HOME])
     await write(LAB_YAML)
