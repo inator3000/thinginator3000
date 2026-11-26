@@ -1,5 +1,5 @@
 // The Things Filters panel's keys beyond Class, Status, Tag and the places
-// (ThingsView): Incomplete, Has photo, Maintenance and the From/To ranges,
+// (ThingsView): Incomplete, Photo, Maintenance and the From/To ranges,
 // each read from the query's own top-level terms and written back as one
 // term, so the panel and the search field say the same (docs/thing-query.md).
 // Apart from thingQuery so that only the Things page loads it.
@@ -22,6 +22,33 @@ export function queryFlag(text: string, key: string, value: string): boolean {
 export function withQueryFlag(text: string, key: string, value: string, on: boolean): string {
   const out = withoutTerms(text, flagTerms(text, key, value))
   return on ? [out, `${key}:${value}`].filter(Boolean).join(' ') : out
+}
+
+/** What the Photo filter shows: '' any, `has:photo` with one, `-has:photo` without. */
+export type PhotoShown = '' | 'with' | 'without'
+
+/** The top-level `-has:photo` terms (`-` right before it, not `--`). */
+function withoutPhotoTerms(text: string): KeyTerm[] {
+  return topTerms(text, 'has', true).filter(
+    (term) => term.op === ':' && term.raw.toLowerCase() === 'photo',
+  )
+}
+
+/** With for a top-level `has:photo`, Without for a `-has:photo`; Any for
+ * neither, and for both (no one of the three says that). */
+export function queryPhoto(text: string): PhotoShown {
+  const withPhoto = queryFlag(text, 'has', 'photo')
+  const without = withoutPhotoTerms(text).length > 0
+  if (withPhoto === without) return ''
+  return withPhoto ? 'with' : 'without'
+}
+
+/** The query with its top-level `has:photo` and `-has:photo` terms replaced
+ * by the one `shown` says, at the end; none for Any. */
+export function withQueryPhoto(text: string, shown: PhotoShown): string {
+  const out = withoutTerms(text, [...flagTerms(text, 'has', 'photo'), ...withoutPhotoTerms(text)])
+  const term = shown === 'with' ? 'has:photo' : shown === 'without' ? '-has:photo' : ''
+  return [out, term].filter(Boolean).join(' ')
 }
 
 /** What the Maintenance filter shows: `maintenance:*` planned, `:due`, `:overdue`, `!maintenance` none. */

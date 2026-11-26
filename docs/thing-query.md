@@ -403,11 +403,16 @@ a chip under the toolbar, and its × takes the term out.
 
 The Filters panel has the other keys worth a control the same way, each
 its query's own top-level term, so the panel and the field read the same
-both ways (a change of either shows in the other):
+both ways (a change of either shows in the other). On a desktop it is two
+columns, the keyboard down the first, then the second: Class, Status,
+Places, Place, Tag, Incomplete and Photo; then Price, the four dates and
+Maintenance. A phone's sheet is one column in that order. A window too
+short for the panel scrolls it inside.
 
 | Control | Shows and writes |
 | --- | --- |
-| Only: Incomplete, Has photo | `is:incomplete`, `has:photo` (beside `is:place` and `has:children`, which stay) |
+| Only: Incomplete | `is:incomplete` (beside `is:place`, which stays) |
+| Photo: Any, With, Without | none, `has:photo`, `-has:photo` (beside `has:children`, which stays); both terms at once, or `has:photo\|children`, show Any |
 | Maintenance | Any, Planned `maintenance:*`, Due in 30 days `maintenance:due`, Overdue `maintenance:overdue`, None planned `!maintenance` |
 | Price From/To | `price:100..500`, `price>=100`, `price<=500` (one term) |
 | Bought, Warranty, Added, Changed From/To | `bought:2025-03-01..2025-04-30`, `bought:2025-03-01` (one day), `bought>=2025-03-01`, `bought<=2025-04-30` |
