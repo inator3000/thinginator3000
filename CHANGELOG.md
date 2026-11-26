@@ -256,7 +256,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   and warranty (its row reads "N days left", amber when it ends soon (30 days
   before its end unless the workspace says otherwise), "expired N
   days ago" once over, and "until <day>" under it), notes and tags, photos,
-  documents and history. ⋮ → Duplicate makes a copy beside it, «<name> (copy)»,
+  documents and history. ⋮ → Add class is there in edit mode and out of it.
+  ⋮ → Duplicate makes a copy beside it, «<name> (copy)»,
   with the next label number and everything recorded about it (details, purchase
   and warranty, notes, tags, classes and their values), but not its photos,
   documents, maintenance, what is inside, its slot or its history. Move of a
@@ -539,7 +540,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   field empty ("Fill empty things too"). Duplicate field (the field's ⋮)
   puts a copy under it that follows it: a change of the source on a Thing is
   written into the copy there, until the copy is changed by hand on that
-  Thing; "Copy values" starts it with each Thing's value. Through the API a
+  Thing; "Copy values" starts it with each Thing's value. A saved field can
+  take another field of its class's values too ("Copy values from"): once,
+  on Save, into the Things that leave it empty, and, with "Follow", from
+  then on where it is empty or held the same value. Through the API a
   field may also follow a built-in field such as Price. Every value written this way is in the
   Thing's history, saying why. A source removed leaves its followers on
   their own, with their values.
@@ -702,8 +706,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   with an optional cost and notes and no plan, so the Maintenance page, the
   costs and the digest count it; opened, a done entry offers Edit and Delete,
   which change it as maintenance.
-  Edits (field edits, and the entries of photos and documents) show in edit
-  mode only and are counted outside it; the fields one Save changed are one entry, «Edited 3 fields», that
+  Edits (field edits, the entries of photos and documents, and a class or
+  built-in class added or taken off or its fields removed; a class deleted
+  from the workspace is not one) show in edit mode only and are counted
+  outside it. With a mouse an entry's bin has a place of its own after its
+  time, shown on the row under the pointer or keyboard focus; the fields one Save changed are one entry, «Edited 3 fields», that
   opens to a line per field («Set maker: DELONGHI», «Cleared maker (was
   DELONGHI)»). Entries written by one save share `save_id` on
   `GET /things/{id}/events` (migration `0015_event_saves`; older entries have
@@ -908,10 +915,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 - **API tokens** are created without the account's password (an account
   that signs in through OIDC has none); the new token's quick start is a
   request that works as shown, `curl -H "X-API-Token: …"
-  <origin>/api/tokens/whoami`. A token's details say when it expires and
-  when it was last used as the date and time with the zone and how far it
-  is: "expires … (in 29 days)", "last used … (2 hours ago)"; an expired
-  one "expired … (10 days ago)" (UI kit 2.13.0).
+  <origin>/api/tokens/whoami`. The list's Expires column says how far off
+  each expiry is ("in 5 days", a warning within a week; "expired"; "never"),
+  a chip by the name on a phone. A token's details say when it expires and
+  when it was last used as the date and time (no zone: dates are in the
+  reader's one zone) and how far it is: "expires … (in 29 days)", "last used
+  … (2 hours ago)"; an expired one "expired … (10 days ago)" (UI kit 2.26.0).
 
 ### Running it yourself
 
@@ -1132,7 +1141,9 @@ token alone with its account (`username`), `via`, `token_name`,
   `class.field_default_invalid` unless the field takes it; `fill_empty`
   writes it into the Things left empty), `follows` (`{field_id}` or
   `{column}`: of the field's type, following nothing itself, else 422
-  `class.field_source_invalid`) and, for a new field, `copy_values_from`;
+  `class.field_source_invalid`) and `copy_values_from` (a field of the same
+  class, else that 422 with `a field of another class`; it fills only the
+  Things that leave the field empty);
   `PUT /workspaces/{id}/default-classes` (`{class_ids}`, owners and
   editors; 422 `settings.default_class_not_found`), read as
   `default_classes` in `/settings` and the workspace, used by `POST
