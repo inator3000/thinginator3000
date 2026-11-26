@@ -218,6 +218,12 @@ image's small launcher as root with only `CHOWN`, `DAC_OVERRIDE`, `SETUID` and
 symlinks, nested mounts, hard links and special files, then drops to
 `10001:10001` with no capabilities and no-new-privileges before it starts the
 API. The migration commands skip the handoff. No `chown` by hand is needed.
+Thinginator itself never puts a hard link there: a split or a duplicate
+copies the bytes of each photo and document. A store an earlier build left
+with links (a split before 2026-11-26) stops the start with
+`UnsafeRuntimeStorage: thing-files contains a hard-linked file`;
+`find thing-files -type f -links +1` lists them, and copying each over
+itself (`cp -p "$f" "$f.tmp" && mv "$f.tmp" "$f"`) breaks the link.
 Uploads larger than 1 MiB spool to `thing-files/.multipart-spool` instead of
 the 64 MiB memory-backed `/tmp`.
 

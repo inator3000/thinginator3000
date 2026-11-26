@@ -1,7 +1,7 @@
 """A new Thing's copies of another's files (a split's, a duplicate's).
 
-Each copy is a file of its own (``FileStore.copy``: a hard link on disk, else
-the bytes), under its own id, so removing either Thing's file later leaves the
+Each copy is a file of its own (``FileStore.copy``: the bytes, never a hard
+link), under its own id, so removing either Thing's file later leaves the
 other's. The copies keep the source's positions: the same order, the same cover.
 """
 

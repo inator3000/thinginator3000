@@ -964,7 +964,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   against the database (README «Checking the files against the database»):
   files no row names, rows whose file is missing, stale leftovers; `--delete`
   removes only old orphans. A file whose database commit lost its answer is
-  kept for that check rather than removed.
+  kept for that check rather than removed. A split's or a duplicate's copy
+  of a photo or document is a file of its own (its bytes, never a hard link,
+  which the API's start refuses; README «Storage» for a store an earlier build
+  left with links).
 - **A Thinginator export** is untrusted like any other: same limits, every
   value clamped, photos decoded again, a newer format refused
   (`import.unsupported_version`).

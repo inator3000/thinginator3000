@@ -27,46 +27,33 @@ class DiskFileStore(file_storage.DiskFileStore[Variant]):
         super().__init__(root, guard, variants=Variant)
 
     def copy(self, workspace_id: UUID, source_id: UUID, target_id: UUID) -> bool:
-        """A hard link per variant, where the disk allows one, else a copy of
-        the bytes. A link is a file of its own as far as the store goes: an
-        object is never rewritten in place (``write`` replaces it with a new
-        one), and removing one name leaves the other. A symlink in the
-        source's place is linked as itself, so reading it is still refused."""
+        """A copy of the bytes per variant under ``target_id``, written like
+        any stored object (a temporary file beside it, fsynced, then renamed
+        into place, 0600). Never a hard link: backend-kit's runtime launcher
+        refuses to start on a store holding a file with more than one name.
+        A variant that was never made (a document's thumbnail, a preview no
+        public link asked for yet) is skipped; a symlink in the source's
+        place is never followed (``OSError``). Returns ``False``, keeping
+        nothing, when the source's original is not there."""
 
         if not os.path.lexists(self.path(workspace_id, source_id, Variant.ORIGINAL)):
             return False
         done: list[Variant] = []
         try:
             for variant in self.variants:
-                source = self.path(workspace_id, source_id, variant)
-                target = self.path(workspace_id, target_id, variant)
-                try:
-                    os.link(source, target, follow_symlinks=False)
-                except FileNotFoundError:
-                    # This variant was never made (a document's thumbnail, a
-                    # preview no public link asked for yet).
+                data = self.read(workspace_id, source_id, variant)
+                if data is None:
                     continue
-                except OSError:
-                    data = self.read(workspace_id, source_id, variant)
-                    if data is None:
-                        continue
-                    self.check_free_space()
-                    self._write_atomic(target, data)
+                self.check_free_space()
+                self._write_atomic(self.path(workspace_id, target_id, variant), data)
                 done.append(variant)
-            directory = os.open(
-                self.path(workspace_id, target_id, Variant.ORIGINAL).parent, os.O_RDONLY
-            )
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
         except BaseException:
             for variant in done:
                 with contextlib.suppress(OSError):
                     self.path(workspace_id, target_id, variant).unlink(missing_ok=True)
             raise
         if Variant.ORIGINAL not in done:
-            # Gone between the look and the link: nothing of it is kept.
+            # Gone between the look and the copy: nothing of it is kept.
             for variant in done:
                 self._unlink(self.path(workspace_id, target_id, variant))
             return False
