@@ -306,9 +306,15 @@ it('a saved search with an empty search, opened and its columns changed, is a Cu
   expect(localStorage.getItem(STORE)).toBe(OWN)
 })
 
+/** The view switcher's segments (Tree, Cards, Table): its radiogroup is named for them, apart
+ * from the Filters panel's (Photo). */
+const viewRadios = () =>
+  [...document.querySelectorAll<HTMLElement>('[role="radiogroup"]')]
+    .filter((group) => /cards/u.test(group.getAttribute('aria-label') ?? ''))
+    .flatMap((group) => [...group.querySelectorAll<HTMLElement>('[role="radio"]')])
 /** The Tree / Cards / Table segment named `name`. */
 async function pickView(name: string) {
-  const segment = [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+  const segment = viewRadios().find(
     (node) => node.getAttribute('aria-label') === name || node.textContent?.trim() === name,
   )
   expect(segment, name).toBeDefined()
@@ -316,9 +322,9 @@ async function pickView(name: string) {
   await settle()
 }
 const viewShown = () =>
-  [...document.querySelectorAll<HTMLElement>('[role="radio"][aria-checked="true"]')].map(
-    (node) => node.getAttribute('aria-label') ?? node.textContent?.trim(),
-  )
+  viewRadios()
+    .filter((node) => node.getAttribute('aria-checked') === 'true')
+    .map((node) => node.getAttribute('aria-label') ?? node.textContent?.trim())
 
 for (const [way, leave] of ways) {
   it(`a saved search shows its own view; left by ${way}, the Things page's comes back, still remembered`, async () => {
