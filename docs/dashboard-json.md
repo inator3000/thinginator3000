@@ -1,9 +1,10 @@
 # Dashboard pages as text: YAML or JSON
 
-In Customize, the open page's ⋮ has **Edit as text**, **Export** and
-**Export as JSON** for that page, then **Edit all pages as text**, **Export
-all pages** and **Export all pages as JSON** for all of them; **Add page**
-has **Import YAML or JSON…**, which takes either file in either format. A
+In Customize, the open page's ⋮ has **Edit as text** and **Export** for
+that page, then **Edit all pages as text** and **Export all pages** for all
+of them; **Add page** has **Import YAML or JSON…**, which takes either file
+in either format. Export writes YAML only; a JSON file, such as an older
+`.dashboard.json` export, still imports, since YAML reads JSON. A
 page is its name and its cards, and all pages are a list of pages (below,
 [All pages in one file](#all-pages-in-one-file)). The file has no
 `version`.
@@ -42,9 +43,9 @@ to rewrite: a key given twice, a number past 2^53 or written another way
 (`1.50`), an escape written another way. In YAML it writes the page anew,
 the caret on its line, and leaves text with a comment as it is.
 
-- **Export** downloads `<page name>.dashboard.yaml`; **Export as JSON**
-  `<page name>.dashboard.json`, as before. Any member who sees the page may
-  export it, viewers too.
+- **Export** downloads `<page name>.dashboard.yaml`. Any member who sees
+  the page may export it, viewers too. For JSON, open **Edit as text** and
+  flip the switch to JSON.
 
 - **Edit as text** shows the page. **Save** replaces the page's
   name and all of its cards in one step. A card left out of the text is
@@ -158,8 +159,7 @@ and in JSON:
 
 ## All pages in one file
 
-**Export all pages** downloads `<workspace>.dashboard.yaml` (**Export all
-pages as JSON**: `<workspace>.dashboard.json`): every page the member sees,
+**Export all pages** downloads `<workspace>.dashboard.yaml`: every page the member sees,
 the shared ones in their order and then their own, each with its `scope`
 (`shared` or `personal`) and as a page's file has it:
 

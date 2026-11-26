@@ -341,7 +341,7 @@ export const api = {
   /** The dashboard opened last, opened first next time. */
   rememberDashboard: (id: string) =>
     request<void>('/dashboards/last', { method: 'PUT', json: { id } }),
-  /** A dashboard as JSON: its name and cards, as Export writes them. */
+  /** A dashboard's definition: its name and cards, as Export writes them in YAML. */
   dashboardDefinition: (dashboardId: string) =>
     request<DashboardDefinition>(path`/dashboards/${dashboardId}/definition`),
   /** The same, as Edit as text reads it for its Save. */

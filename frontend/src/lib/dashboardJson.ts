@@ -194,11 +194,11 @@ export function exported(definition: DashboardsDefinition) {
 }
 
 /**
- * "Garage & tools" → "Garage & tools.dashboard.yaml" (or `.json`); what a
- * file name may not hold, a dash.
+ * "Garage & tools" → "Garage & tools.dashboard.yaml"; what a file name may
+ * not hold, a dash.
  */
-export function fileName(name: string, format: 'yaml' | 'json' = 'yaml') {
+export function fileName(name: string) {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it removes
   const safe = name.replace(/[\u0000-\u001f/\\:*?"<>|]+/g, '-').trim()
-  return `${safe || 'dashboard'}.dashboard.${format}`
+  return `${safe || 'dashboard'}.dashboard.yaml`
 }

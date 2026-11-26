@@ -380,10 +380,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   object and array from the gutter and lays pasted JSON out with Format.
 - **Dashboard pages as YAML.** Edit JSON is now **Edit as text** (and Edit
   all pages as text): the page opens in YAML, and a YAML | JSON switch
-  writes the same page in the other format. **Export** downloads
-  `<page>.dashboard.yaml` (**Export as JSON** the `.json` as before; the
-  same for all pages), and **Import YAML or JSON…** reads either, so older
-  `.dashboard.json` exports and pasted JSON keep working. The server and
+  writes the same page in the other format. **Export** and **Export all
+  pages** download `<page>.dashboard.yaml` (or `<workspace>.dashboard.yaml`)
+  and nothing else: the menu no longer has Export as JSON or Export all
+  pages as JSON (Edit as text's switch still shows the JSON). **Import YAML
+  or JSON…** reads either, so older `.dashboard.json` exports and pasted
+  JSON keep working. The server and
   the API still take JSON; the browser reads the text. Unquoted, only what
   JSON writes is a number, `true`, `false` or `null`: `no`, `on` and `1.10`
   stay text. Comments are not kept after Save (the editor says so), and a

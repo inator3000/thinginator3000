@@ -23,7 +23,7 @@ import DashboardJsonDialog from './DashboardJsonDialog.vue'
 // except in Customize, where it carries Add page (a + right after the tabs,
 // as a browser's new-tab button: shared, for owners and editors, or just for
 // me, for anyone, or imported from YAML or JSON), the open page's Rename,
-// Make shared, Edit as text, Export (YAML, or as JSON) and Delete (its ⋮, at
+// Make shared, Edit as text, Export (YAML) and Delete (its ⋮, at
 // the row's right end however few the tabs; Export for anyone who sees it,
 // the rest for who may change it), then Edit all pages as text and Export
 // all pages (anyone: a viewer edits their own pages there), and tabs dragged
@@ -74,16 +74,12 @@ const ALL_OPTIONS: ActionMenuOption[] = [
   { type: 'divider', key: 'before-all' },
   { label: 'Edit all pages as text', key: 'json-all' },
   { label: 'Export all pages', key: 'export-all' },
-  { label: 'Export all pages as JSON', key: 'export-all-json' },
 ]
 const pageOptions = computed<ActionMenuOption[]>(() => [...ownOptions.value, ...ALL_OPTIONS])
 const ownOptions = computed<ActionMenuOption[]>(() => {
   const page = current.value
   if (!page) return []
-  const exported = [
-    { label: 'Export', key: 'export' },
-    { label: 'Export as JSON', key: 'export-json' },
-  ]
+  const exported = [{ label: 'Export', key: 'export' }]
   if (!page.can_edit) return exported
   const lastShared = page.scope === 'shared' && sharedCount.value <= 1
   return [
@@ -129,21 +125,18 @@ function add(scope: string | number) {
   naming.value = true
 }
 
-type Format = 'yaml' | 'json'
-const MIME: Record<Format, string> = { yaml: 'application/yaml', json: 'application/json' }
-
-/** `value` in `<name>.dashboard.yaml` (or `.json`), written as Edit as text shows it. */
-async function download(value: unknown, name: string, format: Format) {
+/** `value` in `<name>.dashboard.yaml`, written as Edit as text shows it in YAML. */
+async function download(value: unknown, name: string) {
   const { stringifyData } = await loadDataFormat()
   downloadBlob(
-    new Blob([stringifyData(value, format)], { type: MIME[format] }),
-    fileName(name, format),
+    new Blob([stringifyData(value, 'yaml')], { type: 'application/yaml' }),
+    fileName(name),
   )
 }
 
-async function exportPage(page: DashboardPage, format: Format) {
+async function exportPage(page: DashboardPage) {
   try {
-    await download(await api.dashboardDefinition(page.id), page.name, format)
+    await download(await api.dashboardDefinition(page.id), page.name)
   } catch (error) {
     toast.error(requestFailureMessage(error, 'The page could not be exported'))
   }
@@ -162,17 +155,13 @@ function imported(made: DashboardPage) {
   open.value = made.id
 }
 
-/** Every page the member sees, in `<workspace>.dashboard.yaml` (or `.json`), without ids. */
-async function exportAll(format: Format) {
+/** Every page the member sees, in `<workspace>.dashboard.yaml`, without ids. */
+async function exportAll() {
   const workspace = workspaceStore.workspaces.find(
     (one) => String(one.id) === String(workspaceStore.activeWorkspaceId),
   )
   try {
-    await download(
-      exported(await api.dashboardsDefinition()),
-      workspace?.name ?? 'dashboard',
-      format,
-    )
+    await download(exported(await api.dashboardsDefinition()), workspace?.name ?? 'dashboard')
   } catch (error) {
     toast.error(requestFailureMessage(error, 'The pages could not be exported'))
   }
@@ -221,8 +210,8 @@ async function pageAction(key: string | number) {
     json.value = true
     return
   }
-  if (key === 'export-all' || key === 'export-all-json') {
-    await exportAll(key === 'export-all' ? 'yaml' : 'json')
+  if (key === 'export-all') {
+    await exportAll()
     return
   }
   const page = current.value
@@ -235,8 +224,8 @@ async function pageAction(key: string | number) {
     jsonPage.value = page
     jsonAll.value = false
     json.value = true
-  } else if (key === 'export' || key === 'export-json') {
-    await exportPage(page, key === 'export' ? 'yaml' : 'json')
+  } else if (key === 'export') {
+    await exportPage(page)
   } else if (key === 'share') {
     try {
       const shared = await api.updateDashboard(page.id, { scope: 'shared' })
