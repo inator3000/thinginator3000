@@ -200,16 +200,18 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
       <template v-else-if="summary && step === 'form'">
         <CardRows class="t-modal-bleed">
           <Row class="t-bulk-edit__field">
-            <span class="t-line t-strong t-bulk-edit__label">{{ label('name') }}</span>
-            <span class="t-meta t-bulk-edit__state">{{ stateOf('name', form.name) }}</span>
-            <template v-if="form.name.mode === 'set'">
-              <TextInput
-                v-model="form.name.value"
-                :aria-label="label('name')"
-                placeholder="{name} (spare)"
-              />
-              <span class="t-meta">{{ TEMPLATE_HINT }}</span>
-            </template>
+            <div class="t-bulk-edit__body">
+              <span class="t-line t-strong t-bulk-edit__label">{{ label('name') }}</span>
+              <span class="t-meta t-bulk-edit__state">{{ stateOf('name', form.name) }}</span>
+              <template v-if="form.name.mode === 'set'">
+                <TextInput
+                  v-model="form.name.value"
+                  :aria-label="label('name')"
+                  placeholder="{name} (spare)"
+                />
+                <span class="t-meta">{{ TEMPLATE_HINT }}</span>
+              </template>
+            </div>
             <template #trailing>
               <Button
                 v-if="form.name.mode === 'keep'"
@@ -230,9 +232,10 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
             </template>
           </Row>
           <Row class="t-bulk-edit__field">
-            <span class="t-line t-strong t-bulk-edit__label">{{ label('status') }}</span>
-            <span class="t-meta t-bulk-edit__state">{{
-              form.status.mode === 'set'
+            <div class="t-bulk-edit__body">
+              <span class="t-line t-strong t-bulk-edit__label">{{ label('status') }}</span>
+              <span class="t-meta t-bulk-edit__state">{{
+                form.status.mode === 'set'
                 ? 'Will be set'
                 : keptState(
                     shared.get('status')?.value
@@ -240,13 +243,14 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
                       : null,
                     shared.get('status')?.mixed ?? false,
                   )
-            }}</span>
-            <Select
-              v-if="form.status.mode === 'set'"
-              v-model="form.status.value"
-              :options="STATUS_OPTIONS"
-              :aria-label="label('status')"
-            />
+              }}</span>
+              <Select
+                v-if="form.status.mode === 'set'"
+                v-model="form.status.value"
+                :options="STATUS_OPTIONS"
+                :aria-label="label('status')"
+              />
+            </div>
             <template #trailing>
               <Button
                 variant="quiet"
@@ -260,52 +264,54 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
             </template>
           </Row>
           <Row v-for="column in EDIT_COLUMNS" :key="column" class="t-bulk-edit__field">
-            <span class="t-line t-strong t-bulk-edit__label">{{ label(column) }}</span>
-            <span class="t-meta t-bulk-edit__state">{{
-              stateOf(column, form.columns[column as EditColumn])
-            }}</span>
-            <template v-if="form.columns[column].mode === 'set'">
-              <TextArea
-                v-if="COLUMN_INPUT[column] === 'notes'"
-                v-model="form.columns[column].value"
-                :aria-label="label(column)"
-                :min-rows="2"
-              />
-              <DateInput
-                v-else-if="COLUMN_INPUT[column] === 'date'"
-                v-model="form.columns[column].value"
-                :aria-label="label(column)"
-                placeholder="Pick a date"
-              />
-              <span v-else-if="COLUMN_INPUT[column] === 'money'" class="t-bulk-edit__money">
-                <TextInput
+            <div class="t-bulk-edit__body">
+              <span class="t-line t-strong t-bulk-edit__label">{{ label(column) }}</span>
+              <span class="t-meta t-bulk-edit__state">{{
+                stateOf(column, form.columns[column as EditColumn])
+              }}</span>
+              <template v-if="form.columns[column].mode === 'set'">
+                <TextArea
+                  v-if="COLUMN_INPUT[column] === 'notes'"
                   v-model="form.columns[column].value"
                   :aria-label="label(column)"
-                  inputmode="decimal"
-                  placeholder="0.00"
+                  :min-rows="2"
                 />
+                <DateInput
+                  v-else-if="COLUMN_INPUT[column] === 'date'"
+                  v-model="form.columns[column].value"
+                  :aria-label="label(column)"
+                  placeholder="Pick a date"
+                />
+                <span v-else-if="COLUMN_INPUT[column] === 'money'" class="t-bulk-edit__money">
+                  <TextInput
+                    v-model="form.columns[column].value"
+                    :aria-label="label(column)"
+                    inputmode="decimal"
+                    placeholder="0.00"
+                  />
+                  <TextInput
+                    v-model="form.currency"
+                    aria-label="Currency"
+                    maxlength="3"
+                    placeholder="Its own"
+                  />
+                </span>
                 <TextInput
-                  v-model="form.currency"
-                  aria-label="Currency"
-                  maxlength="3"
-                  placeholder="Its own"
+                  v-else
+                  v-model="form.columns[column].value"
+                  :aria-label="label(column)"
+                  :type="COLUMN_INPUT[column] === 'url' ? 'url' : 'text'"
+                  :inputmode="COLUMN_INPUT[column] === 'number' ? 'numeric' : undefined"
                 />
-              </span>
-              <TextInput
-                v-else
-                v-model="form.columns[column].value"
-                :aria-label="label(column)"
-                :type="COLUMN_INPUT[column] === 'url' ? 'url' : 'text'"
-                :inputmode="COLUMN_INPUT[column] === 'number' ? 'numeric' : undefined"
-              />
-              <span
-                v-if="column === 'quantity' && quantityProblem(form.columns[column].value)"
-                class="t-meta t-bulk-edit__problem"
-                >{{
-                  quantityProblem(form.columns[column].value)
-                }}</span
-              >
-            </template>
+                <span
+                  v-if="column === 'quantity' && quantityProblem(form.columns[column].value)"
+                  class="t-meta t-bulk-edit__problem"
+                  >{{
+                    quantityProblem(form.columns[column].value)
+                  }}</span
+                >
+              </template>
+            </div>
             <template #trailing>
               <template v-if="form.columns[column].mode === 'keep'">
                 <Button
@@ -365,16 +371,18 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
           <CardHeader :title="cls.name" hint="Every one of them carries it" />
           <CardRows class="t-modal-bleed">
             <Row v-for="item in cls.fields" :key="item.id" class="t-bulk-edit__field">
-              <span class="t-line t-strong t-bulk-edit__label">{{ item.name }}</span>
-              <span class="t-meta t-bulk-edit__state">{{ classState(item.id) }}</span>
-              <TextInput
-                v-if="form.fields[item.id]?.mode === 'set'"
-                v-model="form.fields[item.id].value"
-                :aria-label="item.name"
-                :type="item.type === 'url' ? 'url' : 'text'"
-                :inputmode="item.type === 'number' ? 'decimal' : undefined"
-                :placeholder="item.unit ?? undefined"
-              />
+              <div class="t-bulk-edit__body">
+                <span class="t-line t-strong t-bulk-edit__label">{{ item.name }}</span>
+                <span class="t-meta t-bulk-edit__state">{{ classState(item.id) }}</span>
+                <TextInput
+                  v-if="form.fields[item.id]?.mode === 'set'"
+                  v-model="form.fields[item.id].value"
+                  :aria-label="item.name"
+                  :type="item.type === 'url' ? 'url' : 'text'"
+                  :inputmode="item.type === 'number' ? 'decimal' : undefined"
+                  :placeholder="item.unit ?? undefined"
+                />
+              </div>
               <template #trailing>
                 <template v-if="form.fields[item.id]?.mode === 'keep'">
                   <Button
@@ -469,9 +477,10 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
   display: grid;
   gap: 16px;
 }
-.t-bulk-edit__field :deep(.ik-row__content) {
+.t-bulk-edit__body {
   display: grid;
   gap: 4px;
+  min-width: 0;
 }
 .t-bulk-edit__money {
   display: grid;
