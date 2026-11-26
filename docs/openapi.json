@@ -7120,18 +7120,11 @@
             "format": "time",
             "title": "Send At",
             "type": "string"
-          },
-          "time_zone": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Time Zone",
-            "type": "string"
           }
         },
         "required": [
           "enabled",
-          "send_at",
-          "time_zone"
+          "send_at"
         ],
         "title": "MaintenanceDigestIn",
         "type": "object"

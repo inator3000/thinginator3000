@@ -5898,8 +5898,6 @@ export interface components {
              * Format: time
              */
             send_at: string;
-            /** Time Zone */
-            time_zone: string;
         };
         /** MaintenanceDigestOut */
         MaintenanceDigestOut: {

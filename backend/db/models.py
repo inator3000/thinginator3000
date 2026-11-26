@@ -1477,8 +1477,8 @@ DIGEST_DEFAULT_ZONE = "Europe/Kyiv"
 
 class MaintenanceDigestSetting(Base):
     """An account's daily maintenance digest over Web Push: whether it gets
-    one, at what time and on which zone's clock. One per account, for every
-    workspace it is a member of."""
+    one and at what time, on its Preferences zone's clock (``user_preferences``).
+    One per account, for every workspace it is a member of."""
 
     __tablename__ = "maintenance_digest_settings"
 
@@ -1489,9 +1489,6 @@ class MaintenanceDigestSetting(Base):
     # No server default: a row is written only by the account's own PUT, with
     # every field. (backend-kit's schema check cannot compare a time default.)
     send_at: Mapped[time] = mapped_column(Time, default=DIGEST_DEFAULT_AT)
-    time_zone: Mapped[str] = mapped_column(
-        String(64), default=DIGEST_DEFAULT_ZONE, server_default=text("'Europe/Kyiv'")
-    )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
     )

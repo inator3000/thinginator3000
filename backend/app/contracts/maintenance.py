@@ -7,7 +7,6 @@ from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from inator_backend_kit import BoundedDate, StrictRequestModel, StrictResponseModel
 from pydantic import Field, field_validator, model_validator
@@ -241,19 +240,8 @@ class MaintenanceDigestIn(StrictRequestModel):
     """The account's daily maintenance digest over Web Push."""
 
     enabled: bool
-    # The local time it comes at, on ``time_zone``'s clock.
+    # The local time it comes at, on the account's Preferences zone's clock.
     send_at: time
-    # An IANA zone, ``Europe/Kyiv``.
-    time_zone: Annotated[str, Field(min_length=1, max_length=64)]
-
-    @field_validator("time_zone")
-    @classmethod
-    def _a_known_zone(cls, value: str) -> str:
-        try:
-            ZoneInfo(value)
-        except ZoneInfoNotFoundError, ValueError:
-            raise ValueError("not a time zone") from None
-        return value
 
     @field_validator("send_at")
     @classmethod
@@ -266,6 +254,8 @@ class MaintenanceDigestIn(StrictRequestModel):
 class MaintenanceDigestOut(StrictResponseModel):
     enabled: bool
     send_at: time
+    # The zone ``send_at`` is on: the account's Preferences zone (chosen, else
+    # its browser's, else Kyiv). Read-only: Preferences changes it.
     time_zone: str
     # Whether this server sends Web Push at all (its VAPID keys are set).
     push_available: bool

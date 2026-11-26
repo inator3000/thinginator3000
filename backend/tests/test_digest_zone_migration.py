@@ -18,7 +18,7 @@ from tests.test_maintenance_digest_migration import _alembic
 
 pytestmark = pytest.mark.asyncio
 
-REVISION = "0047_digest_zone_from_preferences"
+REVISION = "0047_digest_zone_preferences"
 BEFORE = "0046_label_templates"
 
 

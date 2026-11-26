@@ -1,5 +1,7 @@
-"""The day's maintenance notifications, at the time the account picked on
-its own zone's clock (09:00 Kyiv until it picks one):
+"""The day's maintenance notifications, at the time the account picked
+(09:00 until it picks one) on its Preferences zone's clock: the zone chosen
+in Preferences, else the one its browser last reported, else Kyiv. The
+digest has no zone of its own:
 
 - ``maintenance.due``: an open entry whose day is today;
 - ``maintenance.overdue``: one still open after its day (up to a week back);
@@ -45,6 +47,7 @@ from db.models import (
     Thing,
     ThingMaintenance,
     User,
+    UserPreferences,
     Workspace,
     WorkspaceMembership,
 )
@@ -68,6 +71,26 @@ def zone_of(name: str) -> ZoneInfo:
         return ZoneInfo(name)
     except ZoneInfoNotFoundError, ValueError:
         return ZoneInfo(DIGEST_DEFAULT_ZONE)
+
+
+def zone_name(chosen: str | None, detected: str | None) -> str:
+    """The account's Preferences zone: the one it chose, else the one its
+    browser reported (Auto), else Kyiv; a name this server cannot read is
+    passed over."""
+
+    for name in (chosen, detected):
+        if name:
+            try:
+                ZoneInfo(name)
+            except ZoneInfoNotFoundError, ValueError:
+                continue
+            return name
+    return DIGEST_DEFAULT_ZONE
+
+
+async def account_zone(db: AsyncSession, user_id: UUID) -> str:
+    prefs = await db.get(UserPreferences, user_id)
+    return zone_name(prefs.time_zone, prefs.detected_time_zone) if prefs else DIGEST_DEFAULT_ZONE
 
 
 # How far back an open entry is still told as overdue.
@@ -95,12 +118,12 @@ async def _digest_pushed(db: AsyncSession, user_id: UUID) -> bool:
 
 
 def _out(
-    row: MaintenanceDigestSetting | None, enabled: bool, push_available: bool
+    row: MaintenanceDigestSetting | None, enabled: bool, push_available: bool, zone: str
 ) -> MaintenanceDigestOut:
     return MaintenanceDigestOut(
         enabled=enabled,
         send_at=row.send_at if row else DIGEST_DEFAULT_AT,
-        time_zone=row.time_zone if row else DIGEST_DEFAULT_ZONE,
+        time_zone=zone,
         push_available=push_available,
     )
 
@@ -109,7 +132,9 @@ async def get_setting(
     db: AsyncSession, user_id: UUID, *, push_available: bool
 ) -> MaintenanceDigestOut:
     row = await db.get(MaintenanceDigestSetting, user_id)
-    return _out(row, await _digest_pushed(db, user_id), push_available)
+    return _out(
+        row, await _digest_pushed(db, user_id), push_available, await account_zone(db, user_id)
+    )
 
 
 async def put_setting(
@@ -128,11 +153,7 @@ async def put_setting(
         # This route still writes ``enabled``, so after a rollback the release
         # before reads the switch as set here. Settings → Notifications'
         # preferences PUT does not write it. This release reads the preference.
-        row.enabled, row.send_at, row.time_zone = (
-            payload.enabled,
-            payload.send_at,
-            payload.time_zone,
-        )
+        row.enabled, row.send_at = payload.enabled, payload.send_at
         pref = await _digest_pref(db, user_id, for_update=True)
         if payload.enabled and pref is None:
             db.add(
@@ -149,7 +170,7 @@ async def put_setting(
             else:
                 await db.delete(pref)
         await db.flush()
-        result = _out(row, payload.enabled, push_available)
+        result = _out(row, payload.enabled, push_available, await account_zone(db, user_id))
         await uow.commit()
         return result
 
@@ -323,17 +344,21 @@ async def run_digest(
         accounts = list(
             await db.execute(
                 select(
-                    User.id, MaintenanceDigestSetting.send_at, MaintenanceDigestSetting.time_zone
+                    User.id,
+                    MaintenanceDigestSetting.send_at,
+                    UserPreferences.time_zone,
+                    UserPreferences.detected_time_zone,
                 )
                 .outerjoin(MaintenanceDigestSetting, MaintenanceDigestSetting.user_id == User.id)
+                .outerjoin(UserPreferences, UserPreferences.user_id == User.id)
                 # A disabled account gets nothing, though its devices keep their subscriptions.
                 .where(User.disabled_at.is_(None))
             )
         )
         plans = []
-        for user_id, send_at, time_zone in accounts:
+        for user_id, send_at, chosen, detected in accounts:
             send_at = send_at or DIGEST_DEFAULT_AT
-            zone = zone_of(time_zone or DIGEST_DEFAULT_ZONE)
+            zone = zone_of(zone_name(chosen, detected))
             local = instant.astimezone(zone)
             day = local.date()
             if local.time().replace(tzinfo=None) < send_at:
