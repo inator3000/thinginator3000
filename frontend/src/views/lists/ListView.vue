@@ -102,6 +102,8 @@ const failure = ref('')
 // stored values (the first view is kept as `rows`, read as the tree).
 const view = ref<ThingView>('tree')
 const columns = ref<string[]>([...DEFAULT_COLUMNS])
+// The columns pinned after Name in its Columns, held at the table's left edge.
+const pins = ref<string[]>([])
 const sortKey = ref<string>(MANUAL)
 const direction = ref<ThingSortDirection>('asc')
 const manual = computed(() => sortKey.value === MANUAL)
@@ -196,6 +198,7 @@ async function load() {
     // Its first view is the tree, as on the Things page.
     view.value = shownView(found.view, { tree: true })
     columns.value = state.columns
+    pins.value = state.pins
     sortKey.value = state.sort
     direction.value = state.direction
     void loadReservations()
@@ -250,6 +253,10 @@ function showAs(next: ThingView) {
 function showColumns(next: string[]) {
   columns.value = next
   void keep({ columns: next })
+}
+function pinColumns(next: string[]) {
+  pins.value = next
+  void keep({ pins: next })
 }
 function sortTo(key: string, toward: ThingSortDirection) {
   sortKey.value = key
@@ -623,6 +630,7 @@ const subtitle = computed(() => {
             ref="thingsTable"
             :row-attrs="(_thing, index) => tableOrder.item(index)"
             :columns="columns"
+            :pins="pins"
             :items="things"
             :options="columnOptions"
             :fields="fieldInfo"
@@ -630,6 +638,7 @@ const subtitle = computed(() => {
             :notes="notes"
             :order="ownOrder"
             @update:columns="showColumns"
+            @update:pins="pinColumns"
             @sort="sortTable($event.key, $event.direction)"
           >
             <template v-if="canEdit" #actions="{ thing, index }">

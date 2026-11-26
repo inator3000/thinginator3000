@@ -1,6 +1,6 @@
-import type { ColumnPickerOption, DataTableColumn } from '@inator/ui-kit/v2'
+import { type ColumnPickerOption, type DataTableColumn, pinnedOrder } from '@inator/ui-kit/v2'
 import { computed, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { type LocationQueryRaw, useRoute, useRouter } from 'vue-router'
 import { workspaceStore } from '../api/client'
 import type { BuiltinClass, ThingClass, ThingListItem } from '../api/contracts'
 import { everyBuiltinField } from './builtinFields'
@@ -54,6 +54,8 @@ const BUILTIN_COLUMNS: Record<string, BuiltinColumn> = {
 export const DEFAULT_COLUMNS: readonly string[] = ['name', 'class', 'place', 'status', 'quantity']
 /** At most this many columns, and class fields a list asks values of (the server's own limit). */
 export const MAX_COLUMNS = 40
+/** At most this many columns are pinned after Name, held at the table's left edge (the server's own limit). */
+export const MAX_PINS = 2
 /** A hand-picked list's `#` column: its own order, and the table's sort by it. */
 export const ORDER_COLUMN = '__order'
 const FIELD_PATH = /^[\p{L}\p{N}_-]{1,200}\.[\p{L}\p{N}_-]{1,200}$/u
@@ -119,6 +121,16 @@ function parseColumns(text: string | null | undefined): string[] | null {
   return keys.includes('name') ? keys : ['name', ...keys.slice(0, MAX_COLUMNS - 1)]
 }
 
+/** The pins `text` names (`status,server.ram`): known shapes only, each once, never Name, two at most. */
+export function parsePins(text: string | null | undefined): string[] {
+  const keys = (text ?? '')
+    .split(',')
+    .map((key) => key.trim())
+    .filter((key) => key !== 'name' && (key in BUILTIN_COLUMNS || isFieldColumn(key)))
+    .map((key) => (TOTAL_PATH.test(key) ? sumKey(key) : key))
+  return [...new Set(keys)].slice(0, MAX_PINS)
+}
+
 /** The class fields among `columns`, which the list asks the server for. */
 export function fieldColumns(columns: readonly string[]): string[] {
   return columns.filter(isFieldColumn)
@@ -176,7 +188,12 @@ export function pickerOptions(
       (entry): entry is readonly [string, BuiltinColumn] =>
         !!entry[1] && (!entry[1].hiddenWith || !hidden.includes(entry[1].hiddenWith)),
     )
-    .map(([key, column]) => ({ key, label: column.label, locked: key === 'name' }))
+    .map(([key, column]) => ({
+      key,
+      label: column.label,
+      // Name stays at the table's left edge, first in Columns, before the pinned.
+      ...(key === 'name' ? { locked: true, held: true } : {}),
+    }))
   return [
     ...builtin,
     ...[...fields].map(([key, info]) => ({ key, label: info.label, group: info.className })),
@@ -435,14 +452,20 @@ export function sortColumns(
 }
 
 /**
- * The table's columns as shown: those chosen, with each sorted-by one they
- * lack right after Name. Shown for the sort only, never among the chosen.
+ * The table's columns in the order it shows them, and how many of them stay
+ * at its left edge: Name first, then the `pins` it shows (in their order
+ * there), then each sorted-by column the chosen lack (shown for the sort
+ * only, never among the chosen), then the rest.
  */
-export function withSortColumns(columns: readonly string[], sorted: readonly string[]): string[] {
-  const extra = sorted.filter((key) => !columns.includes(key))
-  if (!extra.length) return [...columns]
-  const at = columns.indexOf('name') + 1
-  return [...columns.slice(0, at), ...extra, ...columns.slice(at)]
+export function pinnedColumns(
+  columns: readonly string[],
+  pins: readonly string[],
+  sorted: readonly string[] = [],
+): { keys: string[]; held: number } {
+  const order = pinnedOrder(columns, pins, ['name'])
+  const held = order.held + order.pinned.length
+  const extra = sorted.filter((key) => !order.keys.includes(key))
+  return { keys: [...order.keys.slice(0, held), ...extra, ...order.keys.slice(held)], held }
 }
 
 /**
@@ -505,9 +528,14 @@ export function chosenColumns(): string[] {
  *
  * While a saved search is open (`inSearch`) the columns are the search's: a
  * change of them is the address's and the search's, never remembered as the
- * page's own; `showOwn` puts the page's own back once it is left.
+ * page's own; `showOwn` puts the page's own back once it is left. `also`:
+ * what else the address says at once (the pins), so a change of both in one
+ * go is not undone by the second replace.
  */
-export function useThingColumns(inSearch: () => boolean) {
+export function useThingColumns(
+  inSearch: () => boolean,
+  also: () => LocationQueryRaw = () => ({}),
+) {
   const route = useRoute()
   const router = useRouter()
   const columns = ref<string[]>(
@@ -532,7 +560,7 @@ export function useThingColumns(inSearch: () => boolean) {
       }
     }
     if (route.query.cols !== query.value) {
-      void router.replace({ query: { ...route.query, cols: query.value } })
+      void router.replace({ query: { ...route.query, ...also(), cols: query.value } })
     }
   })
   watch(
@@ -550,6 +578,76 @@ export function useThingColumns(inSearch: () => boolean) {
     if (own.join(',') !== columns.value.join(',')) columns.value = own
   }
   return { columns, query, showOwn }
+}
+
+const PINS_STORE = 'thinginator.pins'
+
+function storedPins(): string[] | null {
+  try {
+    const text = globalThis.localStorage?.getItem(
+      `${PINS_STORE}:${workspaceStore.activeWorkspaceId ?? ''}`,
+    )
+    return text === null || text === undefined ? null : parsePins(text)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The columns pinned after Name, held at the table's left edge (Columns'
+ * pin toggles), kept as the columns are: `?pin=status,server.ram` in the
+ * address, else the last ones pinned here, else none. While a saved search
+ * is open (`inSearch`) they are the search's, never remembered as the
+ * page's own; `showOwn` puts the page's own back once it is left.
+ */
+export function useThingPins(inSearch: () => boolean, also: () => LocationQueryRaw = () => ({})) {
+  const route = useRoute()
+  const router = useRouter()
+  const asked = (value: unknown) => {
+    const text = firstValue(value)
+    return text === null ? null : parsePins(text)
+  }
+  const pins = ref<string[]>(asked(route.query.pin) ?? storedPins() ?? [])
+  // None said as `pin=` while the page's own has some (a saved search without
+  // pins), so the address is not read as the page's own again.
+  const query = computed(() => {
+    if (pins.value.length) return pins.value.join(',')
+    return storedPins()?.length ? '' : undefined
+  })
+  // Pins taken from a new address are shown, not chosen (as the columns').
+  let adopted: string | null = null
+  watch(pins, (next) => {
+    const taken = next.join(',') === adopted
+    adopted = null
+    if (taken) return
+    if (!inSearch()) {
+      try {
+        globalThis.localStorage?.setItem(
+          `${PINS_STORE}:${workspaceStore.activeWorkspaceId ?? ''}`,
+          next.join(','),
+        )
+      } catch {
+        // A browser that stores nothing keeps the pins for this visit.
+      }
+    }
+    if (route.query.pin !== query.value) {
+      void router.replace({ query: { ...route.query, ...also(), pin: query.value } })
+    }
+  })
+  watch(
+    () => route.query.pin,
+    (value) => {
+      const parsed = asked(value) ?? storedPins() ?? []
+      if (parsed.join(',') === pins.value.join(',')) return
+      adopted = parsed.join(',')
+      pins.value = parsed
+    },
+  )
+  function showOwn() {
+    const own = storedPins() ?? []
+    if (own.join(',') !== pins.value.join(',')) pins.value = own
+  }
+  return { pins, query, showOwn }
 }
 
 /** The key a workspace keeps a class's automatic columns under, and those it shows though the query fixes them. */

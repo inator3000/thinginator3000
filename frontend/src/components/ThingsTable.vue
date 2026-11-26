@@ -15,15 +15,17 @@ import {
   cellText,
   type FieldInfo,
   ORDER_COLUMN,
+  pinnedColumns,
   tableColumns,
-  withSortColumns,
 } from '../lib/thingTable'
 import { STATUS_TONES } from '../lib/things'
 import ThingPath from './ThingPath.vue'
 import ThingThumb from './ThingThumb.vue'
 
 // The Things page's table: a row per Thing, the columns chosen above it
-// (Columns, the page's or the table's own bar), the name held at the left as it scrolls sideways. A header
+// (Columns, the page's or the table's own bar), the name held at the left as it scrolls sideways,
+// the columns pinned in Columns (`pins`) held after it, where they fit; the header held at the
+// top as the rows scroll under it (the table its own scroll box, a screen tall). A header
 // press asks the page to sort the list by that column on the server.
 // A static list's table adds each Thing's note (`notes`, by Thing id) after
 // the chosen columns, and its own buttons for a row (`actions`) last.
@@ -56,8 +58,14 @@ const props = withDefaults(
     pickable?: boolean
     /** `false`: Columns stands in the page's own head over the table, not in a bar of the table's. */
     columnPicker?: boolean
-    /** The columns the list is sorted by, shown after Name while it is (not among the chosen). */
+    /** The columns the list is sorted by, shown after Name (and the pinned) while it is (not among the chosen). */
     sorted?: readonly string[]
+    /**
+     * The columns pinned after Name, held at the left edge with it as the
+     * table scrolls sideways; its own Columns pins them too (`update:pins`).
+     * Left out, Name alone is held and Columns has no pins.
+     */
+    pins?: readonly string[]
     /**
      * A hand-picked list's own order: each Thing's place in it (1, 2, …),
      * shown in a leading `#` column whose header sorts by it (`sort` key
@@ -75,6 +83,8 @@ const props = withDefaults(
 )
 const columns = defineModel<string[]>('columns', { required: true })
 const emit = defineEmits<{
+  /** Columns pinned or unpinned one (its own Columns, with `pins`). */
+  'update:pins': [pins: string[]]
   sort: [sort: DataTableSort]
   /** Selecting, a click on a row or its checkbox: the page picks (a shift-click, the run since the last one). */
   press: [event: MouseEvent, thing: ThingListItem]
@@ -129,11 +139,16 @@ const slots = useSlots()
 // Keys no column of the picker has.
 const NOTE = '__note'
 const ACTIONS = '__actions'
+// Name, the pinned, the sorted-by, the rest; with `pins` the held ones are Name and the pinned.
+const shownTable = computed(() => pinnedColumns(columns.value, props.pins ?? [], props.sorted))
+const held = computed(() =>
+  props.pins ? (props.order ? 1 : 0) + shownTable.value.held : undefined,
+)
 const header = computed(() => [
   ...(props.order
     ? [{ key: ORDER_COLUMN, label: '#', sortable: true, align: 'end' as const }]
     : []),
-  ...tableColumns(withSortColumns(columns.value, props.sorted), props.fields),
+  ...tableColumns(shownTable.value.keys, props.fields),
   ...(props.notes ? [{ key: NOTE, label: 'Note', minWidth: '12rem' }] : []),
   ...(slots.actions ? [{ key: ACTIONS, label: 'Actions', align: 'end' as const }] : []),
 ])
@@ -149,7 +164,12 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
 <template>
   <div ref="root" class="t-table">
     <div v-if="columnPicker" class="t-table__bar">
-      <ColumnPicker v-model="columns" :options="options" />
+      <ColumnPicker
+        v-model="columns"
+        :options="options"
+        :pinned="pins ?? null"
+        @update:pinned="emit('update:pins', $event)"
+      />
     </div>
     <DataTable
       :columns="header"
@@ -159,6 +179,8 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
       :sort="sort"
       :then-by="thenBy"
       :row-attrs="attrsOf"
+      :pinned="held"
+      sticky-header
       aria-label="Things"
       @update:sort="emit('sort', $event)"
     >

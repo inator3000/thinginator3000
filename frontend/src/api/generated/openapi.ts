@@ -5662,6 +5662,8 @@ export interface components {
             kind?: components["schemas"]["ListKind"];
             /** Name */
             name: string;
+            /** Pins */
+            pins?: string[];
             /** Place Id */
             place_id?: string | null;
             /**
@@ -5783,6 +5785,8 @@ export interface components {
             kind: components["schemas"]["ListKind"];
             /** Name */
             name: string;
+            /** Pins */
+            pins: string[];
             /** Place Id */
             place_id: string | null;
             /** Q */
@@ -5817,6 +5821,8 @@ export interface components {
             direction?: components["schemas"]["SortDirection"] | null;
             /** Name */
             name?: string | null;
+            /** Pins */
+            pins?: string[] | null;
             /** Place Id */
             place_id?: string | null;
             /** Q */

@@ -7,7 +7,7 @@ import {
   withQuerySort,
   withQueryTerm,
 } from './thingQuery'
-import { DEFAULT_COLUMNS } from './thingTable'
+import { DEFAULT_COLUMNS, parsePins } from './thingTable'
 import {
   apiSort,
   askedSort,
@@ -28,6 +28,8 @@ export interface ThingsState {
   place: string
   view: ThingView
   columns: string[]
+  /** The columns pinned after Name, held at the table's left edge; none for a list saved before pins. */
+  pins: string[]
   /** A sort key: `name`, `price`, a column (`maker`) or a class field (`server.ram`). */
   sort: string
   direction: ThingSortDirection
@@ -68,6 +70,7 @@ export function stateOf(list: ThingList): ThingsState {
     view: shownView(list.view, { tree: true }),
     // A list saved with `total(price)` shows the one `sum(price)` column.
     columns: list.columns.length ? [...new Set(list.columns.map(sumKey))] : [...DEFAULT_COLUMNS],
+    pins: parsePins((list.pins ?? []).join(',')),
     sort: sortKey(list),
     direction,
   }
@@ -122,6 +125,7 @@ export function listInput(name: string, state: ThingsState): ListInput {
     tag: null,
     view: savedView(state.view),
     columns: state.columns,
+    pins: state.pins,
     ...listSort(state.sort, state.direction),
   }
 }
@@ -130,7 +134,7 @@ export function listInput(name: string, state: ThingsState): ListInput {
  * Whether the page shows what dynamic `list` saved: the same search (spaces
  * at its ends and its `layout:` terms aside: the view shown is what counts),
  * filters, view and sort, and in a table the same columns in the same order
- * (rows and cards show no columns, so they do not count there).
+ * with the same pins (rows and cards show no columns, so they do not count there).
  */
 export function showsList(state: ThingsState, list: ThingList): boolean {
   if (list.kind !== 'dynamic') return false
@@ -144,7 +148,11 @@ export function showsList(state: ThingsState, list: ThingList): boolean {
   ) {
     return false
   }
-  return state.view !== 'table' || state.columns.join(',') === saved.columns.join(',')
+  return (
+    state.view !== 'table' ||
+    (state.columns.join(',') === saved.columns.join(',') &&
+      state.pins.join(',') === saved.pins.join(','))
+  )
 }
 
 /** Where a list opens: a dynamic one is the Things page with its state, a static one its own page. */

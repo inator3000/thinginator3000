@@ -134,6 +134,7 @@ import {
   storedShownFixed,
   storeShownFixed,
   useThingColumns,
+  useThingPins,
 } from '../../lib/thingTable'
 import { placePathOptions } from '../../lib/things'
 import {
@@ -194,11 +195,24 @@ const {
   columns,
   query: columnsQuery,
   showOwn: showOwnColumns,
-} = useThingColumns(() => inSearch.value)
+} = useThingColumns(
+  () => inSearch.value,
+  () => ({ pin: pinsQuery.value }),
+)
+// The columns pinned after Name (Columns' pin toggles), kept as the columns are.
+const {
+  pins,
+  query: pinsQuery,
+  showOwn: showOwnPins,
+} = useThingPins(
+  () => inSearch.value,
+  () => ({ cols: columnsQuery.value }),
+)
 function leaveSearch() {
   if (opened.value === null) return
   opened.value = null
   showOwnColumns()
+  showOwnPins()
 }
 // The workspace's classes (the search's names, the table's field columns) and
 // the built-in fields its pages leave out (not offered as columns).
@@ -1076,6 +1090,7 @@ function replaceAddress() {
       // Said here too: a list changes these at once, and each replace
       // starts from the address as it was before any of them.
       cols: columnsQuery.value,
+      pin: pinsQuery.value,
       // A list opened from the Lists page is applied once; the address then says its state.
       list: undefined,
     },
@@ -1088,6 +1103,7 @@ const pageState = computed<ThingsState>(() => ({
   place: place.value,
   view: view.value,
   columns: columns.value,
+  pins: pins.value,
   sort: shownSort.value.key,
   direction: shownSort.value.direction,
 }))
@@ -1105,6 +1121,7 @@ function applyState(next: ThingsState) {
   // goes before the page's whole one, which off the default search is at
   // once, and does not undo it.
   columns.value = next.columns
+  pins.value = next.pins
   overDefault.value = false
   // Its sort and its view are in its query (`stateOf`).
   query.value = next.q
@@ -1398,7 +1415,9 @@ onMounted(() => {
             v-if="view === 'table'"
             :model-value="shown"
             :options="shownOptions"
+            :pinned="pins"
             @update:model-value="pickColumns"
+            @update:pinned="pins = $event"
           />
           <!-- The tree's map: the matches' places, or all of them. Ghosts, as the
                switcher at the line's start: triggers in a head, not a row's
@@ -1506,6 +1525,7 @@ onMounted(() => {
         <ThingsTable
           v-else-if="view === 'table'"
           :columns="shown"
+          :pins="pins"
           :items="found"
           :options="shownOptions"
           @update:columns="pickColumns"

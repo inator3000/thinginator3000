@@ -156,8 +156,15 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   either way, equal ones by name. `fields=server.ram` (repeated, at most 40)
   puts each Thing's values of those fields in `fields`. Wider than the
   screen, the table scrolls sideways inside its card with the name held at
-  the left, on a phone as on a desktop. The address keeps the view, columns
-  and sort (`?view=table&cols=name,server.ram&q=sort:server.ram`), so a link
+  the left, on a phone as on a desktop; the edge beside the held columns
+  shows once it is scrolled, and a fade on the right says more columns are
+  there. The table is its own scroll box, at most a screen tall, so its
+  header stays in sight as the rows scroll under it. Columns pins up to two
+  more columns (a pin toggle on each, a 44px target on a touch screen):
+  pinned ones are listed first there, after Name, and stay at the left
+  with Name as the table scrolls; on a phone where they do not fit, Name
+  alone stays. The address keeps the view, columns, pins
+  and sort (`?view=table&cols=name,server.ram&pin=server.ram&q=sort:server.ram`), so a link
   opens the same table; an older link's `?sort=server.ram` or
   `?sort=price&direction=desc` opens as that `sort:` term. The Sort menu offers Name, Recently added, Bought
 (the last bought first), Price and Warranty ends; a class field sorts by
@@ -165,7 +172,9 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
 search. **Lists** (`/lists`, a Lists page in the menu), for
   the whole workspace: owners and editors make, rename and delete them,
   viewers use them. A *dynamic* list is a saved search: it keeps a name, the
-  search, filters, view, columns and sort, and finds its Things anew each
+  search, filters, view, columns (with their pins, `pins` beside `columns`
+  on `/lists`, two at most, never `name`; a list saved before has none) and
+  sort, and finds its Things anew each
   time; the switcher at the head of the Things results (beside the count)
   applies one, checked while the page shows exactly it (it reads All things
   while the search box is empty, unless a list opened there was changed,
