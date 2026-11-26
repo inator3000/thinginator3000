@@ -100,7 +100,7 @@ async def test_the_digest_switch_is_the_digests_push_and_entries_can_push_too(
     await alice.ok(
         "PUT",
         "/api/account/maintenance-digest",
-        {"enabled": True, "send_at": "09:00", "time_zone": "Europe/Kyiv"},
+        {"enabled": True, "send_at": "09:00"},
     )
     prefs = await alice.ok("GET", f"{INBOX}/preferences")
     digest_pref = next(event for event in prefs["events"] if event["key"] == "maintenance.digest")

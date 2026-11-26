@@ -1,5 +1,6 @@
 """The daily maintenance digest: an account's own setting (off by default,
-09:00, its zone), and the job that sends each workspace's digest once a day
+09:00) on its Preferences zone (the chosen one, else the zone its browser
+reported, else Kyiv; the digest has no zone of its own), and the job that sends each workspace's digest once a day
 at that time, only with something due. Its link names the workspace, so a
 click opens that workspace's maintenance whichever one the tab is in.
 
@@ -68,8 +69,14 @@ async def _due(person, thing, title, day, **fields):
 
 
 async def _on(person, **fields):
-    body = {"enabled": True, "send_at": "09:00", "time_zone": "Europe/Kyiv", **fields}
+    body = {"enabled": True, "send_at": "09:00", **fields}
     return await person.ok("PUT", PATH, body)
+
+
+async def _prefer(person, **fields):
+    """Settings → Preferences (backend-kit's ``PATCH /auth/preferences``)."""
+
+    return await person.ok("PATCH", "/api/auth/preferences", fields)
 
 
 async def test_the_digest_is_off_until_the_account_turns_it_on(api_database) -> None:
@@ -81,18 +88,28 @@ async def test_the_digest_is_off_until_the_account_turns_it_on(api_database) -> 
         "time_zone": "Europe/Kyiv",
         "push_available": True,
     }
-    saved = await _on(alice, send_at="07:15", time_zone="America/New_York")
-    assert (saved["enabled"], saved["send_at"], saved["time_zone"]) == (
-        True,
-        "07:15:00",
-        "America/New_York",
-    )
+    saved = await _on(alice, send_at="07:15")
+    assert (saved["enabled"], saved["send_at"]) == (True, "07:15:00")
     assert (await alice.ok("GET", PATH))["send_at"] == "07:15:00"
-    for wrong in ({"time_zone": "Mars/Olympus"}, {"send_at": "25:00"}, {"time_zone": ""}):
+    for wrong in ({"send_at": "25:00"}, {"time_zone": "America/New_York"}):
         status, _body, _ = await alice.call(
-            "PUT", PATH, {"enabled": True, "send_at": "09:00", "time_zone": "UTC", **wrong}
+            "PUT", PATH, {"enabled": True, "send_at": "09:00", **wrong}
         )
         assert status == 422, wrong
+
+
+async def test_the_zone_it_names_is_the_accounts_preferences_zone(api_database) -> None:
+    alice = await member(api_database, "alice")
+    await _on(alice)
+
+    # Auto with a browser that reported its zone: that zone.
+    await _prefer(alice, detected_time_zone="Asia/Tokyo")
+    assert (await alice.ok("GET", PATH))["time_zone"] == "Asia/Tokyo"
+    # A zone chosen in Preferences: that one, whatever the browser says.
+    await _prefer(alice, time_zone="America/New_York")
+    assert (await alice.ok("GET", PATH))["time_zone"] == "America/New_York"
+    # A later time change keeps it: the digest writes no zone of its own.
+    assert (await _on(alice, send_at="10:00"))["time_zone"] == "America/New_York"
 
 
 async def test_each_account_has_its_own_setting(api_database) -> None:
@@ -130,11 +147,12 @@ async def test_sends_each_workspaces_digest_once_a_day_at_its_time(api_database)
     assert tomorrow == 1 and sender.sent[-1]["body"] == "2 overdue"
 
 
-async def test_the_time_is_the_accounts_own_zones(api_database) -> None:
+async def test_the_time_is_on_the_zone_chosen_in_preferences(api_database) -> None:
     alice = await member(api_database, "alice")
     car = await alice.thing("Car")
     await _due(alice, car, "Oil", "2026-11-17")
-    await _on(alice, time_zone="America/New_York")
+    await _on(alice)
+    await _prefer(alice, time_zone="America/New_York", detected_time_zone="Europe/Kyiv")
     sender = FakeSender()
 
     # 12:30 UTC is 07:30 in New York: not yet, though 09:00 has passed in UTC and in Kyiv;
@@ -148,6 +166,22 @@ async def test_the_time_is_the_accounts_own_zones(api_database) -> None:
         == 1
     )
     assert sender.sent[0]["body"] == "1 due today"
+
+
+async def test_on_auto_the_time_is_on_the_zone_the_browser_reported(api_database) -> None:
+    alice = await member(api_database, "alice")
+    car = await alice.thing("Car")
+    await _due(alice, car, "Oil", "2026-11-17")
+    await _on(alice)
+    await _prefer(alice, detected_time_zone="America/New_York")
+    sender = FakeSender()
+
+    # 09:30 in Kyiv, 02:30 in New York: not yet. 14:30 UTC is 09:30 there.
+    assert await run_digest(api_database.session_factory, sender, now=lambda: NOW) == 0
+    assert (
+        await run_digest(api_database.session_factory, sender, now=lambda: NOW.replace(hour=14))
+        == 1
+    )
 
 
 async def test_a_time_in_the_days_last_minutes_is_sent_after_midnight(api_database) -> None:
