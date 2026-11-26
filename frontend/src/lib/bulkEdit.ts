@@ -104,7 +104,12 @@ export function editOf(form: BulkEditForm): BulkEdit {
     const one = form.columns[column]
     if (one.mode === 'clear') clear.push(column)
     if (one.mode !== 'set' || !one.value.trim()) continue
-    set[column] = column === 'quantity' ? Number(one.value) : one.value.trim()
+    if (column === 'quantity') {
+      // Only a whole number, 1 or more: anything else is not sent (see quantityProblem).
+      if (!quantityProblem(one.value)) set.quantity = Number(one.value.trim())
+      continue
+    }
+    set[column] = one.value.trim()
   }
   if ('price' in set && form.currency.trim()) set.currency = form.currency.trim().toUpperCase()
   if (Object.keys(set).length) edit.set = set as BulkEdit['set']
@@ -121,6 +126,19 @@ export function editOf(form: BulkEditForm): BulkEdit {
   })
   if (values.length) edit.field_values = values
   return edit
+}
+
+/** Why a quantity typed cannot be set (a whole number, 1 or more), or null. */
+export function quantityProblem(value: string): string | null {
+  const typed = value.trim()
+  if (!typed) return null
+  return /^[0-9]+$/.test(typed) && Number(typed) >= 1 ? null : 'A whole number, 1 or more'
+}
+
+/** What holds the form back from Preview: a value it cannot send, or null. */
+export function formProblem(form: BulkEditForm): string | null {
+  const quantity = form.columns.quantity
+  return quantity.mode === 'set' ? quantityProblem(quantity.value) : null
 }
 
 export function isEmptyEdit(edit: BulkEdit): boolean {

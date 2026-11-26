@@ -6,7 +6,7 @@ import type { BulkSearchResult } from '../api/contracts'
  * because that is not the count the page said (409
  * thing.bulk_count_changed); null for any other answer.
  */
-function changedCount(error: unknown): number | null {
+export function changedCount(error: unknown): number | null {
   if (apiErrorCode(error) !== 'thing.bulk_count_changed') return null
   const body = (error as { body?: { detail?: { params?: { count?: unknown } } } }).body
   const count = body?.detail?.params?.count

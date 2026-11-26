@@ -33,10 +33,13 @@ import {
   changeText,
   editOf,
   emptyForm,
+  formProblem,
   isEmptyEdit,
   keptState,
+  quantityProblem,
   thingsCount,
 } from '../lib/bulkEdit'
+import { changedCount } from '../lib/bulkSearch'
 import { STATUS_LABELS } from '../lib/things'
 
 // Edit N things: one form over the Things picked (`ids`, in the page's
@@ -100,6 +103,7 @@ watch(
 
 const edit = computed(() => editOf(form.value))
 const nothing = computed(() => isEmptyEdit(edit.value))
+const problem = computed(() => formProblem(form.value))
 const shared = computed(() => new Map((summary.value?.fields ?? []).map((one) => [one.key, one])))
 const label = (key: string) => shared.value.get(key)?.label ?? key
 const STATUS_OPTIONS = (Object.keys(STATUS_LABELS) as ThingStatus[]).map((value) => ({
@@ -126,15 +130,15 @@ function toggleRemove(tag: string) {
   else form.value.removeTags.push(tag)
 }
 
+async function previewed(): Promise<BulkEditResult> {
+  return api.bulkEditThings({ ...selection(props.count), edit: edit.value, dry_run: true })
+}
+
 async function ask() {
   busy.value = true
   failure.value = ''
   try {
-    preview.value = await api.bulkEditThings({
-      ...selection(props.count),
-      edit: edit.value,
-      dry_run: true,
-    })
+    preview.value = await previewed()
     step.value = 'preview'
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The edit could not be previewed')
@@ -153,9 +157,20 @@ async function apply() {
     show.value = false
     emit('applied', result)
   } catch (error) {
-    // Nothing was changed: said here, and the preview asked again.
-    failure.value = requestFailureMessage(error, 'The things could not be edited')
-    step.value = 'form'
+    // Nothing was changed: said here, and the preview asked again, so it
+    // shows the things as they are now (another count found by the search,
+    // a Thing the edit can no longer be applied to); Apply goes with that.
+    const now = changedCount(error)
+    failure.value =
+      now === null
+        ? requestFailureMessage(error, 'The things could not be edited')
+        : `The search finds ${thingsCount(now)} now, not ${found.count}: nothing was changed. The preview below is for the ${thingsCount(now)}.`
+    try {
+      preview.value = await previewed()
+      step.value = 'preview'
+    } catch {
+      step.value = 'form'
+    }
   } finally {
     busy.value = false
   }
@@ -283,6 +298,13 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
                 :type="COLUMN_INPUT[column] === 'url' ? 'url' : 'text'"
                 :inputmode="COLUMN_INPUT[column] === 'number' ? 'numeric' : undefined"
               />
+              <span
+                v-if="column === 'quantity' && quantityProblem(form.columns[column].value)"
+                class="t-meta t-bulk-edit__problem"
+                >{{
+                  quantityProblem(form.columns[column].value)
+                }}</span
+              >
             </template>
             <template #trailing>
               <template v-if="form.columns[column].mode === 'keep'">
@@ -421,7 +443,7 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
           <Button :disabled="busy" @click="requestClose">Cancel</Button>
           <Button
             variant="primary"
-            :disabled="nothing || busy || loading"
+            :disabled="nothing || !!problem || busy || loading"
             :loading="busy"
             @click="ask"
             >Preview</Button
@@ -476,6 +498,9 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
 }
 .t-bulk-edit__change {
   display: block;
+}
+.t-bulk-edit__problem {
+  color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
 }
 .t-bulk-edit__change-label {
   color: var(--color-text-muted);
