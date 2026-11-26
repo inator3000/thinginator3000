@@ -66,6 +66,16 @@ export default defineConfig({
               test: /node_modules[\\/](@codemirror|@lezer|@marijn|style-mod|crelt|w3c-keyname|js-yaml|argparse)[\\/]/,
               priority: 20,
             },
+            // The Niimbot printer's library (niimbluelib and what it needs) is
+            // a chunk of its own, loaded when Print on Niimbot first opens.
+            // Its own dynamic imports need the app's preload helper, which
+            // stays where the first page has it.
+            {
+              name: 'niimbot',
+              test: /node_modules[\\/](@mmote|@capacitor|@capacitor-community|async-mutex|crc-32|eventemitter3|tslib)[\\/]/,
+              priority: 20,
+              includeDependenciesRecursively: false,
+            },
             // The UI kit stays out of `vendor`: grouped there, every kit
             // component a lazy view imports would join the initial load.
             {

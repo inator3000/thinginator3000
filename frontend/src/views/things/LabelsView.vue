@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch, watchEffect } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  onBeforeUnmount,
+  ref,
+  useTemplateRef,
+  watch,
+  watchEffect,
+} from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Button,
@@ -22,14 +30,23 @@ import IncludeWorkspaceField from '../../components/IncludeWorkspaceField.vue'
 import LabelPages, { type LabelItem } from '../../components/LabelPages.vue'
 import { useCodeWorkspace } from '../../lib/codeWorkspace'
 import { DEFAULT_FORMAT, LABEL_FORMATS, labelFormat, pageSize } from '../../lib/labels'
+import { bluetoothSupported } from '../../lib/niimbot/session'
 import { thingCodeUrl } from '../../lib/thingCodes'
+
+// Print on Niimbot's dialog, and the printer's library under it, load when it
+// first opens.
+const NiimbotPrintModal = defineAsyncComponent(
+  () => import('../../components/NiimbotPrintModal.vue'),
+)
 
 // Labels to print (`/labels`): the Things named in `ids` (the Things page's
 // selection, a Thing's Print label) or a place and everything anywhere in it
 // (`within`), on the label stock chosen in `format`, the last one chosen by
 // default, their codes naming the workspace or not (Include workspace). The
 // page shows them laid out as they print; Print prints them
-// alone, each sheet or roll label a page of its own size.
+// alone, each sheet or roll label a page of its own size (or to a PDF), and
+// Print on Niimbot sends them to a Niimbot label printer over Bluetooth, in a
+// browser that has it (otherwise a hint says which do).
 const route = useRoute()
 const router = useRouter()
 
@@ -149,6 +166,13 @@ const zoom = computed(() => {
 function print() {
   window.print()
 }
+const niimbotSupported = bluetoothSupported()
+const niimbotOpened = ref(false)
+const niimbotShown = ref(false)
+function printOnNiimbot() {
+  niimbotOpened.value = true
+  niimbotShown.value = true
+}
 function back() {
   if (window.history.state?.back) router.back()
   else void router.push(within.value ? `/things/${within.value}` : '/things')
@@ -162,6 +186,13 @@ function back() {
         <Button @click="back">
           <template #icon><Icon name="back" /></template>
           Back
+        </Button>
+        <Button
+          v-if="niimbotSupported"
+          :disabled="state !== 'ready' || !items.length"
+          @click="printOnNiimbot"
+        >
+          Print on Niimbot
         </Button>
         <Button variant="primary" :disabled="state !== 'ready' || !items.length" @click="print">
           Print
@@ -181,6 +212,9 @@ function back() {
             </div>
             <!-- Half the card, near the stock picker above; the whole width on a phone. -->
             <FormGrid><IncludeWorkspaceField v-model="include" /></FormGrid>
+            <p v-if="!niimbotSupported" class="t-labels__niimbot-hint" data-testid="niimbot-hint">
+              Print on Niimbot needs Chrome or Edge with Bluetooth.
+            </p>
           </FormStack>
         </CardContent>
       </Card>
@@ -193,6 +227,12 @@ function back() {
         <LabelPages :items="items" :format="format" :show-path="showPath" :url-of="urlOf" />
       </div>
     </div>
+    <NiimbotPrintModal
+      v-if="niimbotOpened"
+      v-model:show="niimbotShown"
+      :items="items"
+      :url-of="urlOf"
+    />
     <!-- What Print prints: the pages alone, at their size, on body's top level. -->
     <Teleport to="body">
       <div v-if="state === 'ready'" class="t-labels-print">
@@ -227,6 +267,11 @@ function back() {
 }
 .t-labels__preview {
   min-width: 0;
+}
+.t-labels__niimbot-hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
 }
 .t-labels__preview :deep(.t-label-pages) {
   display: flex;

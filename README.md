@@ -19,6 +19,9 @@ belong to. The application is a FastAPI backend with a Vue 3 SPA.
   field's value, in any case and any alphabet, and a query language on top:
   `class:server !server.motherboard`, `gpu.vram>=12`, `tag:lab OR place:garage`
   ([`docs/thing-query.md`](docs/thing-query.md)).
+- **Labels** with QR codes, on a label maker's roll or A4 sheets, or straight
+  to a Niimbot label printer over Bluetooth from Chrome or Edge
+  ([`docs/niimbot.md`](docs/niimbot.md)).
 - **History** of what happened to each Thing, **Wanted** and **Gone**
   (sold, given, thrown) next to what you own, and **import from Homebox**.
 - **Workspaces** shared by invite, and API tokens for scripts.

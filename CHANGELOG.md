@@ -800,6 +800,16 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   it, ends it; one left alone for 24 hours is over. The camera
   needs HTTPS; the page says when it is refused or missing, and a number can
   be typed instead.
+- **Print on Niimbot.** The label page and the QR / label dialog print
+  straight to a Niimbot D11_H label printer over Web Bluetooth (Chrome or
+  Edge on a computer or Android, over HTTPS; not iOS, Firefox or Safari),
+  with no server in between: 12 × 40 mm labels with gaps by default (other
+  12 mm rolls or a size typed in), the QR code at one end and the label
+  number (and the name, when it fits) beside it, a dot-for-dot preview,
+  density 1–5 and copies kept on the device, a whole place's labels in one
+  print with its progress and a Cancel, and the printer's errors (cover open,
+  out of labels, busy because the NIIMBOT app holds it) said in words. See
+  [`docs/niimbot.md`](docs/niimbot.md).
 - **Search everything with /.** `/` (outside a field) or Ctrl K / ⌘K opens
   one search over Things, places, lists, classes and the menu's pages, on
   every page, the Things page included; "Search /" sits in the sidebar and a
