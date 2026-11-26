@@ -9,6 +9,7 @@ import {
   Modal,
   ModalFooter,
   NumberInput,
+  Progress,
   SegmentedPicker,
   Select,
   useToast,
@@ -157,10 +158,6 @@ const progressText = computed(() => {
   const verb = now.phase === 'sending' ? 'Sending' : 'Printing'
   return `${verb} ${Math.min(now.done + (now.phase === 'sending' ? 1 : 0), now.total)} of ${now.total}…`
 })
-const progressShare = computed(() => {
-  const now = progress.value
-  return now && now.total ? Math.round((now.done / now.total) * 100) : 0
-})
 
 async function print() {
   if (busy.value || renderFailure.value || !props.items.length) return
@@ -169,11 +166,10 @@ async function print() {
   abort = controller
   progress.value = { phase: 'sending', done: 0, total: labelCount.value }
   try {
+    // Drawn now, for the labels chosen and the printer connected this moment:
+    // the preview may still be catching up with either.
     await (fontsReady ??= loadLabelFonts())
-    const labels =
-      props.items.length <= previews.value.length
-        ? previews.value.map((one) => one.bitmap)
-        : render(props.items).map((one) => one.bitmap)
+    const labels = render(props.items).map((one) => one.bitmap)
     const result = await printOnNiimbot(
       { labels, copies: settings.copies, density: settings.density },
       {
@@ -283,7 +279,7 @@ onBeforeUnmount(() => abort?.abort())
           <span role="status">{{ progressText }}</span>
           <Button size="small" @click="cancel">Cancel</Button>
         </div>
-        <div class="t-niimbot__bar"><span :style="{ width: `${progressShare}%` }" /></div>
+        <Progress :value="progress.done" :max="progress.total" active :label="progressText" />
       </div>
     </FormStack>
     <template #footer>
@@ -327,7 +323,7 @@ onBeforeUnmount(() => abort?.abort())
   opacity: 0.5;
 }
 .t-niimbot__dot--on {
-  background: var(--color-success, #16a34a);
+  background: var(--color-success);
   opacity: 1;
 }
 /* The labels at one CSS pixel a printer dot (a 40 mm label is 472 dots), less
@@ -340,7 +336,7 @@ onBeforeUnmount(() => abort?.abort())
   overflow: auto;
   padding: 12px;
   border-radius: 10px;
-  background: var(--color-surface-sunken, rgb(0 0 0 / 0.04));
+  background: var(--color-surface-inset);
 }
 .t-niimbot__label {
   width: min(calc(var(--dots) * 1px), 100%);
@@ -367,17 +363,5 @@ onBeforeUnmount(() => abort?.abort())
   justify-content: space-between;
   gap: 10px;
   font-size: 13px;
-}
-.t-niimbot__bar {
-  height: 6px;
-  overflow: hidden;
-  border-radius: 3px;
-  background: var(--color-border);
-}
-.t-niimbot__bar > span {
-  display: block;
-  height: 100%;
-  background: var(--color-primary, #2563eb);
-  transition: width 0.2s;
 }
 </style>
