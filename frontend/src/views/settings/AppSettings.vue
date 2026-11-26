@@ -6,6 +6,7 @@ import {
   SettingsDialog,
   SettingsInvitesPage,
   SettingsRegistrationPage,
+  SettingsSessionsPage,
   SettingsTokensPage,
   SettingsUsersPage,
   navIcons,
@@ -30,6 +31,7 @@ import WorkspaceMembers from './WorkspaceMembers.vue'
 // Settings as a dialog over the page, each page one flat URL (/settings/<key>)
 // in the kit's groups: Account (Account, Notifications, API tokens, Invites;
 // the date and time preferences are a page of their own, /preferences),
+// Security (Sessions: where the account is signed in),
 // Workspace for the workspace in use with its switcher (General, Members and,
 // for its owners, Member invites), Instance for an admin (Users, Registration).
 const auth = useAuthStore()
@@ -67,6 +69,7 @@ const sections = computed<SettingsDialogSection[]>(() => [
   },
   settingsSections.tokens,
   settingsSections.invites,
+  settingsSections.sessions,
   {
     ...settingsSections.general,
     keywords: [
@@ -137,6 +140,14 @@ function passwordChanged({ revokedApiTokens }: { revokedApiTokens: boolean }) {
       ? 'Password changed. Other devices were signed out and API tokens revoked.'
       : 'Password changed. Other devices were signed out.',
   )
+}
+
+// ── Sessions (backend-kit /auth/sessions) ─────────────────────────────
+// This device signed itself out: the server already ended the session and
+// expired its cookie; the app forgets its tokens and opens sign-in.
+async function signedOut() {
+  await auth.logout()
+  await router.push('/login')
 }
 
 // ── API tokens: each acts in the workspace it was made in ──────────────
@@ -218,6 +229,11 @@ const inviteSettings = () => kit.inviteSettings()
         :base-url="origin"
         code-prefix="THING"
         :settings="inviteSettings"
+      />
+      <SettingsSessionsPage
+        v-else-if="section === 'sessions'"
+        :routes="kit.sessions"
+        @signed-out="signedOut"
       />
       <WorkspaceGeneral v-else-if="section === 'general' && activeId" :id="activeId" />
       <WorkspaceMembers

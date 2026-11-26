@@ -137,8 +137,13 @@ describe('Settings → Security → Sessions', () => {
     const thisDevice = rows().find((row) => row.textContent?.includes('This device'))
     button('Sign out', thisDevice).click()
     await flushPromises()
-    const question = [...document.body.querySelectorAll<HTMLElement>('dialog[open]')].at(-1)
-    expect(question?.textContent).toContain('Sign out of this device?')
+    const question = await vi.waitFor(() => {
+      const asked = [...document.body.querySelectorAll<HTMLElement>('dialog[open]')].find(
+        (dialog) => dialog.textContent?.includes('Sign out of this device?'),
+      )
+      if (!asked) throw new Error('nothing asks before signing this device out')
+      return asked
+    })
     button('Sign out', question).click()
     await flushPromises()
 
