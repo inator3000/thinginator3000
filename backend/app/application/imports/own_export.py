@@ -51,7 +51,7 @@ from app.contracts.asset_ids import MAX_ASSET_ID
 from app.contracts.classes import ref_key
 from app.contracts.currencies import is_currency
 from app.contracts.links import web_link
-from app.contracts.lists import MANUAL, MAX_COLUMNS, MAX_ITEMS, ListIn
+from app.contracts.lists import MANUAL, MAX_COLUMNS, MAX_ITEMS, MAX_PINS, ListIn
 from app.contracts.maintenance import MAINTENANCE_MAX, MAINTENANCE_SERIES_MAX
 from app.contracts.things import (
     NAME_MAX_LENGTH,
@@ -206,6 +206,8 @@ class OwnList:
     place_ref: str | None = None
     place_gone: bool = False
     items: list[OwnListItem] = field(default_factory=list)
+    # The columns held at the table's left edge after Name; an export from before has none.
+    pins: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -875,6 +877,26 @@ def _read_columns(value: Any, left: _Left) -> list[str]:
     return columns
 
 
+def _read_pins(value: Any, left: _Left) -> list[str]:
+    """The first pins a list can keep (distinct columns, not Name, two at
+    most); the others are left out and counted."""
+
+    pins: list[str] = []
+    for column in value if isinstance(value, list) else []:
+        if (
+            isinstance(column, str)
+            and column != "name"
+            and list_contract.COLUMN.fullmatch(column)
+            and column not in pins
+            and len(pins) < MAX_PINS
+        ):
+            pins.append(column)
+        else:
+            left.list_details += 1
+    left.list_details += value is not None and not isinstance(value, list)
+    return pins
+
+
 def _read_items(rows: Any, things: set[str], left: _Left) -> list[OwnListItem]:
     items: list[OwnListItem] = []
     seen: set[str] = set()
@@ -904,6 +926,7 @@ def _settings(raw: dict, kind: Any, name: str, left: _Left) -> ListIn | None:
         "name": name,
         "view": raw.get("view", "rows"),
         "columns": _read_columns(raw.get("columns"), left),
+        "pins": _read_pins(raw.get("pins"), left),
         "sort": raw.get("sort"),
         "sort_field": raw.get("sort_field"),
         "direction": raw.get("direction"),
@@ -951,6 +974,7 @@ def _read_list(raw: dict, things: set[str], left: _Left) -> OwnList | None:
         kind=kind,
         view=settings.view.value,
         columns=list(settings.columns),
+        pins=list(settings.pins),
         sort=str(settings.sort),
         sort_field=settings.sort_field,
         direction=settings.direction.value if settings.direction else None,

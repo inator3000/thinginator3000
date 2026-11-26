@@ -573,6 +573,7 @@ async def _lists_out(db: AsyncSession, workspace_id: UUID, local_ids: dict[UUID,
             "sort": row.sort,
         } | _present(
             {
+                "pins": list(row.pins or []),
                 "sort_field": row.sort_field,
                 "direction": row.direction,
                 "description": row.description,

@@ -85,6 +85,16 @@ def _distinct(values: list[str]) -> list[str]:
     return values
 
 
+# The columns Columns holds at the table's left edge after Name: two at most.
+MAX_PINS = 2
+
+
+def _not_name(values: list[str]) -> list[str]:
+    if "name" in values:
+        raise ValueError("Name is held at the left edge anyway: it is not pinned")
+    return values
+
+
 def _blank_to_none(value: object) -> object:
     return normalize_optional_string(value) if isinstance(value, str) else value
 
@@ -103,6 +113,12 @@ ListDescription = Annotated[
 ColumnKey = Annotated[str, AfterValidator(_column_key)]
 ViewColumns = Annotated[
     list[ColumnKey], bounded_collection(max_length=MAX_COLUMNS), AfterValidator(_distinct)
+]
+ViewPins = Annotated[
+    list[ColumnKey],
+    bounded_collection(max_length=MAX_PINS),
+    AfterValidator(_distinct),
+    AfterValidator(_not_name),
 ]
 ViewQuery = Annotated[str, bounded_string(max_length=QUERY_MAX_LENGTH, single_line=True)]
 OptionalTag = Annotated[
@@ -123,6 +139,9 @@ class _ListState(StrictRequestModel):
     view: ViewMode = ViewMode.ROWS
     # The table's columns in order; kept whatever ``view`` is.
     columns: ViewColumns = Field(default_factory=list)
+    # The columns held at the table's left edge after Name, in order; none
+    # unless sent (a list saved before pins has none).
+    pins: ViewPins = Field(default_factory=list)
     # ``None``: a static list's own order (``manual``), a dynamic one's ``name``.
     sort: ListSort | None = None
     # With ``sort: field``, the class field (``server.ram``); no other sort has one.
@@ -184,6 +203,7 @@ class ListPatch(StrictRequestModel):
     tag: OptionalTag = None
     view: ViewMode | None = None
     columns: ViewColumns | None = None
+    pins: ViewPins | None = None
     sort: ListSort | None = None
     sort_field: OptionalSortField = None
     direction: SortDirection | None = None
@@ -196,7 +216,7 @@ class ListPatch(StrictRequestModel):
         for name in ("sort_field", "direction"):
             if name in sent and "sort" not in sent:
                 raise ValueError(f"{name} is sent with its sort")
-        for name in ("name", "q", "view", "columns", "sort", "reservations"):
+        for name in ("name", "q", "view", "columns", "pins", "sort", "reservations"):
             if name in sent and getattr(self, name) is None:
                 raise ValueError(f"{name} cannot be null")
         _check_sort(self.sort, self.sort_field, self.direction)
@@ -215,6 +235,7 @@ class ListOut(StrictResponseModel):
     tag: str | None
     view: ViewMode
     columns: list[str]
+    pins: list[str]
     sort: ListSort
     sort_field: str | None
     direction: SortDirection | None

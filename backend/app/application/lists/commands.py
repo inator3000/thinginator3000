@@ -60,7 +60,18 @@ class ListSortChoice:
     direction: str | None = None
 
 
-_STATE = ("q", "status", "place_id", "tag", "view", "columns", "sort", "sort_field", "direction")
+_STATE = (
+    "q",
+    "status",
+    "place_id",
+    "tag",
+    "view",
+    "columns",
+    "pins",
+    "sort",
+    "sort_field",
+    "direction",
+)
 _FILTERS = ("q", "status", "place_id", "tag")
 
 

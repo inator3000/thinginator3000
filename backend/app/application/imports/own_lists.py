@@ -147,6 +147,7 @@ def _signature(row, items: tuple) -> tuple:
         row.tag,
         row.view,
         tuple(row.columns or ()),
+        tuple(row.pins or ()),
         row.sort,
         row.sort_field,
         row.direction,
@@ -186,6 +187,7 @@ def _wanted(
     row.q, too_long = _renamed_query(q, renamed, fields)
     view_from_search(row)
     row.columns = [_renamed_path(column, renamed, fields) for column in spec.columns]
+    row.pins = [_renamed_path(column, renamed, fields) for column in spec.pins]
     row.sort_field = _renamed_path(spec.sort_field, renamed, fields)
     if too_long:
         progress.warn(

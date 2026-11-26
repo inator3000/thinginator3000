@@ -995,6 +995,8 @@ class ThingList(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixi
     reservations: Mapped[str] = mapped_column(String(8), default="off", server_default="off")
     # Column keys in order: built-in ones (``name``, ``status``) and class fields (``server.ram``).
     columns: Mapped[list] = mapped_column(json_type(), default=list, server_default=text("'[]'"))
+    # The columns held at the table's left edge after Name (two at most).
+    pins: Mapped[list] = mapped_column(json_type(), default=list, server_default=text("'[]'"))
     sort: Mapped[str] = mapped_column(String(16), default="name", server_default="name")
     sort_field: Mapped[str | None] = mapped_column(String(401), nullable=True)
     direction: Mapped[str | None] = mapped_column(String(4), nullable=True)

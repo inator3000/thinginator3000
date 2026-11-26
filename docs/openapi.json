@@ -6371,6 +6371,14 @@
             "title": "Name",
             "type": "string"
           },
+          "pins": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 2,
+            "title": "Pins",
+            "type": "array"
+          },
           "place_id": {
             "anyOf": [
               {
@@ -6732,6 +6740,13 @@
             "title": "Name",
             "type": "string"
           },
+          "pins": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Pins",
+            "type": "array"
+          },
           "place_id": {
             "anyOf": [
               {
@@ -6819,6 +6834,7 @@
           "tag",
           "view",
           "columns",
+          "pins",
           "sort",
           "sort_field",
           "direction",
@@ -6884,6 +6900,21 @@
               }
             ],
             "title": "Name"
+          },
+          "pins": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pins"
           },
           "place_id": {
             "anyOf": [
