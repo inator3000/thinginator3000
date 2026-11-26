@@ -143,12 +143,13 @@ async def test_a_pin_the_columns_lack_is_not_kept(api_database, storage) -> None
                     "name": "Hidden pin",
                     "kind": "dynamic",
                     "view": "table",
-                    "columns": ["name", "status"],
+                    "columns": ["name", "status", "place"],
                     "sort": "name",
-                    "pins": ["server.ram", "status"],
+                    "pins": ["server.ram", "status", "place"],
                 }
             ]
         },
     )
     await import_own(api_database, bob, archive)
-    assert (await _lists(bob))["Hidden pin"]["pins"] == ["status"]
+    # The hidden one takes none of the two places: the next two shown are kept.
+    assert (await _lists(bob))["Hidden pin"]["pins"] == ["status", "place"]
