@@ -323,7 +323,7 @@ onBeforeUnmount(() => abort?.abort())
   opacity: 0.5;
 }
 .t-niimbot__dot--on {
-  background: var(--color-success);
+  background: var(--color-success, var(--ik-tone-success-fallback));
   opacity: 1;
 }
 /* The labels at one CSS pixel a printer dot (a 40 mm label is 472 dots), less
