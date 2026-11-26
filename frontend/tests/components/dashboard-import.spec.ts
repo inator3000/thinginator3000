@@ -414,7 +414,7 @@ describe('Import, step 2: Review', () => {
     })
   })
 
-  it('names a problem in a page sent after a skipped one by the file’s page and line', async () => {
+  it('names a problem in a page sent after a skipped one, or in its plan, by the file’s page and line', async () => {
     await openImport([HOME])
     const yaml = `pages:
   - name: Old
@@ -441,6 +441,11 @@ ${'      - kind: query\n        query: list:"Tools"\n        title: Tools\n'}`
             loc: ['body', 'definition', 'pages', 0, 'cards', 0, 'query'],
             msg: 'No list is named “Tools”',
           },
+          {
+            type: 'value_error',
+            loc: ['body', 'pages', 0, 'mode'],
+            msg: 'There is no shared page “Garage” to replace: add it',
+          },
         ],
       }),
     )
@@ -453,6 +458,7 @@ ${'      - kind: query\n        query: list:"Tools"\n        title: Tools\n'}`
     expect(shown).toEqual([
       'Line 7 · Page 2 “Garage”: Unknown field "colour"',
       'Page 2 “Garage” · Card 1 “Tools” · query: No list is named “Tools”',
+      'Page 2 “Garage”: There is no shared page “Garage” to replace: add it',
     ])
   })
 
