@@ -239,6 +239,32 @@ it('Space picks a tile and enters selection; Shift with an arrow picks the run',
   expect(window.scrollY).toBe(0)
 })
 
+it('table: Space picks a row and enters selection; Shift with an arrow picks the run', async () => {
+  await page.viewport(1280, 800)
+  await openThings('table')
+  blur()
+  await key('ArrowDown')
+  expect(document.activeElement).toBe(names()[0])
+  await key(' ')
+  expect(document.querySelector('.ik-selection-bar')?.textContent).toContain('1 selected')
+  await userEvent.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}')
+  await settle()
+  expect(document.querySelector('.ik-selection-bar')?.textContent).toContain('3 selected')
+})
+
+it('tree: Space picks a row and enters selection; Shift with an arrow picks the run', async () => {
+  await page.viewport(1280, 800)
+  await openThings('tree')
+  blur()
+  await key('ArrowDown')
+  expect(document.activeElement).toBe(rows()[0])
+  await key(' ')
+  expect(document.querySelector('.ik-selection-bar')?.textContent).toContain('1 selected')
+  await userEvent.keyboard('{Shift>}{ArrowDown}{ArrowDown}{/Shift}')
+  await settle()
+  expect(document.querySelector('.ik-selection-bar')?.textContent).toContain('3 selected')
+})
+
 it('back from a Thing opened with Enter, the first arrow comes back to it', async () => {
   await page.viewport(1280, 800)
   const router = await openThings('cards')
