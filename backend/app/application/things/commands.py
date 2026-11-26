@@ -25,6 +25,7 @@ from app.application.things import (
     asset_ids,
     builtin,
     class_links,
+    file_copies,
     presenters,
     slots,
     split,
@@ -413,7 +414,7 @@ async def move_thing(
 
     workspace_id = workspace.workspace_id
     new_id = uuid7()
-    copies = split.FileCopies(store, workspace_id)
+    copies = file_copies.FileCopies(store, workspace_id)
 
     async def new_thing_exists(fresh: AsyncSession) -> bool:
         found = await fresh.scalar(
@@ -438,7 +439,7 @@ async def _move(
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
     new_id: UUID,
-    copies: split.FileCopies,
+    copies: file_copies.FileCopies,
     check: CommitCheck,
 ) -> ThingOut:
     async with uow_factory() as uow:

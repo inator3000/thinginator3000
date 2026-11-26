@@ -1,10 +1,12 @@
 """A copy of one Thing: what it is and what is recorded about it, not what it holds.
 
 The copy takes every column of the Thing but those below, its tags, classes,
-their values (the built-in classes' custom fields' too) and its own slot
-limits. It does not take photos, documents, maintenance entries, the Things
-inside, the slot it fills in its parent, nor its history: its history starts with one
-``duplicated`` entry; the original's is left as it was.
+their values (the built-in classes' custom fields' too), its own slot limits
+and its photos (in their order, the same cover; each a file of its own, see
+``file_copies``, so deleting either Thing's photo leaves the other's). It does
+not take documents, maintenance entries, the Things inside, the slot it fills
+in its parent, nor its history: its history starts with one ``duplicated``
+entry; the original's is left as it was.
 """
 
 from __future__ import annotations
@@ -12,15 +14,20 @@ from __future__ import annotations
 import unicodedata
 from uuid import UUID
 
+from inator_backend_kit import uuid7
 from inator_backend_kit.context import OperationContext
+from inator_backend_kit.file_storage import CommitCheck
 from sqlalchemy import insert, literal, select
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.files.cleanup import remove_unless_committed
 from app.application.things import asset_ids, presenters, tree
+from app.application.things.file_copies import FileCopies, copy_files
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing, reloaded_thing
 from app.contracts.things import NAME_MAX_LENGTH, ThingOut
+from app.ports.files import FileStore
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import Thing, ThingClassLink, ThingFieldValue, ThingSlotOverride, ThingTag
 
@@ -128,8 +135,36 @@ async def duplicate_thing(
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
+    store: FileStore,
 ) -> ThingOut:
     workspace_id = workspace.workspace_id
+    copy_id = uuid7()
+    copies = FileCopies(store, workspace_id)
+
+    async def copy_exists(fresh: AsyncSession) -> bool:
+        found = await fresh.scalar(
+            select(Thing.id).where(Thing.workspace_id == workspace_id, Thing.id == copy_id)
+        )
+        return found is not None
+
+    # A fresh session: the request's may be the one whose commit broke.
+    check = CommitCheck(lambda: AsyncSession(db.bind), copy_exists)
+    try:
+        return await _duplicate(thing_id, workspace_id, db, uow_factory, copy_id, copies)
+    except BaseException:
+        if copies.ids:
+            await remove_unless_committed(check, copies.remove)
+        raise
+
+
+async def _duplicate(
+    thing_id: UUID,
+    workspace_id: UUID,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+    copy_id: UUID,
+    copies: FileCopies,
+) -> ThingOut:
     async with uow_factory() as uow:
         # The next free asset id is handed out, and classes change, under this lock.
         await tree.lock_tree(db, workspace_id)
@@ -140,6 +175,7 @@ async def duplicate_thing(
             else await get_owned_thing(db, workspace_id, source.parent_id)
         )
         copy = Thing(
+            id=copy_id,
             workspace_id=workspace_id,
             parent_id=source.parent_id,
             asset_id=await asset_ids.next_free(db, workspace_id),
@@ -149,6 +185,8 @@ async def duplicate_thing(
         db.add(copy)
         await db.flush()
         await copy_rows(db, workspace_id, source.id, copy.id)
+        # Stored before the COMMIT, their rows with it.
+        await copy_files(db, workspace_id, source.id, copy.id, copies, roles=("photo",))
         db.add(
             event(
                 workspace_id,

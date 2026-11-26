@@ -182,16 +182,12 @@ async def test_a_copy_takes_everything_recorded_about_the_thing(api_database) ->
     assert await alice.ok("GET", f"/api/things/{machine['id']}") == machine
 
 
-async def test_a_copy_leaves_what_is_inside_photos_documents_maintenance_and_history(
+async def test_a_copy_leaves_what_is_inside_documents_maintenance_and_history(
     api_database, file_store
 ) -> None:
     alice = await member(api_database, "alice")
     made = await _server(alice)
     machine = made["machine"]
-    status, _ = await alice.upload(
-        f"/api/things/{machine['id']}/photos", image_bytes("red", (8, 8), "PNG"), "a.png"
-    )
-    assert status == 201
     status, _ = await alice.upload(
         f"/api/things/{machine['id']}/documents", PDF, "manual.pdf", kind="manual"
     )
@@ -202,7 +198,7 @@ async def test_a_copy_leaves_what_is_inside_photos_documents_maintenance_and_his
 
     assert copy["children_count"] == copy["descendants_count"] == 0
     assert (await alice.ok("GET", f"/api/things/{copy['id']}/maintenance"))["items"] == []
-    assert copy["photos_count"] == copy["documents_count"] == 0 and copy["cover"] is None
+    assert copy["documents_count"] == 0
     ram = next(
         field
         for block in copy["applied_classes"]
@@ -213,11 +209,113 @@ async def test_a_copy_leaves_what_is_inside_photos_documents_maintenance_and_his
     # The original keeps its own.
     original = await alice.ok("GET", f"/api/things/{machine['id']}")
     assert original["children_count"] == 1
-    assert original["photos_count"] == original["documents_count"] == 1
+    assert original["documents_count"] == 1
     kept = await alice.ok("GET", f"/api/things/{machine['id']}/maintenance")
     assert [entry["title"] for entry in kept["items"]] == ["Dust it"]
     inside = await alice.ok("GET", "/api/things", parent_id=copy["id"])
     assert inside["total"] == 0
+
+
+async def _photos(alice: Member, thing: dict) -> list[dict]:
+    return (await alice.ok("GET", f"/api/things/{thing['id']}/photos"))["items"]
+
+
+async def _photo_bytes(alice: Member, thing: dict, photo: dict, variant: str) -> bytes | None:
+    status, _headers, body = await alice.download(
+        f"/api/things/{thing['id']}/photos/{photo['id']}/{variant}"
+    )
+    return body if status == 200 else None
+
+
+async def test_a_copy_has_the_photos_in_their_order_with_the_same_cover(
+    api_database, file_store
+) -> None:
+    alice = await member(api_database, "alice")
+    lamp = await alice.ok("POST", "/api/things", {"name": "Lamp"})
+    red, green, blue = (image_bytes(color) for color in ("red", "green", "blue"))
+    for data in (red, green, blue):
+        status, _ = await alice.upload(f"/api/things/{lamp['id']}/photos", data, "p.png")
+        assert status == 201
+    # The cover is not the first one uploaded.
+    third = (await _photos(alice, lamp))[2]
+    await alice.ok("POST", f"/api/things/{lamp['id']}/photos/{third['id']}/cover")
+    lamp = await alice.ok("GET", f"/api/things/{lamp['id']}")
+    photos = await _photos(alice, lamp)
+
+    copy = await _duplicate(alice, lamp)
+
+    assert copy["photos_count"] == 3 and copy["cover"] is not None
+    # The cover the new page shows is the copy's own, and it reads.
+    assert copy["cover"] != lamp["cover"]
+    copies = await _photos(alice, copy)
+    assert [(p["name"], p["size_bytes"], p["is_cover"]) for p in copies] == [
+        (p["name"], p["size_bytes"], p["is_cover"]) for p in photos
+    ]
+    assert not {p["id"] for p in copies} & {p["id"] for p in photos}
+    assert [await _photo_bytes(alice, copy, p, "original") for p in copies] == [blue, red, green]
+    assert await alice.ok("GET", f"/api/things/{copy['id']}") == copy
+
+
+async def test_removing_either_things_photo_leaves_the_others_file(
+    api_database, file_store
+) -> None:
+    alice = await member(api_database, "alice")
+    lamp = await alice.ok("POST", "/api/things", {"name": "Lamp"})
+    red = image_bytes("red")
+    status, _ = await alice.upload(f"/api/things/{lamp['id']}/photos", red, "p.png")
+    assert status == 201
+    copy = await _duplicate(alice, lamp)
+    [original_photo] = await _photos(alice, lamp)
+    [copied_photo] = await _photos(alice, copy)
+
+    # The copy's photo deleted: the original still has its file and thumbnail.
+    await alice.ok("DELETE", f"/api/things/{copy['id']}/photos/{copied_photo['id']}")
+    assert await _photo_bytes(alice, lamp, original_photo, "original") == red
+    assert await _photo_bytes(alice, lamp, original_photo, "thumbnail") is not None
+
+    # And the other way round: a second copy outlives the original Thing.
+    second = await _duplicate(alice, lamp)
+    [second_photo] = await _photos(alice, second)
+    await alice.ok("DELETE", f"/api/things/{lamp['id']}")
+    assert await _photo_bytes(alice, second, second_photo, "original") == red
+    assert await _photo_bytes(alice, second, second_photo, "thumbnail") is not None
+
+
+async def test_a_duplicate_whose_commit_fails_removes_the_copies_it_stored(
+    api_database, file_store, monkeypatch
+) -> None:
+    from app.transport.http import things as things_routes
+
+    alice = await member(api_database, "alice")
+    lamp = await alice.ok("POST", "/api/things", {"name": "Lamp"})
+    await alice.upload(f"/api/things/{lamp['id']}/photos", image_bytes(), "p.png")
+    stored = sorted(path for path in file_store.root.rglob("*") if path.is_file())
+    real_factory = things_routes.mutation_uow_factory
+
+    class FailingCommit(Exception):
+        pass
+
+    def failing_factory(db):
+        factory = real_factory(db)
+
+        def make():
+            uow = factory()
+
+            async def commit():
+                raise FailingCommit
+
+            uow.commit = commit
+            return uow
+
+        return make
+
+    monkeypatch.setattr(things_routes, "mutation_uow_factory", failing_factory)
+    with pytest.raises(FailingCommit):
+        await alice.call("POST", f"/api/things/{lamp['id']}/duplicate")
+    monkeypatch.undo()
+
+    assert sorted(path for path in file_store.root.rglob("*") if path.is_file()) == stored
+    assert (await alice.ok("GET", "/api/things"))["total"] == 1
 
 
 async def test_the_copy_history_is_one_entry_and_the_original_gets_none(api_database) -> None:

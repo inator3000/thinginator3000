@@ -497,13 +497,18 @@ async def duplicate_thing(
     thing_id: UUID,
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
+    store: FileStore = Depends(get_file_store),
 ):
     """A copy of the Thing beside it, named ``<name> (copy)``: its details, purchase,
-    notes, tags, classes and values; not its photos, documents, what is inside, its
-    slot or its history."""
+    notes, tags, classes, values and photos (in their order, the same cover, files
+    of its own); not its documents, what is inside, its slot or its history."""
 
     return await duplicate.duplicate_thing(
-        thing_id=thing_id, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+        thing_id=thing_id,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+        store=store,
     )
 
 

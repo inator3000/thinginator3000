@@ -2538,8 +2538,8 @@ export interface paths {
         /**
          * Duplicate Thing
          * @description A copy of the Thing beside it, named ``<name> (copy)``: its details, purchase,
-         *     notes, tags, classes and values; not its photos, documents, what is inside, its
-         *     slot or its history.
+         *     notes, tags, classes, values and photos (in their order, the same cover, files
+         *     of its own); not its documents, what is inside, its slot or its history.
          */
         post: operations["duplicate_thing_api_things__thing_id__duplicate_post"];
         delete?: never;

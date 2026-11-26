@@ -72605,7 +72605,7 @@
     },
     "/api/things/{thing_id}/duplicate": {
       "post": {
-        "description": "A copy of the Thing beside it, named ``<name> (copy)``: its details, purchase,\nnotes, tags, classes and values; not its photos, documents, what is inside, its\nslot or its history.",
+        "description": "A copy of the Thing beside it, named ``<name> (copy)``: its details, purchase,\nnotes, tags, classes, values and photos (in their order, the same cover, files\nof its own); not its documents, what is inside, its slot or its history.",
         "operationId": "duplicate_thing_api_things__thing_id__duplicate_post",
         "parameters": [
           {

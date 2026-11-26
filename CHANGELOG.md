@@ -261,8 +261,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   documents and history. ⋮ → Add class is there in edit mode and out of it.
   ⋮ → Duplicate makes a copy beside it, «<name> (copy)»,
   with the next label number and everything recorded about it (details, purchase
-  and warranty, notes, tags, classes and their values), but not its photos,
-  documents, maintenance, what is inside, its slot or its history. Move of a
+  and warranty, notes, tags, classes and their values) and its photos (in their
+  order, the same cover, each a file of its own: deleting one Thing's photo
+  leaves the other's), but not its documents, maintenance, what is inside, its
+  slot or its history. Move of a
   Thing of several asks How many (all of them to start with): fewer than all
   splits it, a new Thing of that many going there with the next label number,
   everything recorded about it and copies of its photos and documents, while the
