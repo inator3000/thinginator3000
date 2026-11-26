@@ -24,7 +24,8 @@ import { useNamedTitle } from '../lib/pageTitle'
 import { useSaveShortcut } from '../lib/saveShortcut'
 
 // The workspace's dynamic lists (saved searches), switched between at the
-// head of the Things page's results: its button names the list the page
+// head of the Things page's results: its button (a ghost, no frame at rest:
+// part of the head's line, not a row's action) names the list the page
 // shows, All things while the search box is empty (the default search may
 // apply), Custom search for any other search; its menu offers All things,
 // then each list by name, the one shown checked. A list is shown while the
@@ -255,7 +256,7 @@ const saveKeys = useSaveShortcut(
     :options="menu"
     :label="title"
     aria-label="Lists"
-    variant="quiet"
+    variant="ghost"
     size="small"
     align="start"
     @select="select"

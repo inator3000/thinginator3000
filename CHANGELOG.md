@@ -866,6 +866,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   instead of reading as bold text on the card. Under the pointer it tints as
   before, in red for a destructive one, and keeps its size; a row's ⋮ and
   other icon-only actions stay unframed (UI kit 2.17.0).
+- **Triggers in a heading or a bar have no frame.** The saved-search
+  switcher over the Things list ("Custom search ▾", All things, a list's
+  name) and the selection bar's "Select all 312" read as part of their line
+  again: no frame or fill at rest, a fill under the pointer and while the
+  menu is open. Actions in a row or a card keep the quiet frame (UI kit
+  2.24.0).
 - **Date and time preferences.** Settings → Account → Preferences picks the
   date format (Auto, `24 Oct 2026`, `24.10.2026`, `2026-10-24`), the clock
   (Auto, 24h, 12h), the first day of the week (Auto, Mon, Sun, Sat; the date
