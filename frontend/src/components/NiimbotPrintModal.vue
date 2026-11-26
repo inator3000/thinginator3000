@@ -391,9 +391,13 @@ onBeforeUnmount(() => abort?.abort())
   gap: 8px;
   min-width: 0;
 }
+/* The picker gives way; Templates… keeps its whole label. */
 .t-niimbot__template-line > :first-child {
   flex: 1 1 auto;
   min-width: 0;
+}
+.t-niimbot__template-line > :last-child {
+  flex: none;
 }
 .t-niimbot__status {
   flex: 1 1 auto;
