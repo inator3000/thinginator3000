@@ -236,6 +236,31 @@ it('table: the first arrow puts the focus on the first row in view, ↑/↓ from
   expect(document.activeElement).toBe(names()[names().indexOf(first) + 1])
 })
 
+it('table: an ↑ or Page Up that scrolls leaves the focused row below the held header, not under it', async () => {
+  await page.viewport(1280, 600)
+  await openThings('table')
+  scrollToRow(names()[10] as HTMLElement)
+  await settle()
+  blur()
+  // The header cells hold (sticky), not the thead box.
+  const headBottom = () =>
+    document.querySelector<HTMLElement>('thead th')!.getBoundingClientRect().bottom
+  const rowTop = () =>
+    (document.activeElement as HTMLElement).closest('tr')!.getBoundingClientRect().top
+  await key('ArrowUp')
+  const first = document.activeElement as HTMLElement
+  expect(names().indexOf(first)).toBeGreaterThan(0)
+  await key('ArrowUp')
+  expect(document.activeElement).toBe(names()[names().indexOf(first) - 1])
+  expect(rowTop()).toBeGreaterThanOrEqual(headBottom() - 0.5)
+  scrollToRow(names()[20] as HTMLElement)
+  await settle()
+  ;(names()[20] as HTMLElement).focus({ preventScroll: true })
+  await key('PageUp')
+  expect(names().indexOf(document.activeElement as HTMLElement)).toBeLessThan(20)
+  expect(rowTop()).toBeGreaterThanOrEqual(headBottom() - 0.5)
+})
+
 it('tree: the first arrow puts the focus on a row, ↓ and ↑ walk the rows', async () => {
   await page.viewport(1280, 800)
   await openThings('tree')
