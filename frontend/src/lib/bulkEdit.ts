@@ -6,7 +6,7 @@ import type { BulkEdit, BulkEditSummary, ThingStatus } from '../api/contracts'
  * typed, `clear` empties it (the quantity goes back to 1, the currency
  * with the price).
  */
-export type FieldMode = 'keep' | 'set' | 'clear'
+type FieldMode = 'keep' | 'set' | 'clear'
 
 export interface FieldEdit {
   mode: FieldMode
@@ -78,7 +78,7 @@ export function emptyForm(summary: BulkEditSummary | null): BulkEditForm {
 }
 
 /** The tags typed in "Add tags": comma-separated, each once whatever its case. */
-export function typedTags(text: string): string[] {
+function typedTags(text: string): string[] {
   const seen = new Set<string>()
   const tags: string[] = []
   for (const part of text.split(',')) {
