@@ -555,9 +555,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   Save sends it), ★ Cover and Remove at its end; a handle drags a row (a
   finger at once; Alt+↑ / Alt+↓ from the keyboard), Cover makes a photo the
   first, and Save leaves the Thing's photos in that order, a picked one where
-  it was put (`PUT /things/{id}/photos/order` after the uploads). Photos
-  and thumbnails are cached by the browser for good (they never change under
-  their address); documents are never cached, so a deleted one does not stay
+  it was put (`PUT /things/{id}/photos/order` after the uploads). Picked
+  documents (the Add form, a document's dialog) and Import's files are listed
+  in rows of the same kind, 64px tall, a picked image with its own picture
+  (UI kit 2.21.0). Photos and thumbnails are cached by the browser for good
+  (they never change under their address); documents are never cached, so a deleted one does not stay
   on a shared device.
 - **Money.** Each workspace has a default currency (Settings → Workspaces →
   the workspace; EUR
