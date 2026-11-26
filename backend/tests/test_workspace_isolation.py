@@ -227,7 +227,8 @@ NO_ID_ROUTES = {
     ),
     "POST /api/dashboards/import": "adds a page from a file: no id in the body",
     "POST /api/dashboards/import-pages": (
-        "adds a page per page of a file: a page's id in the file is not read, every page is new"
+        "imports a file by a plan of page indexes: a page's id in the file is not read, and "
+        "replace finds its page by name among the member's own workspace's"
     ),
     **{
         f"POST /api/dashboard-{kind}/preview": (
