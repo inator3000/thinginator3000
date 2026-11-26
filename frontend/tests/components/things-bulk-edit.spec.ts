@@ -444,24 +444,33 @@ describe('Edit N things', () => {
     expect(toasts()).toContain('Edited 10 things')
   })
 
-  it('takes a quantity only as a whole number, 1 or more: anything else holds Preview and says why', async () => {
+  it('takes a quantity only as a whole number from 1 to 1,000,000: anything else holds Preview and says why, on the box', async () => {
     await editing('amp', 'cable')
+    // Another field set too: the quantity alone holds Preview, not an empty edit.
+    click(button('Set Status', dialog() ?? document))
     click(button('Set Quantity', dialog() ?? document))
     await flushPromises()
     const preview = () => button('Preview', dialog() ?? document)
-    for (const typed of ['two', '1.5', '0', '-3']) {
+    for (const typed of ['two', '1.5', '0', '-3', '1000001']) {
       type(inputOf('Quantity'), typed)
       await flushPromises()
       expect(preview()?.disabled, typed).toBe(true)
-      expect(fieldRow('Quantity')?.textContent, typed).toContain('A whole number, 1 or more')
+      const box = inputOf('Quantity')
+      expect(box?.getAttribute('aria-invalid'), typed).toBe('true')
+      const said = document.getElementById(box?.getAttribute('aria-describedby') ?? '')
+      expect(said?.textContent, typed).toContain('A whole number from 1 to 1,000,000')
     }
-    type(inputOf('Quantity'), ' 3 ')
+    type(inputOf('Quantity'), ' 1000000 ')
     await flushPromises()
+    expect(inputOf('Quantity')?.getAttribute('aria-invalid')).toBeNull()
     expect(fieldRow('Quantity')?.textContent).not.toContain('A whole number')
     click(preview())
     await settle()
     expect(api.bulkEditThings).toHaveBeenLastCalledWith(
-      expect.objectContaining({ edit: { set: { quantity: 3 } }, dry_run: true }),
+      expect.objectContaining({
+        edit: { status: 'owned', set: { quantity: 1000000 } },
+        dry_run: true,
+      }),
     )
   })
 })
