@@ -192,4 +192,50 @@ describe('the built-in class editor', () => {
       },
     ])
   })
+
+  it('orders the fields in the Order card alone: Custom fields offers no move', async () => {
+    await open()
+    const custom = [...document.body.querySelectorAll<HTMLElement>('.ik-card')].find((card) =>
+      card.querySelector('.ik-card__header')?.textContent?.includes('Custom fields'),
+    )
+    expect(custom?.querySelector('[data-field-row]')).not.toBeNull()
+    // No handle to drag.
+    expect(custom?.querySelector('[aria-roledescription="drag handle"]')).toBeNull()
+    // The field's ⋮ duplicates and deletes, and moves nothing.
+    const trigger = custom?.querySelector<HTMLElement>('[aria-label="Field actions"]')
+    trigger?.click()
+    await flushPromises()
+    const labels = [
+      ...(document
+        .getElementById(trigger?.getAttribute('aria-controls') ?? '')
+        ?.querySelectorAll('[role="menuitem"]') ?? []),
+    ].map((item) => item.textContent?.trim())
+    expect(labels).toEqual(['Duplicate field', 'Delete field'])
+  })
+
+  it('moves a field with Alt+↑ / Alt+↓ from anywhere in its Order row', async () => {
+    await open()
+    const trigger = document.body.querySelector<HTMLElement>('[aria-label="Manufacturer: move"]')
+    trigger?.focus()
+    trigger?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }),
+    )
+    await flushPromises()
+    expect(order()).toEqual(['Quantity', 'Firmware', 'Manufacturer', 'Model', 'Serial number'])
+    const handle = document.body.querySelector<HTMLElement>('[aria-label="Move Manufacturer"]')
+    handle?.focus()
+    for (const _ of [1, 2]) {
+      handle?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }),
+      )
+      await flushPromises()
+    }
+    expect(order()).toEqual(['Manufacturer', 'Quantity', 'Firmware', 'Model', 'Serial number'])
+    // Without Alt the ⋮ keeps its own keys: nothing moves.
+    document.body
+      .querySelector<HTMLElement>('[aria-label="Model: move"]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }))
+    await flushPromises()
+    expect(order()).toEqual(['Manufacturer', 'Quantity', 'Firmware', 'Model', 'Serial number'])
+  })
 })

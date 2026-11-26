@@ -1,0 +1,175 @@
+// How a class's field rows sit, in Chromium with the kit's and the app's
+// styles at a desktop's width: a field turned into an item slot keeps its
+// row's height (the Required switch stays where it was, shut, saying slots
+// are optional), the rows' ⋮ menus are frameless at rest as a row's icon
+// action is, and in a built-in class's Order card Alt+↑ / Alt+↓ move a field
+// with the focus going along.
+import '@inator/ui-kit/style/core.css'
+import '@inator/ui-kit/v2.css'
+import '../../src/styles/tailwind.css'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it } from 'vitest'
+import { page, userEvent } from 'vitest/browser'
+import { defineComponent, h, ref } from 'vue'
+import BuiltinOrderCard from '../../src/components/BuiltinOrderCard.vue'
+import ClassFieldsCard from '../../src/components/ClassFieldsCard.vue'
+import type { DraftPlace } from '../../src/lib/builtin'
+import { emptyField, type FieldDraft } from '../../src/lib/classes'
+
+let wrapper: ReturnType<typeof mount> | undefined
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+})
+
+/** The fields card as the class editor's form column holds it. */
+function fieldsCard(fields: FieldDraft[], width: number) {
+  const model = ref(fields)
+  const Host = defineComponent({
+    setup: () => () =>
+      h('div', { style: `width: ${width}px; padding: 16px` }, [
+        h(ClassFieldsCard, {
+          fields: model.value,
+          'onUpdate:fields': (value: FieldDraft[]) => (model.value = value),
+          errors: {},
+          empty: 'No fields',
+        }),
+      ]),
+  })
+  wrapper = mount(Host, { attachTo: document.body })
+  return model
+}
+
+const rows = () => [...document.querySelectorAll<HTMLElement>('[data-field-row]')]
+const height = (node: HTMLElement | undefined) => node?.getBoundingClientRect().height ?? 0
+
+// At 680px a number field's own switch wraps its words (unit, default and
+// switch share the line); a text field's row is the one a new field starts as.
+describe.each([
+  [850, ['text', 'number']],
+  [680, ['text']],
+] as const)('a class field row, %ipx wide', (width, like) => {
+  it('keeps its height as an item slot, the Required switch shut in its place', async () => {
+    await page.viewport(1280, 900)
+    fieldsCard(
+      [
+        { ...emptyField('text'), name: 'Hostname' },
+        { ...emptyField('number'), name: 'Rack units', unit: 'U' },
+        { ...emptyField('item'), name: 'RAM', min: 1 },
+      ],
+      width,
+    )
+    await flushPromises()
+    const [text, number, slot] = rows()
+    expect(height(slot)).toBeGreaterThan(0)
+    for (const kind of like) {
+      const value = kind === 'text' ? text : number
+      expect(Math.abs(height(slot) - height(value)), kind).toBeLessThan(0.5)
+    }
+
+    const toggle = slot?.querySelector<HTMLElement>('[role="switch"]')
+    expect(toggle).not.toBeNull()
+    expect(toggle?.closest('.ik-toggle-field')?.textContent).toContain('Required')
+    expect(toggle?.closest('.ik-toggle-field')?.textContent).toContain('Slots are optional')
+    expect((toggle as HTMLButtonElement | HTMLInputElement | null)?.disabled).toBe(true)
+    expect(
+      toggle?.getAttribute('aria-checked') ?? String((toggle as HTMLInputElement).checked),
+    ).toBe('false')
+    // The switch stands at the row's end, as a value field's does.
+    const end = (node: Element | null | undefined) => node?.getBoundingClientRect().right ?? 0
+    const valueToggle = text?.querySelector('.ik-toggle-field')
+    expect(Math.abs(end(toggle?.closest('.ik-toggle-field')) - end(valueToggle))).toBeLessThan(0.5)
+  })
+})
+
+describe('the ⋮ of a field row', () => {
+  const frame = (node: Element) => {
+    const style = getComputedStyle(node)
+    return { width: style.borderTopWidth, color: style.borderTopColor }
+  }
+  const frameless = (node: Element) => {
+    const { color } = frame(node)
+    // No frame: a border, if any, the colour of nothing.
+    return color === 'rgba(0, 0, 0, 0)' || color === 'transparent'
+  }
+
+  it('is frameless at rest in the fields card, as a row’s icon action is', async () => {
+    await page.viewport(1280, 900)
+    fieldsCard([{ ...emptyField('text'), name: 'Hostname' }], 850)
+    await flushPromises()
+    const triggers = [
+      ...document.querySelectorAll('button.ik-action-menu__trigger[aria-label="Field actions"]'),
+    ]
+    expect(triggers).toHaveLength(1)
+    expect(triggers.every(frameless)).toBe(true)
+  })
+
+  it('is frameless at rest in the Order card too', async () => {
+    await page.viewport(1280, 900)
+    const places: DraftPlace[] = [
+      { kind: 'builtin', key: 'manufacturer', name: 'Manufacturer', type: 'text', hidden: false },
+      { kind: 'builtin', key: 'model', name: 'Model', type: 'text', hidden: false },
+    ] as DraftPlace[]
+    wrapper = mount(BuiltinOrderCard, {
+      props: { places, blockName: 'Details' },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const triggers = [
+      ...document.querySelectorAll('button.ik-action-menu__trigger[aria-label$=": move"]'),
+    ]
+    expect(triggers).toHaveLength(2)
+    expect(triggers.every(frameless)).toBe(true)
+  })
+})
+
+describe('the Order card of a built-in class', () => {
+  it('moves a field with Alt+↓ and Alt+↑ in its row, the focus going with it', async () => {
+    await page.viewport(1280, 900)
+    const places = ref<DraftPlace[]>(
+      ['Manufacturer', 'Model', 'Serial number'].map((name) => ({
+        kind: 'builtin',
+        key: name.toLowerCase(),
+        name,
+        type: 'text',
+        hidden: false,
+      })) as DraftPlace[],
+    )
+    const Host = defineComponent({
+      setup: () => () =>
+        h(BuiltinOrderCard, {
+          places: places.value,
+          blockName: 'Details',
+          'onUpdate:order': (order: string[]) => {
+            places.value = order.map(
+              (key) => places.value.find((place) => place.key === key) as DraftPlace,
+            )
+          },
+        }),
+    })
+    wrapper = mount(Host, { attachTo: document.body })
+    await flushPromises()
+    const names = () =>
+      [...document.querySelectorAll('[data-order-row] .t-strong')].map((node) => node.textContent)
+
+    const menu = document.querySelector<HTMLElement>('[aria-label="Manufacturer: move"]')
+    menu?.focus()
+    await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
+    await flushPromises()
+    expect(names()).toEqual(['Model', 'Manufacturer', 'Serial number'])
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Manufacturer: move')
+    // No menu opened by the move.
+    expect(menu?.getAttribute('aria-expanded')).toBe('false')
+
+    await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
+    await flushPromises()
+    expect(names()).toEqual(['Model', 'Serial number', 'Manufacturer'])
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Manufacturer: move')
+
+    await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
+    await flushPromises()
+    expect(names()).toEqual(['Model', 'Manufacturer', 'Serial number'])
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Manufacturer: move')
+  })
+})

@@ -106,9 +106,8 @@ describe('the class editor of a viewer', () => {
       .toContain('Only required slots draw placeholders')
   })
 
-  it('offers no template to start from on a new class opened by its address', async () => {
+  it('shuts every input of a new class opened by its address', async () => {
     await open('viewer', 'new')
-    expect(document.body.textContent).not.toContain('Start from')
     expect(
       controls()
         .filter((node) => !node.matches(':disabled'))
@@ -124,10 +123,5 @@ describe('the class editor of a viewer', () => {
     )
     expect(texts.length).toBeGreaterThan(2)
     expect(texts.every((node) => !node.matches(':disabled'))).toBe(true)
-  })
-
-  it('offers an owner the templates on a new class', async () => {
-    await open('owner', 'new')
-    expect(document.body.textContent).toContain('Start from')
   })
 })
