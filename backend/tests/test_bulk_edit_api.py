@@ -248,6 +248,138 @@ async def test_a_thing_changed_after_the_edit_was_planned_is_planned_again_as_it
     assert (now["name"], now["model"]) == ("Omega", "Z"), "put back as it was just before"
 
 
+def change_before_the_lock(monkeypatch, change) -> None:
+    """Once, ``change`` runs as another request between the plan and the
+    tree lock (the edit's or the undo's)."""
+
+    from app.application.things import tree
+
+    lock_tree = tree.lock_tree
+
+    async def changed_first(db, workspace_id) -> None:
+        monkeypatch.setattr(tree, "lock_tree", lock_tree)
+        await change()
+        await lock_tree(db, workspace_id)
+
+    monkeypatch.setattr(tree, "lock_tree", changed_first)
+
+
+async def server_class(alice, *names: str) -> tuple[dict, list[str]]:
+    cls = await alice.ok(
+        "POST",
+        "/api/classes",
+        {"name": "Server", "fields": [{"name": name, "type": "number"} for name in names]},
+    )
+    return cls, [item["id"] for item in cls["fields"]]
+
+
+async def drop_field(alice, cls: dict, field_id: str) -> None:
+    """A class save that deletes one of its fields."""
+
+    current = await alice.ok("GET", f"/api/classes/{cls['id']}")
+    kept = [
+        {"id": item["id"], "name": item["name"], "type": item["type"]}
+        for item in current["fields"]
+        if item["id"] != field_id
+    ]
+    await alice.ok(
+        "PUT",
+        f"/api/classes/{cls['id']}",
+        {"name": current["name"], "fields": kept, "updated_at": current["updated_at"]},
+    )
+
+
+async def test_a_class_value_changed_after_the_edit_was_planned_is_read_again_under_the_lock(
+    api_database, monkeypatch
+) -> None:
+    """The plan's class values are read again under the lock, not taken from
+    what the request read before it: History says the value it had then, and
+    the undo puts that one back, not the one read before."""
+
+    alice = await member(api_database, "editreplanvalue")
+    cls, (ram,) = await server_class(alice, "RAM")
+    a = await alice.thing("Alpha", class_ids=[cls["id"]])
+    b = await alice.thing("Beta", class_ids=[cls["id"]])
+    values = {"field_values": [{"field_id": ram, "value": "16"}]}
+    await alice.ok("PATCH", f"/api/things/{a['id']}", values)
+
+    async def to_32() -> None:
+        values = {"field_values": [{"field_id": ram, "value": "32"}]}
+        await alice.ok("PATCH", f"/api/things/{a['id']}", values)
+
+    change_before_the_lock(monkeypatch, to_32)
+    edit = {"field_values": [{"field_id": ram, "value": "64"}]}
+    applied = await alice.ok("POST", ROUTE, {"ids": [a["id"], b["id"]], "edit": edit})
+    assert field_value(await get(alice, a), ram) == "64"
+    changed = [p for kind, p in await history(api_database, a["id"]) if kind == "fields_changed"]
+    assert [(c["from"], c["to"]) for c in changed[-1]["changes"]] == [("32", "64")]
+    await alice.ok("POST", undo_route(applied["edit_id"]))
+    assert field_value(await get(alice, a), ram) == "32", "the value it had just before"
+
+
+async def test_a_class_field_deleted_after_the_edit_was_planned_refuses_the_edit_whole(
+    api_database, monkeypatch
+) -> None:
+    alice = await member(api_database, "editreplanfield")
+    cls, (ram, disk) = await server_class(alice, "RAM", "Disk")
+    a = await alice.thing("Alpha", class_ids=[cls["id"]])
+    b = await alice.thing("Beta", class_ids=[cls["id"]])
+
+    async def disk_gone() -> None:
+        await drop_field(alice, cls, disk)
+
+    change_before_the_lock(monkeypatch, disk_gone)
+    edit = {"field_values": [{"field_id": ram, "value": "64"}, {"field_id": disk, "value": "2"}]}
+    status, body, _ = await alice.call("POST", ROUTE, {"ids": [a["id"], b["id"]], "edit": edit})
+    assert status == 422 and body["detail"]["code"] == "thing.field_not_applicable", body
+    assert field_value(await get(alice, a), ram) is None, "nothing written"
+
+
+async def test_a_class_value_changed_after_the_undo_was_planned_refuses_the_undo(
+    api_database, monkeypatch
+) -> None:
+    """A Thing whose class value changed between the undo's plan and its
+    lock is changed since the edit: the undo is refused, naming it, and the
+    value stays as it is now."""
+
+    alice = await member(api_database, "editundoreplanvalue")
+    cls, (ram,) = await server_class(alice, "RAM")
+    a = await alice.thing("Alpha", class_ids=[cls["id"]])
+    b = await alice.thing("Beta", class_ids=[cls["id"]])
+    edit = {"field_values": [{"field_id": ram, "value": "64"}]}
+    applied = await alice.ok("POST", ROUTE, {"ids": [a["id"], b["id"]], "edit": edit})
+
+    async def to_32() -> None:
+        values = {"field_values": [{"field_id": ram, "value": "32"}]}
+        await alice.ok("PATCH", f"/api/things/{a['id']}", values)
+
+    change_before_the_lock(monkeypatch, to_32)
+    status, body, _ = await alice.call("POST", undo_route(applied["edit_id"]))
+    assert status == 409 and body["detail"]["code"] == "thing.bulk_edit_changed", body
+    assert "Alpha" in body["detail"]["message"]
+    assert field_value(await get(alice, a), ram) == "32"
+    assert field_value(await get(alice, b), ram) == "64", "nothing put back"
+
+
+async def test_a_class_field_deleted_after_the_undo_was_planned_refuses_the_undo(
+    api_database, monkeypatch
+) -> None:
+    alice = await member(api_database, "editundoreplanfield")
+    cls, (ram, disk) = await server_class(alice, "RAM", "Disk")
+    a = await alice.thing("Alpha", class_ids=[cls["id"]])
+    b = await alice.thing("Beta", class_ids=[cls["id"]])
+    edit = {"field_values": [{"field_id": ram, "value": "64"}, {"field_id": disk, "value": "2"}]}
+    applied = await alice.ok("POST", ROUTE, {"ids": [a["id"], b["id"]], "edit": edit})
+
+    async def disk_gone() -> None:
+        await drop_field(alice, cls, disk)
+
+    change_before_the_lock(monkeypatch, disk_gone)
+    status, body, _ = await alice.call("POST", undo_route(applied["edit_id"]))
+    assert status == 409 and body["detail"]["code"] == "thing.bulk_edit_changed", body
+    assert field_value(await get(alice, a), ram) == "64", "nothing put back"
+
+
 # --- History and Undo --------------------------------------------------------
 
 
