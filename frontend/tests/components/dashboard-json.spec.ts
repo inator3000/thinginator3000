@@ -387,7 +387,19 @@ describe('Edit as text', () => {
 })
 
 describe('Export and Import', () => {
-  it('exports the open page as <name>.dashboard.yaml, or as JSON', async () => {
+  it('offers Export in YAML only, for the page and for all pages', async () => {
+    await open([HOME])
+    const trigger = button('Home: page actions')
+    trigger.click()
+    await flushPromises()
+    const menu = document.getElementById(trigger.getAttribute('aria-controls') ?? '')
+    if (!menu) throw new Error('No page actions menu')
+    const actions = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(text)
+    expect(actions).toEqual(expect.arrayContaining(['Export', 'Export all pages']))
+    expect(actions.filter((one) => /json/i.test(one))).toEqual([])
+  })
+
+  it('exports the open page as <name>.dashboard.yaml', async () => {
     await open([HOME])
     await pick('Home: page actions', 'Export')
     expect(runtime.downloadBlob).toHaveBeenCalledTimes(1)
@@ -397,11 +409,6 @@ describe('Export and Import', () => {
     const yaml = await blob.text()
     expect(yaml).toMatch(/^name: Home\ncards:\n {2}- kind: query\n/)
     expect(parseData(yaml, 'yaml')).toEqual({ value: DEFINITION })
-
-    await pick('Home: page actions', 'Export as JSON')
-    const [json, jsonName] = runtime.downloadBlob.mock.calls[1] as [Blob, string]
-    expect(jsonName).toBe('Home.dashboard.json')
-    expect(JSON.parse(await json.text())).toEqual(DEFINITION)
   })
 
   it('imports a page as a new one, shared or just for me, and opens it', async () => {
@@ -621,7 +628,7 @@ describe('All pages as text', () => {
     expect(await shown()).toBe(`${JSON.stringify(ALL, null, 2)}\n`)
   })
 
-  it('exports every page without ids as <workspace>.dashboard.yaml, or as JSON', async () => {
+  it('exports every page without ids as <workspace>.dashboard.yaml', async () => {
     await open([HOME, GARAGE, MINE])
     api.dashboardsDefinition.mockResolvedValue(ALL)
     await pick('Home: page actions', 'Export all pages')
@@ -629,11 +636,8 @@ describe('All pages as text', () => {
     const [blob, name] = runtime.downloadBlob.mock.calls[0] as [Blob, string]
     expect(name).toBe('Home.dashboard.yaml')
     const pages = { pages: ALL.pages.map(({ id: _id, ...rest }) => rest) }
+    expect(blob.type).toBe('application/yaml')
     expect(parseData(await blob.text(), 'yaml')).toEqual({ value: pages })
-    await pick('Home: page actions', 'Export all pages as JSON')
-    const [json, jsonName] = runtime.downloadBlob.mock.calls[1] as [Blob, string]
-    expect(jsonName).toBe('Home.dashboard.json')
-    expect(JSON.parse(await json.text())).toEqual(pages)
   })
 
   it('imports a file of all pages as new pages, as in the file or all just for me', async () => {
@@ -660,6 +664,29 @@ describe('All pages as text', () => {
     expect(api.importDashboard).not.toHaveBeenCalled()
     expect(tabs()).toEqual(['Home', 'Home', 'Garage', 'Mine'])
     expect(api.dashboardCards).toHaveBeenLastCalledWith('h2', TODAY)
+  })
+
+  it('imports an older all-pages .dashboard.json export chosen as a file', async () => {
+    await open([HOME])
+    await pick('Add page', 'Import YAML or JSON…')
+    const input = dialog()?.querySelector<HTMLInputElement>('input[type="file"]')
+    if (!input) throw new Error('No file input')
+    const file = { pages: ALL.pages.map(({ id: _id, ...rest }) => rest) }
+    Object.defineProperty(input, 'files', {
+      value: [new File([JSON.stringify(file, null, 2)], 'Home.dashboard.json')],
+      configurable: true,
+    })
+    input.dispatchEvent(new Event('change'))
+    await vi.waitFor(async () => expect(await shown()).not.toBe(''))
+    await flushPromises()
+    api.importDashboards.mockResolvedValue(listed([HOME, page('g2', 'Garage', 'shared')]))
+    primary('Import').click()
+    await flushPromises()
+    expect(api.importDashboards).toHaveBeenCalledWith({
+      scope: 'file',
+      mode: 'add',
+      definition: file,
+    })
   })
 
   // Export all pages of a workspace with Home and Buy it: a file without ids.
