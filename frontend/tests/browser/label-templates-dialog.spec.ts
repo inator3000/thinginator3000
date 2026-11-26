@@ -118,6 +118,32 @@ describe('the label templates', () => {
     ])
   })
 
+  it('shows a saved template each item kind first, whatever order its keys come back in', async () => {
+    // PostgreSQL's jsonb hands keys back shortest first: x, y, font, text.
+    api.labelTemplates.mockResolvedValueOnce({
+      items: [
+        {
+          ...SHELF,
+          definition: {
+            name: 'Shelf label',
+            size: '12x40',
+            items: [
+              { qrcode: { x: 0, y: 0, size: 12 } },
+              { x: 13, y: 1, font: 9, text: '{name}', shrink: true },
+            ],
+          },
+        },
+      ],
+      defaults: {},
+    })
+    await openDialog()
+    buttons('Edit').at(-1)!.click()
+    const yaml = await editorText()
+    expect(yaml).toMatch(
+      /- text: '?\{name\}'?\n\s+x: 13\n\s+'?y'?: 1\n\s+font: 9\n\s+shrink: true\n/,
+    )
+  })
+
   it('draws a new template as it prints and says it fits, then where it does not', async () => {
     await openDialog()
     button('New template')!.click()
