@@ -274,7 +274,6 @@ export function useScan(holding: () => boolean = () => false) {
     selection,
     took,
     lit: feedback.lit,
-    thingPage,
     drop,
     clearSelection,
     acting,
@@ -291,7 +290,7 @@ export function cardTitle(entry: Lookup) {
 
 export const moreInside = (entry: Lookup) => (entry.insideTotal ?? 0) - (entry.inside?.length ?? 0)
 
-export const placeOf = (thing: Pick<Thing, 'path'>) =>
+const placeOf = (thing: Pick<Thing, 'path'>) =>
   (thing.path ?? []).map((step) => step.name).join(' › ')
 
 export const cardStyle = (box: SeenCode['box']) => ({

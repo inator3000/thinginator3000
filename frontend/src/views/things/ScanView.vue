@@ -18,12 +18,12 @@ import {
 } from '@inator/ui-kit/v2'
 import { CodeScanner } from '@inator/ui-kit/codes'
 import '@inator/ui-kit/codes.css'
-import ThingThumb from '../../components/ThingThumb.vue'
+import ThingRow from '../../components/ThingRow.vue'
 import ThingsSelectionBar from '../../components/ThingsSelectionBar.vue'
 import CameraTrouble from './scan/CameraTrouble.vue'
 import ScanArCards from './scan/ScanArCards.vue'
 import ScanResult from './scan/ScanResult.vue'
-import { type Mode, placeOf, useScan } from './scan/useScan'
+import { type Mode, useScan } from './scan/useScan'
 
 // Scan: first the mode, across the page, for the camera and the label
 // number alike; then two columns: at the left what works on any computer,
@@ -124,26 +124,15 @@ const ago = (at: number) => {
         <Card v-if="mode === 'several'" class="t-scan__selection">
           <CardHeader title="Selection" :aside="selection.length ? String(selection.length) : ''" />
           <CardRows v-if="selection.length">
-            <Row
+            <ThingRow
               v-for="one in selection"
               :key="one.id"
-              :to="scan.thingPage(one)"
+              :thing="one"
+              link
+              :thumb-size="32"
+              placeholder="photo"
               :class="{ 't-scan__flash': lit === one.id }"
             >
-              <template #leading>
-                <ThingThumb
-                  :name="one.name"
-                  :place="one.is_place"
-                  :cover="one.cover"
-                  :size="32"
-                  placeholder="photo"
-                />
-              </template>
-              <span class="t-line">{{ one.name }}</span>
-              <span class="t-meta"
-                ><span v-if="one.asset_label" class="t-scan__label">{{ one.asset_label }}</span
-                ><span class="t-line">{{ placeOf(one) || 'No place' }}</span></span
-              >
               <template #actions>
                 <Button
                   icon-only
@@ -156,7 +145,7 @@ const ago = (at: number) => {
                   <template #icon><Icon name="close" /></template>
                 </Button>
               </template>
-            </Row>
+            </ThingRow>
           </CardRows>
           <CardEmpty v-else :interactive="false"
             >Scan labels one after another: each thing joins the selection once, and the bar then
@@ -272,11 +261,6 @@ const ago = (at: number) => {
 }
 .t-scan__modes {
   width: 100%;
-}
-.t-scan__label {
-  flex: none;
-  font-family: var(--ik-font-mono, ui-monospace, monospace);
-  font-size: 12px;
 }
 /* A Thing just scanned: its row lit in the brand tone, fading over a
    second (its hover underlay, the row's own shape). */

@@ -26,11 +26,11 @@ type AudioContextClass = typeof AudioContext
 let audio: AudioContext | null = null
 
 function context(): AudioContext | null {
-  if (audio) return audio
   const Kind =
     globalThis.AudioContext ??
     (globalThis as unknown as { webkitAudioContext?: AudioContextClass }).webkitAudioContext
   if (!Kind) return null
+  if (audio instanceof Kind) return audio
   try {
     audio = new Kind()
   } catch {
@@ -39,8 +39,10 @@ function context(): AudioContext | null {
   return audio
 }
 
-/** A browser lets a page play sound once a person has acted on it: the first
- * tap or key on the Scan page readies it, so the first scan's beep is heard. */
+/** A browser lets a page play sound only once a person has acted on it, and
+ * Safari only from inside that act: a tap, a click or a key on the Scan page
+ * readies it, so the first scan's beep is heard. A finger's tap counts as it
+ * lifts (pointerup, touchend), a mouse's as it presses. */
 function ready() {
   if (!scannerSoundOn()) return
   const now = context()
@@ -51,7 +53,11 @@ function beep(heard: Heard) {
   if (!scannerSoundOn()) return
   const now = context()
   if (!now) return
-  if (now.state === 'suspended') void now.resume().catch(() => {})
+  // Not readied by a tap yet: a tone queued now would play late, at the next one.
+  if (now.state !== 'running') {
+    void now.resume().catch(() => {})
+    return
+  }
   try {
     const { hz, seconds } = TONES[heard]
     const at = now.currentTime
@@ -79,6 +85,9 @@ function buzz(heard: Heard) {
   }
 }
 
+/** The acts that let a page start its sound (the HTML spec's activation-triggering events). */
+const ACTS = ['pointerdown', 'pointerup', 'touchend', 'keydown'] as const
+
 export function useScanFeedback() {
   /** The id of the Thing whose row is lit, while it is. */
   const lit = ref<string | null>(null)
@@ -101,12 +110,11 @@ export function useScanFeedback() {
   }
 
   onMounted(() => {
-    document.addEventListener('pointerdown', ready, { capture: true, passive: true })
-    document.addEventListener('keydown', ready, { capture: true })
+    for (const kind of ACTS)
+      document.addEventListener(kind, ready, { capture: true, passive: true })
   })
   onBeforeUnmount(() => {
-    document.removeEventListener('pointerdown', ready, { capture: true })
-    document.removeEventListener('keydown', ready, { capture: true })
+    for (const kind of ACTS) document.removeEventListener(kind, ready, { capture: true })
     clearTimeout(unlight)
   })
 

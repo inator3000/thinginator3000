@@ -43,6 +43,10 @@ const props = withDefaults(
      * leaves a button inside an item to the button.
      */
     link?: boolean
+    /** The thumbnail's size in px (ThingThumb's 36 by default). */
+    thumbSize?: number
+    /** Without a cover: the initials (the default) or a photo's glyph (ThingThumb). */
+    placeholder?: 'initials' | 'photo'
   }>(),
   {
     within: undefined,
@@ -56,6 +60,8 @@ const props = withDefaults(
     selected: undefined,
     pickable: false,
     link: false,
+    thumbSize: 36,
+    placeholder: 'initials',
   },
 )
 const emit = defineEmits<{ press: [event: MouseEvent] }>()
@@ -103,6 +109,8 @@ function activate(event: MouseEvent) {
         :place="thing.is_place"
         :cover="thing.cover"
         :dim="gone"
+        :size="thumbSize"
+        :placeholder="placeholder"
         class="t-row__thumb"
       />
     </template>
