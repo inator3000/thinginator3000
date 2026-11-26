@@ -1,6 +1,6 @@
 // The Things Filters panel has a control for each search key worth one
-// beside the ones it had (Class, Status, Places, Place, Tag): Incomplete, Has
-// photo, Maintenance, and From/To for Price, Bought, Warranty, Added and
+// beside the ones it had (Class, Status, Places, Place, Tag): Incomplete,
+// Photo (Any, With, Without), Maintenance, and From/To for Price, Bought, Warranty, Added and
 // Changed. The query stays the one truth: a control shows the query's own
 // term, a change of it rewrites that term in the box, and a query typed or
 // edited in the box shows in the panel.
@@ -163,6 +163,21 @@ async function check(label: string) {
   await flushPromises()
 }
 const checked = (label: string) => control<HTMLInputElement>(label)?.checked ?? null
+/** The Photo choice shown (Any, With, Without), and a press on one. */
+const photoChoices = () => [
+  ...(control('Photo')?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? []),
+]
+const photo = () =>
+  photoChoices()
+    .filter((one) => one.getAttribute('aria-checked') === 'true')
+    .map((one) => one.textContent?.trim())
+    .join(',')
+async function pickPhoto(label: string) {
+  const found = photoChoices().find((one) => one.textContent?.trim() === label)
+  expect(found, `Photo: ${label}`).toBeDefined()
+  found?.click()
+  await flushPromises()
+}
 /** Picks the option of the select `label` that reads `option`. */
 async function choose(label: string, option: string) {
   const select = control<HTMLSelectElement>(label) as HTMLSelectElement
@@ -179,12 +194,12 @@ const shown = (label: string) => {
 }
 
 describe('the Filters panel and the query', () => {
-  it('has a control for Incomplete, Has photo, Maintenance, Price and the four dates', async () => {
+  it('has a control for Incomplete, Photo, Maintenance, Price and the four dates', async () => {
     await openThings()
     await openPanel()
     for (const label of [
       'Incomplete',
-      'Has photo',
+      'Photo',
       'Maintenance',
       'Price from',
       'Price to',
@@ -207,7 +222,7 @@ describe('the Filters panel and the query', () => {
     )
     await openPanel()
     expect(checked('Incomplete')).toBe(true)
-    expect(checked('Has photo')).toBe(true)
+    expect(photo()).toBe('With')
     expect(shown('Maintenance')).toBe('Overdue')
     expect([dateValue('Bought from'), dateValue('Bought to')]).toEqual(['2025-01-01', '2025-06-30'])
     expect([dateValue('Warranty from'), dateValue('Warranty to')]).toEqual(['2026-01-01', ''])
@@ -240,7 +255,7 @@ describe('the Filters panel and the query', () => {
 
     await setDate('Changed from', '2026-11-01')
     await setNumber('Price from', '100')
-    await check('Has photo')
+    await pickPhoto('With')
     await choose('Maintenance', 'None planned')
     expect(field()?.value).toBe(
       'gpu bought<=2025-04-30 changed>=2026-11-01 price>=100 has:photo !maintenance',
@@ -300,9 +315,50 @@ describe('the Filters panel and the query', () => {
     expect(field()?.value).toBe('is:incomplete')
   })
 
+  it('Photo is Any, With or Without, Any at first, and the query and the results follow each way', async () => {
+    await openThings()
+    await typeInto('gpu')
+    await openPanel()
+    expect(photoChoices().map((one) => one.textContent?.trim())).toEqual(['Any', 'With', 'Without'])
+    expect(photo()).toBe('Any')
+    // No checkbox of its own any more: the three say it.
+    expect(control('Has photo')).toBeNull()
+    const before = Number(count())
+
+    await pickPhoto('Without')
+    expect(field()?.value).toBe('gpu -has:photo')
+    expect(photo()).toBe('Without')
+    expect(Number(count())).toBe(before + 1)
+    await debounce()
+    await flushPromises()
+    expect(lastQuery()).toBe('status:owned -is:place gpu -has:photo')
+
+    await pickPhoto('With')
+    expect(field()?.value).toBe('gpu has:photo')
+    expect(photo()).toBe('With')
+    await debounce()
+    await flushPromises()
+    expect(lastQuery()).toBe('status:owned -is:place gpu has:photo')
+
+    await pickPhoto('Any')
+    expect(field()?.value).toBe('gpu')
+    expect(photo()).toBe('Any')
+    expect(Number(count())).toBe(before)
+
+    // Typed in the box, the choice follows.
+    await typeInto('gpu -has:photo')
+    expect(photo()).toBe('Without')
+    await typeInto('gpu has:photo has:children')
+    expect(photo()).toBe('With')
+    await typeInto('gpu has:children')
+    expect(photo()).toBe('Any')
+  })
+
   it('Reset takes the new filters out with the others', async () => {
     await openThings()
-    await typeInto('gpu is:incomplete has:photo maintenance:due price<=5 added>=2026-01-01 tag:lab')
+    await typeInto(
+      'gpu is:incomplete -has:photo maintenance:due price<=5 added>=2026-01-01 tag:lab',
+    )
     await openPanel()
     panel()?.parentElement?.querySelector<HTMLButtonElement>('.ik-filter-toolbar__reset')?.click()
     await flushPromises()

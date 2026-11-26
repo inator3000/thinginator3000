@@ -1,6 +1,7 @@
-// The Things Filters panel in a browser: its From/To pairs side by side
-// within the panel, and a date field's calendar, a popup of its own, picked
-// from without the panel closing under it.
+// The Things Filters panel in a browser: two columns on a desktop (the
+// keyboard down the first, then the second), one in the phone's sheet; its
+// From/To pairs side by side within the panel, and a date field's calendar,
+// a popup of its own, picked from without the panel closing under it.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -173,6 +174,91 @@ it('fits each From/To pair side by side in the panel, the date whole', async () 
   }
   if (import.meta.env.VITE_SHOT)
     await page.screenshot({ path: `${import.meta.env.VITE_SHOT}/panel-desktop.png` })
+})
+
+/** The panel's controls the keyboard stops on, in its order, with where each stands. */
+function stops(root: HTMLElement) {
+  return [
+    ...root.querySelectorAll<HTMLElement>(
+      'input:not([type="hidden"]), select, textarea, button, [role="combobox"], [tabindex]',
+    ),
+  ]
+    .filter((el) => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length)
+    .filter((el) => !el.closest('.ik-filter-toolbar__reset'))
+    .map((el) => ({ el, box: el.getBoundingClientRect() }))
+}
+
+it('lays the filters out in two columns on a desktop, the keyboard down the first, then the second', async () => {
+  await page.viewport(1280, 900)
+  await openThings('gpu')
+  await openPanel()
+  const box = panel()?.getBoundingClientRect() as DOMRect
+  // Each control's field: its caption and what it holds.
+  const left = (label: string) =>
+    (
+      (control(label) as HTMLElement).closest('.ik-filter-field') as HTMLElement
+    ).getBoundingClientRect()
+  // What narrows the Things down on the left, their numbers and dates on the right.
+  const first = ['Class', 'Status', 'Places', 'Place', 'Tag', 'Incomplete', 'Photo']
+  const second = [
+    'Price from',
+    'Bought from',
+    'Warranty from',
+    'Added from',
+    'Changed from',
+    'Maintenance',
+  ]
+  const a = first.map(left)
+  const b = second.map(left)
+  const middle = box.left + box.width / 2
+  for (const [index, one] of a.entries())
+    expect(one.right, first[index]).toBeLessThanOrEqual(middle)
+  for (const [index, one] of b.entries())
+    expect(one.left, second[index]).toBeGreaterThanOrEqual(middle)
+  // Top-aligned, and about as tall as each other: no more than a field apart.
+  expect(Math.abs((a[0] as DOMRect).top - (b[0] as DOMRect).top)).toBeLessThan(24)
+  const bottom = (rects: DOMRect[]) => Math.max(...rects.map((one) => one.bottom))
+  expect(Math.abs(bottom(a) - bottom(b))).toBeLessThanOrEqual(72)
+  // A 900px window holds it whole, with no scroll either way.
+  const el = panel() as HTMLElement
+  expect(el.scrollHeight).toBeLessThanOrEqual(el.clientHeight)
+  expect(el.scrollWidth).toBeLessThanOrEqual(el.clientWidth)
+
+  // Tab goes down the left column, then down the right: once on the right, never back.
+  const order = stops(el)
+  const firstRight = order.findIndex(({ box: one }) => one.left >= middle)
+  expect(firstRight).toBeGreaterThan(0)
+  expect(order.slice(firstRight).every(({ box: one }) => one.left >= middle)).toBe(true)
+  expect(order.slice(0, firstRight).every(({ box: one }) => one.right <= middle)).toBe(true)
+  for (const list of [order.slice(0, firstRight), order.slice(firstRight)])
+    for (let index = 1; index < list.length; index += 1)
+      expect((list[index] as { box: DOMRect }).box.top).toBeGreaterThanOrEqual(
+        (list[index - 1] as { box: DOMRect }).box.top - 1,
+      )
+  if (import.meta.env.VITE_SHOT)
+    await page.screenshot({ path: `${import.meta.env.VITE_SHOT}/panel-columns.png` })
+})
+
+it('is one column in the phone’s sheet', async () => {
+  await page.viewport(390, 844)
+  await openThings('gpu')
+  await openPanel()
+  const sheet = document.querySelector<HTMLElement>('dialog[open] .ik-filter-toolbar__fields')
+  expect(sheet).toBeTruthy()
+  const edge = (label: string) =>
+    (
+      (sheet?.querySelector(`[aria-label="${label}"]`) as HTMLElement).closest(
+        '.ik-filter-field',
+      ) as HTMLElement
+    ).getBoundingClientRect()
+  const fields = ['Class', 'Tag', 'Photo', 'Price from', 'Changed from', 'Maintenance'].map(edge)
+  for (const one of fields) {
+    expect(Math.abs(one.left - (fields[0] as DOMRect).left)).toBeLessThan(1)
+    expect(Math.abs(one.width - (fields[0] as DOMRect).width)).toBeLessThan(1)
+  }
+  for (let index = 1; index < fields.length; index += 1)
+    expect((fields[index] as DOMRect).top).toBeGreaterThan((fields[index - 1] as DOMRect).bottom)
+  expect(sheet?.scrollWidth).toBeLessThanOrEqual(sheet?.clientWidth ?? 0)
 })
 
 it('shows the new controls in the phone’s sheet too', async () => {

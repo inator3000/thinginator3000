@@ -1,5 +1,5 @@
 // What the Things Filters panel reads from the query and writes into it, for
-// the keys it gained: Incomplete (`is:incomplete`), Has photo (`has:photo`),
+// the keys it gained: Incomplete (`is:incomplete`), Photo (`has:photo`, `-has:photo`),
 // Maintenance, and the From/To ranges of Price, Bought, Warranty, Added and
 // Changed. The query stays the one truth: each control shows the query's own
 // top-level term and a change rewrites just that term, so the two read the
@@ -8,9 +8,11 @@ import { describe, expect, it } from 'vitest'
 import {
   queryFlag,
   queryMaintenance,
+  queryPhoto,
   queryRange,
   withQueryFlag,
   withQueryMaintenance,
+  withQueryPhoto,
   withQueryRange,
 } from '../../src/lib/queryFilters'
 import { queryPlaces, withQueryPlaces } from '../../src/lib/thingQuery'
@@ -131,7 +133,7 @@ describe('a price From/To', () => {
   })
 })
 
-describe('Incomplete and Has photo', () => {
+describe('Incomplete', () => {
   it('reads and writes is:incomplete beside is:place, one key', () => {
     expect(queryFlag('status:owned is:incomplete', 'is', 'incomplete')).toBe(true)
     expect(queryFlag('status:owned IS:Incomplete', 'is', 'incomplete')).toBe(true)
@@ -150,11 +152,33 @@ describe('Incomplete and Has photo', () => {
     expect(withQueryPlaces(both, 'only')).toBe('is:incomplete is:place')
     expect(queryFlag(withQueryPlaces(both, ''), 'is', 'incomplete')).toBe(true)
   })
+})
 
-  it('reads and writes has:photo, leaving has:children', () => {
-    expect(queryFlag('has:children has:photo', 'has', 'photo')).toBe(true)
-    expect(withQueryFlag('has:children', 'has', 'photo', true)).toBe('has:children has:photo')
-    expect(withQueryFlag('has:photo has:children', 'has', 'photo', false)).toBe('has:children')
+describe('Photo: Any, With, Without', () => {
+  it('reads has:photo as With and -has:photo as Without, any case, has:children aside', () => {
+    expect(queryPhoto('gpu')).toBe('')
+    expect(queryPhoto('has:children has:photo')).toBe('with')
+    expect(queryPhoto('gpu -has:photo')).toBe('without')
+    expect(queryPhoto('-HAS:Photo gpu')).toBe('without')
+    expect(queryPhoto('-has:children')).toBe('')
+    // What no one of the three says shows Any, as the other filters do.
+    expect(queryPhoto('has:photo -has:photo')).toBe('')
+    expect(queryPhoto('has:photo|children')).toBe('')
+    expect(queryPhoto('(-has:photo OR tag:x)')).toBe('')
+    expect(queryPhoto('--has:photo')).toBe('')
+  })
+
+  it('writes each as one term in place of the ones there, the rest as typed', () => {
+    for (const shown of ['with', 'without', ''] as const) {
+      const written = withQueryPhoto('gpu has:photo -has:photo has:children', shown)
+      expect(queryPhoto(written), written).toBe(shown)
+    }
+    expect(withQueryPhoto('gpu', 'without')).toBe('gpu -has:photo')
+    expect(withQueryPhoto('gpu has:photo', 'without')).toBe('gpu -has:photo')
+    expect(withQueryPhoto('-has:photo gpu', 'with')).toBe('gpu has:photo')
+    expect(withQueryPhoto('gpu -has:photo has:children', '')).toBe('gpu has:children')
+    expect(withQueryPhoto('has:photo|children', 'without')).toBe('has:photo|children -has:photo')
+    expect(withQueryPhoto('(-has:photo OR tag:x)', '')).toBe('(-has:photo OR tag:x)')
   })
 })
 
