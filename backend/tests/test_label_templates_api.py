@@ -271,6 +271,26 @@ async def test_each_size_starts_with_its_default_template(api_database) -> None:
     assert (await alice.ok("GET", "/api/label-templates"))["defaults"] == {}
 
 
+async def test_a_template_is_kept_as_checked_not_as_padded(api_database) -> None:
+    # Spaces round a name and zeros before a size's numbers read as the same
+    # name and size; what is kept (and listed to every print dialog) is the
+    # name and size as read, not the padding sent.
+    alice = await member(api_database, "alice")
+    padded = _named(" " * 5000 + "Padded" + " " * 5000, size="0" * 3000 + "12x" + "0" * 3000 + "40")
+    created = await alice.ok("POST", "/api/label-templates", {"definition": padded})
+    assert (created["definition"]["name"], created["definition"]["size"]) == ("Padded", "12x40")
+    changed = await alice.ok(
+        "PUT",
+        f"/api/label-templates/{created['id']}",
+        {"definition": {**padded, "size": " 15 × 30 "}},
+    )
+    assert (changed["definition"]["name"], changed["definition"]["size"]) == ("Padded", "15x30")
+    listed = await alice.ok("GET", "/api/label-templates")
+    assert [(one["definition"]["name"], one["definition"]["size"]) for one in listed["items"]] == [
+        ("Padded", "15x30")
+    ]
+
+
 async def test_a_workspace_holds_at_most_its_limit(api_database, monkeypatch) -> None:
     from app.application.label_templates import commands
 

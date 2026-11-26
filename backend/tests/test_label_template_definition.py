@@ -170,3 +170,9 @@ def test_a_definition_that_is_not_a_mapping_or_too_long_is_refused() -> None:
     assert _where(_template(*[{"text": "x", "x": 0, "y": 0}] * 41)) == [("items",)]
     assert _where({"size": "12x40", "items": [{"text": "x", "x": 0, "y": 0}]}) == [()]
     assert _where({**_template({"text": "x", "x": 0, "y": 0}), "name": "n" * 81}) == [("name",)]
+
+
+def test_a_number_too_big_for_a_float_is_a_problem_at_its_key_not_a_server_error() -> None:
+    assert _where(_template({"qrcode": {"x": 10**400, "y": 0, "size": 12}})) == [
+        ("items", 0, "qrcode", "x")
+    ]
