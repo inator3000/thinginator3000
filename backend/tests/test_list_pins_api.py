@@ -2,6 +2,8 @@
 the ones Columns holds at the table's left edge after Name, two at most.
 A list saved before has none; a list saved without them takes none; they
 come back as saved, change alone, and go through the workspace's export.
+A pin is one of the list's columns: one its columns lack is not kept, so a
+saved search never holds a column it does not show.
 Every test runs on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on
 its own PostgreSQL database.
 """
@@ -90,7 +92,7 @@ async def test_the_export_carries_the_pins_and_one_from_before_brings_none(
                     "name": "Odd",
                     "kind": "dynamic",
                     "view": "table",
-                    "columns": ["name", "status"],
+                    "columns": ["name", "status", "place", "maker"],
                     "sort": "name",
                     "pins": ["name", "bad column!", 5, "status", "status", "place", "maker"],
                 },
@@ -101,3 +103,52 @@ async def test_the_export_carries_the_pins_and_one_from_before_brings_none(
     lists = await _lists(carol)
     assert lists["Old"]["pins"] == []
     assert lists["Odd"]["pins"] == ["status", "place"], "the first two it can keep"
+
+
+async def test_a_pin_the_columns_lack_is_not_kept(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    hidden = await alice.ok(
+        "POST",
+        "/api/lists",
+        {"name": "Hidden", "columns": ["name", "status"], "pins": ["server.ram"]},
+    )
+    assert hidden["pins"] == [], "server.ram is not shown: not pinned"
+    shown = await alice.ok(
+        "POST",
+        "/api/lists",
+        {
+            "name": "Shown",
+            "columns": ["name", "status", "server.ram"],
+            "pins": ["server.ram", "status"],
+        },
+    )
+    assert shown["pins"] == ["server.ram", "status"]
+    # Columns that leave a pinned one out take its pin with it.
+    narrowed = await alice.ok("PATCH", f"/api/lists/{shown['id']}", {"columns": ["name", "status"]})
+    assert (narrowed["columns"], narrowed["pins"]) == (["name", "status"], ["status"])
+    # Pins sent alone are checked against the columns the list has.
+    pinned = await alice.ok("PATCH", f"/api/lists/{shown['id']}", {"pins": ["maker", "status"]})
+    assert pinned["pins"] == ["status"]
+    # A list with no columns of its own shows the page's: its pins stay as sent.
+    bare = await alice.ok("POST", "/api/lists", {"name": "Bare", "pins": ["status"]})
+    assert (bare["columns"], bare["pins"]) == ([], ["status"])
+
+    # An archive's list keeps only the pins among its columns.
+    bob = await member(api_database, "bob")
+    archive = _with_lists(
+        own_zip([{"id": "t1", "name": "Thing 1"}]),
+        {
+            "lists": [
+                {
+                    "name": "Hidden pin",
+                    "kind": "dynamic",
+                    "view": "table",
+                    "columns": ["name", "status"],
+                    "sort": "name",
+                    "pins": ["server.ram", "status"],
+                }
+            ]
+        },
+    )
+    await import_own(api_database, bob, archive)
+    assert (await _lists(bob))["Hidden pin"]["pins"] == ["status"]

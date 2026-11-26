@@ -272,3 +272,23 @@ it("a saved search from before pins has none pinned, whatever the page's own are
   expect(pinToggle('Model')?.getAttribute('aria-pressed')).toBe('false')
   expect(localStorage.getItem(PINS)).toBe('model')
 })
+
+it('a pin the columns do not show, from the address, is not held or kept: added later, the column is not pinned', async () => {
+  await open('/things?cols=name,maker&pin=model')
+  expect(headers()).toEqual(['Name', 'Maker'])
+  expect(router.currentRoute.value.query.pin).toBeUndefined()
+  expect(localStorage.getItem(PINS) ?? '').toBe('')
+  await addColumn('Model')
+  expect(headers()).toEqual(['Name', 'Maker', 'Model'])
+  await openColumns()
+  expect(pinToggle('Model')?.getAttribute('aria-pressed')).toBe('false')
+})
+
+it('a remembered pin the columns do not show is dropped, not brought back when the column is added', async () => {
+  localStorage.setItem(PINS, 'serial')
+  await open('/things')
+  expect(headers()).toEqual(['Name', 'Maker', 'Model'])
+  expect(localStorage.getItem(PINS)).toBe('')
+  await addColumn('Serial')
+  expect(headers()).toEqual(['Name', 'Maker', 'Model', 'Serial'])
+})
