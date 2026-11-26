@@ -59,6 +59,9 @@ function where(loc: unknown[], value: unknown): string {
   const pages = record(value)?.pages
   const page = record(Array.isArray(pages) ? pages[path[1]] : null)
   const head = named(`Page ${path[1] + 1}`, page?.name)
+  // Import's plan of a page (`body, pages, 1, mode`, each page planned in
+  // the file's order) is said as the page.
+  if (loc[0] === 'body' && loc[1] === 'pages') return head
   return path.length > 2 ? `${head} · ${inCards(path.slice(2), page)}` : head
 }
 

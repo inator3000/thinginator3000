@@ -2,8 +2,8 @@
 
 In Customize, the open page's ⋮ has **Edit as text** and **Export** for
 that page, then **Edit all pages as text** and **Export all pages** for all
-of them; **Add page** has **Import YAML or JSON…**, which takes either file
-in either format. Export writes YAML only; a JSON file, such as an older
+of them; **Add page** has **Import…**, which takes a page's file or a file
+of all pages, as YAML. Export writes YAML only; a JSON file, such as an older
 `.dashboard.json` export, still imports, since YAML reads JSON. A
 page is its name and its cards, and all pages are a list of pages (below,
 [All pages in one file](#all-pages-in-one-file)). The file has no
@@ -59,11 +59,15 @@ the caret on its line, and leaves text with a comment as it is.
   `dashboard.definition_stale`). A Save takes a body as long as a page can be
   at every limit (`Definition-Max-Bytes` of that `GET`, at least 1 MiB);
   above it the editor says the page is too large to save and sends nothing.
-- **Import** makes a **new** page and never changes an existing one
-  (**Pages of the same name: Add as new pages**, the default), or, with
-  **Replace them**, puts its cards in the page of the same name (below). It
-  can be shared with the workspace (owners and editors) or **just for me**
-  (any member).
+- **Import** comes in two steps. **The file**: drop or choose a
+  `.yaml`/`.yml` file, or paste the text; a line under the editor says what
+  it reads as ("✓ 2 pages, 6 cards") or where it stops ("Line 9, col 16 ·
+  bad indentation…"). **Review** lists each page of the file with what
+  Import does with it: **Add** (a new page), **Replace** (the page of the
+  same name takes the file's cards where it is; offered only when exactly
+  one page the member may change has that name in that scope) or **Skip**,
+  and who sees it: **Shared** with the workspace (owners and editors) or
+  **Just me**. **Import N pages** does all of it at once, or nothing.
 
 In YAML (as the editor opens it) a page reads:
 
@@ -212,30 +216,28 @@ the shared ones in their order and then their own, each with its `scope`
   above it the editor says to edit a page at a time and sends nothing. A member's own pages
   are theirs only: another member's are never in the file, and a Save leaves
   them as they are.
-- **Import YAML or JSON…** reads a file of all pages too (it has `pages`); an
-  `id` in the file is not read. **Pages of the same name**:
-  - **Add as new pages** (the default): each page becomes a **new** page; no
-    page that is there changes;
-  - **Replace them**: a page of the file whose name and
-    scope one page the member may change has (as Edit all pages matches
-    them) takes that page's place: the page keeps where it is and gets the
-    file's name and cards. The other pages of the file are added. No page is
-    deleted, the pages not in the file stay as they are. Before importing,
-    the dialog shows which page is replaced and which is new. Two pages there
-    of the name are refused at that page: rename one. A page's own file can
-    replace the page of its name in the same way.
-
-  Owners and editors choose **As in the file** (each page in its `scope`) or
-  **All just for me**; a viewer's pages all come in as their own, and a
-  viewer replaces only their own pages, never a shared one.
+- **Import…** reads a file of all pages too (it has `pages`); an `id` in
+  the file is not read. Review starts each page in the file's `scope`, as
+  **Replace** when one page the member may change has its name there (as
+  Edit all pages matches them: case and the spaces around it aside), else
+  as **Add**. A replaced page keeps where it is and gets the file's name and
+  cards; no page is deleted, and the pages not in the file stay as they
+  are. Two pages there of the name are refused at that page: rename one. A
+  viewer's pages all come in as their own, and a viewer replaces only their
+  own pages, never a shared one.
 
 The API: `GET /dashboards/definition` (`?editable=true` for Edit all
 pages), `PUT /dashboards/definition` with `{read, definition, delete}`
 (`read` is what `GET …?editable=true` gave the editor, `delete` the ids of
 the pages of `read` left out of `definition`, each once; anything else there
 is a `422` at `loc: ["body", "delete"]`) and `POST /dashboards/import-pages`
-with `{scope: "file" | "personal", mode: "add" | "replace", definition}`. A
-problem's `loc` names its page: `["body", "definition", "pages", 1, "cards",
+with `{definition, pages: [{index, mode: "add" | "replace" | "skip", scope?:
+"shared" | "personal"}]}`: each page of the file (`index`, from 0) once,
+not all of them skipped, `scope` none for the file's; a page's own file goes
+as a file of that one page. All of it is imported or none: a plan that does
+not hold is a `422` at its entry (`["body", "pages", 1, "index"]`, or
+`"mode"` for a replace with no page of the name in that scope), a skipped
+page's cards are not checked. A problem's `loc` names its page: `["body", "definition", "pages", 1, "cards",
 2, "query"]`; a name that more than one page has, its `name`
 (`["body", "definition", "pages", 1, "name"]`). At most 20
 shared pages and 20 of one's own.

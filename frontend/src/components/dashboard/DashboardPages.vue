@@ -16,13 +16,14 @@ import type { DashboardCards, DashboardPage, Dashboards } from '../../api/contra
 import { exported, fileName } from '../../lib/dashboardJson'
 import { loadDataFormat } from '../../lib/dataFormat'
 import ListNameModal from '../ListNameModal.vue'
+import DashboardImportDialog from './DashboardImportDialog.vue'
 import DashboardJsonDialog from './DashboardJsonDialog.vue'
 
 // The dashboard's pages, as dashinator's: the shared ones, a divider, then the
 // member's own (a person before them). No strip while there is one page,
 // except in Customize, where it carries Add page (a + right after the tabs,
 // as a browser's new-tab button: shared, for owners and editors, or just for
-// me, for anyone, or imported from YAML or JSON), the open page's Rename,
+// me, for anyone, or imported from a YAML file), the open page's Rename,
 // Make shared, Edit as text, Export (YAML) and Delete (its ⋮, at
 // the row's right end however few the tabs; Export for anyone who sees it,
 // the rest for who may change it), then Edit all pages as text and Export
@@ -68,7 +69,7 @@ const addOptions = computed<ActionMenuOption[]>(() => [
   ...(props.canAddShared ? [{ label: 'Shared with the workspace', key: 'shared' }] : []),
   { label: 'Just for me', key: 'personal' },
   { type: 'divider' as const, key: 'before-import' },
-  { label: 'Import YAML or JSON…', key: 'import' },
+  { label: 'Import…', key: 'import' },
 ])
 const ALL_OPTIONS: ActionMenuOption[] = [
   { type: 'divider', key: 'before-all' },
@@ -109,16 +110,15 @@ function sorted(pages: DashboardPage[]): DashboardPage[] {
   ]
 }
 
-// Edit as text (the open page), Edit all pages (`jsonAll`) or Import (new ones).
+// Edit as text (the open page) or Edit all pages (`jsonAll`); Import.
 const json = ref(false)
 const jsonPage = ref<DashboardPage | null>(null)
 const jsonAll = ref(false)
+const importing = ref(false)
 
 function add(scope: string | number) {
   if (scope === 'import') {
-    jsonPage.value = null
-    jsonAll.value = false
-    json.value = true
+    importing.value = true
     return
   }
   adding.value = scope === 'shared' ? 'shared' : 'personal'
@@ -150,11 +150,6 @@ function saved(body: DashboardCards) {
   emit('cards', body)
 }
 
-function imported(made: DashboardPage) {
-  emit('pages', sorted([...props.pages, made]))
-  open.value = made.id
-}
-
 /** Every page the member sees, in `<workspace>.dashboard.yaml`, without ids. */
 async function exportAll() {
   const workspace = workspaceStore.workspaces.find(
@@ -167,8 +162,8 @@ async function exportAll() {
   }
 }
 
-// Pages imported (a file of all pages, or one replacing by name): the first new one opens.
-function importedAll(body: Dashboards) {
+// Pages imported: the first new one opens.
+function imported(body: Dashboards) {
   const known = new Set(props.pages.map((one) => one.id))
   emit('pages', body.dashboards)
   const made = body.dashboards.find((one) => !known.has(one.id))
@@ -327,9 +322,12 @@ async function reorder(group: string | undefined, ids: string[]) {
     :all="jsonAll"
     :can-add-shared="canAddShared"
     @saved="saved"
-    @imported="imported"
     @saved-all="savedAll"
-    @imported-all="importedAll"
+  />
+  <DashboardImportDialog
+    v-model:show="importing"
+    :can-add-shared="canAddShared"
+    @imported="imported"
   />
 </template>
 

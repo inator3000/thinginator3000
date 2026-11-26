@@ -373,19 +373,22 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   else adds it, and deletes a page left out; a Save that deletes a page or
   takes one by its name first shows what it does to each page, all at once
   or nothing; viewers edit their own pages there, shared ones stay
-  read-only. Import takes a page's file or a file of all pages: new pages,
-  as in the file or all just for me, or, with **Pages of the same name:
-  Replace them** (`mode: "replace"` on `POST /dashboards/import-pages`),
-  the file's cards put in the pages of those names, none deleted. The JSON editor colours the syntax, folds each
+  read-only. **Import…** takes a page's file or a file of all pages in two
+  steps: the file (dropped, chosen or pasted YAML, a line saying what it
+  reads as or the line and column where it stops), then **Review**, where
+  each page gets **Add**, **Replace** (the page of its name takes the
+  file's cards where it is; offered only where one page has that name) or
+  **Skip**, and **Shared** or **Just me**; all of it is imported at once, or
+  nothing, and no page is deleted. The JSON editor colours the syntax, folds each
   object and array from the gutter and lays pasted JSON out with Format.
 - **Dashboard pages as YAML.** Edit JSON is now **Edit as text** (and Edit
   all pages as text): the page opens in YAML, and a YAML | JSON switch
   writes the same page in the other format. **Export** and **Export all
   pages** download `<page>.dashboard.yaml` (or `<workspace>.dashboard.yaml`)
   and nothing else: the menu no longer has Export as JSON or Export all
-  pages as JSON (Edit as text's switch still shows the JSON). **Import YAML
-  or JSON…** reads either, so older `.dashboard.json` exports and pasted
-  JSON keep working. The server and
+  pages as JSON (Edit as text's switch still shows the JSON). **Import…**
+  asks for YAML; YAML reads JSON, so older `.dashboard.json` exports and
+  pasted JSON keep working. The server and
   the API still take JSON; the browser reads the text. Unquoted, only what
   JSON writes is a number, `true`, `false` or `null`: `no`, `on` and `1.10`
   stay text. Comments are not kept after Save (the editor says so), and a
@@ -1213,7 +1216,9 @@ token alone with its account (`username`), `via`, `token_name`,
   deleted when `delete` names exactly those; a body as long as the pages
   can be at every limit, `Definition-Max-Bytes`; 409 as above, 422 `loc`s under
   `definition, pages, i`) and `POST /dashboards/import-pages`
-  (`{scope: file|personal, definition}`, new pages). Owners and editors write shared pages,
+  (`{definition, pages: [{index, mode: add|replace|skip, scope?}]}`: each
+  page of the file planned once, not all skipped, in one transaction; a
+  plan that does not hold is a 422 at `pages, i`). Owners and editors write shared pages,
   a member their own; viewers read. The first card API
   (`/dashboard/cards`, `/dashboard/layout`) is gone: `0030_dashboards_v2`
   moves its cards onto Home.

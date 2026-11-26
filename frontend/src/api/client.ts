@@ -387,7 +387,7 @@ export const api = {
     definition: unknown,
     remove: string[],
   ) => saveDefinition<Dashboards>('/dashboards/definition', read, { definition, delete: remove }),
-  /** New pages of a file of all pages as written; never one that is there. */
+  /** A file of pages as written, each page as its plan says (add, replace or skip), all or none. */
   importDashboards: (data: Omit<DashboardsImportInput, 'definition'> & { definition: unknown }) =>
     request<Dashboards>('/dashboards/import-pages', { method: 'POST', json: data }),
   /** A dashboard's cards in order, hidden ones too, each with what it shows. */

@@ -2,13 +2,11 @@
 import { computed, h, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import {
   Button,
-  Field,
   FormStack,
   InlineNotice,
   Loading,
   Modal,
   ModalFooter,
-  SegmentedPicker,
   requestFailureMessage,
   useConfirmAction,
 } from '@inator/ui-kit/v2'
@@ -21,14 +19,7 @@ import type {
   Dashboards,
   DashboardsDefinition,
 } from '../../api/contracts'
-import {
-  type Plan,
-  type Problem,
-  asAllPages,
-  isAllPages,
-  plan,
-  refused,
-} from '../../lib/dashboardJson'
+import { type Plan, type Problem, plan, refused } from '../../lib/dashboardJson'
 import { loadDataFormat } from '../../lib/dataFormat'
 import DashboardJsonField from './DashboardJsonField.vue'
 import { useSaveShortcut } from '../../lib/saveShortcut'
@@ -42,9 +33,8 @@ import { useSaveShortcut } from '../../lib/saveShortcut'
 // a Save that deletes a page or takes one by its name, the member is shown
 // what it does. Either is saved all at once, or nothing when the server
 // finds a problem, each named under the editor with its page and card.
-// Import (neither): a page's file, or a file of all pages, YAML or JSON,
-// becomes new pages, or replaces the pages of the same name (none is
-// deleted). The server takes JSON: the text is read here, comments dropped.
+// The server takes JSON: the text is read here, comments dropped. Import is
+// DashboardImportDialog.
 const props = defineProps<{
   page?: DashboardPage | null
   all?: boolean
@@ -53,31 +43,12 @@ const props = defineProps<{
 const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{
   saved: [cards: DashboardCards]
-  imported: [page: DashboardPage]
-  // Edit all pages saved, or a file of all pages imported: the pages as they are now.
+  // Edit all pages saved: the pages as they are now.
   savedAll: [dashboards: Dashboards]
-  importedAll: [dashboards: Dashboards]
 }>()
 const confirmAction = useConfirmAction()
 
-const PLACEHOLDER = {
-  yaml: 'name: Garage\ncards: …\n\nor all pages:\npages: …',
-  json: '{ "name": "Garage", "cards": [ … ] }\nor all pages: { "pages": [ … ] }',
-}
 const FORMAT_NAME = { yaml: 'YAML', json: 'JSON' }
-
-const SCOPES = [
-  { value: 'shared', label: 'Shared' },
-  { value: 'personal', label: 'Just for me' },
-]
-const ALL_SCOPES = [
-  { value: 'file', label: 'As in the file' },
-  { value: 'personal', label: 'All just for me' },
-]
-const SAME_NAME = [
-  { value: 'add', label: 'Add as new pages' },
-  { value: 'replace', label: 'Replace them' },
-]
 
 const text = ref('')
 const loaded = ref('')
@@ -94,17 +65,10 @@ const loading = ref(false)
 const saving = ref(false)
 const failure = ref('')
 const problems = ref<Problem[]>([])
-const scope = ref<'shared' | 'personal'>('personal')
-const allScope = ref<'file' | 'personal'>('file')
-const sameName = ref<'add' | 'replace'>('add')
-const picker = ref<HTMLInputElement | null>(null)
 
-const mode = computed(() => (props.all ? 'all' : props.page ? 'page' : 'import'))
-const editing = computed(() => mode.value !== 'import')
+const mode = computed(() => (props.all ? 'all' : 'page'))
 // Edit as text saves only over what it read: until then there is nothing to save.
-const unread = computed(
-  () => (mode.value === 'page' && !read.value) || (mode.value === 'all' && !readAll.value),
-)
+const unread = computed(() => (mode.value === 'page' ? !read.value : !readAll.value))
 
 const parsed = computed(() =>
   codec.value ? codec.value.parseData(text.value, format.value) : { problem: '' },
@@ -117,33 +81,20 @@ const syntaxOf = computed(() => {
   const json = codec.value.parseData(text.value, 'json')
   return 'problem' in json && json.problem === syntax.value ? 'JSON' : 'YAML'
 })
-// An import of a file of all pages: new pages each in the file's scope, or all one's own.
-const importsAll = computed(
-  () => mode.value === 'import' && 'value' in parsed.value && isAllPages(parsed.value.value),
-)
-
 const title = computed(() =>
-  mode.value === 'all'
-    ? 'Edit all pages as text'
-    : mode.value === 'page'
-      ? `Edit “${props.page?.name}” as text`
-      : 'Import YAML or JSON',
+  mode.value === 'all' ? 'Edit all pages as text' : `Edit “${props.page?.name}” as text`,
 )
 const subtitle = computed(() =>
   mode.value === 'all'
     ? props.canAddShared
       ? 'Every page’s name, order and cards, saved all at once'
       : 'Your own pages, saved all at once; shared pages are read-only for viewers'
-    : mode.value === 'page'
-      ? 'Its name and cards, saved all at once'
-      : 'A page or all pages, from a .dashboard.yaml or .json file, or pasted',
+    : 'Its name and cards, saved all at once',
 )
 const hint = computed(() =>
   mode.value === 'all'
     ? 'Pages and cards in their order · no "id": the page of that name, or a new one'
-    : mode.value === 'page'
-      ? 'Cards in their order'
-      : 'A page, or all pages',
+    : 'Cards in their order',
 )
 
 watch(show, (shown) => void (shown && open()), { immediate: true })
@@ -154,9 +105,6 @@ async function open() {
   stale.value = false
   read.value = null
   readAll.value = null
-  scope.value = props.canAddShared ? 'shared' : 'personal'
-  allScope.value = props.canAddShared ? 'file' : 'personal'
-  sameName.value = 'add'
   format.value = 'yaml'
   text.value = ''
   loaded.value = ''
@@ -165,10 +113,6 @@ async function open() {
     codec.value = await loadDataFormat()
   } catch (error) {
     failure.value = requestFailureMessage(error, 'The editor could not be loaded')
-    loading.value = false
-    return
-  }
-  if (!editing.value) {
     loading.value = false
     return
   }
@@ -215,18 +159,18 @@ const PAGE_TOO_LARGE = 'This page is too large to save: move some of its cards t
 const SCOPE_LABEL: Record<string, string> = { shared: 'shared', personal: 'just for me' }
 
 /**
- * What a Save of all pages, or an import replacing pages by name, does,
+ * What a Save of all pages does,
  * shown first when it deletes a page or takes one by its name: true once
  * the member says so. Where a name is not clear the server refuses it, so
  * there is nothing to ask.
  */
-async function confirmed(planned: Plan, importing: boolean): Promise<boolean> {
+async function confirmed(planned: Plan): Promise<boolean> {
   const gone = planned.pages.filter((page) => page.what === 'deleted')
   const by = planned.pages.filter((page) => page.what === 'matched')
   if (planned.unclear || (!gone.length && !by.length)) return true
   const names = (pages: Plan['pages']) => pages.map((page) => `“${page.name}”`)
   const what = {
-    matched: importing ? 'replaced (same name)' : 'updated (matched by name)',
+    matched: 'updated (matched by name)',
     new: 'new',
     deleted: 'deleted',
   }
@@ -237,11 +181,7 @@ async function confirmed(planned: Plan, importing: boolean): Promise<boolean> {
         ]
       : []),
     ...(by.length
-      ? [
-          importing
-            ? 'A page of the same name takes the file’s cards in place of its own, where it is.'
-            : 'A page without "id" is the page of the same name: its cards become these.',
-        ]
+      ? ['A page without "id" is the page of the same name: its cards become these.']
       : []),
   ]
   return confirmAction({
@@ -249,13 +189,9 @@ async function confirmed(planned: Plan, importing: boolean): Promise<boolean> {
       ? gone.length === 1
         ? `Delete ${names(gone)[0]}?`
         : `Delete ${gone.length} pages?`
-      : importing
-        ? by.length === 1
-          ? `Replace ${names(by)[0]}?`
-          : `Replace ${by.length} pages?`
-        : by.length === 1
-          ? `Update ${names(by)[0]} by its name?`
-          : `Update ${by.length} pages by their names?`,
+      : by.length === 1
+        ? `Update ${names(by)[0]} by its name?`
+        : `Update ${by.length} pages by their names?`,
     content: [...said, ...planned.pages.map((page) => `${page.name} · ${what[page.what]}`)].join(
       ' ',
     ),
@@ -279,29 +215,15 @@ async function confirmed(planned: Plan, importing: boolean): Promise<boolean> {
       ? gone.length === 1
         ? 'Delete and save'
         : `Delete ${gone.length} and save`
-      : importing
-        ? 'Replace and import'
-        : 'Save',
+      : 'Save',
     ...(gone.length ? { tone: 'danger' as const } : {}),
   })
-}
-
-/** An import replacing pages by name: the file as all pages, and whether the member says so. */
-async function replacing(value: unknown): Promise<unknown | null> {
-  const file = importsAll.value ? value : asAllPages(value, scope.value)
-  const held = (await api.dashboardsDefinition(true)).pages
-  const planned = plan(held, file, {
-    ids: false,
-    deletes: false,
-    scope: importsAll.value && allScope.value === 'personal' ? 'personal' : undefined,
-  })
-  return (await confirmed(planned, true)) ? file : null
 }
 
 // Ctrl+S / ⌘S presses Save, as its tooltip says.
 const saveButton = useTemplateRef('saveButton')
 const saveKeys = useSaveShortcut({
-  active: () => show.value && editing.value,
+  active: () => show.value,
   ready: () => text.value !== loaded.value,
   save: () => save(),
   within: () => saveButton.value,
@@ -315,24 +237,12 @@ async function save() {
   const written = { text: text.value, value, locate: codec.value.locateKey }
   failure.value = ''
   problems.value = []
-  // What the server is given, its problems found in it: a page's file
-  // replacing by name goes as a file of that one page.
-  let sent = value
   let remove: string[] = []
   if (mode.value === 'all') {
     if (!readAll.value) return
     const planned = plan(readAll.value.definition.pages, value)
-    if (!(await confirmed(planned, false))) return
+    if (!(await confirmed(planned))) return
     remove = planned.remove
-  } else if (mode.value === 'import' && sameName.value === 'replace') {
-    try {
-      const file = await replacing(value)
-      if (file === null) return
-      sent = file
-    } catch (error) {
-      failure.value = requestFailureMessage(error, 'Nothing could be imported')
-      return
-    }
   }
   saving.value = true
   try {
@@ -342,63 +252,18 @@ async function save() {
     } else if (props.page) {
       if (!read.value) return
       emit('saved', await api.saveDashboardDefinition(props.page.id, read.value, value))
-    } else if (sameName.value === 'replace') {
-      emit(
-        'importedAll',
-        await api.importDashboards({
-          scope: importsAll.value ? allScope.value : 'file',
-          mode: 'replace',
-          definition: sent,
-        }),
-      )
-    } else if (isAllPages(value)) {
-      emit(
-        'importedAll',
-        await api.importDashboards({ scope: allScope.value, mode: 'add', definition: value }),
-      )
-    } else {
-      emit('imported', await api.importDashboard({ scope: scope.value, definition: value }))
     }
     show.value = false
   } catch (error) {
-    const found = refused(error, sent, written)
+    const found = refused(error, value, written)
     if (found) problems.value = found
     else if (isApiError(error) && error.status === 409) stale.value = true
     else if (error instanceof DefinitionTooLarge || (isApiError(error) && error.status === 413))
       failure.value = mode.value === 'all' ? ALL_TOO_LARGE : PAGE_TOO_LARGE
-    else
-      failure.value = requestFailureMessage(
-        error,
-        mode.value === 'import' ? 'Nothing could be imported' : 'Nothing could be saved',
-      )
+    else failure.value = requestFailureMessage(error, 'Nothing could be saved')
   } finally {
     saving.value = false
   }
-}
-
-async function readFile(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (!file || !codec.value) return
-  // A JSON file (an older export) opens laid out as JSON; any other as it
-  // is, as YAML (its comments shown, though not imported), a problem
-  // reading it said under it. A file that does not read is JSON when it is
-  // named .json, or when YAML hands it to JSON's reader (it starts as JSON
-  // does), so its problem is said as JSON's; else, an empty file too, it is
-  // YAML's.
-  const raw = await file.text()
-  const json = codec.value.parseData(raw, 'json')
-  if ('value' in json) {
-    format.value = 'json'
-    text.value = codec.value.stringifyData(json.value, 'json')
-  } else {
-    const yaml = codec.value.parseData(raw, 'yaml')
-    const asJson = 'problem' in yaml && yaml.problem !== '' && yaml.problem === json.problem
-    format.value = /\.json$/i.test(file.name) || asJson ? 'json' : 'yaml'
-    text.value = raw
-  }
-  problems.value = []
 }
 </script>
 
@@ -413,50 +278,16 @@ async function readFile(event: Event) {
   >
     <Loading v-if="loading" label="Loading…" />
     <FormStack v-else>
-      <Field v-if="!editing" label="Pages of the same name">
-        <SegmentedPicker
-          v-model="sameName"
-          :options="SAME_NAME"
-          aria-label="Pages of the same name"
-          fit="equal"
-        />
-      </Field>
-      <template v-if="!editing && canAddShared">
-        <Field v-if="importsAll" label="New pages">
-          <SegmentedPicker
-            v-model="allScope"
-            :options="ALL_SCOPES"
-            aria-label="New pages"
-            fit="equal"
-          />
-        </Field>
-        <Field v-else label="New page">
-          <SegmentedPicker v-model="scope" :options="SCOPES" aria-label="New page" fit="equal" />
-        </Field>
-      </template>
       <DashboardJsonField
         v-model="text"
         :label="`${mode === 'all' ? 'All pages' : 'Page'} as ${FORMAT_NAME[format]}`"
         :hint="hint"
-        :placeholder="editing ? '' : PLACEHOLDER[format]"
         :language="format"
         :switchable="!syntax"
         @update:language="switchFormat"
-      >
-        <template v-if="!editing" #tools>
-          <input
-            ref="picker"
-            type="file"
-            accept=".yaml,.yml,.json,application/yaml,application/x-yaml,text/yaml,text/x-yaml,application/json,text/plain"
-            class="t-json-file"
-            aria-label="Dashboard file"
-            @change="readFile"
-          >
-          <Button size="small" variant="soft" @click="picker?.click()">Choose file…</Button>
-        </template>
-      </DashboardJsonField>
+      />
       <p v-if="format === 'yaml'" class="t-json__note">
-        Comments (#) are not kept: {{ editing ? 'Save' : 'Import' }} keeps the data, not the text.
+        Comments (#) are not kept: Save keeps the data, not the text.
       </p>
       <InlineNotice
         v-if="syntax"
@@ -509,7 +340,7 @@ async function readFile(event: Event) {
           :loading="saving"
           @click="save"
         >
-          {{ editing ? 'Save' : 'Import' }}
+          Save
         </Button>
       </ModalFooter>
     </template>
@@ -517,9 +348,6 @@ async function readFile(event: Event) {
 </template>
 
 <style scoped>
-.t-json-file {
-  display: none;
-}
 .t-json__note {
   margin: -6px 0 0;
   color: var(--color-text-muted);
