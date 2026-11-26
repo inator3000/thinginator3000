@@ -107,7 +107,7 @@ describe('Settings API token creation', () => {
     wrapper = null
   })
 
-  it('creates a token without asking for a password and shows a quick start that works', async () => {
+  it('creates a token without asking for a password and shows it with no quick start', async () => {
     ;({ wrapper } = await openSettings('/settings/tokens'))
 
     await openTokenDialog()
@@ -120,6 +120,11 @@ describe('Settings API token creation', () => {
     expect(sent?.headers.get('authorization')).toBe('Bearer this-tab-access-token')
     expect(await sent?.json()).toEqual({ name: 'home assistant', expiresIn: '90d' })
     expect(document.body.textContent).toContain(created.plaintext)
-    expect(document.body.textContent).toContain(`${window.location.origin}/api/tokens/whoami`)
+    // The reveal is the token and its warning: no quick start, no curl command.
+    const reveal = topDialog()
+    expect(reveal?.textContent).toContain(created.plaintext)
+    expect(reveal?.textContent?.toLowerCase()).not.toContain('quick start')
+    expect(reveal?.textContent).not.toContain('curl')
+    expect(document.body.textContent).not.toContain('/api/tokens/whoami')
   })
 })

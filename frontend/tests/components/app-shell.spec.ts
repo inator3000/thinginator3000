@@ -104,6 +104,7 @@ describe('the app frame', () => {
       Lists: '/lists',
       Maintenance: '/maintenance',
       Classes: '/classes',
+      Preferences: '/preferences',
     })
   })
 

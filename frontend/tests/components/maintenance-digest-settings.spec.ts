@@ -1,11 +1,13 @@
 // Settings → Notifications: every event with a box per channel the server
-// delivers (the digest's Push box is the old digest switch), and the time and
-// zone of the day's maintenance notices, which save what is picked without
-// undoing a box ticked meanwhile. A server that sends no Web Push says so; one
+// delivers (the digest's Push box is the old digest switch), and the time of
+// the day's maintenance notices, which saves what is picked without undoing a
+// box ticked meanwhile. The notices have no zone of their own: one line names
+// the account's Preferences zone and links to Preferences, where it changes. A server that sends no Web Push says so; one
 // that does lists the user's devices from its /push/devices route.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { ComboBox, Select } from '@inator/ui-kit/v2'
+import { Select } from '@inator/ui-kit/v2'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 const api = vi.hoisted(() => ({
   maintenanceDigest: vi.fn(),
@@ -18,7 +20,6 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api }, transport }
 })
 
-import { timeZoneChoices } from '../../src/lib/maintenanceDigest'
 import NotificationSettings from '../../src/views/settings/NotificationSettings.vue'
 
 const OFF = { enabled: false, send_at: '09:00:00', time_zone: 'Europe/Kyiv', push_available: true }
@@ -49,8 +50,15 @@ afterEach(() => {
   transport.put.mockReset()
 })
 
+let router: ReturnType<typeof createRouter>
+
 async function open() {
-  wrapper = mount(NotificationSettings, { attachTo: document.body })
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: ['/', '/preferences'].map((path) => ({ path, component: { template: '<p />' } })),
+  })
+  await router.push('/')
+  wrapper = mount(NotificationSettings, { attachTo: document.body, global: { plugins: [router] } })
   await flushPromises()
   return wrapper
 }
@@ -79,32 +87,39 @@ function prefs(digestPush: boolean) {
   }
 }
 
-it('shows every event with its channels, and the time and zone of the day’s notices', async () => {
+it('shows every event with its channels, and the time of the day’s notices', async () => {
   await open()
   expect(transport.get).toHaveBeenCalledWith('/notifications/preferences')
   expect(document.body.textContent).toContain('Maintenance due')
   expect(document.body.textContent).toContain('Daily maintenance digest')
   expect(document.body.textContent).toContain("Time of the day's notices")
-  expect(wrapper?.findComponent(ComboBox).props('modelValue')).toBe('Europe/Kyiv')
 })
 
-it('a picked time and zone are saved, keeping the rest', async () => {
+it('has no Time zone of its own: one line names the Preferences zone and links to Preferences', async () => {
+  api.maintenanceDigest.mockResolvedValue({ ...OFF, time_zone: 'America/New_York' })
+  await open()
+  const labels = [...document.body.querySelectorAll('.ik-settings-row')].map((row) =>
+    row.querySelector('[class*="label"]')?.textContent?.trim(),
+  )
+  expect(labels).not.toContain('Time zone')
+  expect(document.body.querySelector('[aria-label="Time zone"]')).toBeNull()
+  const line = document.body.textContent?.replace(/\s+/g, ' ') ?? ''
+  expect(line).toContain('Times in America/New York · change in Preferences')
+  const link = [...document.body.querySelectorAll<HTMLAnchorElement>('a')].find(
+    (one) => one.textContent?.trim() === 'change in Preferences',
+  )
+  expect(link?.getAttribute('href')).toBe('/preferences')
+  link?.click()
+  await flushPromises()
+  expect(router.currentRoute.value.path).toBe('/preferences')
+})
+
+it('a picked time is saved, keeping the rest, and sends no zone', async () => {
   api.maintenanceDigest.mockResolvedValue({ ...OFF, enabled: true, send_at: '08:30:00' })
   const view = await open()
   view.findComponent(Select).vm.$emit('update:modelValue', '07:00')
   await flushPromises()
-  expect(api.saveMaintenanceDigest).toHaveBeenLastCalledWith({
-    enabled: true,
-    send_at: '07:00',
-    time_zone: 'Europe/Kyiv',
-  })
-  view.findComponent(ComboBox).vm.$emit('update:modelValue', 'Europe/Warsaw')
-  await flushPromises()
-  expect(api.saveMaintenanceDigest).toHaveBeenLastCalledWith({
-    enabled: true,
-    send_at: '07:00',
-    time_zone: 'Europe/Warsaw',
-  })
+  expect(api.saveMaintenanceDigest).toHaveBeenLastCalledWith({ enabled: true, send_at: '07:00' })
 })
 
 it('a digest turned on in the preferences is not turned off by a later time change', async () => {
@@ -122,11 +137,7 @@ it('a digest turned on in the preferences is not turned off by a later time chan
   })
   view.findComponent(Select).vm.$emit('update:modelValue', '07:00')
   await flushPromises()
-  expect(api.saveMaintenanceDigest).toHaveBeenLastCalledWith({
-    enabled: true,
-    send_at: '07:00',
-    time_zone: 'Europe/Kyiv',
-  })
+  expect(api.saveMaintenanceDigest).toHaveBeenLastCalledWith({ enabled: true, send_at: '07:00' })
 })
 
 it('a server without Web Push says so and offers no Push box', async () => {
@@ -171,17 +182,4 @@ it('lists the devices the server sends to, by name', async () => {
   expect(text).toContain('Devices')
   expect(text).toContain('Chrome · Android')
   expect(text).toContain('Kitchen laptop')
-})
-
-it('lists the browser’s zones once each, and the stored one even if the browser lacks it', () => {
-  vi.spyOn(Intl, 'supportedValuesOf').mockReturnValue(['Europe/Kiev', 'Europe/Warsaw'])
-  expect(timeZoneChoices('Europe/Kiev').map((zone) => zone.value)).toEqual([
-    'Europe/Kiev',
-    'Europe/Warsaw',
-  ])
-  expect(timeZoneChoices('Asia/Tokyo').map((zone) => zone.value)).toContain('Asia/Tokyo')
-  vi.spyOn(Intl, 'supportedValuesOf').mockImplementation(() => {
-    throw new Error('no zones')
-  })
-  expect(timeZoneChoices().map((zone) => zone.value)).toEqual(['Europe/Kyiv'])
 })
