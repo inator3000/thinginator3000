@@ -44,6 +44,7 @@ import {
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type {
+  BulkEditResult,
   BuiltinClass,
   PlaceNode,
   Thing,
@@ -873,6 +874,30 @@ function bulkFinished(failed: string[]) {
   void pager.reset()
 }
 
+// Edit N things applied: said, with Undo, which puts every one of them back
+// (all or none, as the edit went) and loads the list again.
+function bulkEdited(result: BulkEditResult) {
+  const edited = `Edited ${result.changing} ${result.changing === 1 ? 'thing' : 'things'}`
+  const editId = result.edit_id
+  if (!editId) {
+    toast.success(edited)
+    return
+  }
+  toast.success(edited, { action: { label: 'Undo', run: () => void undoEdit(editId) } })
+}
+async function undoEdit(editId: string) {
+  try {
+    const undone = await api.undoBulkEdit(editId)
+    const gone = undone.gone ? `; ${undone.gone} deleted since stay deleted` : ''
+    toast.success(
+      `Put back ${undone.restored} ${undone.restored === 1 ? 'thing' : 'things'}${gone}`,
+    )
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The edit could not be undone'))
+  }
+  reloadList()
+}
+
 // The search finds another count than the bar said: the list as it is now.
 function reloadList() {
   refill = Math.min(200, Math.max(PAGE, items.value.length))
@@ -1498,6 +1523,7 @@ onMounted(() => {
         @done="toggleSelecting"
         @finish="bulkFinished"
         @stale="reloadList"
+        @edited="bulkEdited"
       />
     </div>
 

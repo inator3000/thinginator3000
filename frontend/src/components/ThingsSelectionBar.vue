@@ -15,6 +15,7 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type {
+  BulkEditResult,
   BulkSearchResult,
   ThingClass,
   ThingList,
@@ -28,6 +29,7 @@ import { bySearch, thingsCount } from '../lib/bulkSearch'
 import { saveCsv } from '../lib/csvExport'
 import { useInsideCount } from '../lib/statusInside'
 import { STATUS_LABELS } from '../lib/things'
+import BulkEditModal from './BulkEditModal.vue'
 import ExportModal from './ExportModal.vue'
 import PickClassModal from './PickClassModal.vue'
 import PickListModal from './PickListModal.vue'
@@ -36,7 +38,7 @@ import StatusNoteModal from './StatusNoteModal.vue'
 
 // The Things page's bar while selecting, at the foot of the window: how many
 // are picked of those loaded, all or none, and what can be done to them all
-// at once: Add to list, Add class, Move, Status, Export, Export CSV, Print labels, Delete. Each change
+// at once: Edit, Add to list, Add class, Move, Status, Export, Export CSV, Print labels, Delete. Each change
 // goes through a bulk route a Thing at a time; the toast says what came of
 // it, and `finish` hands the page the ids that failed, which stay picked.
 //
@@ -88,6 +90,8 @@ const emit = defineEmits<{
   finish: [failed: string[]]
   /** The search finds another count now and the user did not go on: load the list again. */
   stale: []
+  /** Edit N things applied: the page says so, with its Undo. */
+  edited: [result: BulkEditResult]
 }>()
 
 const toast = useToast()
@@ -98,6 +102,7 @@ const listing = ref(false)
 const classing = ref(false)
 const exporting = ref(false)
 const moving = ref(false)
+const editing = ref(false)
 const failure = ref('')
 
 const count = computed(() => props.count ?? props.picked.length)
@@ -445,6 +450,12 @@ function printLabels() {
   void router.push({ path: '/labels', query: { ids: ids.value.join(',') } })
 }
 
+// Edit N things applied (all of them, in one go): selection ends, the page toasts it.
+function edited(result: BulkEditResult) {
+  emit('edited', result)
+  emit('finish', [])
+}
+
 function openMove() {
   failure.value = ''
   moving.value = true
@@ -476,6 +487,10 @@ function openMove() {
       >
         <template #icon><Icon name="lists" /></template>
         Add to list
+      </Button>
+      <Button size="small" :disabled="!count || busy" @click="editing = true">
+        <template #icon><Icon name="edit" /></template>
+        Edit
       </Button>
       <Button size="small" :disabled="!count || busy" @click="openClass">
         <template #icon><Icon name="add" /></template>
@@ -539,6 +554,15 @@ function openMove() {
     @pick="addClass"
   />
   <ExportModal v-model:show="exporting" :picked="picked" />
+  <BulkEditModal
+    v-if="editing"
+    v-model:show="editing"
+    :count="count"
+    :ids="searchScope ? null : ids"
+    :search="searchScope ? search : null"
+    :exclude-ids="searchScope?.excludeIds ?? []"
+    @applied="edited"
+  />
   <StatusNoteModal
     v-model:show="askingStatus"
     :status="statusTarget"

@@ -86,6 +86,9 @@ import type {
   ThingBulkInput,
   ThingSearch,
   ThingSearchBulkInput,
+  ThingBulkEditInput,
+  BulkEditResult,
+  BulkEditUndo,
   ThingEventPage,
   ThingImport,
   ThingInput,
@@ -305,6 +308,10 @@ export const api = {
    */
   bulkThingsBySearch: (data: ThingSearchBulkInput) =>
     request<BulkSearchResult>('/things:bulk-search', { method: 'POST', json: data }),
+  bulkEditThings: (data: ThingBulkEditInput) =>
+    request<BulkEditResult>('/things:bulk-edit', { method: 'POST', json: data }),
+  undoBulkEdit: (editId: string) =>
+    request<BulkEditUndo>(path`/things:bulk-edit/${editId}/undo`, { method: 'POST' }),
   thingEvents: (
     id: string,
     query: { cursor?: string | null; limit?: number; kind?: HistoryKind },

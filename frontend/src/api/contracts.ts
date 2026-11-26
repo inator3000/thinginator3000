@@ -83,6 +83,13 @@ export type ThingSearchBulkInput = JsonRequest<'/api/things:bulk-search', 'post'
 /** The search an action by search goes by: what `GET /things` was asked. */
 export type ThingSearch = ThingSearchBulkInput['search']
 export type BulkSearchResult = Component<'BulkSearchOut'>
+/** Edit N things: the Things picked or found, the edit, and whether only to ask (`dry_run`). */
+export type ThingBulkEditInput = JsonRequest<'/api/things:bulk-edit', 'post'>
+/** What the edit takes from each Thing: only what it names changes. */
+export type BulkEdit = NonNullable<ThingBulkEditInput['edit']>
+export type BulkEditResult = Component<'BulkEditOut'>
+export type BulkEditSummary = Component<'BulkEditSummaryOut'>
+export type BulkEditUndo = Component<'BulkEditUndoOut'>
 export type ThingEvent = Component<'ThingEventOut'>
 /** History's filter: everything, the maintenance done and planned, or the Thing's own changes. */
 export type HistoryKind = NonNullable<
