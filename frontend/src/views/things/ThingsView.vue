@@ -883,7 +883,12 @@ function bulkEdited(result: BulkEditResult) {
     toast.success(edited)
     return
   }
-  toast.success(edited, { action: { label: 'Undo', run: () => void undoEdit(editId) } })
+  // Undo is the only way back, so the toast stays until dismissed: a
+  // keyboard user reaches its button last (the column ends the body).
+  toast.success(edited, {
+    duration: 0,
+    action: { label: 'Undo', run: () => void undoEdit(editId) },
+  })
 }
 async function undoEdit(editId: string) {
   try {
