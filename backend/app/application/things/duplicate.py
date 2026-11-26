@@ -14,7 +14,7 @@ from __future__ import annotations
 import unicodedata
 from uuid import UUID
 
-from inator_backend_kit import uuid7
+from inator_backend_kit import close_clean_read_transaction, uuid7
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.file_storage import CommitCheck
 from sqlalchemy import insert, literal, select
@@ -154,7 +154,9 @@ async def duplicate_thing(
     # A fresh session: the request's may be the one whose commit broke.
     check = CommitCheck(lambda: AsyncSession(db.bind), copy_exists)
     try:
-        # The photos' bytes before the tree lock; ``copy_files`` names what is still there.
+        # The photos' bytes before the tree lock, with no read transaction
+        # open; ``copy_files`` names what is still there.
+        await close_clean_read_transaction(db)
         await copies.stage(db.bind, thing_id, roles=PHOTO_ROLES)
         return await _duplicate(thing_id, workspace_id, db, uow_factory, copy_id, copies)
     except BaseException:

@@ -154,8 +154,25 @@ async def _photo_ids(alice: Member, *things: dict) -> set[str]:
     }
 
 
+async def _all_file_ids(alice: Member) -> set[str]:
+    out = set()
+    for thing in (await alice.ok("GET", "/api/things", limit=200))["items"]:
+        for kind in ("photos", "documents"):
+            listed = await alice.ok("GET", f"/api/things/{thing['id']}/{kind}")
+            out |= {UUID(item["id"]).hex for item in listed["items"]}
+    return out
+
+
+async def _copy(alice: Member, lamp: dict, office: dict, how: str) -> dict:
+    base = f"/api/things/{lamp['id']}"
+    if how == "duplicate":
+        return await alice.ok("POST", f"{base}/duplicate")
+    return await alice.ok("POST", f"{base}/move", {"parent_id": office["id"], "quantity": 1})
+
+
+@pytest.mark.parametrize("how", ["duplicate", "split"])
 async def test_photos_deleted_or_added_while_the_copies_are_stored(
-    api_database, file_store, monkeypatch
+    api_database, file_store, monkeypatch, how
 ) -> None:
     """The bytes are copied before the workspace lock: what changes in
     between is what the copy gets, and nothing stored for it is left over."""
@@ -163,7 +180,7 @@ async def test_photos_deleted_or_added_while_the_copies_are_stored(
     from app.application.things.file_copies import FileCopies
 
     alice = await member(api_database, "alice")
-    lamp, _office, photos = await _thing_with_files(alice)
+    lamp, office, photos = await _thing_with_files(alice)
     base = f"/api/things/{lamp['id']}"
     first = (await alice.ok("GET", f"{base}/photos"))["items"][0]
     green = image_bytes("green")
@@ -176,17 +193,87 @@ async def test_photos_deleted_or_added_while_the_copies_are_stored(
         assert status == 201
 
     monkeypatch.setattr(FileCopies, "stage", stage_then_change)
-    copy = await alice.ok("POST", f"{base}/duplicate")
+    copy = await _copy(alice, lamp, office, how)
 
     assert await _photo_files(alice, copy) == [photos[1], green]
-    things = (await alice.ok("GET", "/api/things"))["items"]
-    documents = {
-        UUID(document["id"]).hex
-        for thing in things
-        for document in (await alice.ok("GET", f"/api/things/{thing['id']}/documents"))["items"]
-    }
-    assert _stored_ids(file_store) == await _photo_ids(alice, *things) | documents
+    assert _stored_ids(file_store) == await _all_file_ids(alice)
     _launcher_accepts(file_store)
+
+
+async def test_a_move_that_is_no_split_by_the_lock_keeps_none_of_its_copies(
+    api_database, file_store, monkeypatch
+) -> None:
+    """3 lamps, 2 to move: a split as it stands, so the copies are stored;
+    another split lands first and leaves 2, so the move takes them all."""
+
+    from app.application.things.file_copies import FileCopies
+
+    alice = await member(api_database, "alice")
+    lamp, office, _photos = await _thing_with_files(alice)
+    base = f"/api/things/{lamp['id']}"
+    stage = FileCopies.stage
+    calls = []
+
+    async def stage_then_split(self, *args, **kwargs) -> None:
+        calls.append(1)
+        await stage(self, *args, **kwargs)
+        if len(calls) == 1:
+            await alice.ok("POST", f"{base}/move", {"parent_id": None, "quantity": 1})
+
+    monkeypatch.setattr(FileCopies, "stage", stage_then_split)
+    moved = await alice.ok("POST", f"{base}/move", {"parent_id": office["id"], "quantity": 2})
+
+    assert moved["id"] == lamp["id"] and moved["quantity"] == 2
+    assert len(calls) == 2
+    assert _stored_ids(file_store) == await _all_file_ids(alice)
+    _launcher_accepts(file_store)
+
+
+async def test_no_transaction_waits_on_postgresql_while_the_copies_are_stored(
+    postgres_database: str, tmp_path: Path, monkeypatch
+) -> None:
+    """The request's read transaction is over before the bytes are copied:
+    an open one would hold back vacuum and a migration's ALTER for as long."""
+
+    from sqlalchemy import make_url, text
+
+    from app.application.things.file_copies import FileCopies
+    from app.main import app
+    from tests.databases import database_bundle
+
+    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
+    store = DiskFileStore(tmp_path / "thing-files", DiskSpaceGuard(tmp_path, 0))
+    app.dependency_overrides[get_file_store] = lambda: store
+    try:
+        async with database_bundle(url.render_as_string(hide_password=False)) as database:
+            stage = FileCopies.stage
+            open_transactions = []
+
+            async def stage_and_look(self, *args, **kwargs) -> None:
+                async with database.engine.connect() as connection:
+                    open_transactions.append(
+                        await connection.scalar(
+                            text(
+                                "SELECT count(*) FROM pg_stat_activity"
+                                " WHERE datname = current_database()"
+                                " AND state LIKE 'idle in transaction%'"
+                                " AND pid <> pg_backend_pid()"
+                            )
+                        )
+                    )
+                await stage(self, *args, **kwargs)
+
+            monkeypatch.setattr(FileCopies, "stage", stage_and_look)
+            alice = await member(database, "alice")
+            lamp, office, photos = await _thing_with_files(alice)
+            split = await _copy(alice, lamp, office, "split")
+            copy = await _copy(alice, lamp, office, "duplicate")
+
+            assert open_transactions == [0, 0]
+            assert await _photo_files(alice, split) == photos
+            assert await _photo_files(alice, copy) == photos
+    finally:
+        app.dependency_overrides.pop(get_file_store, None)
 
 
 async def test_moving_all_of_a_thing_stores_no_copies(api_database, file_store) -> None:

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from inator_backend_kit import uuid7, workspace_owned_row_or_error
+from inator_backend_kit import close_clean_read_transaction, uuid7, workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.file_storage import CommitCheck
 from sqlalchemy import delete, func, insert, select
@@ -425,6 +425,8 @@ async def move_thing(
     # A fresh session: the request's may be the one whose commit broke.
     check = CommitCheck(lambda: AsyncSession(db.bind), new_thing_exists)
     try:
+        # The workspace's read transaction ends before the bytes are copied.
+        await close_clean_read_transaction(db)
         if payload.quantity is not None and await _may_split(
             db, workspace_id, thing_id, payload.quantity
         ):
