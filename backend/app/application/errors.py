@@ -30,6 +30,11 @@ COLUMNS_INVALID = "thing.columns_invalid"
 BULK_COUNT_CHANGED = "thing.bulk_count_changed"
 BULK_TOO_MANY = "thing.bulk_too_many"
 BULK_LEFT_OUT_INSIDE = "thing.bulk_left_out_inside"
+BULK_EDIT_NAME_INVALID = "thing.bulk_edit_name_invalid"
+BULK_EDIT_TAGS_TOO_MANY = "thing.bulk_edit_tags_too_many"
+BULK_EDIT_NOT_FOUND = "thing.bulk_edit_not_found"
+BULK_EDIT_UNDONE = "thing.bulk_edit_undone"
+BULK_EDIT_CHANGED = "thing.bulk_edit_changed"
 
 
 def thing_not_found() -> NotFoundError:
@@ -97,6 +102,40 @@ def bulk_too_many(count: int, limit: int) -> InvalidInputError:
         f"The search finds {count} things; at most {limit} can be changed at once: "
         "narrow the search",
         params={"count": count, "limit": limit},
+    )
+
+
+def bulk_edit_name_invalid(limit: int) -> ConflictError:
+    # The name template, filled for this Thing, is empty or too long.
+    return ConflictError(
+        BULK_EDIT_NAME_INVALID,
+        f"The new name would be empty or longer than {limit} characters",
+        params={"limit": limit},
+    )
+
+
+def bulk_edit_tags_too_many(limit: int) -> ConflictError:
+    return ConflictError(
+        BULK_EDIT_TAGS_TOO_MANY,
+        f"It would carry more than {limit} tags",
+        params={"limit": limit},
+    )
+
+
+def bulk_edit_not_found() -> NotFoundError:
+    return NotFoundError(BULK_EDIT_NOT_FOUND, "That edit is not one of this workspace's")
+
+
+def bulk_edit_undone() -> ConflictError:
+    return ConflictError(BULK_EDIT_UNDONE, "That edit is undone already")
+
+
+def bulk_edit_changed(name: str) -> ConflictError:
+    # A Thing of the edit holds something else now than the edit wrote.
+    return ConflictError(
+        BULK_EDIT_CHANGED,
+        f"“{name}” was changed again since: nothing was put back, undo it by hand",
+        params={"name": name},
     )
 
 

@@ -447,6 +447,23 @@ class ThingEvent(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMix
     )
 
 
+class ThingBulkEdit(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """An Edit N things applied (``things.bulk_edit``): what each Thing it
+    changed held before and after it, so its undo puts them back as they were
+    while each still holds what the edit wrote. ``undone_at``: undone, once.
+    ``things`` names Things by id with no foreign key: one deleted since is
+    left out of the undo. Goes with the workspace."""
+
+    __tablename__ = "thing_bulk_edits"
+
+    count: Mapped[int] = mapped_column(Integer)
+    things: Mapped[list] = mapped_column(json_type(), default=list)
+    undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+
+
 FIELD_TYPES = ("text", "number", "url", "item")
 BUILTIN_KEYS = ("details", "purchase")
 

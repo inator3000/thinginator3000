@@ -1043,6 +1043,32 @@ token alone with its account (`username`), `via`, `token_name`,
   entry the single route writes. The set changes as one, a few statements whatever its size:
   the tree lock is held under half a second at 5000. At most 5000 (400
   `thing.bulk_too_many`). Answers `{count, done, unchanged}`.
+- Edit N things: `POST /things:bulk-edit` with `ids` (up to 5000, in the
+  page's order) or `search`, `exclude_ids` and `count` as bulk-search takes
+  them, and an `edit`: `name` (a template, `{n}` its place in the
+  selection, `{name}`, `{asset}` its label; `{{` for a brace), `status`,
+  `set` and `clear` of the Thing's own fields (clearing the price clears
+  its currency; the quantity goes back to 1), `add_tags` / `remove_tags`
+  in any case, `field_values` of text, number and url class fields
+  (`null` empties one). What the edit does not name stays as each Thing
+  has it. `dry_run: true` writes nothing and takes no lock: it answers
+  `summary` (each field's one value or `mixed`, the tags with how many
+  carry each, the classes every Thing carries with their fields), `rows`
+  (was → will be per Thing that changes, the first 100) and `conflicts`
+  (a Thing the edit cannot be applied to: a name template too long or
+  empty, more than 32 tags, a class field it does not carry). Applied: one
+  transaction under the tree lock, a few statements whatever the count;
+  a conflict fails it whole (409, or 422 `thing.field_not_applicable`)
+  and nothing changes. Each Thing changed gets the History entries its
+  single `PATCH` writes (`updated`, `status_changed`, `fields_changed`, a
+  hidden block shown again with `builtin_added`), and followers of a
+  changed value follow. The answer's `edit_id` undoes it:
+  `POST /things:bulk-edit/{edit_id}/undo` puts every Thing back as it was,
+  in one transaction with its History, once (409
+  `thing.bulk_edit_undone`); one changed again since refuses it whole (409
+  `thing.bulk_edit_changed`, naming it), one deleted since stays deleted
+  (`gone`). Migration `0044_thing_bulk_edits` adds the table that keeps
+  each edit for its undo.
 - Classes and slots: `/classes`, `/classes/builtin`, `/things/{id}/classes`,
   `/things/{id}/fields`, `/things/{id}/slot`, `/things/{id}/slots/{field_id}`
   (with `/candidates`), `/things/{id}/builtin/{details|purchase}`. `PUT

@@ -1898,58 +1898,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/push/devices": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Devices */
-        get: operations["list_devices_api_push_devices_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/push/devices/{device_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Remove Device */
-        delete: operations["remove_device_api_push_devices__device_id__delete"];
-        options?: never;
-        head?: never;
-        /** Rename Device */
-        patch: operations["rename_device_api_push_devices__device_id__patch"];
-        trace?: never;
-    };
-    "/api/push/devices/{device_id}/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Test Device */
-        post: operations["test_device_api_push_devices__device_id__test_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/push/subscribe": {
         parameters: {
             query?: never;
@@ -2893,6 +2841,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/things:bulk-edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Edit Things
+         * @description Edit N things: one form over the Things picked (``ids``, at most 5000,
+         *     in the page's order) or every Thing a search finds (``search`` less
+         *     ``exclude_ids``, by name; ``count`` as the page said, 409
+         *     thing.bulk_count_changed with the count now). Whatever the edit does not
+         *     name is kept as each Thing has it.
+         *
+         *     ``dry_run``: what the selection holds (``summary``: each field's one value
+         *     or mixed, the tags with how many carry each, the classes all of them
+         *     carry) and what the edit would do (``rows``, was → will be, and
+         *     ``conflicts``: the Things it cannot be applied to, each with the code its
+         *     single edit answers); nothing is written. Applied: all of them in one
+         *     transaction, each with its own History entries as ``PATCH /things/{id}``
+         *     writes them, or none: a conflict fails it whole with that code, the
+         *     Thing's name before its message. The answer's ``edit_id`` undoes it
+         *     (``POST /things:bulk-edit/{edit_id}/undo``).
+         */
+        post: operations["bulk_edit_things_api_things_bulk_edit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/things:bulk-edit/{edit_id}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo Bulk Edit
+         * @description Every Thing of an Edit N things back as it was before it, in one
+         *     transaction, each with its History entries; a Thing deleted since stays
+         *     deleted (``gone``). Once: again answers 409 thing.bulk_edit_undone. A
+         *     Thing changed again since changes nothing and answers 409
+         *     thing.bulk_edit_changed with its name: undo that one by hand.
+         */
+        post: operations["undo_bulk_edit_api_things_bulk_edit__edit_id__undo_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/things:bulk-search": {
         parameters: {
             query?: never;
@@ -3578,6 +3584,209 @@ export interface components {
             details: components["schemas"]["ThingFieldOut"][];
             /** Purchase */
             purchase: components["schemas"]["ThingFieldOut"][];
+        };
+        /** BulkEditChangeOut */
+        BulkEditChangeOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Was */
+            was: string | null;
+            /** Will Be */
+            will_be: string | null;
+        };
+        /** BulkEditClassFieldOut */
+        BulkEditClassFieldOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Mixed */
+            mixed: boolean;
+            /** Name */
+            name: string;
+            /** Type */
+            type: string;
+            /** Unit */
+            unit: string | null;
+            /** Value */
+            value: string | null;
+        };
+        /**
+         * BulkEditClassOut
+         * @description A class every Thing of the selection carries, with its text, number and
+         *     url fields.
+         */
+        BulkEditClassOut: {
+            /** Fields */
+            fields: components["schemas"]["BulkEditClassFieldOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * BulkEditConflictOut
+         * @description A Thing the edit cannot be applied to: the code and message its single
+         *     edit would answer. Applying with one fails the edit whole.
+         */
+        BulkEditConflictOut: {
+            /** Code */
+            code: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Message */
+            message: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * BulkEditFieldOut
+         * @description One of the Things' own fields across the selection: the value all of
+         *     them share (``null``: all empty), or ``mixed``.
+         */
+        BulkEditFieldOut: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /** Mixed */
+            mixed: boolean;
+            /** Value */
+            value: string | null;
+        };
+        /**
+         * BulkEditIn
+         * @description What changes on every Thing; whatever is not named is kept as each has it.
+         *
+         *     ``name``: a template (``{n}``, ``{name}``, ``{asset}``; ``{{`` for a brace).
+         *     ``set`` / ``clear``: the Thing's own fields (``clear`` empties one,
+         *     quantity back to 1). ``add_tags`` / ``remove_tags``: whatever their case;
+         *     a Thing keeps its other tags. ``field_values``: text, number and url fields
+         *     of classes every one of them carries (``null`` empties one); a Thing
+         *     without the field fails the edit whole (thing.field_not_applicable).
+         */
+        BulkEditIn: {
+            /** Add Tags */
+            add_tags?: string[];
+            /** Clear */
+            clear?: components["schemas"]["EditColumn"][];
+            /** Field Values */
+            field_values?: components["schemas"]["FieldValueIn"][];
+            /** Name */
+            name?: string | null;
+            /** Remove Tags */
+            remove_tags?: string[];
+            set?: components["schemas"]["BulkEditSetIn"];
+            status?: components["schemas"]["ThingStatus"] | null;
+        };
+        /**
+         * BulkEditOut
+         * @description How many the selection holds (``count``), change (``changing``) and
+         *     need nothing (``unchanged``); the first rows of the change and the
+         *     conflicts. A dry run answers ``summary``; an edit applied its
+         *     ``edit_id``, for ``POST /things:bulk-edit/{edit_id}/undo``.
+         */
+        BulkEditOut: {
+            /** Changing */
+            changing: number;
+            /** Conflicts */
+            conflicts: components["schemas"]["BulkEditConflictOut"][];
+            /** Count */
+            count: number;
+            /** Edit Id */
+            edit_id: string | null;
+            /** More Conflicts */
+            more_conflicts: number;
+            /** More Rows */
+            more_rows: number;
+            /** Rows */
+            rows: components["schemas"]["BulkEditRowOut"][];
+            summary: components["schemas"]["BulkEditSummaryOut"] | null;
+            /** Unchanged */
+            unchanged: number;
+        };
+        /**
+         * BulkEditRowOut
+         * @description A Thing the edit changes: was → will be.
+         */
+        BulkEditRowOut: {
+            /** Asset Label */
+            asset_label: string | null;
+            /** Changes */
+            changes: components["schemas"]["BulkEditChangeOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * BulkEditSetIn
+         * @description The Thing's own fields every one of them takes, as ``PATCH`` writes them
+         *     (a price without a currency: the Thing's, else the workspace's). Only the
+         *     fields named; a value, never ``null`` (``clear`` empties a field).
+         */
+        BulkEditSetIn: {
+            /** Currency */
+            currency?: string | null;
+            /** Link */
+            link?: string | null;
+            /** Manufacturer */
+            manufacturer?: string | null;
+            /** Model */
+            model?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Price */
+            price?: number | string | null;
+            /** Purchased At */
+            purchased_at?: string | null;
+            /** Quantity */
+            quantity?: number | null;
+            /** Serial Number */
+            serial_number?: string | null;
+            /** Vendor */
+            vendor?: string | null;
+            /** Warranty Until */
+            warranty_until?: string | null;
+        };
+        /** BulkEditSummaryOut */
+        BulkEditSummaryOut: {
+            /** Classes */
+            classes: components["schemas"]["BulkEditClassOut"][];
+            /** Fields */
+            fields: components["schemas"]["BulkEditFieldOut"][];
+            /** Tags */
+            tags: components["schemas"]["BulkEditTagOut"][];
+        };
+        /** BulkEditTagOut */
+        BulkEditTagOut: {
+            /** Count */
+            count: number;
+            /** Name */
+            name: string;
+        };
+        /**
+         * BulkEditUndoOut
+         * @description Things put back as they were before the edit (``restored``); deleted
+         *     since (``gone``), they stay deleted.
+         */
+        BulkEditUndoOut: {
+            /** Gone */
+            gone: number;
+            /** Restored */
+            restored: number;
         };
         /**
          * BulkOut
@@ -4806,6 +5015,13 @@ export interface components {
             /** Dashboard Id */
             dashboard_id?: string | null;
         };
+        /**
+         * EditColumn
+         * @description A Thing's own field the form may set or clear. The currency goes with
+         *     the price: clearing the price clears it too.
+         * @enum {string}
+         */
+        EditColumn: "notes" | "quantity" | "manufacturer" | "model" | "serial_number" | "purchased_at" | "price" | "vendor" | "link" | "warranty_until";
         /** EventPreferenceOut */
         EventPreferenceOut: {
             /** Channels */
@@ -6059,34 +6275,6 @@ export interface components {
             /** Wanted */
             wanted: number | null;
         };
-        /**
-         * PushDeviceOut
-         * @description One of the caller's devices. ``endpoint_sha256`` is the SHA-256 (hex)
-         *     of its endpoint, so a page finds its own device without sending one.
-         */
-        PushDeviceOut: {
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Endpoint Sha256 */
-            endpoint_sha256: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Last Sent At */
-            last_sent_at: string | null;
-            /** Name */
-            name: string | null;
-        };
-        /** PushDeviceRenameIn */
-        PushDeviceRenameIn: {
-            /** Name */
-            name: string;
-        };
         /** PushKeysIn */
         PushKeysIn: {
             /** Auth */
@@ -6104,21 +6292,6 @@ export interface components {
             /** Expirationtime */
             expirationTime?: number | null;
             keys: components["schemas"]["PushKeysIn"];
-            /** Name */
-            name?: string | null;
-            /**
-             * Resume
-             * @default false
-             */
-            resume?: boolean;
-        };
-        /**
-         * PushTestIn
-         * @description The device to test: the endpoint the page's browser holds.
-         */
-        PushTestIn: {
-            /** Endpoint */
-            endpoint: string;
         };
         /** PushTestOut */
         PushTestOut: {
@@ -6541,6 +6714,29 @@ export interface components {
             children?: components["schemas"]["ChildrenPolicy"] | null;
             /** Ids */
             ids: string[];
+        };
+        /**
+         * ThingBulkEditIn
+         * @description The Things picked (``ids``, in the page's order: ``{n}`` counts them so),
+         *     or every Thing a search finds (``search`` less ``exclude_ids``, by name,
+         *     as ``POST /things:bulk-search`` takes them; ``count`` as the page said it,
+         *     needed to apply). ``dry_run``: what the selection holds and what the edit
+         *     would do; nothing is written.
+         */
+        ThingBulkEditIn: {
+            /** Count */
+            count?: number | null;
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run?: boolean;
+            edit?: components["schemas"]["BulkEditIn"];
+            /** Exclude Ids */
+            exclude_ids?: string[];
+            /** Ids */
+            ids?: string[] | null;
+            search?: components["schemas"]["ThingSearchIn"] | null;
         };
         /**
          * ThingBulkMoveIn
@@ -22602,348 +22798,6 @@ export interface operations {
             };
         };
     };
-    list_devices_api_push_devices_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PushDeviceOut"][];
-                };
-            };
-            /** @description The access token or API token is missing, invalid, revoked or expired */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: string;
-                    };
-                };
-            };
-            /** @description The database is busy; retry after the Retry-After delay */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before retrying */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "database_busy";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-        };
-    };
-    remove_device_api_push_devices__device_id__delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                device_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description The access token or API token is missing, invalid, revoked or expired */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: string;
-                    };
-                };
-            };
-            /** @description No such device of the signed-in user */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "push_device_not_found";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description The database is busy; retry after the Retry-After delay */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before retrying */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "database_busy";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-        };
-    };
-    rename_device_api_push_devices__device_id__patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                device_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PushDeviceRenameIn"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PushDeviceOut"];
-                };
-            };
-            /** @description The access token or API token is missing, invalid, revoked or expired */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: string;
-                    };
-                };
-            };
-            /** @description No such device of the signed-in user */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "push_device_not_found";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description The request body was not received in time */
-            408: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "request_body_timeout";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description The request body is larger than 1048576 bytes */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "request_body_too_large";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description The database is busy; retry after the Retry-After delay */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before retrying */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "database_busy";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-        };
-    };
-    test_device_api_push_devices__device_id__test_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                device_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PushTestOut"];
-                };
-            };
-            /** @description The access token or API token is missing, invalid, revoked or expired */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: string;
-                    };
-                };
-            };
-            /** @description No such device of the signed-in user */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "push_device_not_found";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-            /** @description Too many requests from this client; retry after the Retry-After delay */
-            429: {
-                headers: {
-                    /** @description Seconds until the next request can be accepted */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: string;
-                    };
-                };
-            };
-            /** @description The database is busy; retry after the Retry-After delay */
-            503: {
-                headers: {
-                    /** @description Seconds to wait before retrying */
-                    "Retry-After"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "database_busy";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-        };
-    };
     subscribe_api_push_subscribe_post: {
         parameters: {
             query?: never;
@@ -22985,24 +22839,6 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_timeout";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description This device was removed from the device list; turn notifications on to add it again */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "push_subscription_removed";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -23076,11 +22912,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: {
-            content: {
-                "application/json": components["schemas"]["PushTestIn"] | null;
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
@@ -23100,69 +22932,6 @@ export interface operations {
                     "application/json": {
                         detail: string;
                     };
-                };
-            };
-            /** @description No such device of the signed-in user */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "push_device_not_found";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description The request body was not received in time */
-            408: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "request_body_timeout";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description The request body is larger than 1048576 bytes */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "request_body_too_large";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Too many requests from this client; retry after the Retry-After delay */
@@ -31622,6 +31391,330 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    bulk_edit_things_api_things_bulk_edit_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ThingBulkEditIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditOut"];
+                };
+            };
+            /** @description Application error: thing.bulk_too_many, thing.filter_conflict; The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "thing.bulk_too_many" | "thing.filter_conflict" | "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: thing.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "thing.not_found" | "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body was not received in time */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: thing.bulk_count_changed, thing.bulk_edit_name_invalid, thing.bulk_edit_tags_too_many */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "thing.bulk_count_changed" | "thing.bulk_edit_name_invalid" | "thing.bulk_edit_tags_too_many";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The request body is larger than 1048576 bytes */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    undo_bulk_edit_api_things_bulk_edit__edit_id__undo_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                edit_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkEditUndoOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: thing.bulk_edit_not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "thing.bulk_edit_not_found" | "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: thing.bulk_edit_changed, thing.bulk_edit_undone */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "thing.bulk_edit_changed" | "thing.bulk_edit_undone";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

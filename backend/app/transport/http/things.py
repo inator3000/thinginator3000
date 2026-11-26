@@ -14,6 +14,7 @@ from app.application import errors
 from app.application.things import (
     asset_ids,
     bulk,
+    bulk_edit,
     bulk_search,
     commands,
     duplicate,
@@ -30,6 +31,7 @@ from app.contracts.bulk import (
     ThingsInsideIn,
     ThingsInsideOut,
 )
+from app.contracts.bulk_edit import BulkEditOut, BulkEditUndoOut, ThingBulkEditIn
 from app.contracts.history import HistoryKind, ThingEventPageOut
 from app.contracts.query_text import QueryText
 from app.contracts.things import (
@@ -281,6 +283,69 @@ async def bulk_things_by_search(
         db=db,
         uow_factory=mutation_uow_factory(db),
         store=store,
+    )
+
+
+@router.post(
+    "/things:bulk-edit",
+    response_model=BulkEditOut,
+    responses=error_responses(
+        errors.THING_NOT_FOUND,
+        errors.BULK_COUNT_CHANGED,
+        errors.BULK_TOO_MANY,
+        errors.BULK_EDIT_NAME_INVALID,
+        errors.BULK_EDIT_TAGS_TOO_MANY,
+        errors.FIELD_NOT_APPLICABLE,
+        errors.QUERY_INVALID,
+        errors.FILTER_CONFLICT,
+    ),
+)
+async def bulk_edit_things(
+    payload: ThingBulkEditIn,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Edit N things: one form over the Things picked (``ids``, at most 5000,
+    in the page's order) or every Thing a search finds (``search`` less
+    ``exclude_ids``, by name; ``count`` as the page said, 409
+    thing.bulk_count_changed with the count now). Whatever the edit does not
+    name is kept as each Thing has it.
+
+    ``dry_run``: what the selection holds (``summary``: each field's one value
+    or mixed, the tags with how many carry each, the classes all of them
+    carry) and what the edit would do (``rows``, was → will be, and
+    ``conflicts``: the Things it cannot be applied to, each with the code its
+    single edit answers); nothing is written. Applied: all of them in one
+    transaction, each with its own History entries as ``PATCH /things/{id}``
+    writes them, or none: a conflict fails it whole with that code, the
+    Thing's name before its message. The answer's ``edit_id`` undoes it
+    (``POST /things:bulk-edit/{edit_id}/undo``)."""
+
+    return await bulk_edit.run(
+        payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+    )
+
+
+@router.post(
+    "/things:bulk-edit/{edit_id}/undo",
+    response_model=BulkEditUndoOut,
+    responses=error_responses(
+        errors.BULK_EDIT_NOT_FOUND, errors.BULK_EDIT_UNDONE, errors.BULK_EDIT_CHANGED
+    ),
+)
+async def undo_bulk_edit(
+    edit_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Every Thing of an Edit N things back as it was before it, in one
+    transaction, each with its History entries; a Thing deleted since stays
+    deleted (``gone``). Once: again answers 409 thing.bulk_edit_undone. A
+    Thing changed again since changes nothing and answers 409
+    thing.bulk_edit_changed with its name: undo that one by hand."""
+
+    return await bulk_edit.undo(
+        edit_id=edit_id, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
     )
 
 

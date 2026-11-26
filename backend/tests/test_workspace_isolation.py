@@ -872,6 +872,16 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         "and class are absent ones (404), B's ids left out change nothing: "
                         "test_bulk_search_api compares them with absent ones"
                     ),
+                    "POST /api/things:bulk-edit": (
+                        "names Things in a list (ids) or by search: B's ids answer 404 "
+                        "thing.not_found and change nothing, B's place in the search finds "
+                        "nothing; test_bulk_edit_api names B's Thing beside A's"
+                    ),
+                    "POST /api/things:bulk-edit/{edit_id}/undo": (
+                        "an edit id exists only once an edit is applied; B's answers 404 "
+                        "thing.bulk_edit_not_found and puts nothing back: test_bulk_edit_api "
+                        "undoes A's edit as B"
+                    ),
                     "GET /api/things/children": (
                         "answers 200 with a page per parent named, B's holding nothing as a "
                         "never-existing one does, as GET /api/things?parent_id does; asserted "
@@ -1023,6 +1033,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 "POST /api/things:inside",
                 "POST /api/scan-session/items:remove",
                 "POST /api/things:bulk-search",
+                "POST /api/things:bulk-edit",
+                "POST /api/things:bulk-edit/{edit_id}/undo",
                 "GET /api/things/children",
                 *NO_ID_ROUTES,
                 *SSO_ROUTES,
