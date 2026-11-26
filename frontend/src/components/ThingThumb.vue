@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { EntityAvatar, useAuthedImage } from '@inator/ui-kit/v2'
+import { EntityAvatar, Icon, useAuthedImage } from '@inator/ui-kit/v2'
 import { ref, watch } from 'vue'
 import type { ThingCover } from '../api/contracts'
 import { images } from '../lib/files'
@@ -8,7 +8,9 @@ import { isSquarePhoto } from '../lib/photos'
 // A Thing at the start of a row: its cover photo whole in a small square
 // frame (a square photo filling it), as on a card's tile, else the kit's avatar with its initials (a
 // place in the brand tone) at the frame's full size and with no frame
-// behind it, so rows with and without a photo line up.
+// behind it, so rows with and without a photo line up. With `placeholder`
+// "photo" a Thing without one has a picture's glyph in the empty frame
+// instead (Scan's selection: what is missing there is the photo).
 const props = withDefaults(
   defineProps<{
     name: string
@@ -16,8 +18,9 @@ const props = withDefaults(
     dim?: boolean
     size?: number
     cover?: ThingCover | null
+    placeholder?: 'initials' | 'photo'
   }>(),
-  { place: false, dim: false, size: 36, cover: null },
+  { place: false, dim: false, size: 36, cover: null, placeholder: 'initials' },
 )
 const src = useAuthedImage(images, () => props.cover?.thumbnail_url)
 // A photo the browser cannot show leaves the initials.
@@ -36,7 +39,7 @@ const PAD = 3
 <template>
   <span
     class="t-thumb"
-    :class="{ 't-thumb--dim': dim, 't-thumb--bare': !src || broken }"
+    :class="{ 't-thumb--dim': dim, 't-thumb--bare': (!src || broken) && placeholder === 'initials' }"
     :style="{ '--t-thumb-size': `${size}px`, '--t-thumb-pad': `${PAD}px` }"
   >
     <img
@@ -49,6 +52,12 @@ const PAD = 3
       @load="square = isSquarePhoto($event.target as HTMLImageElement)"
       @error="broken = true"
     >
+    <Icon
+      v-else-if="placeholder === 'photo'"
+      name="photo"
+      :size="Math.round(size / 2)"
+      class="t-thumb__glyph"
+    />
     <EntityAvatar
       v-else
       :name="name"
@@ -97,6 +106,9 @@ const PAD = 3
 .t-thumb--bare {
   overflow: visible;
   background: transparent;
+}
+.t-thumb__glyph {
+  color: var(--color-text-muted);
 }
 .t-thumb--dim > * {
   opacity: 0.55;

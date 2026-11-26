@@ -18,6 +18,7 @@ import {
 } from '@inator/ui-kit/v2'
 import { CodeScanner } from '@inator/ui-kit/codes'
 import '@inator/ui-kit/codes.css'
+import ThingThumb from '../../components/ThingThumb.vue'
 import ThingsSelectionBar from '../../components/ThingsSelectionBar.vue'
 import CameraTrouble from './scan/CameraTrouble.vue'
 import ScanArCards from './scan/ScanArCards.vue'
@@ -39,7 +40,7 @@ import { type Mode, placeOf, useScan } from './scan/useScan'
 // the camera comes first, the number and the lists under it.
 const acting = ref(false)
 const scan = useScan(() => acting.value)
-const { mode, camera, result, typed, cards, recents, selection, took } = scan
+const { mode, camera, result, typed, cards, recents, selection, took, lit } = scan
 watch(acting, (now) => {
   if (now) scan.acting()
 })
@@ -123,15 +124,27 @@ const ago = (at: number) => {
         <Card v-if="mode === 'several'" class="t-scan__selection">
           <CardHeader title="Selection" :aside="selection.length ? String(selection.length) : ''" />
           <CardRows v-if="selection.length">
-            <Row v-for="one in selection" :key="one.id">
+            <Row
+              v-for="one in selection"
+              :key="one.id"
+              :to="scan.thingPage(one)"
+              :class="{ 't-scan__flash': lit === one.id }"
+            >
               <template #leading>
-                <ToneChip>{{ one.asset_label || '—' }}</ToneChip>
+                <ThingThumb
+                  :name="one.name"
+                  :place="one.is_place"
+                  :cover="one.cover"
+                  :size="32"
+                  placeholder="photo"
+                />
               </template>
               <span class="t-line">{{ one.name }}</span>
               <span class="t-meta"
+                ><span v-if="one.asset_label" class="t-scan__label">{{ one.asset_label }}</span
                 ><span class="t-line">{{ placeOf(one) || 'No place' }}</span></span
               >
-              <template #trailing>
+              <template #actions>
                 <Button
                   icon-only
                   size="small"
@@ -259,6 +272,30 @@ const ago = (at: number) => {
 }
 .t-scan__modes {
   width: 100%;
+}
+.t-scan__label {
+  flex: none;
+  font-family: var(--ik-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+}
+/* A Thing just scanned: its row lit in the brand tone, fading over a
+   second (its hover underlay, the row's own shape). */
+.t-scan__flash::before {
+  animation: t-scan-flash 1s ease-out;
+}
+@keyframes t-scan-flash {
+  from {
+    background: color-mix(in srgb, var(--color-brand) 32%, transparent);
+  }
+  to {
+    background: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-scan__flash::before {
+    animation: none;
+    background: color-mix(in srgb, var(--color-brand) 22%, transparent);
+  }
 }
 .t-scan__took {
   margin: 6px 0 0;

@@ -6,6 +6,7 @@ import { api, workspaceStore } from '../../../api/client'
 import type { Thing, ThingListItem } from '../../../api/contracts'
 import { assetLabel } from '../../../lib/assetIds'
 import { readScannedCode, type ScannedCode } from '../../../lib/thingCodes'
+import { useScanFeedback } from './scanFeedback'
 import { useScanSession } from './useScanSession'
 
 // The Scan page's state: the mode (Open / What's inside / Scan several), the
@@ -152,8 +153,10 @@ export function useScan(holding: () => boolean = () => false) {
   }
 
   // Scan several: each Thing a code finds joins the selection once, newest
-  // first; `took` says what came of the last code read.
+  // first; `took` says what came of the last code read, and a buzz, a beep
+  // and its row lit a moment say it too (scanFeedback.ts).
   const session = useScanSession(() => mode.value === 'several', holding)
+  const feedback = useScanFeedback()
   const selection = session.selection
   const took = ref('')
   let reading = 0
@@ -175,7 +178,8 @@ export function useScan(holding: () => boolean = () => false) {
         )
       }
       remember(entry, at)
-      void session.add(thing.id).then((added) =>
+      void session.add(thing.id).then((added) => {
+        if (added === 'added' || added === 'already') feedback.heard(thing.id, added)
         say(
           typeof added === 'object'
             ? `“${thing.name}” is not added: the selection holds ${added.most} things at most`
@@ -184,8 +188,8 @@ export function useScan(holding: () => boolean = () => false) {
                 already: `“${thing.name}” is in the selection already`,
                 failed: `“${thing.name}” could not be added`,
               }[added],
-        ),
-      )
+        )
+      })
     })
   }
   const drop = (id: string) => session.drop(id)
@@ -269,6 +273,8 @@ export function useScan(holding: () => boolean = () => false) {
     recents,
     selection,
     took,
+    lit: feedback.lit,
+    thingPage,
     drop,
     clearSelection,
     acting,

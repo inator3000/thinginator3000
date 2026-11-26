@@ -906,13 +906,12 @@ describe('Scan several', () => {
     const later = (ms: number) => {
       skew += ms
     }
-    async function scan(code: string) {
-      inView = [code]
-      await vi.waitFor(() => expect(api.thingByAsset).toHaveBeenCalled())
-      await settle()
-      // Out of view, long enough for the camera to read it as a new scan next time.
+    // A code read again: first out of the camera's view long enough for the
+    // camera to count it as a new read, then back in it.
+    async function rescan(code: string) {
       inView = []
       await new Promise((resolve) => setTimeout(resolve, 1300))
+      inView = [code]
     }
 
     beforeEach(() => {
@@ -948,27 +947,29 @@ describe('Scan several', () => {
       await vi.waitFor(() => expect(lit()).toEqual([]), { timeout: 1600 })
     })
 
-    it('the same code again within 2 s stays quiet; later it plays another tone and says it is in already', async () => {
+    it('the same Thing again within 2 s stays quiet; later it plays another tone and says it is in already', async () => {
       await open()
       several()
       await flushPromises()
-      await scan('000041')
+      inView = ['000041']
       await vi.waitFor(() => expect(tones).toHaveLength(1))
-      // Read again straight away (a hand that wobbled): no second beep, no buzz.
-      later(-1300)
-      await scan('000041')
+      // The same Thing again straight away (its number typed, or a code that
+      // wobbled out of view and back): no second beep, no buzz.
+      await typeAndFind('41')
       await vi.waitFor(() => expect(took()).toBe('“Box 41” is in the selection already'))
+      await settle()
       expect(tones).toHaveLength(1)
       expect(buzzes).toHaveLength(1)
       // Scanned again later: a tone of its own, the row lit again, in the list once.
       later(2500)
-      await scan(`${origin}/a/000-041?workspace=7`)
+      await rescan(`${origin}/a/000-041?workspace=7`)
       await vi.waitFor(() => expect(tones).toHaveLength(2))
       expect(tones[1]).not.toBe(tones[0])
       expect(took()).toBe('“Box 41” is in the selection already')
       expect(lit()).toEqual(['Box 41'])
       expect(picked()).toEqual(['Box 41'])
-    })
+      // The camera counts a code again only once it has been out of view a while.
+    }, 10_000)
 
     it('a Thing typed in sounds the same; another Thing straight after beeps too', async () => {
       await open()

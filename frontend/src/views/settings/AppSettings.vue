@@ -23,6 +23,7 @@ import { newWorkspaceOpen, switchWorkspace } from '../../lib/workspaces'
 import { useAuthStore } from '../../stores/auth'
 import MemberInvites from './MemberInvites.vue'
 import NotificationSettings from './NotificationSettings.vue'
+import ScannerSoundSetting from './ScannerSoundSetting.vue'
 import WorkspaceGeneral from './WorkspaceGeneral.vue'
 import { GENERAL_ANCHORS } from '../../lib/settingsLinks'
 import WorkspaceMembers from './WorkspaceMembers.vue'
@@ -53,7 +54,11 @@ const owner = computed(() => active.value?.role === 'owner')
 
 // The Instance pages for an admin only; the server refuses their routes to anyone else.
 const sections = computed<SettingsDialogSection[]>(() => [
-  settingsSections.account,
+  // Preferences there has Scanner sound (ScannerSoundSetting.vue).
+  {
+    ...settingsSections.account,
+    keywords: [...(settingsSections.account.keywords ?? []), 'scanner', 'sound', 'beep'],
+  },
   {
     ...settingsSections.notifications,
     keywords: [
@@ -201,7 +206,9 @@ const inviteSettings = () => kit.inviteSettings()
         :preferences="false"
         @password-changed="passwordChanged"
         @avatar-changed="avatarChanged"
-      />
+      >
+        <template #preferences><ScannerSoundSetting /></template>
+      </SettingsAccountPage>
       <NotificationSettings v-else-if="section === 'notifications'" />
       <SettingsTokensPage
         v-else-if="section === 'tokens'"
