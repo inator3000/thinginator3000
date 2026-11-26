@@ -107,6 +107,7 @@ const eventIcons: Record<EventKind, Component> = {
           shape="round"
           icon-only
           aria-label="Edit entry"
+          title="Edit entry"
           @click="emit('edit', event.id)"
         >
           <template #icon>
@@ -121,6 +122,7 @@ const eventIcons: Record<EventKind, Component> = {
           shape="round"
           icon-only
           aria-label="Delete entry"
+          title="Delete entry"
           @click="emit('delete', event.id)"
         >
           <template #icon>

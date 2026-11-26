@@ -185,10 +185,12 @@ describe('History in edit mode', () => {
       await openChange()
       oneEdge(right(times()), 'times, a change opened')
       oneEdge(right(bins()), 'bins, a change opened')
-      // The kit's ghost buttons: no frame and no fill at rest.
+      // The kit's ghost buttons: no frame and no fill at rest; the pointer
+      // gets the button's name as its tooltip.
       for (const button of [...pencils(), ...bins()]) {
         expect(button.className).toMatch(/ik-button--ghost/)
         expect(getComputedStyle(button).backgroundColor).toBe('rgba(0, 0, 0, 0)')
+        expect(button.title).toBe(button.getAttribute('aria-label'))
       }
       // Nothing in the done entry's text: the pencil and the bin replace Edit and Delete.
       expect(rows()[0].querySelector('.t-timeline__body button')).toBeNull()
