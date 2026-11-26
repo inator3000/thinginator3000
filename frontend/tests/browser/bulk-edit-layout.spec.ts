@@ -153,6 +153,13 @@ describe.each([
     expect(set.left).toBeGreaterThanOrEqual(name.right)
     expect(Math.abs(set.top - clear.top)).toBeLessThan(2)
     expect(set.top).toBeLessThan(state?.bottom ?? 0)
+    // The name over its state, each on its own line, a few px apart.
+    expect(state).toBeTruthy()
+    if (state) {
+      expect(state.top - name.bottom).toBeGreaterThanOrEqual(3.5)
+      expect(state.top - name.bottom).toBeLessThan(8)
+      expect(Math.abs(state.left - name.left)).toBeLessThan(1)
+    }
 
     button('Set Manufacturer')?.click()
     await settle()
@@ -160,6 +167,11 @@ describe.each([
     const box = fieldRow('Manufacturer')?.getBoundingClientRect()
     expect(input && box).toBeTruthy()
     if (input && box) expect(input.width).toBeGreaterThan(box.width * 0.5)
+    // The box under the state line, not beside it.
+    const under = fieldRow('Manufacturer')
+      ?.querySelector('.t-bulk-edit__state')
+      ?.getBoundingClientRect()
+    if (input && under) expect(input.top).toBeGreaterThanOrEqual(under.bottom)
     noSideways()
   })
 
