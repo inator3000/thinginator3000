@@ -89,11 +89,17 @@ def _distinct(values: list[str]) -> list[str]:
 MAX_PINS = 2
 
 
-def shown_pins(columns: list[str], pins: list[str]) -> list[str]:
-    """The pins among ``columns``: a list holds only columns it shows. A list
-    with no columns of its own shows the page's, so its pins stay as sent."""
+# The Things table's columns when none are chosen (the frontend's
+# ``DEFAULT_COLUMNS``; the CSV export's too).
+DEFAULT_COLUMNS = ("name", "class", "place", "status", "quantity")
 
-    return [pin for pin in pins if pin in columns] if columns else list(pins)
+
+def shown_pins(columns: list[str], pins: list[str]) -> list[str]:
+    """The pins among the columns a list shows: its ``columns``, or with none
+    of its own the default ones. A list holds only columns it shows."""
+
+    shown = columns or DEFAULT_COLUMNS
+    return [pin for pin in pins if pin in shown]
 
 
 def _not_name(values: list[str]) -> list[str]:

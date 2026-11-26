@@ -23,6 +23,7 @@ from app.application.builtin_fields import every_field
 from app.application.errors import columns_invalid
 from app.application.things import columns as field_columns
 from app.application.things import value
+from app.contracts.lists import DEFAULT_COLUMNS
 from app.contracts.things import ThingStatus
 
 BOM = "﻿"
@@ -58,7 +59,6 @@ _BUILTIN_HEADERS: dict[str, tuple[str, ...]] = {
 # hides the built-in field one shows (and it was not asked for).
 _ALWAYS = ("place", "status", "quantity", "price", "bought", "warranty")
 _HIDDEN_WITH = {item.key: item.column for item in every_field()}
-DEFAULT_COLUMNS = ("name", "class", "place", "status", "quantity")
 
 _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 # A plain number is no formula: a negative one stays a number.

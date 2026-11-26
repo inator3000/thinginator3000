@@ -174,7 +174,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   the whole workspace: owners and editors make, rename and delete them,
   viewers use them. A *dynamic* list is a saved search: it keeps a name, the
   search, filters, view, columns (with their pins, `pins` beside `columns`
-  on `/lists`, two at most, never `name`, only among its `columns` — one they lack is left out; a list saved before has none) and
+  on `/lists`, two at most, never `name`, only among the columns it shows (its `columns`, or the default ones) — one they lack is left out; a list saved before has none) and
   sort, and finds its Things anew each
   time; the switcher at the head of the Things results (beside the count)
   applies one, checked while the page shows exactly it (it reads All things

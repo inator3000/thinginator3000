@@ -51,7 +51,14 @@ from app.contracts.asset_ids import MAX_ASSET_ID
 from app.contracts.classes import ref_key
 from app.contracts.currencies import is_currency
 from app.contracts.links import web_link
-from app.contracts.lists import MANUAL, MAX_COLUMNS, MAX_ITEMS, MAX_PINS, ListIn
+from app.contracts.lists import (
+    DEFAULT_COLUMNS,
+    MANUAL,
+    MAX_COLUMNS,
+    MAX_ITEMS,
+    MAX_PINS,
+    ListIn,
+)
 from app.contracts.maintenance import MAINTENANCE_MAX, MAINTENANCE_SERIES_MAX
 from app.contracts.things import (
     NAME_MAX_LENGTH,
@@ -878,8 +885,9 @@ def _read_columns(value: Any, left: _Left) -> list[str]:
 
 
 def _read_pins(value: Any, columns: list[str], left: _Left) -> list[str]:
-    """The first pins a list can keep (distinct columns among its ``columns``,
-    not Name, two at most); the others are left out and counted."""
+    """The first pins a list can keep (distinct columns among those it shows,
+    its ``columns`` or the default ones, not Name, two at most); the others
+    are left out and counted."""
 
     pins: list[str] = []
     for column in value if isinstance(value, list) else []:
@@ -888,7 +896,7 @@ def _read_pins(value: Any, columns: list[str], left: _Left) -> list[str]:
             and column != "name"
             and list_contract.COLUMN.fullmatch(column)
             and column not in pins
-            and (not columns or column in columns)
+            and column in (columns or DEFAULT_COLUMNS)
             and len(pins) < MAX_PINS
         ):
             pins.append(column)

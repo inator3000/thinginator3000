@@ -215,16 +215,6 @@ function leaveSearch() {
   showOwnColumns()
   showOwnPins()
 }
-// A pin the columns do not show (an address's or one remembered) is dropped,
-// so it is neither saved nor held unasked once its column is added.
-watch(
-  [columns, pins],
-  ([shown, pinned]) => {
-    const kept = shownPins(shown, pinned)
-    if (kept.join(',') !== pinned.join(',')) pins.value = kept
-  },
-  { immediate: true },
-)
 // The workspace's classes (the search's names, the table's field columns) and
 // the built-in fields its pages leave out (not offered as columns).
 const classList = ref<ThingClass[]>([])
@@ -264,7 +254,14 @@ const shown = computed<string[]>(() =>
 const shownOptions = computed(() =>
   contextOptions(columnOptions.value, columns.value, shown.value, columnContext.value),
 )
+// The pins the table shows (a pin an address or the page's own names but the
+// columns lack is not held, and Columns does not count it).
+const heldPins = computed(() => shownPins(shown.value, pins.value))
 function pickColumns(next: string[]) {
+  // Columns picked here are chosen, and so are the pins: one the table did not
+  // show is let go, not held unasked once its column is added. A link's
+  // columns are only shown, so they leave the page's own pins alone.
+  if (heldPins.value.join(',') !== pins.value.join(',')) pins.value = heldPins.value
   const picked = pickedColumns(next, columns.value, columnContext.value, shownFixed.value)
   const ref = columnContext.value.classRef
   if (ref && picked.choice) {
@@ -1426,7 +1423,7 @@ onMounted(() => {
             v-if="view === 'table'"
             :model-value="shown"
             :options="shownOptions"
-            :pinned="pins"
+            :pinned="heldPins"
             @update:model-value="pickColumns"
             @update:pinned="pins = $event"
           />
@@ -1536,7 +1533,7 @@ onMounted(() => {
         <ThingsTable
           v-else-if="view === 'table'"
           :columns="shown"
-          :pins="pins"
+          :pins="heldPins"
           :items="found"
           :options="shownOptions"
           @update:columns="pickColumns"
