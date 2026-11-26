@@ -37,7 +37,13 @@ import type { BuiltinClass, ClassImported, ThingClass } from '../../api/contract
 import ClassImportDialog from '../../components/ClassImportDialog.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import { CLASS_FILE_MIME, classFileName, writeClassFile } from '../../lib/classFile'
-import { classSummary, matchesWords, searchWords } from '../../lib/classes'
+import {
+  CLASS_TEMPLATES,
+  classSummary,
+  exampleSlug,
+  matchesWords,
+  searchWords,
+} from '../../lib/classes'
 import { loadDataFormat } from '../../lib/dataFormat'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
@@ -75,6 +81,15 @@ const shownBuiltins = computed(() =>
 const builtinOpen = computed(() => searching.value || builtinChoice.value === 'shown')
 function toggleBuiltin() {
   builtinChoice.value = builtinChoice.value === 'shown' ? 'hidden' : 'shown'
+}
+// The example classes (Server, Phone, Lens…): read only, each duplicated
+// into a class of the user's own from its page. A group of their own at the
+// bottom, folded until opened (the choice is remembered); a search looks
+// through the workspace's classes, not through them.
+const exampleChoice = useStoredChoice('thinginator.classes.examples', ['hidden', 'shown'], 'hidden')
+const examplesOpen = computed(() => exampleChoice.value === 'shown')
+function toggleExamples() {
+  exampleChoice.value = exampleChoice.value === 'shown' ? 'hidden' : 'shown'
 }
 const loading = ref(true)
 const failure = ref('')
@@ -326,6 +341,44 @@ onMounted(load)
                   >
                   <Icon name="forward" :size="16" class="t-dim" />
                 </span>
+              </template>
+            </Row>
+          </CardRows>
+        </Card>
+      </section>
+      <section v-if="!searching" class="c-group">
+        <SectionHeader title="Examples" :hint="String(CLASS_TEMPLATES.length)" size="sm">
+          <template #actions>
+            <CardAction
+              :label="examplesOpen ? 'Hide example classes' : 'Show example classes'"
+              :aria-expanded="examplesOpen"
+              :aria-controls="examplesOpen ? 'c-example-rows' : undefined"
+              class="c-group__toggle"
+              @click="toggleExamples"
+            >
+              <icons.expand />
+            </CardAction>
+          </template>
+        </SectionHeader>
+        <Card v-if="examplesOpen" id="c-example-rows">
+          <CardRows>
+            <Row
+              v-for="example in CLASS_TEMPLATES"
+              :key="example.name"
+              :to="`/classes/examples/${exampleSlug(example)}`"
+            >
+              <template #leading><ThingAvatar :name="example.name" /></template>
+              <span class="c-list__name">
+                <span class="t-line t-strong">{{ example.name }}</span>
+                <ToneChip compact>Example</ToneChip>
+              </span>
+              <span class="t-meta"
+                ><span class="t-line">{{
+                  example.fields.map((field) => field.name).join(", ")
+                }}</span></span
+              >
+              <template #trailing>
+                <Icon name="forward" :size="16" class="t-dim" />
               </template>
             </Row>
           </CardRows>

@@ -256,6 +256,7 @@ useDiscardGuard({
             :in-use="!!cls.things_count"
             :empty="`Fields of your own, beside the built-in ones: every thing that shows ${cls.name} gets them.`"
             :readonly="!canEdit"
+            :reorderable="false"
           />
         </div>
 

@@ -5,9 +5,11 @@ import type { DraftPlace } from '../lib/builtin'
 import { FIELD_TYPE_LABELS } from '../lib/classes'
 
 // A built-in class's fields, its own and the workspace's custom ones, in one
-// list in the order every thing's page and edit form show them. Moved with
-// the kit's reorder, as the class editor's fields are: dragged by the handle,
-// ↑ ↓ on a focused handle, or Move up / Move down in the row's ⋮.
+// list in the order every thing's page and edit form show them: the one place
+// they are put in order (the Custom fields card moves nothing). Moved with
+// the kit's reorder: dragged by the handle, ↑ ↓ on a focused handle, Alt+↑ /
+// Alt+↓ anywhere in the row (as the kit's FileList), or Move up / Move down
+// in the row's ⋮; the focus goes with the field.
 const props = defineProps<{
   places: DraftPlace[]
   blockName: string
@@ -42,16 +44,21 @@ const reorder = useReorder({
   onMove: moved,
 })
 
+// ↑ ↓ on the handle, Alt+↑ / Alt+↓ on anything in the row.
 function onKey(event: KeyboardEvent, index: number) {
+  if (props.readonly || event.defaultPrevented) return
   const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
   if (!by || event.ctrlKey || event.metaKey || event.shiftKey) return
+  const target = event.target as HTMLElement
+  if (!event.altKey && !target.classList.contains('ik-reorder-handle')) return
+  // An open ⋮'s menu keeps its keys.
+  if (target.closest('[role="menu"]')) return
   event.preventDefault()
   const to = index + by
   if (to < 0 || to >= props.places.length) return
-  // The row is moved in the page, and a moved node loses focus: the handle takes it back.
-  const handle = event.currentTarget as HTMLElement
+  // The row is moved in the page, and a moved node loses focus: what had it takes it back.
   reorder.move(index, to)
-  void nextTick(() => handle.focus())
+  void nextTick(() => target.focus())
 }
 
 const menu = (index: number) => [
@@ -74,6 +81,7 @@ const menu = (index: number) => [
         class="o-row"
         v-bind="reorder.item(index)"
         data-order-row
+        @keydown="onKey($event, index)"
       >
         <button
           v-if="!readonly"
@@ -83,7 +91,6 @@ const menu = (index: number) => [
           aria-roledescription="drag handle"
           :aria-describedby="hintId"
           title="Drag, or press ↑ ↓, to move"
-          @keydown="onKey($event, index)"
         >
           <Icon name="drag" :size="18" />
         </button>
@@ -95,15 +102,20 @@ const menu = (index: number) => [
           >
         </span>
         <ToneChip v-if="place.kind === 'builtin'" compact>Built-in</ToneChip>
+        <!-- A row's action shown as its icon: quiet, frameless at rest. -->
         <ActionMenu
           v-if="!readonly"
           :options="menu(index)"
+          variant="quiet"
           :aria-label="`${name(place)}: move`"
           @select="(key) => reorder.move(index, key === 'up' ? index - 1 : index + 1)"
         />
       </li>
     </ol>
-    <span :id="hintId" class="o-spoken">Drag, or press up or down arrow, to move the field.</span>
+    <span :id="hintId" class="o-spoken"
+      >Drag, or press up or down arrow, to move the field. Alt with up or down arrow moves it from
+      anywhere in its row.</span
+    >
   </Card>
 </template>
 

@@ -33,6 +33,9 @@ const props = withDefaults(
     tip?: string
     /** Read, not changed (a viewer): no handles, no menus, no "Add field". */
     readonly?: boolean
+    /** Put in order here; false where another card orders them (a built-in
+     * class's Order): no handles, no Move up or down. */
+    reorderable?: boolean
     /** The class's name, as a duplicate names the field it follows ("Box → Height"). */
     className?: string
     /** Things carry the class: a new default may fill their empty fields. */
@@ -45,6 +48,7 @@ const props = withDefaults(
     acceptsOptions: () => [],
     tip: '',
     readonly: false,
+    reorderable: true,
     className: '',
     inUse: false,
   },
@@ -80,7 +84,7 @@ const hintId = useId()
 const list = ref<HTMLFieldSetElement | null>(null)
 const reorder = useReorder({
   container: list,
-  enabled: () => !props.readonly,
+  enabled: () => !props.readonly && props.reorderable,
   handle: '.ik-reorder-handle',
   label: (index) => fields.value[index]?.name.trim() || 'Field',
   onMove: (from, to) => {
@@ -181,6 +185,7 @@ function duplicate(index: number) {
         :usage="usageText(field)"
         :handle-hint="hintId"
         :readonly="readonly"
+        :reorderable="reorderable"
         :stored-default="known(field)?.default ?? null"
         :in-use="inUse"
         :sources="sourcesOf(field)"
@@ -192,7 +197,9 @@ function duplicate(index: number) {
         @handle-key="(event) => onKey(event, index)"
       />
     </fieldset>
-    <span :id="hintId" class="c-spoken">Drag, or press up or down arrow, to move the field.</span>
+    <span v-if="reorderable" :id="hintId" class="c-spoken"
+      >Drag, or press up or down arrow, to move the field.</span
+    >
     <CardRows v-if="!readonly" class="c-add">
       <Row @activate="fields.push(emptyField())">
         <template #leading>

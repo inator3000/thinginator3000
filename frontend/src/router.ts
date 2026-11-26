@@ -108,6 +108,11 @@ export const router = createRouter({
       meta: { title: 'Class', requiresAuth: true },
     },
     {
+      path: '/classes/examples/:slug',
+      component: () => import('./views/classes/ExampleClassView.vue'),
+      meta: { title: 'Class', requiresAuth: true },
+    },
+    {
       path: '/classes/:id',
       component: () => import('./views/classes/ClassEditorView.vue'),
       meta: { title: 'Class', requiresAuth: true },

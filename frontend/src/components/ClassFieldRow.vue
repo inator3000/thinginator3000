@@ -37,6 +37,8 @@ const props = withDefaults(
     handleHint?: string
     /** Read, not changed (a viewer): no handle and no menu. */
     readonly?: boolean
+    /** Moved here (a handle, Move up and down), or in another place (a built-in class's Order). */
+    reorderable?: boolean
     /** The default as saved: a new one may be written into the Things left empty. */
     storedDefault?: string | null
     /** Things carry the class: a new default may fill their empty fields. */
@@ -57,6 +59,7 @@ const props = withDefaults(
     usage: '',
     handleHint: undefined,
     readonly: false,
+    reorderable: true,
     storedDefault: null,
     inUse: false,
     sources: () => [],
@@ -75,8 +78,12 @@ const typeOptions = computed(() =>
   props.types.map((value) => ({ value, label: FIELD_TYPE_LABELS[value] })),
 )
 const menu = computed(() => [
-  { key: 'up', label: 'Move up', disabled: props.index === 0 },
-  { key: 'down', label: 'Move down', disabled: props.index === props.count - 1 },
+  ...(props.reorderable
+    ? [
+        { key: 'up', label: 'Move up', disabled: props.index === 0 },
+        { key: 'down', label: 'Move down', disabled: props.index === props.count - 1 },
+      ]
+    : []),
   { key: 'duplicate', label: 'Duplicate field' },
   { key: 'delete', label: 'Delete field' },
 ])
@@ -175,6 +182,7 @@ function setType(type: FieldType | null) {
       </Field>
       <div v-if="!readonly" class="c-field__menu">
         <button
+          v-if="reorderable"
           type="button"
           class="c-field__handle ik-reorder-handle"
           :aria-label="`Move ${field.name.trim() || `field ${index + 1}`}`"
@@ -185,8 +193,10 @@ function setType(type: FieldType | null) {
         >
           <Icon name="drag" :size="18" />
         </button>
+        <!-- A row's action shown as its icon: quiet, frameless at rest. -->
         <ActionMenu
           :options="menu"
+          variant="quiet"
           aria-label="Field actions"
           @select="(key) => emit('menu', key as FieldMenuKey)"
         />
@@ -194,7 +204,7 @@ function setType(type: FieldType | null) {
     </div>
 
     <div v-if="field.type === 'item'" class="c-field__slot">
-      <Field label="Required">
+      <Field label="Required" class="c-field__min">
         <NumberInput
           v-model="field.min"
           :min="0"
@@ -205,7 +215,7 @@ function setType(type: FieldType | null) {
           aria-label="Required count"
         />
       </Field>
-      <Field label="Max">
+      <Field label="Max" class="c-field__max">
         <NumberInput
           v-model="field.max"
           :min="Math.max(1, field.min ?? 0)"
@@ -228,6 +238,16 @@ function setType(type: FieldType | null) {
           "
         />
       </Field>
+      <!-- A value field's Required switch, in its place and shut: a slot is
+           required by its count, so the row keeps the height and the end it
+           had as a value field. -->
+      <ToggleField
+        :model-value="false"
+        disabled
+        label="Required"
+        description="Slots are optional"
+        class="c-field__required c-field__required--off"
+      />
     </div>
     <div v-else class="c-field__value">
       <Field v-if="field.type === 'number'" label="Unit" optional class="c-field__unit">
@@ -364,10 +384,36 @@ function setType(type: FieldType | null) {
   cursor: grabbing;
 }
 .c-field__slot {
-  display: grid;
-  grid-template-columns: 150px 150px minmax(0, 1fr);
-  align-items: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   gap: 10px 12px;
+}
+/* The slot's numbers, its classes and the shut switch in one line wherever
+   a number field's unit, default and switch are. */
+.c-field__min {
+  flex: 0 1 90px;
+  min-width: 90px;
+}
+.c-field__max {
+  flex: 0 1 150px;
+  min-width: 150px;
+}
+.c-field__accepts {
+  flex: 1 1 120px;
+  min-width: 0;
+}
+.c-field__slot .c-field__required {
+  flex: 1 1 170px;
+}
+/* The kit dims a disabled ToggleField whole, words too: here only its name
+   and the switch, and why it is shut reads as the other notes do. */
+.c-field__required--off {
+  opacity: 1;
+}
+.c-field__required--off :deep(.ik-toggle-field__label),
+.c-field__required--off :deep(.ik-toggle) {
+  opacity: 0.6;
 }
 .c-field__value {
   display: flex;
@@ -421,11 +467,13 @@ function setType(type: FieldType | null) {
     grid-column: 1 / -1;
     grid-row: 2;
   }
-  .c-field__slot {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .c-field__min,
+  .c-field__max {
+    flex: 1 1 0;
   }
-  .c-field__accepts {
-    grid-column: 1 / -1;
+  .c-field__accepts,
+  .c-field__slot .c-field__required {
+    flex: 1 1 100%;
   }
   .c-field__value {
     flex-direction: column;

@@ -458,8 +458,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   the code for this list, to copy or as a link carrying it in its fragment
   (`#r=…`, read and taken out of the address on load), and "I reserved
   something — enter code" restores it on another browser.
-- **Classes and slots.** A class (Server, Phone, Camera; starter templates
-  included; a workspace being created starts with Desktop PC, Laptop,
+- **Classes and slots.** A class (Server, Phone, Camera; a workspace being created starts with Desktop PC, Laptop,
   Server, Phone, Display, Memory module and Drive, their RAM and storage
   slots accepting the last two, unless `THING_STARTER_CLASSES=0`; an
   existing workspace keeps the classes it has) gives its Things text, number, link and item fields, and a
@@ -483,8 +482,21 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   removing them is part of its Edit form, saved in one go. Slots are filled
   from the Thing's page (Things of an accepted class first; a new Thing
   becomes one of them; "will move" when one is taken out of somewhere else).
-  The templates include a Laptop and a NAS; a Server has CPU coolers and
-  fans, a Desktop PC a CPU cooler, case fans and PCIe cards.
+  Ten example classes are built in (Classes → Examples, folded until
+  opened: Server, Desktop PC, Laptop, NAS, Display, Phone, Camera, Memory
+  module, Drive, Lens; a Server has CPU coolers and fans, a Desktop PC a CPU
+  cooler, case fans and PCIe cards). Each opens read only
+  (`/classes/examples/<name>`), and its Duplicate opens a new class made
+  from it (`/classes/new?from=<name>`): its slots accept the workspace's
+  classes of the names the example asks for, and its name is "Server
+  (copy)" when the workspace has a Server already. The new-class editor no
+  longer offers templates to start from. A class's "Things with this class"
+  card names their number in its header ("30 things"), a link to Things
+  searched by the class (`class:server`), and a list cut short ends with
+  "Show all 30 →". An item slot's row keeps a value field's Required switch
+  in its place, shut ("Slots are optional": a slot is required by its
+  count), so a field turned into a slot keeps its height. The fields' ⋮
+  menus are frameless at rest, as a row's icon action is.
   A class editor saves over the class it opened and nothing newer: one
   changed meanwhile, in another tab or by another member, is not saved over
   (it would delete a field added there, with every value Things hold in
@@ -503,7 +515,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   fields (quantity and price stay) or add fields of its own, and put its own
   and the built-in fields in one order of its own (Classes → Details →
   Order; Quantity first until it moves it), which every thing's page and
-  edit form follow. The edit form lays both out two to a row, one on a
+  edit form follow. The Order card is the one place that order is set:
+  dragged by a handle, ↑ ↓ on it, Alt+↑ / Alt+↓ anywhere in a field's row,
+  or Move up / Move down in its ⋮; the Custom fields card above moves
+  nothing. The edit form lays both out two to a row, one on a
   phone, in that order: by default Purchase & warranty reads Bought on |
   Warranty until, Shop | Link, Price | Currency. Each built-in field
   declares the other names the search reads as its key (`manufacturer:` is

@@ -6,7 +6,7 @@ import type {
   ThingClass,
   ThingField,
 } from '../api/contracts'
-import { reservedSection } from './thingQuery'
+import { refName, reservedSection } from './thingQuery'
 
 /** What a class page asks before its unsaved changes are left behind. */
 export const LEAVE_PROMPT = {
@@ -286,7 +286,8 @@ export type ClassTemplate = { name: string; description: string; fields: Templat
 const RAM = ['Memory module']
 const DRIVES = ['Drive', 'SSD', 'HDD', 'NVMe']
 
-// Starting points offered when a class is created; the user edits them freely.
+// The example classes: built in, read only, each duplicated into a class of
+// the user's own (Classes → Examples → Duplicate); the user edits that freely.
 // A new workspace gets seven of them as classes (backend
 // app/application/classes/starter.py, a copy): a change to Desktop PC, Laptop,
 // Server, Phone, Display, Memory module or Drive goes there too.
@@ -417,14 +418,29 @@ export const CLASS_TEMPLATES: ClassTemplate[] = [
   },
 ]
 
-/** A template as a new class: its accepted classes are the existing ones of that name. */
+/** An example's address: `/classes/examples/desktop_pc`. */
+export function exampleSlug(template: Pick<ClassTemplate, 'name'>): string {
+  return refName(template.name)
+}
+
+/** The example at `slug`, or null. */
+export function findExample(slug: string): ClassTemplate | null {
+  return CLASS_TEMPLATES.find((item) => exampleSlug(item) === slug) ?? null
+}
+
+/** An example as a new class: its accepted classes are the existing ones of
+ * that name, and its name, when the workspace has a class of it, a copy's. */
 export function draftFromTemplate(
   template: ClassTemplate,
   existing: readonly Pick<ThingClass, 'id' | 'name'>[],
 ): ClassDraft {
   const byName = new Map(existing.map((cls) => [cls.name.toLocaleLowerCase(), cls.id]))
+  const taken = existing.map((cls) => cls.name)
+  const free = !taken.some(
+    (name) => name.trim().toLocaleLowerCase() === template.name.toLocaleLowerCase(),
+  )
   return {
-    name: template.name,
+    name: free ? template.name : copyName(template.name, taken),
     description: template.description,
     fields: template.fields.map((field) => ({
       ...emptyField(field.type),

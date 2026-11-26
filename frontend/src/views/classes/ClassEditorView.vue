@@ -33,14 +33,15 @@ import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
 import RemoveFieldsModal from '../../components/RemoveFieldsModal.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import {
-  CLASS_TEMPLATES,
   type ClassDraft,
   classDraftErrors,
   classPayload,
   draftFromClass,
   draftFromTemplate,
+  findExample,
   LEAVE_PROMPT,
 } from '../../lib/classes'
+import { refName, withQueryClass } from '../../lib/thingQuery'
 import { revealInvalid } from '../../lib/formFocus'
 import { READ_ONLY_TEXT, saveFailureMessage } from '../../lib/saveFailure'
 import { useSettingsStore } from '../../stores/settings'
@@ -87,7 +88,16 @@ const confirmingSave = ref(false)
 const deleting = ref(false)
 const deleteBusy = ref(false)
 const deleteFailure = ref('')
-const template = ref('')
+
+// Things searched by the class, where its card's count and "Show all" go.
+const thingsOfClass = computed(() =>
+  original.value
+    ? { path: '/things', query: { q: withQueryClass('', refName(original.value.name)) } }
+    : null,
+)
+const membersCount = computed(
+  () => `${membersTotal.value} ${membersTotal.value === 1 ? 'thing' : 'things'}`,
+)
 
 // None picked: the slot takes any thing.
 const acceptsOptions = computed(() => [
@@ -145,11 +155,13 @@ async function load(): Promise<boolean> {
     if (mine !== loadGeneration) return true
     allClasses.value = list.items
     original.value = cls
-    draft.value = cls ? draftFromClass(cls) : { name: '', description: '', fields: [] }
-    template.value = ''
+    draft.value = cls ? draftFromClass(cls) : newDraft(list.items)
     remember()
     if (cls) void loadMembers(cls.id)
-    else members.value = []
+    else {
+      members.value = []
+      membersTotal.value = 0
+    }
     return true
   } catch (error) {
     if (mine !== loadGeneration) return true
@@ -161,6 +173,14 @@ async function load(): Promise<boolean> {
   }
 }
 
+// A new class: blank, or a duplicate of the example it was opened from
+// (`/classes/new?from=server`, the example page's Duplicate).
+function newDraft(existing: readonly ThingClass[]): ClassDraft {
+  const from = route.query.from
+  const example = typeof from === 'string' ? findExample(from) : null
+  return example ? draftFromTemplate(example, existing) : { name: '', description: '', fields: [] }
+}
+
 async function loadMembers(id: string) {
   try {
     const page = await api.listThings({ class_id: id, limit: 12 })
@@ -168,7 +188,10 @@ async function loadMembers(id: string) {
     members.value = page.items
     membersTotal.value = page.total
   } catch {
-    if (original.value?.id === id) members.value = []
+    if (original.value?.id === id) {
+      members.value = []
+      membersTotal.value = 0
+    }
   }
 }
 
@@ -219,19 +242,12 @@ watch(
     original.value = null
     draft.value = { name: '', description: '', fields: [] }
     members.value = []
+    membersTotal.value = 0
     remember()
     void load()
   },
   { immediate: true },
 )
-
-function useTemplate(name: string) {
-  template.value = name
-  const found = CLASS_TEMPLATES.find((item) => item.name === name)
-  draft.value = found
-    ? draftFromTemplate(found, allClasses.value)
-    : { name: '', description: '', fields: [] }
-}
 
 const form = useTemplateRef<HTMLElement>('form')
 
@@ -422,32 +438,6 @@ useDiscardGuard({
       <!-- A new class has nothing for the side column yet: the form takes the width. -->
       <div ref="form" class="t-cols" :class="{ 't-cols--single': !original }">
         <div class="t-stack">
-          <Card v-if="!classId && canEdit">
-            <CardHeader title="Start from" hint="a starting point you can change" />
-            <CardContent>
-              <div class="c-templates">
-                <button
-                  v-for="item in CLASS_TEMPLATES"
-                  :key="item.name"
-                  type="button"
-                  class="c-template"
-                  :class="{ 'c-template--on': template === item.name }"
-                  @click="useTemplate(item.name)"
-                >
-                  {{ item.name }}
-                </button>
-                <button
-                  type="button"
-                  class="c-template"
-                  :class="{ 'c-template--on': template === '' }"
-                  @click="useTemplate('')"
-                >
-                  Blank
-                </button>
-              </div>
-            </CardContent>
-          </Card>
-
           <Card>
             <CardContent padding="even">
               <!-- A viewer's inputs are shut; the cards' ⓘ tips stay outside, readable. -->
@@ -489,7 +479,11 @@ useDiscardGuard({
 
         <div v-if="original" class="t-stack">
           <Card>
-            <CardHeader title="Things with this class" :hint="String(membersTotal)" />
+            <CardHeader title="Things with this class">
+              <template v-if="membersTotal && thingsOfClass" #actions>
+                <Button variant="ghost" size="small" :to="thingsOfClass">{{ membersCount }}</Button>
+              </template>
+            </CardHeader>
             <CardRows v-if="members.length">
               <Row
                 v-for="thing in members"
@@ -515,6 +509,10 @@ useDiscardGuard({
                     <Icon name="forward" :size="16" class="t-dim" />
                   </span>
                 </template>
+              </Row>
+              <!-- The list holds the first few: the rest are on Things. -->
+              <Row v-if="membersTotal > members.length && thingsOfClass" :to="thingsOfClass">
+                <span class="t-line t-brand">Show all {{ membersTotal }} →</span>
               </Row>
             </CardRows>
             <CardEmpty v-else :interactive="false">
@@ -561,25 +559,6 @@ useDiscardGuard({
 </template>
 
 <style scoped>
-.c-templates {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.c-template {
-  padding: 6px 12px;
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-surface-2);
-  color: var(--color-text);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-.c-template--on {
-  border-color: var(--color-brand);
-  color: var(--color-brand);
-}
 .c-form {
   min-width: 0;
   margin: 0;
