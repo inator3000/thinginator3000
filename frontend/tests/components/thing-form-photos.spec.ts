@@ -21,6 +21,7 @@ const api = vi.hoisted(() => ({
   photos: vi.fn(),
   uploadPhoto: vi.fn(),
   deletePhoto: vi.fn(),
+  reorderPhotos: vi.fn(),
   documents: vi.fn(async () => ({ items: [], limit: 50 })),
 }))
 const transport = vi.hoisted(() => ({
@@ -104,6 +105,7 @@ beforeEach(() => {
   }))
   api.deletePhoto.mockResolvedValue({ ok: true })
   api.uploadPhoto.mockImplementation(async () => photo(2))
+  api.reorderPhotos.mockImplementation(async () => ({ items: [], limit: 20 }))
 })
 
 afterEach(async () => {
@@ -249,5 +251,159 @@ describe('the photos in the Edit form', () => {
     await save('Save')
     expect(api.updateThing).toHaveBeenCalledOnce()
     expect(document.body.textContent).toMatch(/photo .*could not be deleted|was not deleted/i)
+  })
+})
+
+// One list for every photo (Misaka 2026-11-26): the saved ones and those
+// picked in the form are the same row with a picture of the photo, its name,
+// its type and size (or how its upload goes), Cover and Remove at its end;
+// a handle (or Alt+↑ / Alt+↓) puts them in another order, Cover makes one
+// the first, and Save leaves the Thing's photos in that order, the picked
+// ones where they were put.
+describe('one list of photos in the Thing form', () => {
+  const rows = () => [...(photosField()?.querySelectorAll<HTMLLIElement>('li') ?? [])]
+  const names = () => rows().map((row) => row.querySelector('strong')?.textContent?.trim())
+  async function pick(files: File[]) {
+    const input = photosField()?.querySelector<HTMLInputElement>('input[type="file"]')
+    if (!input) throw new Error('no photo input')
+    Object.defineProperty(input, 'files', { value: files, configurable: true })
+    input.dispatchEvent(new Event('change'))
+    await flushPromises()
+  }
+  async function keys(row: HTMLElement | undefined, key: string) {
+    const handle = row?.querySelector<HTMLElement>('[data-file-list-handle]')
+    if (!handle) throw new Error('no handle on the row')
+    handle.focus()
+    handle.dispatchEvent(
+      new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true }),
+    )
+    await flushPromises()
+  }
+  const coverButtons = () =>
+    rows().map((row) =>
+      [...row.querySelectorAll<HTMLButtonElement>('button')].find((node) =>
+        /^Cover photo \d+$/.test(node.getAttribute('aria-label') ?? ''),
+      ),
+    )
+  const newPhoto = new File(['png'], 'new.png', { type: 'image/png' })
+
+  it('lists saved and picked photos as the same row, each with a picture, in one list', async () => {
+    await openForm()
+    await pick([newPhoto])
+    const field = photosField()
+    expect(field?.querySelectorAll('ul')).toHaveLength(1)
+    expect(names()).toEqual(['IMG_0.jpg', 'IMG_1.jpg', 'new.png'])
+    // The same row: a handle, a picture, the name over its type and size, Cover, Remove.
+    for (const row of rows()) {
+      expect(row.className).toBe(rows()[0]!.className)
+      expect(row.querySelector('[data-file-list-handle]')).not.toBeNull()
+      expect(row.querySelector('img')).not.toBeNull()
+    }
+    expect(rows()[0]!.textContent).toContain('image/jpeg')
+    expect(rows()[2]!.textContent).toContain('image/png')
+    expect(buttonNamed('Remove photo 3', field)).not.toBeNull()
+    expect(coverButtons().every(Boolean)).toBe(true)
+  })
+
+  it('lists a new Thing’s picked photos as the same rows, the first its cover', async () => {
+    wrapper = mount(
+      {
+        render: () => [
+          h(ThingFormModal, {
+            show: shown.value,
+            'onUpdate:show': (value: boolean) => (shown.value = value),
+          }),
+          h(Toaster),
+        ],
+      },
+      { attachTo: document.body },
+    )
+    await flushPromises()
+    shown.value = true
+    await flushPromises()
+    await pick([new File(['a'], 'front.jpg', { type: 'image/jpeg' }), newPhoto])
+    expect(names()).toEqual(['front.jpg', 'new.png'])
+    expect(
+      rows().every(
+        (row) => row.querySelector('img') && row.querySelector('[data-file-list-handle]'),
+      ),
+    ).toBe(true)
+    expect(coverButtons().map((button) => button?.getAttribute('aria-pressed'))).toEqual([
+      'true',
+      'false',
+    ])
+  })
+
+  it('moves a photo with Alt+↓ and Save sends the Thing’s new order', async () => {
+    await openForm()
+    await keys(rows()[0], 'ArrowDown')
+    expect(names()).toEqual(['IMG_1.jpg', 'IMG_0.jpg'])
+    expect(api.reorderPhotos).not.toHaveBeenCalled()
+    await save('Save')
+    expect(api.reorderPhotos).toHaveBeenCalledExactlyOnceWith(THING, [photo(1).id, photo(0).id])
+    expect(photosChanged.value).toBe(1)
+  })
+
+  it('has one cover: Cover on another photo makes it the first, and Save sends that', async () => {
+    await openForm()
+    expect(coverButtons().map((button) => button?.getAttribute('aria-pressed'))).toEqual([
+      'true',
+      'false',
+    ])
+    await press(coverButtons()[1]!)
+    expect(names()).toEqual(['IMG_1.jpg', 'IMG_0.jpg'])
+    expect(coverButtons().map((button) => button?.getAttribute('aria-pressed'))).toEqual([
+      'true',
+      'false',
+    ])
+    // Cover on the cover changes nothing: there is always one.
+    await press(coverButtons()[0]!)
+    expect(names()).toEqual(['IMG_1.jpg', 'IMG_0.jpg'])
+    await save('Save')
+    expect(api.reorderPhotos).toHaveBeenCalledExactlyOnceWith(THING, [photo(1).id, photo(0).id])
+  })
+
+  it('uploads a picked photo moved between saved ones and leaves it there', async () => {
+    await openForm()
+    await pick([newPhoto])
+    await keys(rows()[2], 'ArrowUp')
+    expect(names()).toEqual(['IMG_0.jpg', 'new.png', 'IMG_1.jpg'])
+    // The server puts an upload last; Save puts it back where it was put.
+    api.photos.mockResolvedValue({ items: [photo(0), photo(1), photo(2)], limit: 20 })
+    await save('Save')
+    expect(api.uploadPhoto).toHaveBeenCalledExactlyOnceWith(THING, newPhoto)
+    expect(api.reorderPhotos).toHaveBeenCalledExactlyOnceWith(THING, [
+      photo(0).id,
+      photo(2).id,
+      photo(1).id,
+    ])
+    expect(api.uploadPhoto.mock.invocationCallOrder[0]).toBeLessThan(
+      api.reorderPhotos.mock.invocationCallOrder[0]!,
+    )
+  })
+
+  it('sends no order when a photo is only added at the end', async () => {
+    await openForm()
+    await pick([newPhoto])
+    api.photos.mockResolvedValue({ items: [photo(0), photo(1), photo(2)], limit: 20 })
+    await save('Save')
+    expect(api.uploadPhoto).toHaveBeenCalledOnce()
+    expect(api.reorderPhotos).not.toHaveBeenCalled()
+  })
+
+  it('says in a picked photo’s row that it is uploading, and in another’s that it failed', async () => {
+    await openForm()
+    let finish: (value: unknown) => void = () => {}
+    api.uploadPhoto
+      .mockRejectedValueOnce(new Error('too large'))
+      .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    await pick([new File(['a'], 'bad.jpg', { type: 'image/jpeg' }), newPhoto])
+    await save('Save')
+    const [bad, good] = rows().slice(2)
+    expect(bad?.textContent).toMatch(/could not be added|too large/)
+    expect(good?.textContent).toContain('Uploading')
+    expect(good?.getAttribute('aria-busy')).toBe('true')
+    finish(photo(2))
+    await flushPromises()
   })
 })
