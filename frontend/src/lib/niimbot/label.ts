@@ -1,4 +1,16 @@
 import { correction, generate } from 'lean-qr'
+import { type BuiltinId, builtinTemplate, DEFAULT_BUILTIN } from './builtins'
+import {
+  fillFields,
+  type LabelFields,
+  type LabelMm,
+  type LabelTemplateSpec,
+  LINE_HEIGHT,
+  type LineItem,
+  type QrItem,
+  type RectItem,
+  type TextItem,
+} from './templates'
 
 // A Thing's label for a Niimbot label printer, as the printer's dots: one
 // bit a dot, at the printer's resolution, for the label stock chosen. The
@@ -9,8 +21,9 @@ import { correction, generate } from 'lean-qr'
 // Its QR code is the one the label page prints (the Thing's link) drawn dot
 // for dot: whole printer dots to a module, never fewer than two, at error
 // correction H while the modules stay three dots or more and M where H would
-// make them smaller, with one light module round it. At its right the
-// label number in bold, and the name above it on the lines left over.
+// make them smaller, with one light module round it. What else the label
+// holds and where is its template's (templates.ts, builtins.ts): text in
+// its box, lines and boxes, all in mm and drawn here at the printer's dots.
 
 /** A label stock: `across` the tape (the printhead's side) and `along` it, in mm. */
 export interface NiimbotLabelSize {
@@ -43,7 +56,8 @@ export interface Bitmap {
   data: Uint8Array
 }
 
-export interface LabelContent {
+/** What a label shows: the Thing's link in its QR code, its fields in its text. */
+export interface LabelContent extends LabelFields {
   /** What the QR code holds: the Thing's link. */
   url: string
   /** The label number (`000-244`), or null for a Thing without one. */
@@ -54,15 +68,19 @@ export interface LabelContent {
 export interface RenderedLabel {
   /** The label as it reads: `along` wide, `across` high. */
   bitmap: Bitmap
-  /** Printer dots to one QR module, and the correction level drawn. */
-  moduleDots: number
-  correction: 'H' | 'M'
+  /** Printer dots to one module of its first QR code, and the correction drawn (null: no code). */
+  moduleDots: number | null
+  correction: 'H' | 'M' | null
 }
 
 const mmToDots = (mm: number, dpi: number) => Math.round((mm * dpi) / 25.4)
 
+/** How far across the tape a printer prints, in mm: its printhead's width. */
+export const printableMm = (printer: PrinterGeometry = D11_H) =>
+  (printer.printheadPixels * 25.4) / printer.dpi
+
 /** A label's size in dots as it reads: the printhead bounds what crosses the tape. */
-function labelDots(size: Pick<NiimbotLabelSize, 'across' | 'along'>, printer = D11_H) {
+function labelDots(size: LabelMm, printer = D11_H) {
   return {
     width: mmToDots(size.along, printer.dpi),
     height: Math.min(mmToDots(size.across, printer.dpi), printer.printheadPixels),
@@ -70,8 +88,14 @@ function labelDots(size: Pick<NiimbotLabelSize, 'across' | 'along'>, printer = D
 }
 
 export class LabelTooSmallError extends Error {
-  constructor() {
+  /** The QR code's place among the template's items. */
+  readonly item: number
+  /** The side it needs for modules of two dots, in mm. */
+  readonly needMm: number
+  constructor(item = 0, needMm = 0) {
     super('The label is too small for a QR code that scans')
+    this.item = item
+    this.needMm = needMm
   }
 }
 
@@ -81,7 +105,7 @@ type QrCode = ReturnType<typeof generate>
  * The code for `text` in a square of `room` dots: H while a module stays three
  * dots or more, else M; whole dots to a module, two at the least.
  */
-function fitQr(text: string, room: number) {
+function fitQr(text: string, room: number, item: number, dpi: number) {
   let best: { code: QrCode; moduleDots: number; correction: 'H' | 'M' } | null = null
   for (const level of ['H', 'M'] as const) {
     const code = generate(text, { minCorrectionLevel: correction[level] })
@@ -89,21 +113,26 @@ function fitQr(text: string, room: number) {
     if (!best || moduleDots > best.moduleDots) best = { code, moduleDots, correction: level }
     if (moduleDots >= 3) break
   }
-  if (!best || best.moduleDots < 2) throw new LabelTooSmallError()
+  if (!best || best.moduleDots < 2) {
+    const need = ((best ? best.code.size + 2 : 0) * 2 * 25.4) / dpi
+    throw new LabelTooSmallError(item, Math.ceil(need * 2) / 2)
+  }
   return best
 }
 
-const CODE_FONT = '700 {px}px "JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace'
-const NAME_FONT = '600 {px}px Inter, system-ui, "DejaVu Sans", Arial, sans-serif'
-const font = (pattern: string, px: number) => pattern.replace('{px}', String(px))
+const MONO = '"JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace'
+const SANS = 'Inter, system-ui, "DejaVu Sans", Arial, sans-serif'
+const fontOf = (item: Pick<TextItem, 'mono' | 'bold'>, px: number) =>
+  `${item.mono ? (item.bold ? 700 : 500) : item.bold ? 800 : 600} ${px}px ${item.mono ? MONO : SANS}`
 
 /** The fonts the labels are written in, loaded before a canvas draws with them. */
 export async function loadLabelFonts() {
   if (typeof document === 'undefined' || !document.fonts) return
-  await Promise.allSettled([
-    document.fonts.load(font(CODE_FONT, 40), '000-244'),
-    document.fonts.load(font(NAME_FONT, 24), 'Aa'),
-  ])
+  await Promise.allSettled(
+    [true, false].flatMap((mono) =>
+      [true, false].map((bold) => document.fonts.load(fontOf({ mono, bold }, 24), 'Aa 0-9')),
+    ),
+  )
 }
 
 function newCanvas(width: number, height: number) {
@@ -115,7 +144,10 @@ function newCanvas(width: number, height: number) {
   return { canvas, context }
 }
 
-/** Words to at most `lines` lines of `width`, the last cut with an ellipsis. */
+/**
+ * Words to at most `maxLines` lines of `width`, the last cut with an
+ * ellipsis; `cut`: something did not fit.
+ */
 function wrap(context: CanvasRenderingContext2D, text: string, width: number, maxLines: number) {
   const words = text.split(/\s+/).filter(Boolean)
   const lines: string[] = []
@@ -136,12 +168,16 @@ function wrap(context: CanvasRenderingContext2D, text: string, width: number, ma
     }
   }
   if (line) lines.push(line)
-  const cut = at < words.length
-  return lines.map((one, index) =>
-    context.measureText(one).width > width || (cut && index === lines.length - 1)
-      ? ellipsize(context, one, width)
-      : one,
-  )
+  const rest = at < words.length
+  let cut = rest
+  const kept = lines.map((one, index) => {
+    if (context.measureText(one).width > width || (rest && index === lines.length - 1)) {
+      cut = true
+      return ellipsize(context, one, width)
+    }
+    return one
+  })
+  return { lines: kept, cut }
 }
 
 function ellipsize(context: CanvasRenderingContext2D, text: string, width: number) {
@@ -150,105 +186,151 @@ function ellipsize(context: CanvasRenderingContext2D, text: string, width: numbe
   return `${kept}…`
 }
 
-/** The largest whole-pixel size up to `max` at which `text` fits in `width`. */
-function fitFont(
+function drawQr(
   context: CanvasRenderingContext2D,
-  pattern: string,
-  text: string,
-  width: number,
-  max: number,
+  item: QrItem,
+  index: number,
+  url: string,
+  dpi: number,
 ) {
-  let px = max
-  for (; px > 8; px--) {
-    context.font = font(pattern, px)
-    if (context.measureText(text).width <= width) break
-  }
-  context.font = font(pattern, px)
-  return px
-}
-
-/** Draws `content` on a label of `size`: its dots as the label reads. */
-export function renderLabel(
-  content: LabelContent,
-  size: Pick<NiimbotLabelSize, 'across' | 'along'>,
-  printer: PrinterGeometry = D11_H,
-): RenderedLabel {
-  const { width, height } = labelDots(size, printer)
-  const { context } = newCanvas(width, height)
-  context.fillStyle = '#fff'
-  context.fillRect(0, 0, width, height)
-  context.fillStyle = '#000'
-  context.textBaseline = 'alphabetic'
-
-  // A millimetre at each end, where a label's gap may fall a little off; half
-  // of one at the tape's edges.
-  const endMargin = mmToDots(1, printer.dpi)
-  const edgeMargin = mmToDots(0.4, printer.dpi)
-  const gap = mmToDots(1, printer.dpi)
-  const tall = height - 2 * edgeMargin
-  // Beside the text when the label is long enough for both, above it otherwise.
-  const side = width - 2 * endMargin >= tall * 2.2
-  const qrRoom = side ? tall : Math.min(width - 2 * endMargin, Math.round(tall * 0.72))
-  const qr = fitQr(content.url, qrRoom)
-  const qrSide = (qr.code.size + 2) * qr.moduleDots
-  const qrX = side ? endMargin : Math.round((width - qrSide) / 2)
-  const qrY = side ? Math.round((height - qrSide) / 2) : edgeMargin
+  const room = mmToDots(item.size, dpi)
+  const qr = fitQr(url, room, index, dpi)
+  const side = (qr.code.size + 2) * qr.moduleDots
+  // In the middle of its square, whole dots either side.
+  const left = mmToDots(item.x, dpi) + Math.floor((room - side) / 2)
+  const top = mmToDots(item.y, dpi) + Math.floor((room - side) / 2)
   for (let y = 0; y < qr.code.size; y++) {
     for (let x = 0; x < qr.code.size; x++) {
       if (!qr.code.get(x, y)) continue
       context.fillRect(
-        qrX + (x + 1) * qr.moduleDots,
-        qrY + (y + 1) * qr.moduleDots,
+        left + (x + 1) * qr.moduleDots,
+        top + (y + 1) * qr.moduleDots,
         qr.moduleDots,
         qr.moduleDots,
       )
     }
   }
+  return qr
+}
 
-  // The text's box: right of the code, or under it.
-  const box = side
-    ? { x: qrX + qrSide + gap, y: edgeMargin, w: width - endMargin - (qrX + qrSide + gap), h: tall }
-    : {
-        x: endMargin,
-        y: qrY + qrSide,
-        w: width - 2 * endMargin,
-        h: height - edgeMargin - (qrY + qrSide),
-      }
-  if (box.w > 16 && box.h > 12) {
-    const codeText = content.code ?? ''
-    const codePx = codeText
-      ? fitFont(context, CODE_FONT, codeText, box.w, Math.round(box.h * (side ? 0.4 : 0.9)))
-      : 0
-    const codeHeight = Math.round(codePx * 0.74)
-    const namePx = Math.max(12, Math.round(box.h * 0.2))
-    context.font = font(NAME_FONT, namePx)
-    const nameRoom = box.h - codeHeight - (codeText ? Math.round(namePx * 0.5) : 0)
-    const nameLines = side ? Math.min(2, Math.floor(nameRoom / Math.round(namePx * 1.15))) : 0
-    const lines = nameLines > 0 && content.name ? wrap(context, content.name, box.w, nameLines) : []
-    const lineHeight = Math.round(namePx * 1.15)
-    const blockHeight =
-      lines.length * lineHeight +
-      (codeText ? codeHeight + (lines.length ? Math.round(namePx * 0.45) : 0) : 0)
-    let y = box.y + Math.max(0, Math.round((box.h - blockHeight) / 2))
-    context.textAlign = side ? 'left' : 'center'
-    const x = side ? box.x : box.x + box.w / 2
-    for (const line of lines) {
-      context.font = font(NAME_FONT, namePx)
-      context.fillText(line, x, y + Math.round(namePx * 0.8))
-      y += lineHeight
-    }
-    if (codeText) {
-      if (lines.length) y += Math.round(namePx * 0.45)
-      context.font = font(CODE_FONT, codePx)
-      context.fillText(codeText, x, y + codeHeight)
-    }
+/**
+ * A text item's words in its box (its width, its lines of its font): wrapped,
+ * smaller down to half where it may shrink, then cut with "…"; never past
+ * the box, whatever the font draws.
+ */
+function drawText(
+  context: CanvasRenderingContext2D,
+  item: TextItem,
+  content: LabelContent,
+  label: LabelMm,
+  dpi: number,
+) {
+  const text = fillFields(item.text, content).trim()
+  if (!text) return
+  const x = mmToDots(item.x, dpi)
+  const top = mmToDots(item.y, dpi)
+  const width = mmToDots(item.width ?? label.along - item.x, dpi)
+  const px = (item.font * dpi) / 72
+  const height = Math.round(item.lines * px * LINE_HEIGHT)
+  const least = item.shrink ? px / 2 : px
+  const step = Math.max(1, px / 40)
+  let size = px
+  let fitted = wrap(context, '', width, 1)
+  for (;;) {
+    context.font = fontOf(item, size)
+    fitted = wrap(context, text, width, item.lines)
+    if (!fitted.cut || size - step < least) break
+    size -= step
   }
+  const lineHeight = size * LINE_HEIGHT
+  const block = fitted.lines.length * lineHeight
+  const offset =
+    item.valign === 'middle' ? (height - block) / 2 : item.valign === 'bottom' ? height - block : 0
+  context.save()
+  context.beginPath()
+  context.rect(x, top, width, height)
+  context.clip()
+  context.textAlign = item.align
+  context.textBaseline = 'middle'
+  const at = item.align === 'left' ? x : item.align === 'center' ? x + width / 2 : x + width
+  fitted.lines.forEach((line, index) => {
+    context.fillText(line, at, top + offset + (index + 0.5) * lineHeight)
+  })
+  context.restore()
+}
 
+function drawLine(context: CanvasRenderingContext2D, item: LineItem, dpi: number) {
+  const stroke = Math.max(1, mmToDots(item.width, dpi))
+  const [x1, y1, x2, y2] = [item.x1, item.y1, item.x2, item.y2].map((one) => mmToDots(one, dpi))
+  // Straight across or down: whole dots, never blurred.
+  if (y1 === y2)
+    context.fillRect(
+      Math.min(x1!, x2!),
+      y1! - Math.floor(stroke / 2),
+      Math.abs(x2! - x1!) || 1,
+      stroke,
+    )
+  else if (x1 === x2)
+    context.fillRect(x1! - Math.floor(stroke / 2), Math.min(y1!, y2!), stroke, Math.abs(y2! - y1!))
+  else {
+    context.lineWidth = stroke
+    context.beginPath()
+    context.moveTo(x1!, y1!)
+    context.lineTo(x2!, y2!)
+    context.stroke()
+  }
+}
+
+function drawRect(context: CanvasRenderingContext2D, item: RectItem, dpi: number) {
+  const [x, y, w, h] = [item.x, item.y, item.w, item.h].map((one) => mmToDots(one, dpi))
+  if (item.fill) {
+    context.fillRect(x!, y!, w!, h!)
+    return
+  }
+  const stroke = Math.max(1, mmToDots(item.width, dpi))
+  context.fillRect(x!, y!, w!, stroke)
+  context.fillRect(x!, y! + h! - stroke, w!, stroke)
+  context.fillRect(x!, y!, stroke, h!)
+  context.fillRect(x! + w! - stroke, y!, stroke, h!)
+}
+
+/** Draws `content` with `template`: its dots as the label reads. */
+export function renderTemplate(
+  template: Pick<LabelTemplateSpec, 'size' | 'items'>,
+  content: LabelContent,
+  printer: PrinterGeometry = D11_H,
+): RenderedLabel {
+  const { width, height } = labelDots(template.size, printer)
+  const { context } = newCanvas(width, height)
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, width, height)
+  context.fillStyle = '#000'
+  context.strokeStyle = '#000'
+  let first: { moduleDots: number; correction: 'H' | 'M' } | null = null
+  template.items.forEach((item, index) => {
+    if (item.kind === 'qrcode') {
+      const qr = drawQr(context, item, index, content.url, printer.dpi)
+      first ??= qr
+    } else if (item.kind === 'text') drawText(context, item, content, template.size, printer.dpi)
+    else if (item.kind === 'line') drawLine(context, item, printer.dpi)
+    else drawRect(context, item, printer.dpi)
+  })
+  const qr = first as { moduleDots: number; correction: 'H' | 'M' } | null
   return {
     bitmap: threshold(context, width, height),
-    moduleDots: qr.moduleDots,
-    correction: qr.correction,
+    moduleDots: qr?.moduleDots ?? null,
+    correction: qr?.correction ?? null,
   }
+}
+
+/** Draws `content` on a label of `size` with a built-in template ("QR + code" unless named). */
+export function renderLabel(
+  content: LabelContent,
+  size: LabelMm,
+  printer: PrinterGeometry = D11_H,
+  template: BuiltinId = DEFAULT_BUILTIN,
+): RenderedLabel {
+  return renderTemplate(builtinTemplate(template, size, printableMm(printer)), content, printer)
 }
 
 /** The canvas's pixels as dots: black where darker than mid-grey. */

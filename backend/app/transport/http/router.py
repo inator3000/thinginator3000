@@ -9,6 +9,7 @@ from app.transport.http import (
     files,
     import_uploads,
     imports,
+    label_templates,
     lists,
     maintenance,
     maintenance_digest,
@@ -50,5 +51,6 @@ router.include_router(imports.router, prefix="/api")
 router.include_router(exports.router, prefix="/api")
 router.include_router(settings.router, prefix="/api")
 router.include_router(lists.router, prefix="/api")
+router.include_router(label_templates.router, prefix="/api")
 router.include_router(search.router, prefix="/api")
 router.include_router(public_lists.router, prefix="/api")

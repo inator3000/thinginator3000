@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Button,
@@ -17,7 +17,7 @@ import {
   workspaceAvatarPath,
 } from '@inator/ui-kit/v2'
 import { isApiError } from '@inator/ui-kit/api'
-import { api, transport } from '../../api/client'
+import { api, transport, workspaceStore } from '../../api/client'
 import type { WorkspaceDetail } from '../../api/contracts'
 import DeleteWorkspaceModal from '../../components/DeleteWorkspaceModal.vue'
 import ExportModal from '../../components/ExportModal.vue'
@@ -48,6 +48,14 @@ const toast = useToast()
 // A phone has no room beside a field: the wide controls go under their words.
 const phone = useMediaQuery('(max-width: 767px)')
 const wideLayout = computed(() => (phone.value ? 'stacked' : 'inline'))
+
+// Label templates (Print on Niimbot's): the open workspace's, in their dialog,
+// loaded when it first opens.
+const LabelTemplatesDialog = defineAsyncComponent(
+  () => import('../../components/LabelTemplatesDialog.vue'),
+)
+const editingTemplates = ref(false)
+const isOpenWorkspace = computed(() => String(workspaceStore.activeWorkspaceId ?? '') === props.id)
 
 const detail = ref<WorkspaceDetail | null>(null)
 const loadError = ref('')
@@ -540,6 +548,27 @@ function openDelete() {
             <span v-else class="t-workspace-value">{{ defaultClassNames }}</span>
           </SettingsRow>
         </SettingsGroup>
+        <SettingsGroup title="Labels">
+          <SettingsRow
+            anchor="label-templates"
+            label="Label templates"
+            :description="
+              isOpenWorkspace
+                ? canSearchEdit
+                  ? 'What Print on Niimbot puts on a label, and what each label size starts with.'
+                  : 'What Print on Niimbot puts on a label. The workspace’s owners and editors change them.'
+                : 'Open this workspace to see its label templates.'
+            "
+          >
+            <Button
+              size="small"
+              variant="soft"
+              :disabled="!isOpenWorkspace"
+              @click="editingTemplates = true"
+              >Templates…</Button
+            >
+          </SettingsRow>
+        </SettingsGroup>
         <SettingsGroup title="Contents">
           <SettingsRow anchor="contents" label="In this workspace">
             <template #meta>{{ summary }}</template>
@@ -571,6 +600,11 @@ function openDelete() {
     </SettingsGeneralPage>
 
     <ImportModal v-if="owner" v-model:show="importing" @imported="load" />
+    <LabelTemplatesDialog
+      v-if="editingTemplates"
+      v-model:show="editingTemplates"
+      :can-edit="canSearchEdit"
+    />
     <ExportModal v-if="canExport" v-model:show="exporting" :workspace="id" />
     <DeleteWorkspaceModal
       v-if="!detail.delete_blocked"

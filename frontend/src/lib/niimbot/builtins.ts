@@ -1,0 +1,170 @@
+import {
+  type LabelMm,
+  type LabelTemplateSpec,
+  LINE_HEIGHT,
+  MM_PER_PT,
+  type TemplateItem,
+  type TextItem,
+} from './templates'
+
+// The built-in label templates, drawn for the label they print on: each
+// one's items placed in mm from the label's size and the width the printer
+// prints across, so they fit every roll and a size typed in. On a long label
+// the QR code sits at the left end with the text beside it, on a squarish
+// one on top with the text under it. Text shrinks (down to half) before it
+// is cut with "…".
+//
+// The server knows them by id only (BUILTINS in the backend's
+// label_templates commands), to name a size's default.
+
+export const BUILTIN_TEMPLATES = [
+  { id: 'qr-code', name: 'QR + code' },
+  { id: 'qr-name-code', name: 'QR + name + code' },
+  { id: 'qr-name-place', name: 'QR + name + place' },
+  { id: 'big-code', name: 'Big code' },
+  { id: 'name-only', name: 'Name only' },
+] as const
+export type BuiltinId = (typeof BUILTIN_TEMPLATES)[number]['id']
+export const DEFAULT_BUILTIN: BuiltinId = 'qr-code'
+
+export const isBuiltinId = (id: string): id is BuiltinId =>
+  BUILTIN_TEMPLATES.some((one) => one.id === id)
+
+// A millimetre at each end, where a label's gap may fall a little off; less
+// at the tape's edges; a millimetre between the code and its text.
+const END = 1
+const EDGE = 0.4
+const GAP = 1
+const MIN_EM = 4 * MM_PER_PT
+
+const down = (value: number) => Math.floor(value * 10 + 1e-9) / 10
+const near = (value: number) => Math.round(value * 10) / 10
+
+interface Box {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+interface Row {
+  text: string
+  /** The font's size in mm, before the rows are fitted to the box. */
+  em: number
+  lines?: number
+  mono?: boolean
+  bold?: boolean
+  valign?: TextItem['valign']
+}
+
+/**
+ * Rows of text one under the other, in the middle of `box`: smaller all
+ * alike where they would not fit, a row dropped where its font would be
+ * smaller than 4 pt.
+ */
+function stack(box: Box, rows: Row[], align: TextItem['align']): TextItem[] {
+  const gap = (row: Row) => row.em * 0.2
+  const height = (scale: number) =>
+    rows.reduce(
+      (sum, row, index) =>
+        sum + (row.lines ?? 1) * row.em * scale * LINE_HEIGHT + (index ? gap(row) * scale : 0),
+      0,
+    )
+  const scale = Math.min(1, box.h / height(1))
+  const kept = rows.filter((row) => row.em * scale >= MIN_EM)
+  if (kept.length < rows.length) return kept.length ? stack(box, kept, align) : []
+  const fonts = rows.map((row) => down((row.em * scale) / MM_PER_PT))
+  const used = rows.reduce(
+    (sum, row, index) =>
+      sum +
+      (row.lines ?? 1) * fonts[index]! * MM_PER_PT * LINE_HEIGHT +
+      (index ? gap(row) * scale : 0),
+    0,
+  )
+  let y = box.y + Math.max(0, (box.h - used) / 2)
+  return rows.map((row, index) => {
+    const font = fonts[index]!
+    if (index) y += gap(row) * scale
+    const item: TextItem = {
+      kind: 'text',
+      text: row.text,
+      // Rounded down, so the duplicate's YAML stays on the label.
+      x: near(box.x),
+      y: down(y + 0.04),
+      width: down(box.w),
+      font,
+      lines: row.lines ?? 1,
+      align,
+      valign: row.valign ?? 'middle',
+      bold: row.bold ?? false,
+      mono: row.mono ?? false,
+      shrink: true,
+    }
+    y += item.lines * font * MM_PER_PT * LINE_HEIGHT
+    return item
+  })
+}
+
+const code = (em: number): Row => ({ text: '{code}', em, mono: true, bold: true })
+
+/** Where the QR code goes and the box its text takes, for a label of `across` × `along` mm. */
+function withQr(along: number, across: number) {
+  const tall = across - 2 * EDGE
+  if (along - 2 * END >= tall * 2.2) {
+    const size = down(tall)
+    const x = END + size + GAP
+    return {
+      side: true,
+      qr: { kind: 'qrcode', x: END, y: EDGE, size } as const,
+      box: { x, y: EDGE, w: along - END - x, h: tall },
+    }
+  }
+  const size = down(Math.min(along - 2 * END, tall * 0.72))
+  const below = EDGE + size
+  return {
+    side: false,
+    qr: { kind: 'qrcode', x: near((along - size) / 2), y: EDGE, size } as const,
+    box: { x: END, y: below, w: along - 2 * END, h: across - EDGE - below },
+  }
+}
+
+/**
+ * The built-in template `id` drawn for a label of `size`, on a printer that
+ * prints `printable` mm across the tape (a wider label's rest stays blank).
+ */
+export function builtinTemplate(
+  id: BuiltinId,
+  size: LabelMm,
+  printable: number,
+): Omit<LabelTemplateSpec, 'where'> {
+  const name = BUILTIN_TEMPLATES.find((one) => one.id === id)!.name
+  const across = Math.min(size.across, printable)
+  const along = size.along
+  const items: TemplateItem[] = []
+  if (id === 'big-code' || id === 'name-only') {
+    const box = { x: END, y: EDGE, w: along - 2 * END, h: across - 2 * EDGE }
+    const row: Row =
+      id === 'big-code'
+        ? code(box.h / LINE_HEIGHT)
+        : { text: '{name}', em: box.h / (2 * LINE_HEIGHT), lines: 2, bold: true }
+    items.push(...stack(box, [row], 'center'))
+  } else {
+    const { side, qr, box } = withQr(along, across)
+    items.push(qr)
+    const h = box.h
+    let rows: Row[]
+    if (!side)
+      rows = [
+        id === 'qr-name-place' ? { text: '{name}', em: h / LINE_HEIGHT } : code(h / LINE_HEIGHT),
+      ]
+    else if (id === 'qr-code') rows = [code(h * 0.5)]
+    else if (id === 'qr-name-code')
+      rows = [{ text: '{name}', em: h * 0.18, lines: 2, valign: 'bottom' }, code(h * 0.36)]
+    else
+      rows = [
+        { text: '{name}', em: h * 0.22, lines: 2, bold: true, valign: 'bottom' },
+        { text: '{place}', em: h * 0.15, valign: 'top' },
+      ]
+    items.push(...stack(box, rows, side ? 'left' : 'center'))
+  }
+  return { name, size: { across: size.across, along }, items }
+}

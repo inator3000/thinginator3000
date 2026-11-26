@@ -13,6 +13,11 @@ export const GENERAL_ANCHORS: readonly SettingsAnchor[] = [
   },
   { key: 'default-search', label: 'Default search', keywords: ['things', 'query', 'filter'] },
   { key: 'default-classes', label: 'Default classes', keywords: ['new things', 'classes'] },
+  {
+    key: 'label-templates',
+    label: 'Label templates',
+    keywords: ['labels', 'niimbot', 'print', 'qr'],
+  },
   { key: 'contents', label: 'Contents', keywords: ['import', 'export'] },
   { key: 'delete-workspace', label: 'Delete workspace' },
 ]

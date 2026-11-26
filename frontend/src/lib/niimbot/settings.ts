@@ -2,8 +2,9 @@ import { computed, reactive, watch } from 'vue'
 import { DEFAULT_LABEL_SIZE, NIIMBOT_LABEL_SIZES, type NiimbotLabelSize } from './label'
 
 // The Niimbot print's settings, kept on this device: the label stock (one of
-// the rolls, or a size typed in), the print density (1–5) and the copies of
-// each label.
+// the rolls, or a size typed in), the print density (1–5), the copies of
+// each label and the template each label size was last printed with (by
+// size, `12x40`: `builtin:<id>` or a workspace template's id).
 const KEY = 'thinginator.niimbot.settings'
 
 export interface NiimbotSettings {
@@ -12,6 +13,7 @@ export interface NiimbotSettings {
   customAlong: number
   density: number
   copies: number
+  templates: Record<string, string>
 }
 
 export const CUSTOM_SIZE = 'custom'
@@ -21,12 +23,23 @@ const DEFAULTS: NiimbotSettings = {
   customAlong: 40,
   density: 3,
   copies: 1,
+  templates: {},
 }
 
 const clamp = (value: unknown, min: number, max: number, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value)
     ? Math.min(max, Math.max(min, value))
     : fallback
+
+/** The templates remembered by size: strings only, and not a great many. */
+function templateRefs(value: unknown): Record<string, string> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {}
+  const kept = Object.entries(value).filter(
+    (entry): entry is [string, string] =>
+      typeof entry[1] === 'string' && entry[0].length <= 16 && entry[1].length <= 64,
+  )
+  return Object.fromEntries(kept.slice(0, 50))
+}
 
 /** Settings read back from storage, anything out of range at its default. */
 export function readSettings(raw: string | null): NiimbotSettings {
@@ -44,6 +57,7 @@ export function readSettings(raw: string | null): NiimbotSettings {
     customAlong: clamp(kept.customAlong, 10, 200, DEFAULTS.customAlong),
     density: Math.round(clamp(kept.density, 1, 5, DEFAULTS.density)),
     copies: Math.round(clamp(kept.copies, 1, 99, DEFAULTS.copies)),
+    templates: templateRefs(kept.templates),
   }
 }
 

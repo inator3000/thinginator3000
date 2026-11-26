@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import {
   Button,
   Field,
@@ -20,8 +20,25 @@ import {
   LabelTooSmallError,
   loadLabelFonts,
   NIIMBOT_LABEL_SIZES,
-  renderLabel,
+  printableMm,
+  renderTemplate,
 } from '../lib/niimbot/label'
+import {
+  fieldValuesOf,
+  labelContent,
+  type LabelThing,
+  readFieldValues,
+} from '../lib/niimbot/content'
+import {
+  startingTemplate,
+  templateChoices,
+  templateSpec,
+  useLabelTemplates,
+} from '../lib/niimbot/templateStore'
+import { namedFields, sizeKey } from '../lib/niimbot/templates'
+import { api } from '../api/client'
+import type { LabelTemplate } from '../api/contracts'
+import { useSettingsStore } from '../stores/settings'
 import {
   bluetoothSupported,
   connectNiimbot,
@@ -33,16 +50,18 @@ import {
   printOnNiimbot,
 } from '../lib/niimbot/session'
 import { CUSTOM_SIZE, useNiimbotSettings } from '../lib/niimbot/settings'
-import type { LabelItem } from './LabelPages.vue'
 
 // Print on Niimbot: the labels straight to a Niimbot label printer over
 // Bluetooth (the D11_H, 12 mm labels), from Chrome or Edge on a computer or
-// an Android phone. Connect picks the printer once a visit; the preview
-// shows each label's dots exactly as they print; Print sends them all in one
-// go, with its progress and a Cancel.
+// an Android phone. Connect picks the printer once a visit; the template
+// (a built-in one or the workspace's, for the label size) says what each
+// label holds, and the preview shows each label's dots exactly as they
+// print; Print sends them all in one go, with its progress and a Cancel.
+// Templates… opens the templates (and their editor) over it.
+const LabelTemplatesDialog = defineAsyncComponent(() => import('./LabelTemplatesDialog.vue'))
 const props = defineProps<{
-  items: readonly LabelItem[]
-  urlOf: (item: LabelItem) => string
+  items: readonly LabelThing[]
+  urlOf: (item: LabelThing) => string
 }>()
 const show = defineModel<boolean>('show', { required: true })
 const toast = useToast()
@@ -68,6 +87,26 @@ const number = (key: 'customAcross' | 'customAlong' | 'copies') =>
       if (value !== null) settings[key] = value
     },
   })
+const templates = useLabelTemplates()
+const canEdit = useSettingsStore().canEdit()
+const editingTemplates = ref(false)
+// The template this device last printed the size with, else the workspace's
+// default for it; a pick is kept for the size.
+const templateRef = computed({
+  get: () => startingTemplate(size.value, settings.templates),
+  set: (value: string | null) => {
+    if (value) settings.templates = { ...settings.templates, [sizeKey(size.value)]: value }
+  },
+})
+const templateOptions = computed(() =>
+  templateChoices(size.value, templates.items).map((one) => ({ value: one.ref, label: one.name })),
+)
+const spec = computed(() =>
+  templateSpec(templateRef.value, size.value, printableMm(niimbot.printer), templates.items),
+)
+function adoptSaved(template: LabelTemplate) {
+  if (template.size === sizeKey(size.value)) templateRef.value = template.id
+}
 const across = number('customAcross')
 const along = number('customAlong')
 const copies = number('copies')
@@ -77,32 +116,47 @@ const PREVIEW_MAX = 24
 const previews = shallowRef<{ id: string; bitmap: Bitmap }[]>([])
 const renderFailure = ref('')
 let fontsReady: Promise<void> | null = null
-function render(items: readonly LabelItem[]) {
+// The class fields of the Things whose rows came without them, read once
+// a template names fields.
+const fieldValues = new Map<string, Record<string, string>>()
+async function withFields(items: readonly LabelThing[]) {
+  if (!namedFields(spec.value).length) return
+  const missing = items.filter((item) => !fieldValues.has(item.id) && !fieldValuesOf(item))
+  const read = await readFieldValues(missing, (id) => api.getThing(id))
+  for (const [id, values] of read) fieldValues.set(id, values)
+}
+function render(items: readonly LabelThing[]) {
   return items.map((item) => ({
     id: item.id,
-    bitmap: renderLabel(
-      { url: props.urlOf(item), code: item.asset_label ?? null, name: item.name },
-      size.value,
+    bitmap: renderTemplate(
+      spec.value,
+      labelContent(item, props.urlOf(item), fieldValues.get(item.id) ?? fieldValuesOf(item)),
       niimbot.printer,
     ).bitmap,
   }))
 }
+const sample = computed(() => {
+  const first = props.items[0]
+  return first ? labelContent(first, props.urlOf(first)) : null
+})
 async function drawPreviews() {
   fontsReady ??= loadLabelFonts()
   await fontsReady
   try {
-    previews.value = render(props.items.slice(0, PREVIEW_MAX))
+    const shown = props.items.slice(0, PREVIEW_MAX)
+    await withFields(shown)
+    previews.value = render(shown)
     renderFailure.value = ''
   } catch (error) {
     previews.value = []
     renderFailure.value =
       error instanceof LabelTooSmallError
-        ? 'This label is too small for a QR code that scans. Choose a larger size.'
+        ? 'This label is too small for a QR code that scans. Choose a larger size or a template without one.'
         : `The labels could not be drawn: ${error instanceof Error ? error.message : error}`
   }
 }
 watch(
-  () => [show.value, props.items, size.value, niimbot.printer, props.urlOf] as const,
+  () => [show.value, props.items, spec.value, niimbot.printer, props.urlOf] as const,
   ([open]) => {
     if (open) void drawPreviews()
   },
@@ -169,6 +223,7 @@ async function print() {
     // Drawn now, for the labels chosen and the printer connected this moment:
     // the preview may still be catching up with either.
     await (fontsReady ??= loadLabelFonts())
+    await withFields(props.items)
     const labels = render(props.items).map((one) => one.bitmap)
     const result = await printOnNiimbot(
       { labels, copies: settings.copies, density: settings.density },
@@ -256,6 +311,20 @@ onBeforeUnmount(() => abort?.abort())
         </Field>
       </FormGrid>
 
+      <Field label="Template" class="t-niimbot__template">
+        <div class="t-niimbot__template-line">
+          <Select
+            v-model="templateRef"
+            :options="templateOptions"
+            :disabled="busy"
+            aria-label="Template"
+          />
+          <Button size="small" variant="soft" :disabled="busy" @click="editingTemplates = true">
+            Templates…
+          </Button>
+        </div>
+      </Field>
+
       <section class="t-niimbot__preview" aria-label="Preview">
         <InlineNotice v-if="renderFailure" tone="error">{{ renderFailure }}</InlineNotice>
         <template v-else>
@@ -295,6 +364,15 @@ onBeforeUnmount(() => abort?.abort())
       </ModalFooter>
     </template>
   </Modal>
+  <LabelTemplatesDialog
+    v-if="editingTemplates"
+    v-model:show="editingTemplates"
+    :can-edit="canEdit"
+    :size="size"
+    :printer="niimbot.printer"
+    :sample="sample"
+    @saved="adoptSaved"
+  />
 </template>
 
 <style scoped>
@@ -306,6 +384,16 @@ onBeforeUnmount(() => abort?.abort())
   border: 1px solid var(--color-border);
   border-radius: 10px;
   font-size: 13px;
+}
+.t-niimbot__template-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.t-niimbot__template-line > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .t-niimbot__status {
   flex: 1 1 auto;

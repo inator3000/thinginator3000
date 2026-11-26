@@ -2,6 +2,8 @@ import { createInatorApiContext, createKitRoutes, type ApiRequestOptions } from 
 import { createSsoRoutes } from '@inator/ui-kit/v2'
 import { todayKey } from '@inator/ui-kit/v2'
 import type {
+  LabelTemplate,
+  LabelTemplates,
   ApiToken,
   AuthTokens,
   BuiltinBlock,
@@ -390,6 +392,22 @@ export const api = {
   /** A file of pages as written, each page as its plan says (add, replace or skip), all or none. */
   importDashboards: (data: Omit<DashboardsImportInput, 'definition'> & { definition: unknown }) =>
     request<Dashboards>('/dashboards/import-pages', { method: 'POST', json: data }),
+  /** The workspace's own label templates, by name, and each label size's default. */
+  labelTemplates: (init: ApiRequestOptions = {}) =>
+    request<LabelTemplates>('/label-templates', init),
+  /** A template as written; a 422 names each problem's place in it (`loc`). */
+  createLabelTemplate: (definition: unknown) =>
+    request<LabelTemplate>('/label-templates', { method: 'POST', json: { definition } }),
+  updateLabelTemplate: (id: string, definition: unknown) =>
+    request<LabelTemplate>(path`/label-templates/${id}`, { method: 'PUT', json: { definition } }),
+  deleteLabelTemplate: (id: string) =>
+    request<void>(path`/label-templates/${id}`, { method: 'DELETE' }),
+  /** What the print dialog starts with for `size` (`12x40`): `builtin:<id>`, a template's id, or null. */
+  setLabelTemplateDefault: (size: string, template: string | null) =>
+    request<LabelTemplates>('/label-template-defaults', {
+      method: 'PUT',
+      json: { size, template },
+    }),
   /** A dashboard's cards in order, hidden ones too, each with what it shows. */
   dashboardCards: (dashboardId: string, init: ApiRequestOptions = {}) =>
     request<DashboardCards>(path`/dashboards/${dashboardId}/cards`, init),

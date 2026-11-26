@@ -221,3 +221,5 @@ export type WorkspacePatch = JsonRequest<'/api/workspaces/{workspace_id}', 'patc
 export type WorkspaceContents = Component<'WorkspaceContentsOut'>
 /** What deleting a workspace, removing a member or revoking an invite answers. */
 export type WorkspaceOk = Component<'WorkspaceOkOut'>
+export type LabelTemplate = Component<'LabelTemplateOut'>
+export type LabelTemplates = Component<'LabelTemplatesOut'>

@@ -95,6 +95,13 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.DASHBOARD_DEFINITION_INVALID: application_error_http_spec(
         ErrorKind.INVALID_INPUT, status_code=422, detail_renderer=_definition_problems
     ),
+    errors.LABEL_TEMPLATE_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.LABEL_TEMPLATE_NAME_TAKEN: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.LABEL_TEMPLATE_LIMIT: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.LABEL_TEMPLATE_INVALID: application_error_http_spec(
+        ErrorKind.INVALID_INPUT, status_code=422, detail_renderer=_definition_problems
+    ),
+    errors.LABEL_TEMPLATE_DEFAULT_INVALID: _unprocessable(),
     errors.ASSET_ID_TAKEN: application_error_http_spec(ErrorKind.CONFLICT),
     errors.CLASS_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.CLASS_NAME_TAKEN: application_error_http_spec(ErrorKind.CONFLICT),

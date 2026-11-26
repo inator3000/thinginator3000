@@ -1043,3 +1043,44 @@ def scan_item_limit(most: int) -> ConflictError:
         f"A scanned selection holds at most {most} Things",
         params={"most": most},
     )
+
+
+LABEL_TEMPLATE_NOT_FOUND = "label_template.not_found"
+LABEL_TEMPLATE_NAME_TAKEN = "label_template.name_taken"
+LABEL_TEMPLATE_LIMIT = "label_template.limit"
+LABEL_TEMPLATE_INVALID = "label_template.invalid"
+LABEL_TEMPLATE_DEFAULT_INVALID = "label_template.default_invalid"
+
+
+class LabelTemplateInvalid(InvalidInputError):
+    """What in a label template's definition does not hold, each with where it
+    is in what was given (``("definition", "items", 2, "x")``), all at once."""
+
+    def __init__(self, problems: list[tuple[tuple[str | int, ...], str]]) -> None:
+        super().__init__(
+            LABEL_TEMPLATE_INVALID,
+            "The label template does not hold",
+            params={"problems": len(problems)},
+        )
+        self.problems = tuple(problems)
+
+
+def label_template_not_found() -> NotFoundError:
+    # Another workspace's template answers like one that never existed.
+    return NotFoundError(LABEL_TEMPLATE_NOT_FOUND, "Label template not found")
+
+
+def label_template_name_taken() -> ConflictError:
+    return ConflictError(LABEL_TEMPLATE_NAME_TAKEN, "Another label template already has this name")
+
+
+def label_template_limit(most: int) -> ConflictError:
+    return ConflictError(
+        LABEL_TEMPLATE_LIMIT,
+        f"A workspace holds at most {most} label templates",
+        params={"most": most},
+    )
+
+
+def label_template_default_invalid(message: str) -> InvalidInputError:
+    return InvalidInputError(LABEL_TEMPLATE_DEFAULT_INVALID, message)

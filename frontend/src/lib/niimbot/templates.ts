@@ -1,0 +1,544 @@
+// A label template: what a printed label holds and where, in mm from the
+// label's top left as it reads (`x` along the tape, `y` across it). Its items
+// are QR codes (the Thing's link), text with the Thing's fields in braces
+// ({code}, {name}, {place}, {class}, {bought}, {field:Field name}), lines and
+// boxes. A workspace keeps its own as JSON (written as YAML in the editor);
+// the built-in ones are drawn for each label size (builtins.ts).
+//
+// `checkTemplate` reads a definition as the server checks it before keeping
+// it (backend app/application/label_templates/definition.py): the same rules
+// and words, each problem with where it is (`['items', 2, 'x']`), so the
+// editor names a problem's line while it is typed.
+
+export type Location = readonly (string | number)[]
+export interface TemplateProblem {
+  at: Location
+  message: string
+}
+
+export interface QrItem {
+  kind: 'qrcode'
+  x: number
+  y: number
+  size: number
+}
+export interface TextItem {
+  kind: 'text'
+  text: string
+  x: number
+  y: number
+  /** To the label's end when not given. */
+  width: number | null
+  font: number
+  lines: number
+  align: 'left' | 'center' | 'right'
+  /** Where fewer lines than `lines` sit in the text's box. */
+  valign: 'top' | 'middle' | 'bottom'
+  bold: boolean
+  mono: boolean
+  /** A smaller font, down to half, before the text is cut with "…". */
+  shrink: boolean
+}
+export interface LineItem {
+  kind: 'line'
+  x1: number
+  y1: number
+  x2: number
+  y2: number
+  width: number
+}
+export interface RectItem {
+  kind: 'rect'
+  x: number
+  y: number
+  w: number
+  h: number
+  width: number
+  fill: boolean
+}
+export type TemplateItem = QrItem | TextItem | LineItem | RectItem
+
+/** A label's size in mm: across the tape (the printhead's side) and along it. */
+export interface LabelMm {
+  across: number
+  along: number
+}
+
+export interface LabelTemplateSpec {
+  name: string
+  size: LabelMm
+  items: TemplateItem[]
+  /** Where each item was given in the definition (`['items', 2]`). */
+  where: Location[]
+}
+
+const ACROSS = [5, 50] as const
+const ALONG = [10, 200] as const
+const MAX_ITEMS = 40
+const MAX_NAME = 80
+const MAX_TEXT = 200
+const FONT_PT = [4, 72] as const
+const MAX_LINES = 5
+const STROKE_MM = [0.1, 5] as const
+/** A text line is 1.2 of its font size high; a point is 1/72 inch. */
+export const LINE_HEIGHT = 1.2
+export const MM_PER_PT = 25.4 / 72
+const EPSILON = 1e-6
+const DEFAULT_FONT = 8
+const DEFAULT_STROKE = 0.3
+
+const FIELDS = ['code', 'name', 'place', 'class', 'bought'] as const
+const KINDS = ['qrcode', 'text', 'line', 'rect'] as const
+type Kind = (typeof KINDS)[number]
+const KEYS: Record<Kind, readonly string[]> = {
+  qrcode: ['x', 'y', 'size'],
+  text: ['x', 'y', 'width', 'font', 'lines', 'align', 'valign', 'bold', 'mono', 'shrink'],
+  line: ['x1', 'y1', 'x2', 'y2', 'width'],
+  rect: ['x', 'y', 'w', 'h', 'width', 'fill'],
+}
+const REQUIRED: Record<Kind, readonly string[]> = {
+  qrcode: ['x', 'y', 'size'],
+  text: ['x', 'y'],
+  line: ['x1', 'y1', 'x2', 'y2'],
+  rect: ['x', 'y', 'w', 'h'],
+}
+const ALIGNS = ['left', 'center', 'right'] as const
+const VALIGNS = ['top', 'middle', 'bottom'] as const
+const FIELD_HELP = 'use {code}, {name}, {place}, {class}, {bought} or {field:Field name}'
+const SIZE_HELP = `size is across × along the tape in mm, as 12x40: ${ACROSS[0]} to ${ACROSS[1]} across, ${ALONG[0]} to ${ALONG[1]} along`
+
+/** A length as the editor shows it: `12`, `12.5`. */
+export const mm = (value: number) => String(Math.round(value * 100) / 100)
+
+/** `12x40`, as a size's key. */
+export const sizeKey = (size: LabelMm) => `${mm(size.across)}x${mm(size.along)}`
+
+/** `12x40` (or `12 × 40`) within the sizes a label may be, else null. */
+function parseSize(value: unknown): LabelMm | null {
+  if (typeof value !== 'string') return null
+  const found = /^\s*(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*$/.exec(value)
+  if (!found) return null
+  const across = Number(found[1])
+  const along = Number(found[2])
+  if (across < ACROSS[0] || across > ACROSS[1] || along < ALONG[0] || along > ALONG[1]) return null
+  return { across, along }
+}
+
+/** What is wrong with the fields in `text`, or null. */
+export function fieldProblem(text: string): string | null {
+  let at = 0
+  while (at < text.length) {
+    const char = text[at]
+    if (char === '{') {
+      if (text.startsWith('{{', at)) {
+        at += 2
+        continue
+      }
+      const end = text.indexOf('}', at)
+      const inner = end < 0 ? '' : text.slice(at + 1, end)
+      if (end < 0 || inner.includes('{')) return 'a { without its }: write {{ for a brace'
+      if (inner.startsWith('field:')) {
+        if (!inner.slice('field:'.length).trim())
+          return '{field:…} names a field: {field:Serial number}'
+      } else if (!(FIELDS as readonly string[]).includes(inner)) {
+        return `unknown field {${inner}}: ${FIELD_HELP}`
+      }
+      at = end + 1
+      continue
+    }
+    if (char === '}') {
+      if (text.startsWith('}}', at)) {
+        at += 2
+        continue
+      }
+      return 'a } without its {: write }} for a brace'
+    }
+    at++
+  }
+  return null
+}
+
+/** What a label's text is filled with: the Thing's values, empty where it has none. */
+export interface LabelFields {
+  code?: string | null
+  name?: string | null
+  place?: string | null
+  class?: string | null
+  bought?: string | null
+  /** Class fields by name, any case. */
+  fields?: Readonly<Record<string, string | null | undefined>>
+}
+
+/** `text` with each field in braces put in, a missing one empty. */
+export function fillFields(text: string, values: LabelFields): string {
+  const byName = new Map(
+    Object.entries(values.fields ?? {}).map(([name, value]) => [name.trim().toLowerCase(), value]),
+  )
+  return text.replace(/\{\{|\}\}|\{([^{}]*)\}/g, (whole, inner: string | undefined) => {
+    if (whole === '{{') return '{'
+    if (whole === '}}') return '}'
+    const name = inner ?? ''
+    if (name.startsWith('field:'))
+      return byName.get(name.slice('field:'.length).trim().toLowerCase()) ?? ''
+    if ((FIELDS as readonly string[]).includes(name))
+      return values[name as (typeof FIELDS)[number]] ?? ''
+    return ''
+  })
+}
+
+/** The class fields the template's text names, as written. */
+export function namedFields(spec: Pick<LabelTemplateSpec, 'items'>): string[] {
+  const names = new Set<string>()
+  for (const item of spec.items) {
+    if (item.kind !== 'text') continue
+    for (const found of item.text.matchAll(/(?<!\{)\{field:([^{}]+)\}/g))
+      names.add(found[1]!.trim())
+  }
+  return [...names]
+}
+
+type Entry = { value: unknown; at: Location }
+
+function number(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+class ItemReader {
+  problems: TemplateProblem[] = []
+  readonly at: Location
+  readonly kind: Kind
+  readonly values: Map<string, Entry>
+  constructor(at: Location, kind: Kind, values: Map<string, Entry>) {
+    this.at = at
+    this.kind = kind
+    this.values = values
+  }
+
+  problem(key: string | null, message: string) {
+    const entry = key === null ? undefined : this.values.get(key)
+    this.problems.push({ at: entry ? entry.at : this.at, message })
+  }
+
+  number(key: string, fallback: number | null = null): number | null {
+    const entry = this.values.get(key)
+    if (!entry) return fallback
+    const value = number(entry.value)
+    if (value === null) this.problem(key, `${key} is a number of mm, as 2 or 1.5`)
+    return value
+  }
+
+  flag(key: string): boolean {
+    const entry = this.values.get(key)
+    if (!entry) return false
+    if (typeof entry.value !== 'boolean') {
+      this.problem(key, `${key} is true or false`)
+      return false
+    }
+    return entry.value
+  }
+}
+
+const isMapping = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function readItem(raw: unknown, at: Location): ItemReader | TemplateProblem {
+  if (!isMapping(raw))
+    return { at, message: `an item is one of ${KINDS.join(', ')}, with where it goes` }
+  const kinds = Object.keys(raw).filter((key): key is Kind =>
+    (KINDS as readonly string[]).includes(key),
+  )
+  if (!kinds.length) return { at, message: `an item is one of ${KINDS.join(', ')}` }
+  if (kinds.length > 1)
+    return { at, message: `an item is one kind: ${kinds[0]} or ${kinds[1]}, not both` }
+  const kind = kinds[0]!
+  const values = new Map<string, Entry>()
+  const item = new ItemReader(at, kind, values)
+  const allowed = KEYS[kind]
+  const words = `a ${kind === 'qrcode' ? 'QR code' : kind} takes ${allowed.join(', ')}`
+  const own = raw[kind]
+  if (kind === 'text') {
+    if (typeof own !== 'string')
+      item.problems.push({
+        at: [...at, kind],
+        message: 'text is the words to print, in quotes, with {name} and other fields',
+      })
+    else values.set('text', { value: own, at: [...at, kind] })
+  } else if (isMapping(own)) {
+    for (const [key, value] of Object.entries(own)) {
+      if (!allowed.includes(key))
+        item.problems.push({ at: [...at, kind, key], message: `unknown key “${key}”: ${words}` })
+      else values.set(key, { value, at: [...at, kind, key] })
+    }
+  } else if (own !== null && own !== undefined) {
+    item.problems.push({
+      at: [...at, kind],
+      message: `${kind} takes its place beside it: ${words}`,
+    })
+  }
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === kind) continue
+    if (!allowed.includes(key))
+      item.problems.push({ at: [...at, key], message: `unknown key “${key}”: ${words}` })
+    else if (values.has(key))
+      item.problems.push({ at: [...at, key], message: `${key} is given twice` })
+    else values.set(key, { value, at: [...at, key] })
+  }
+  for (const key of REQUIRED[kind])
+    if (!values.has(key)) item.problem(null, `${key} is missing: ${words}`)
+  return item
+}
+
+function start(item: ItemReader, key: string, value: number | null, label: LabelMm) {
+  if (value === null) return
+  const end = key.startsWith('x') ? label.along : label.across
+  if (value < -EPSILON || value >= end - EPSILON)
+    item.problem(key, `${key} ${mm(value)} mm is outside a ${mm(end)} mm label`)
+}
+
+function reaches(item: ItemReader, key: string, reach: number, end: number, what: string) {
+  if (reach > end + EPSILON)
+    item.problem(key, `${what} ends at ${mm(reach)} mm, past the ${mm(end)} mm label`)
+}
+
+const on = (value: number | null, end: number): value is number =>
+  value !== null && value >= 0 && value < end
+
+function stroke(item: ItemReader): number {
+  const width = item.number('width')
+  if (width !== null && (width < STROKE_MM[0] || width > STROKE_MM[1]))
+    item.problem('width', `width is the line's in mm, ${STROKE_MM[0]} to ${STROKE_MM[1]}`)
+  return width ?? DEFAULT_STROKE
+}
+
+function checkQr(item: ItemReader, label: LabelMm): QrItem {
+  const x = item.number('x')
+  const y = item.number('y')
+  const size = item.number('size')
+  start(item, 'x', x, label)
+  start(item, 'y', y, label)
+  if (size !== null) {
+    if (size <= 0) item.problem('size', "size is the code's side in mm, more than 0")
+    else {
+      if (on(x, label.along)) reaches(item, 'size', x + size, label.along, 'the code')
+      if (on(y, label.across)) reaches(item, 'size', y + size, label.across, 'the code')
+    }
+  }
+  return { kind: 'qrcode', x: x ?? 0, y: y ?? 0, size: size ?? 0 }
+}
+
+function checkText(item: ItemReader, label: LabelMm): TextItem {
+  const text = item.values.get('text')?.value
+  if (typeof text === 'string') {
+    if (text.length > MAX_TEXT) item.problem('text', `text is at most ${MAX_TEXT} characters`)
+    else {
+      const problem = fieldProblem(text)
+      if (problem) item.problem('text', problem)
+    }
+  }
+  const x = item.number('x')
+  const y = item.number('y')
+  start(item, 'x', x, label)
+  start(item, 'y', y, label)
+  let font = item.number('font', DEFAULT_FONT)
+  if (font !== null && (font < FONT_PT[0] || font > FONT_PT[1])) {
+    item.problem('font', `font is the size in pt, ${FONT_PT[0]} to ${FONT_PT[1]}`)
+    font = null
+  }
+  let lines: number | null = 1
+  const linesEntry = item.values.get('lines')
+  if (linesEntry) {
+    const raw = linesEntry.value
+    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1 || raw > MAX_LINES) {
+      item.problem('lines', `lines is a whole number, 1 to ${MAX_LINES}`)
+      lines = null
+    } else lines = raw
+  }
+  const alignEntry = item.values.get('align')
+  const align = alignEntry?.value ?? 'left'
+  if (!(ALIGNS as readonly unknown[]).includes(align))
+    item.problem('align', 'align is left, center or right')
+  const valign = item.values.get('valign')?.value ?? 'top'
+  if (!(VALIGNS as readonly unknown[]).includes(valign))
+    item.problem('valign', 'valign is top, middle or bottom')
+  const bold = item.flag('bold')
+  const mono = item.flag('mono')
+  const shrink = item.flag('shrink')
+  const width = item.number('width')
+  if (width !== null && on(x, label.along)) {
+    if (width <= 0) item.problem('width', "width is the text's in mm, more than 0")
+    else reaches(item, 'width', x + width, label.along, 'the text')
+  }
+  if (font !== null && lines !== null && on(y, label.across)) {
+    const reach = y + lines * font * MM_PER_PT * LINE_HEIGHT
+    if (reach > label.across + EPSILON)
+      item.problem(
+        item.values.has('font') ? 'font' : 'y',
+        `the text ends at ${mm(reach)} mm, past the ${mm(label.across)} mm label: a smaller font or fewer lines`,
+      )
+  }
+  return {
+    kind: 'text',
+    text: typeof text === 'string' ? text : '',
+    x: x ?? 0,
+    y: y ?? 0,
+    width,
+    font: font ?? DEFAULT_FONT,
+    lines: lines ?? 1,
+    align: (ALIGNS as readonly unknown[]).includes(align) ? (align as TextItem['align']) : 'left',
+    valign: (VALIGNS as readonly unknown[]).includes(valign)
+      ? (valign as TextItem['valign'])
+      : 'top',
+    bold,
+    mono,
+    shrink,
+  }
+}
+
+function checkLine(item: ItemReader, label: LabelMm): LineItem {
+  const ends: Record<string, number> = {}
+  for (const key of ['x1', 'x2', 'y1', 'y2']) {
+    const value = item.number(key)
+    if (value === null) continue
+    const end = key.startsWith('x') ? label.along : label.across
+    if (value < -EPSILON || value > end + EPSILON)
+      item.problem(key, `${key} ${mm(value)} mm is outside a ${mm(end)} mm label`)
+    ends[key] = value
+  }
+  const width = stroke(item)
+  return {
+    kind: 'line',
+    x1: ends.x1 ?? 0,
+    y1: ends.y1 ?? 0,
+    x2: ends.x2 ?? 0,
+    y2: ends.y2 ?? 0,
+    width,
+  }
+}
+
+function checkRect(item: ItemReader, label: LabelMm): RectItem {
+  const x = item.number('x')
+  const y = item.number('y')
+  const w = item.number('w')
+  const h = item.number('h')
+  start(item, 'x', x, label)
+  start(item, 'y', y, label)
+  for (const [key, value, from, end] of [
+    ['w', w, x, label.along],
+    ['h', h, y, label.across],
+  ] as const) {
+    if (value === null) continue
+    if (value <= 0) item.problem(key, `${key} is the box's in mm, more than 0`)
+    else if (on(from, end)) reaches(item, key, from + value, end, 'the box')
+  }
+  const width = stroke(item)
+  const fill = item.flag('fill')
+  return { kind: 'rect', x: x ?? 0, y: y ?? 0, w: w ?? 0, h: h ?? 0, width, fill }
+}
+
+const CHECKS = { qrcode: checkQr, text: checkText, line: checkLine, rect: checkRect }
+
+export type Checked =
+  | { ok: true; spec: LabelTemplateSpec }
+  | { ok: false; problems: TemplateProblem[] }
+
+/** The template a definition describes, or every problem in it. */
+export function checkTemplate(definition: unknown): Checked {
+  if (!isMapping(definition))
+    return {
+      ok: false,
+      problems: [{ at: [], message: 'a template is a mapping of name, size and items' }],
+    }
+  const problems: TemplateProblem[] = []
+  for (const key of Object.keys(definition))
+    if (!['name', 'size', 'items'].includes(key))
+      problems.push({
+        at: [key],
+        message: `unknown key “${key}”: a template has name, size, items`,
+      })
+  const has = (key: string) => key in definition
+  const name = definition.name
+  let named: string | null = null
+  if (typeof name !== 'string' || !name.trim())
+    problems.push({ at: has('name') ? ['name'] : [], message: 'name: give the template a name' })
+  else if (name.trim().length > MAX_NAME)
+    problems.push({ at: ['name'], message: `name is at most ${MAX_NAME} characters` })
+  else named = name.trim()
+  const size = parseSize(definition.size)
+  if (!size) problems.push({ at: has('size') ? ['size'] : [], message: SIZE_HELP })
+  const items: TemplateItem[] = []
+  const where: Location[] = []
+  const raw = definition.items
+  if (!Array.isArray(raw) || !raw.length)
+    problems.push({
+      at: has('items') ? ['items'] : [],
+      message: 'items: what is on the label, a list of qrcode, text, line, rect',
+    })
+  else if (raw.length > MAX_ITEMS)
+    problems.push({ at: ['items'], message: `a template holds at most ${MAX_ITEMS} items` })
+  else
+    raw.forEach((one, index) => {
+      const item = readItem(one, ['items', index])
+      if (!(item instanceof ItemReader)) {
+        problems.push(item)
+        return
+      }
+      if (size) {
+        items.push(CHECKS[item.kind](item, size))
+        where.push(item.at)
+      }
+      problems.push(...item.problems)
+    })
+  if (problems.length || named === null || !size) return { ok: false, problems }
+  return { ok: true, spec: { name: named, size, items, where } }
+}
+
+const tenth = (value: number) => Math.round(value * 10) / 10
+
+/** A template as its definition: each item as the editor writes it, defaults left out. */
+export function templateDefinition(spec: Omit<LabelTemplateSpec, 'where'>) {
+  return {
+    name: spec.name,
+    size: sizeKey(spec.size),
+    items: spec.items.map((item) => {
+      switch (item.kind) {
+        case 'qrcode':
+          return { qrcode: { x: tenth(item.x), y: tenth(item.y), size: tenth(item.size) } }
+        case 'text':
+          return {
+            text: item.text,
+            x: tenth(item.x),
+            y: tenth(item.y),
+            ...(item.width === null ? {} : { width: tenth(item.width) }),
+            ...(item.font === DEFAULT_FONT ? {} : { font: tenth(item.font) }),
+            ...(item.lines === 1 ? {} : { lines: item.lines }),
+            ...(item.align === 'left' ? {} : { align: item.align }),
+            ...(item.valign === 'top' ? {} : { valign: item.valign }),
+            ...(item.bold ? { bold: true } : {}),
+            ...(item.mono ? { mono: true } : {}),
+            ...(item.shrink ? { shrink: true } : {}),
+          }
+        case 'line':
+          return {
+            line: {
+              x1: tenth(item.x1),
+              y1: tenth(item.y1),
+              x2: tenth(item.x2),
+              y2: tenth(item.y2),
+              ...(item.width === DEFAULT_STROKE ? {} : { width: item.width }),
+            },
+          }
+        case 'rect':
+          return {
+            rect: {
+              x: tenth(item.x),
+              y: tenth(item.y),
+              w: tenth(item.w),
+              h: tenth(item.h),
+              ...(item.width === DEFAULT_STROKE ? {} : { width: item.width }),
+              ...(item.fill ? { fill: true } : {}),
+            },
+          }
+      }
+    }),
+  }
+}

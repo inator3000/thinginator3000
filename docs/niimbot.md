@@ -33,13 +33,69 @@ Labels for everything inside, or the Things selection bar's Print labels) has
 3. Choose the labels (12 × 40 mm with gaps, T12×40, is the default; other
    12 mm rolls or a custom size), the density (1–5, 3 by default) and copies
    of each. These are kept on the device.
-4. Check the preview: it is the printer's dots, one for one.
-5. **Print**. A place's labels go out in one print, with progress and a Cancel.
+4. Choose the **template**: what the label holds (below). The device keeps
+   the one it last printed each label size with.
+5. Check the preview: it is the printer's dots, one for one.
+6. **Print**. A place's labels go out in one print, with progress and a Cancel.
 
-The label holds the same QR code as the label page (the Thing's link, error
-correction H where the modules stay three printer dots or more, M otherwise;
-never smaller than two dots) and the label number beside it, with the name
-above it when there is room.
+Every QR code is the label page's (the Thing's link, error correction H
+where the modules stay three printer dots or more, M otherwise; never
+smaller than two dots).
+
+## Templates
+
+Built in, drawn to fit every label size (the QR code at the left end of a
+long label, on top of a squarish one; text shrinks, then is cut with "…"):
+
+- **QR + code** (the default): the QR code and the label number.
+- **QR + name + code**: the name (two lines) above the label number.
+- **QR + name + place**: the name and the place it is in.
+- **Big code**: the label number alone, as large as it fits.
+- **Name only**: the name, for boxes and drawers.
+
+**Templates…** (in the print dialog, or Settings → Workspace → Labels) lists
+them with the workspace's own. Owners and editors write their own in YAML,
+with the label drawn beside it as it prints and a line saying whether it
+fits or which line does not; **Duplicate** turns any template into one to
+edit. A workspace template is drawn for one label size and is offered for
+labels of that size. Each label size has a default for the workspace (the
+dialog starts with it on a device that has not printed that size yet).
+
+```yaml
+name: Shelf label
+size: 12x40          # across × along the tape, mm
+items:
+  - qrcode: {x: 0, y: 0, size: 12}
+  - text: "{name}"
+    x: 13
+    y: 1
+    font: 9          # pt
+    lines: 2
+  - text: "{code} · {place}"
+    x: 13
+    y: 8
+    font: 7
+```
+
+Places are in mm from the label's top left as it reads: `x` along the tape,
+`y` across it.
+
+- `qrcode`: `x`, `y`, `size` (the square it is drawn in the middle of).
+- `text`: `x`, `y`, and `width` (mm, to the label's end by default), `font`
+  (pt, 8 by default), `lines` (1–5), `align` (left, center, right), `valign`
+  (where fewer lines sit: top, middle, bottom), `bold`, `mono`, `shrink`
+  (smaller, down to half, before it is cut).
+- `line`: `x1`, `y1`, `x2`, `y2`, `width` (mm). `rect`: `x`, `y`, `w`, `h`,
+  `width`, `fill`.
+- Fields in text: `{code}`, `{name}`, `{place}`, `{class}`, `{bought}`,
+  `{field:Field name}` (a class field, any case); `{{` and `}}` for a brace.
+  A value the Thing does not have prints as nothing.
+
+Comments are not kept: the template is saved as data. The API is
+`/api/label-templates` (`definition` as JSON; a 422 lists every problem with
+where it is) and `PUT /api/label-template-defaults`.
+
+The PDF label page (Print) is not templated: it keeps its own layout.
 
 ## When it does not print
 

@@ -1541,3 +1541,59 @@ class NotificationSettings(NotificationSettingsMixin, Base):
     __tablename__ = "notification_settings"
     # The purpose is part of every stored envelope (0037_encrypted_ntfy_tokens).
     __ntfy_token_type__ = EncryptedText("notification_settings.ntfy_token")
+
+
+class LabelTemplate(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """A workspace's own label template for printing labels (Print on
+    Niimbot): its ``definition`` as the template editor sends it (JSON;
+    app/application/label_templates/definition.py says what it holds), the
+    label size it is drawn for (``size``, ``12x40``) and its name, one per
+    name whatever its case. Every member prints with it; owners and editors
+    change it. Goes with the workspace."""
+
+    __tablename__ = "label_templates"
+    __table_args__ = (
+        Index("uq_label_templates_workspace_name_key", "workspace_id", "name_key", unique=True),
+    )
+
+    name: Mapped[str] = mapped_column(String(80))
+    # ``name_key(name)``, kept in step by ``_set_name_key``.
+    name_key: Mapped[str] = mapped_column(String(240))
+    size: Mapped[str] = mapped_column(String(16))
+    definition: Mapped[dict] = mapped_column(json_type())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
+    )
+
+    @validates("name")
+    def _set_name_key(self, _key: str, name: str) -> str:
+        self.name_key = name_key(name)
+        return name
+
+
+class LabelTemplateDefault(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
+    """The template a workspace's print dialog starts with for one label size
+    (``size``, ``12x40``): a built-in one by its id (``builtin``, ``qr-code``)
+    or one of the workspace's own (``template_id``, gone with it). No row: the
+    built-in "QR + code"."""
+
+    __tablename__ = "label_template_defaults"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "size", name="uq_label_template_defaults_size"),
+        CheckConstraint(
+            "(builtin IS NULL) <> (template_id IS NULL)",
+            name="ck_label_template_defaults_one_template",
+        ),
+    )
+
+    size: Mapped[str] = mapped_column(String(16))
+    builtin: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    template_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("label_templates.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
