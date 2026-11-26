@@ -88,6 +88,9 @@ async function photo() {
 
 beforeEach(async () => {
   localStorage.clear()
+  // The list's keyboard stop is remembered for the tab (ik-list-keys:things):
+  // a row an earlier spec focused would be the one Tab lands on.
+  sessionStorage.clear()
   vi.spyOn(transport, 'request').mockResolvedValue((await photo()) as never)
   workspaceStore.sync({
     workspaces: [{ id: 'w1', name: 'Home', kind: 'personal', role: 'owner' }],
