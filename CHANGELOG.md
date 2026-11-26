@@ -321,7 +321,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   were bought or added, over the last 1–60 of them (money one currency at a
   time, picked on the card). A card may have an icon of its own in its
   header: one of the app's icons (a car, tools, a laptop, a wrench…, found
-  by name in Edit card's Icon) or any one emoji; Default goes back to the
+  by name in Edit card's Icon; since UI kit 2.20.0 the card, chart and group
+  pickers also offer kitchen and household ones: recipes, coffee, a timer, a
+  journal, shopping, beans, water, milk, a phone…) or any one emoji; Default goes back to the
   card's usual one (`icon` on a card, a name or one emoji of up to 32, the
   server checking its shape only; a name the app no longer has draws the
   usual icon; migration `0033_dashboard_card_icons`, nothing written). Every card opens Edit card. Add card offers
@@ -622,7 +624,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   that is on, off, or a dash when only some events have it, and turns the
   whole column on or off in one save. The boxes in the rows carry no words
   of their own; a screen reader hears "Maintenance due via Push". On a
-  phone the three columns fit beside the names (UI kit 2.19.0). ntfy is each account's own: a topic URL
+  phone the three columns fit beside the names (UI kit 2.19.0). The row
+  under the pointer, or whose box the keyboard is on, is lit across its
+  boxes, so an event is easy to follow to its columns (UI kit 2.20.1). ntfy is each account's own: a topic URL
   (`https://ntfy.sh/<topic>` or a server of one's own; Generate fills a
   random ntfy.sh topic), an optional access token that is never shown
   again, and Send test. The server needs no setting for it; a topic URL
