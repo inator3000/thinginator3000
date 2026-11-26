@@ -23,7 +23,15 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 const printer = vi.hoisted(() => {
-  const state = { pages: 0, initError: null as Error | null }
+  const state = {
+    pages: [] as { rows: number; cols: number }[],
+    initError: null as Error | null,
+    /** The printer's head, as the connected printer reports it. */
+    dpi: 300,
+    printheadPixels: 142,
+    /** waitForFinished never settles: printing until cancelled. */
+    hang: false,
+  }
   type Listener = (event: unknown) => void
   class FakeClient {
     private listeners = new Map<string, Set<Listener>>()
@@ -32,11 +40,15 @@ const printer = vi.hoisted(() => {
         printInit: async () => {
           if (state.initError) throw state.initError
         },
-        printPage: async () => {
-          state.pages++
+        printPage: async (image: { rows: number; cols: number }) => {
+          state.pages.push({ rows: image.rows, cols: image.cols })
         },
         waitForPageFinished: async () => {},
         waitForFinished: async () => {
+          if (state.hang) {
+            this.emit('printprogress', { page: 1 })
+            return new Promise<void>(() => {})
+          }
           for (let page = 1; page <= options.totalPages; page++)
             this.emit('printprogress', { page })
         },
@@ -60,7 +72,12 @@ const printer = vi.hoisted(() => {
       this.emit('disconnect', {})
     }
     getModelMetadata() {
-      return { model: 'D11_H', dpi: 300, printheadPixels: 142, printDirection: 'left' }
+      return {
+        model: 'D11_H',
+        dpi: state.dpi,
+        printheadPixels: state.printheadPixels,
+        printDirection: 'left',
+      }
     }
     getPrinterInfo() {
       return { batteryPercents: 75 }
@@ -135,8 +152,13 @@ afterEach(async () => {
   workspaceStore.clear()
   localStorage.clear()
   clearToasts()
-  printer.state.pages = 0
-  printer.state.initError = null
+  Object.assign(printer.state, {
+    pages: [],
+    initError: null,
+    dpi: 300,
+    printheadPixels: 142,
+    hang: false,
+  })
   document.body.innerHTML = ''
   withBluetooth(false)
 })
@@ -190,11 +212,68 @@ describe('Print on Niimbot', () => {
     await openDialog()
     button('Print 3 labels')!.click()
     await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
-    expect(printer.state.pages).toBe(3)
+    expect(printer.state.pages).toHaveLength(3)
     const status = document.querySelector('[data-testid="niimbot-printer"]')!
     expect(status.textContent).toContain('Connected to D11_H · battery 75%')
     button('Disconnect')!.click()
     await vi.waitFor(() => expect(status.textContent).toContain('No printer connected'))
+  })
+
+  it('prints for the printer that Print connected, not the head the preview was drawn for', async () => {
+    withBluetooth(true)
+    // A 203 dpi printer with a 96-dot head: 40 mm is 320 rows of 96 dots.
+    Object.assign(printer.state, { dpi: 203, printheadPixels: 96 })
+    await labelPage()
+    await openDialog()
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
+    expect(printer.state.pages).toEqual([
+      { rows: 320, cols: 96 },
+      { rows: 320, cols: 96 },
+      { rows: 320, cols: 96 },
+    ])
+  })
+
+  it('prints the labels chosen even when Print follows the choice at once', async () => {
+    withBluetooth(true)
+    await labelPage()
+    await openDialog()
+    button('Connect')!.click()
+    await vi.waitFor(() => expect(button('Disconnect')).toBeDefined())
+    const labels = document.querySelector<HTMLSelectElement>('select[aria-label="Labels"]')!
+    // The second roll, 12 × 30 mm (the kit's select holds each option's index).
+    labels.value = '1'
+    labels.dispatchEvent(new Event('change'))
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
+    // 30 mm at 300 dpi along the tape, the 142-dot head (144 packed) across.
+    expect(printer.state.pages).toEqual([
+      { rows: 354, cols: 144 },
+      { rows: 354, cols: 144 },
+      { rows: 354, cols: 144 },
+    ])
+  })
+
+  it('shows the progress while it prints, and Cancel stops it', async () => {
+    withBluetooth(true)
+    printer.state.hang = true
+    await labelPage()
+    await openDialog()
+    button('Print 3 labels')!.click()
+    const bar = await vi.waitFor(() => {
+      const found = document.querySelector('[data-testid="niimbot-progress"] [role="progressbar"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(bar.getAttribute('aria-valuemax')).toBe('3')
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="niimbot-progress"]')?.textContent).toContain(
+        'Printing 1 of 3',
+      ),
+    )
+    button('Cancel')!.click()
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printing cancelled.'))
+    expect(document.querySelector('[data-testid="niimbot-progress"]')).toBeNull()
   })
 
   it('says a busy printer is held by the NIIMBOT app', async () => {

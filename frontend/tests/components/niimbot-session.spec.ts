@@ -32,6 +32,9 @@ const fake = vi.hoisted(() => {
     finishError: null as Error | null,
     /** waitForFinished never settles: a print that goes on until cancelled. */
     hang: false,
+    /** waitForFinished fails once the task is ended: its status poll timing out. */
+    failAfterEnd: false,
+    rejectWait: null as null | ((error: Error) => void),
     densityMax: 5,
     afterPage: null as null | (() => void),
     client: null as null | { emit: (name: string, event: unknown) => void },
@@ -51,6 +54,11 @@ const fake = vi.hoisted(() => {
     }
     async waitForPageFinished() {}
     async waitForFinished() {
+      if (state.failAfterEnd) {
+        return new Promise<void>((_, reject) => {
+          state.rejectWait = reject
+        })
+      }
       if (state.hang) return new Promise<void>(() => {})
       const total = this.options.totalPages as number
       for (let page = 1; page <= total; page++) {
@@ -60,6 +68,7 @@ const fake = vi.hoisted(() => {
     }
     async printEnd() {
       state.sent.push({ kind: 'end' })
+      state.rejectWait?.(new Error('Timeout waiting print status'))
       return true
     }
   }
@@ -144,6 +153,8 @@ beforeEach(() => {
     initError: null,
     finishError: null,
     hang: false,
+    failAfterEnd: false,
+    rejectWait: null,
     densityMax: 5,
     afterPage: null,
   })
@@ -266,6 +277,27 @@ describe('printing', () => {
     await expect(printing).resolves.toBe('cancelled')
     expect(kinds().at(-1)).toBe('end')
     expect(niimbot.printing).toBe(false)
+  })
+
+  it('leaves no rejection unhandled when the print it stopped waiting for fails afterwards', async () => {
+    fake.state.failAfterEnd = true
+    const unhandled: unknown[] = []
+    const record = (reason: unknown) => unhandled.push(reason)
+    process.on('unhandledRejection', record)
+    try {
+      const controller = new AbortController()
+      const printing = printOnNiimbot(
+        { labels: [label()], copies: 1, density: 3 },
+        { signal: controller.signal },
+      )
+      await vi.waitFor(() => expect(pages()).toHaveLength(1))
+      controller.abort()
+      await expect(printing).resolves.toBe('cancelled')
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(unhandled).toEqual([])
+    } finally {
+      process.off('unhandledRejection', record)
+    }
   })
 
   it('reports a busy printer (the NIIMBOT app holding it) and ends the task', async () => {
