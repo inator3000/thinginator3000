@@ -597,6 +597,7 @@ describe('saved views', () => {
       tag: null,
       view: 'table',
       columns: ['name', 'server.ram', 'status'],
+      pins: [],
       sort: 'field',
       sort_field: 'server.ram',
       direction: 'asc',
