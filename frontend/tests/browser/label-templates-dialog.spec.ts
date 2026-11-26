@@ -32,6 +32,7 @@ vi.mock('../../src/api/client', async (original) => {
 
 import { workspaceStore } from '../../src/api/client'
 import LabelTemplatesDialog from '../../src/components/LabelTemplatesDialog.vue'
+import { fieldProblem } from '../../src/lib/niimbot/templates'
 
 const SHELF = {
   id: '019f0000-0000-7000-8000-000000000001',
@@ -142,6 +143,16 @@ describe('the label templates', () => {
     expect(yaml).toMatch(
       /- text: '?\{name\}'?\n\s+x: 13\n\s+'?y'?: 1\n\s+font: 9\n\s+shrink: true\n/,
     )
+  })
+
+  it('names in its help only fields a template may hold, as they are written', async () => {
+    await openDialog()
+    button('New template')!.click()
+    await editorText()
+    const help = text('.t-template-edit__help')
+    const fields = [...help.matchAll(/\{[^}]*\}/g)].map((one) => one[0])
+    expect(fields).toEqual(['{code}', '{name}', '{place}', '{class}', '{bought}', '{field:Name}'])
+    for (const one of fields) expect(fieldProblem(one)).toBeNull()
   })
 
   it('draws a new template as it prints and says it fits, then where it does not', async () => {
