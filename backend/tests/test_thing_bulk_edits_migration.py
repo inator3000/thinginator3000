@@ -68,6 +68,16 @@ async def test_thing_bulk_edits_come_after_push_devices(postgres_database: str) 
         _downgrade(migrated_url, "0044_push_devices")
         async with engine.begin() as connection:
             assert not await _exists(connection, "thing_bulk_edits")
-            assert await _exists(connection, "push_subscriptions")
+            version = await connection.execute(sa.text("SELECT version_num FROM alembic_version"))
+            assert version.scalar_one() == "0044_push_devices", "one step down, not two"
+            columns = await connection.execute(
+                sa.text(
+                    "SELECT column_name FROM information_schema.columns"
+                    " WHERE table_name = 'push_subscriptions'"
+                )
+            )
+            assert {"name", "last_sent_at", "removed_at"} <= set(columns.scalars()), (
+                "push devices kept"
+            )
     finally:
         await engine.dispose()
