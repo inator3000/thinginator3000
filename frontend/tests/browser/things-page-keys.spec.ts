@@ -141,15 +141,40 @@ const search = () => document.querySelector<HTMLInputElement>('.t-query input')
 const focusedKey = () =>
   (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-key]')?.dataset.key ??
   null
+// The box a row scrolls in: the table's own while it holds its header, else the page.
+const scrollerOf = (one: HTMLElement) => {
+  for (let at = one.parentElement; at && at !== document.body; at = at.parentElement)
+    if (/(auto|scroll)/.test(getComputedStyle(at).overflowY) && at.scrollHeight > at.clientHeight)
+      return at
+  return null
+}
+// What the eye sees of that box: the window, cut by the box, below a held table header.
+const viewOf = (one: HTMLElement) => {
+  let top = 0
+  let bottom = window.innerHeight
+  const box = scrollerOf(one)?.getBoundingClientRect()
+  if (box) {
+    top = Math.max(top, box.top)
+    bottom = Math.min(bottom, box.bottom)
+  }
+  const head = one.closest('table')?.querySelector('thead')?.getBoundingClientRect()
+  if (head) top = Math.max(top, head.bottom)
+  return { top, bottom }
+}
 // The first of these whose top is in view, as the eye finds it.
 const firstInView = (all: HTMLElement[]) =>
-  all.find(
-    (one) =>
-      one.getBoundingClientRect().top >= 0 &&
-      one.getBoundingClientRect().bottom <= window.innerHeight,
-  )
-const scrollToRow = (one: HTMLElement) =>
-  window.scrollTo(0, one.getBoundingClientRect().top + window.scrollY - 4)
+  all.find((one) => {
+    const { top, bottom } = viewOf(one)
+    const box = one.getBoundingClientRect()
+    return box.top >= top && box.bottom <= bottom
+  })
+// Scroll so the row sits just below the top of what is seen.
+const scrollToRow = (one: HTMLElement) => {
+  const box = scrollerOf(one)
+  const by = one.getBoundingClientRect().top - viewOf(one).top - 4
+  if (box) box.scrollTop += by
+  else window.scrollBy(0, by)
+}
 const blur = () => (document.activeElement as HTMLElement | null)?.blur()
 
 it('cards: the first arrow puts the focus on the first tile in view, not the first, with no scroll; the next moves', async () => {
