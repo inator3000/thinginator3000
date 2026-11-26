@@ -11,6 +11,7 @@ import {
   Modal,
   ModalFooter,
   Row,
+  RowTile,
   Select,
   ToneChip,
   requestFailureMessage,
@@ -358,10 +359,10 @@ const subtitle = computed(() => {
       <InlineNotice v-if="templates.status === 'failed'" tone="warning">
         The workspace’s own templates could not be read; the built-in ones are here.
       </InlineNotice>
-      <CardRows :keys="false" class="t-templates__list" aria-label="Templates">
+      <CardRows :keys="false" aria-label="Templates">
         <Row v-for="one in builtinRows" :key="one.ref">
           <template #leading>
-            <span class="t-templates__tile"><Icon name="tag" :size="18" /></span>
+            <RowTile><Icon name="tag" /></RowTile>
           </template>
           <div class="t-templates__row">
             <div class="t-templates__copy">
@@ -378,9 +379,7 @@ const subtitle = computed(() => {
         </Row>
         <Row v-for="one in templates.items" :key="one.id">
           <template #leading>
-            <span class="t-templates__tile t-templates__tile--own"
-              ><Icon name="edit" :size="18" /></span
-            >
+            <RowTile><Icon name="tag" /></RowTile>
           </template>
           <div class="t-templates__row">
             <div class="t-templates__copy">
@@ -496,24 +495,6 @@ const subtitle = computed(() => {
   grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   min-width: 0;
-}
-.t-templates__list {
-  border: 1px solid var(--color-border);
-  border-radius: 12px;
-  background: var(--color-surface-inset);
-}
-.t-templates__tile {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 9px;
-  color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-text-muted) 10%, transparent);
-}
-.t-templates__tile--own {
-  color: var(--color-brand);
-  background: color-mix(in srgb, var(--color-brand) 10%, transparent);
 }
 .t-templates__row {
   display: flex;
