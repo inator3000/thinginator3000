@@ -650,9 +650,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   series per Thing (migration `0028_maintenance_series`; existing entries
   stay one-offs, as they were).
   A daily digest over Web Push, per account and off until it is turned on
-  (Settings → Account; `GET`/`PUT /account/maintenance-digest`): at the
-  time the account picks (09:00 by default) on its own time zone's clock
-  (the browser's when it is turned on), one notification per workspace with
+  (Settings → Notifications; `GET`/`PUT /account/maintenance-digest`): at
+  the time the account picks (09:00 by default) on its Preferences time
+  zone's clock (the zone chosen in Preferences, else the one its browser
+  last reported, else Kyiv; Settings → Notifications names it, "Times in
+  Europe/Kyiv · change in Preferences", and has no zone of its own), one
+  notification per workspace with
   something overdue or due today, "2 overdue, 1 due today", which opens the
   Maintenance page; each day's replaces the one before, and a restart or a
   second replica never sends a day's twice. Settings → Account also turns
@@ -876,7 +879,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   tokens for scripts.
 - **Account pictures.** Settings → Account uploads a picture (up to
   10 MiB), crops it square (drag the square or a corner, or the arrows and
-  + / −) and removes it; it is kept as a 256 px WebP without the file's
+  + / −) and removes it (after asking "Remove your avatar?"); it is kept as a 256 px WebP without the file's
   metadata and shows, always round and with no square frame around it, in
   Settings → Account, the account menu and on Members (`PUT`/`DELETE /api/auth/avatar`, migration
   `0035_user_avatars`). Workspaces keep their rounded square. Members
@@ -886,7 +889,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   where the avatar would be, under the Pending group's title (UI kit 2.14.0).
 - **Workspace pictures.** Settings → Workspace → General has a Picture row:
   a workspace's owners and editors upload one (cropped square, re-encoded,
-  metadata gone), change or remove it; a viewer sees it and why they can't
+  metadata gone), change or remove it (Remove asks first); a viewer sees it and why they can't
   change it. It stands in place of the initials on the account block, in its
   menu and in the Settings switcher, for every member (`PUT`/`DELETE
   /api/workspaces/{id}/avatar`, `avatar` on each workspace of `/auth/me` and
@@ -906,7 +909,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   selection bar's "Select all 312" read as part of their line again: no frame or fill at rest, a fill under the pointer and while the
   menu is open. Actions in a row or a card keep the quiet frame (UI kit
   2.24.0).
-- **Date and time preferences.** Settings → Account → Preferences picks the
+- **Date and time preferences.** Preferences, a page of its own in the
+  sidebar (`/preferences`; `/settings/preferences` opens it; Settings keeps
+  the account, the workspace, the tokens and the notifications), picks the
   date format (Auto, `24 Oct 2026`, `24.10.2026`, `2026-10-24`), the clock
   (Auto, 24h, 12h), the first day of the week (Auto, Mon, Sun, Sat; the date
   pickers start there) and the time zone (Auto is the browser's). They are
@@ -956,9 +961,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   removed or demoted. A new account's own workspace is named after it
   ("misaka's workspace"); one made before keeps its name.
 - **API tokens** are created without the account's password (an account
-  that signs in through OIDC has none); the new token's quick start is a
-  request that works as shown, `curl -H "X-API-Token: …"
-  <origin>/api/tokens/whoami`. The list's Expires column says how far off
+  that signs in through OIDC has none); the new token is shown once, with
+  Copy and the warning to keep it, and no quick start (`GET
+  /api/tokens/whoami` answers a token alone, see API). The list's Expires column says how far off
   each expiry is ("in 5 days", a warning within a week; "expired"; "never"),
   a chip by the name on a phone. A token's details say when it expires and
   when it was last used as the date and time (no zone: dates are in the
@@ -1057,6 +1062,14 @@ in `X-API-Token` and reach one workspace. `GET /tokens/whoami` answers a
 token alone with its account (`username`), `via`, `token_name`,
 `token_expires_at` and `workspace_id`; `POST /tokens` takes no
 `currentPassword` (one sent is ignored).
+
+- Maintenance digest: `PUT /account/maintenance-digest` takes `enabled` and
+  `send_at` only; a body that still sends `time_zone` is refused (422).
+  `GET` (and the `PUT`'s answer) still carries `time_zone`, now read-only:
+  the account's Preferences zone (`PATCH /auth/preferences`), the zone the
+  notices come on. Migration `0047_digest_zone_preferences` drops the
+  digest's own zone without carrying it over: an account that had set one
+  there sets it in Preferences.
 
 - Search: `GET /search?q=&limit=&providers=` answers the "/" dialog with one
   group each for things, places, lists and classes, then `gone` (backend kit
