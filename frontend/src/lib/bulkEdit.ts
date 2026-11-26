@@ -105,7 +105,7 @@ export function editOf(form: BulkEditForm): BulkEdit {
     if (one.mode === 'clear') clear.push(column)
     if (one.mode !== 'set' || !one.value.trim()) continue
     if (column === 'quantity') {
-      // Only a whole number, 1 or more: anything else is not sent (see quantityProblem).
+      // Only a whole number from 1 to 1,000,000: anything else is not sent (see quantityProblem).
       if (!quantityProblem(one.value)) set.quantity = Number(one.value.trim())
       continue
     }
@@ -128,11 +128,15 @@ export function editOf(form: BulkEditForm): BulkEdit {
   return edit
 }
 
-/** Why a quantity typed cannot be set (a whole number, 1 or more), or null. */
+/** The most a Thing's quantity may be (the server's `QUANTITY_MAX`). */
+const QUANTITY_MAX = 1_000_000
+
+/** Why a quantity typed cannot be set (a whole number from 1 to 1,000,000), or null. */
 export function quantityProblem(value: string): string | null {
   const typed = value.trim()
   if (!typed) return null
-  return /^[0-9]+$/.test(typed) && Number(typed) >= 1 ? null : 'A whole number, 1 or more'
+  const ok = /^[0-9]+$/.test(typed) && Number(typed) >= 1 && Number(typed) <= QUANTITY_MAX
+  return ok ? null : 'A whole number from 1 to 1,000,000'
 }
 
 /** What holds the form back from Preview: a value it cannot send, or null. */

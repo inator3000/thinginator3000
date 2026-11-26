@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import {
   Button,
   CardHeader,
@@ -104,6 +104,8 @@ watch(
 const edit = computed(() => editOf(form.value))
 const nothing = computed(() => isEmptyEdit(edit.value))
 const problem = computed(() => formProblem(form.value))
+// The quantity's reason, said under its box and read with it.
+const quantityProblemId = `${useId()}-quantity-problem`
 const shared = computed(() => new Map((summary.value?.fields ?? []).map((one) => [one.key, one])))
 const label = (key: string) => shared.value.get(key)?.label ?? key
 const STATUS_OPTIONS = (Object.keys(STATUS_LABELS) as ThingStatus[]).map((value) => ({
@@ -302,10 +304,22 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
                   :aria-label="label(column)"
                   :type="COLUMN_INPUT[column] === 'url' ? 'url' : 'text'"
                   :inputmode="COLUMN_INPUT[column] === 'number' ? 'numeric' : undefined"
+                  :aria-invalid="
+                    column === 'quantity' && quantityProblem(form.columns[column].value)
+                      ? 'true'
+                      : undefined
+                  "
+                  :aria-describedby="
+                    column === 'quantity' && quantityProblem(form.columns[column].value)
+                      ? quantityProblemId
+                      : undefined
+                  "
                 />
                 <span
                   v-if="column === 'quantity' && quantityProblem(form.columns[column].value)"
+                  :id="quantityProblemId"
                   class="t-meta t-bulk-edit__problem"
+                  role="alert"
                   >{{
                     quantityProblem(form.columns[column].value)
                   }}</span
@@ -509,7 +523,7 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
   display: block;
 }
 .t-bulk-edit__problem {
-  color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
+  color: var(--color-danger);
 }
 .t-bulk-edit__change-label {
   color: var(--color-text-muted);
