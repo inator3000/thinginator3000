@@ -55,7 +55,7 @@ export const DEFAULT_COLUMNS: readonly string[] = ['name', 'class', 'place', 'st
 /** At most this many columns, and class fields a list asks values of (the server's own limit). */
 export const MAX_COLUMNS = 40
 /** At most this many columns are pinned after Name, held at the table's left edge (the server's own limit). */
-export const MAX_PINS = 2
+const MAX_PINS = 2
 /** A hand-picked list's `#` column: its own order, and the table's sort by it. */
 export const ORDER_COLUMN = '__order'
 const FIELD_PATH = /^[\p{L}\p{N}_-]{1,200}\.[\p{L}\p{N}_-]{1,200}$/u
