@@ -129,8 +129,8 @@ async def test_a_pin_the_columns_lack_is_not_kept(api_database, storage) -> None
     # Pins sent alone are checked against the columns the list has.
     pinned = await alice.ok("PATCH", f"/api/lists/{shown['id']}", {"pins": ["maker", "status"]})
     assert pinned["pins"] == ["status"]
-    # A list with no columns of its own shows the page's: its pins stay as sent.
-    bare = await alice.ok("POST", "/api/lists", {"name": "Bare", "pins": ["status"]})
+    # A list with no columns of its own shows the default ones: only pins among them stay.
+    bare = await alice.ok("POST", "/api/lists", {"name": "Bare", "pins": ["server.ram", "status"]})
     assert (bare["columns"], bare["pins"]) == ([], ["status"])
 
     # An archive's list keeps only the pins among its columns.
