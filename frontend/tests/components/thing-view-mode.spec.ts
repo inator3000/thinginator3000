@@ -354,16 +354,20 @@ describe('the Thing page in view mode', () => {
       },
       LAMP,
     )
-    const classControls = () =>
-      [...document.body.querySelectorAll<HTMLElement>('button, a, [role="menuitem"]')]
+    const classControls = (selector: string) =>
+      [...document.body.querySelectorAll<HTMLElement>(selector)]
         .filter(visible)
         .map((node) => node.getAttribute('aria-label') || node.textContent?.trim() || '')
         .filter((name) => /\b(add|hide|remove)\b.*\bclass\b/i.test(name))
-    expect(classControls()).toEqual([])
+    const onPage = () => classControls('button:not([role="menuitem"]), a:not([role="menuitem"])')
+    const inMenu = () => classControls('[role="menuitem"]')
+    expect(onPage()).toEqual([])
+    expect(inMenu()).toEqual(['Add class'])
     modeSwitch().click()
     await flushPromises()
-    // Parts & slots' + and the ⋮'s row.
-    expect(new Set(classControls())).toEqual(new Set(['Add class']))
+    // Parts & slots' +, and the ⋮'s row as before.
+    expect(onPage()).toEqual(['Add class'])
+    expect(inMenu()).toEqual(['Add class'])
   })
 
   it("says in a class block's header what required value is missing, never how many are recorded", async () => {

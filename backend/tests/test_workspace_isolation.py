@@ -530,13 +530,10 @@ def _class_body(name: str, ids: dict[str, str]) -> dict:
         "name": name,
         "fields": [
             {"name": "Bay", "type": "item", "accepts_class_ids": [ids["accepts_class_id"]]},
-            # Following, or copying the values of, another workspace's field.
-            {
-                "name": "Copy",
-                "type": "text",
-                "follows": {"field_id": ids["field_id"]},
-                "copy_values_from": {"field_id": ids["field_id"]},
-            },
+            # Following another workspace's field. Values are copied only from a
+            # field of the class itself (test_field_defaults_follow: another
+            # workspace's is no such field).
+            {"name": "Copy", "type": "text", "follows": {"field_id": ids["field_id"]}},
         ],
     }
 

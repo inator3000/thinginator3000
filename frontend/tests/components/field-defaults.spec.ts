@@ -197,6 +197,85 @@ describe('Duplicate field', () => {
   })
 })
 
+describe('Copy values from, on a saved field', () => {
+  function card(fields: FieldDraft[]) {
+    const list = ref<FieldDraft[]>(fields)
+    const host = defineComponent({
+      render: () =>
+        h(ClassFieldsCard, {
+          fields: list.value,
+          'onUpdate:fields': (value: FieldDraft[]) => (list.value = value),
+          empty: 'No fields',
+          errors: {},
+          className: 'Gadget',
+        }),
+    })
+    wrapper = mount(host, { attachTo: document.body })
+    return list
+  }
+  const saved = () => [
+    { ...emptyField('number'), id: 'f-price', name: 'Price' },
+    { ...emptyField('number'), id: 'f-current', name: 'Current price' },
+    { ...emptyField('text'), id: 'f-shop', name: 'Shop' },
+    { ...emptyField('number'), name: 'Not saved yet' },
+  ]
+  const sent = (list: { value: FieldDraft[] }) =>
+    classPayload({ name: 'Gadget', description: '', fields: list.value }).fields[1]
+  async function pick(select: HTMLSelectElement, text: string) {
+    select.value = [...select.options].find((option) => option.text === text)?.value ?? ''
+    select.dispatchEvent(new Event('change'))
+    await flushPromises()
+  }
+  const followToggle = () =>
+    [...document.body.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((input) =>
+      input.closest('label, .ik-toggle-field')?.textContent?.includes('Follow Price'),
+    )
+
+  it('offers the saved fields of its class and type, and copies once on Save', async () => {
+    const list = card(saved())
+    const from = control<HTMLSelectElement>('Current price copy values from')
+    // Its own type and class, saved; not itself, not a text, not one not saved yet.
+    expect(
+      [...from.options].map((option) => option.text).filter((text) => text !== 'Nothing'),
+    ).toEqual(['Price'])
+    // A text field has no other text field to copy from; a new field copies only as a duplicate.
+    expect(document.body.querySelector('[aria-label="Shop copy values from"]')).toBeNull()
+    expect(document.body.querySelector('[aria-label="Not saved yet copy values from"]')).toBeNull()
+
+    await pick(from, 'Price')
+    expect(sent(list)).toMatchObject({
+      id: 'f-current',
+      follows: null,
+      copy_values_from: { field_id: 'f-price', column: null },
+    })
+
+    // And follows it, if asked.
+    await click(followToggle())
+    expect(sent(list)).toMatchObject({
+      follows: { field_id: 'f-price', column: null },
+      copy_values_from: { field_id: 'f-price', column: null },
+    })
+    await click(followToggle())
+    expect(sent(list)).toMatchObject({ follows: null })
+
+    // Nothing picked: nothing copied.
+    await pick(from, 'Nothing')
+    expect(sent(list)).not.toHaveProperty('copy_values_from')
+    expect(sent(list)).toMatchObject({ follows: null })
+  })
+
+  it('offers no following of a field that follows another, nor for one others follow', async () => {
+    const fields = saved()
+    fields[0] = {
+      ...fields[0]!,
+      follows: { field_id: null, column: 'price', name: 'Purchase → Price' },
+    }
+    card(fields)
+    await pick(control<HTMLSelectElement>('Current price copy values from'), 'Price')
+    expect(followToggle()).toBeUndefined()
+  })
+})
+
 describe('the history', () => {
   const change = { class: { id: 'c-box', name: 'Box' }, field: 'Height', from: null, to: '10' }
 

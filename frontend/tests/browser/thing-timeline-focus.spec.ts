@@ -116,15 +116,21 @@ it('hides the bin again once focus leaves the row by mouse', async () => {
 
 it('is the bin all over, nothing over its middle: the pointer and a click there are its', async () => {
   await mountTimeline()
+  // In a card's inset, as on the page: the bin's frame stands 6px past the list's edge.
+  document.querySelector<HTMLElement>('.t-timeline')!.parentElement!.style.padding = '0 24px'
   await userEvent.hover(rows()[0])
   await settle()
   expect(shown(bin(0))).toBe(true)
   const button = bin(0).querySelector<HTMLElement>('button')!
   const box = button.getBoundingClientRect()
+  // Its middle, and in from each side of the round button.
+  const [midX, midY] = [box.left + box.width / 2, box.top + box.height / 2]
   const points = [
-    [box.left + box.width / 2, box.top + box.height / 2],
-    [box.left + 3, box.top + 3],
-    [box.right - 3, box.bottom - 3],
+    [midX, midY],
+    [box.left + 5, midY],
+    [box.right - 5, midY],
+    [midX, box.top + 5],
+    [midX, box.bottom - 5],
   ] as const
   for (const [x, y] of points) {
     const hit = document.elementFromPoint(x, y)
