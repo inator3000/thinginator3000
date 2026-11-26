@@ -302,13 +302,31 @@ describe('Settings on a desktop', () => {
     const meta = [...dialog.querySelectorAll('.ik-settings-list-detail__meta span')].map((one) =>
       one.textContent?.trim(),
     )
-    // The date and time, then the hint: "expires 2026-12-24 16:30 EET (in 29 days)".
+    // The date and time, then the hint, and no zone after the time: every
+    // date is in the reader's one zone ("expires 2026-12-24 16:30 (in 29 days)").
     expect(meta.find((text) => text?.startsWith('expires'))).toMatch(
-      /^expires .*\d:\d\d.* \(in 29 days\)$/,
+      /^expires .*\d:\d\d(\s?[AP]M)? \(in 29 days\)$/,
     )
     expect(meta.find((text) => text?.startsWith('last used'))).toMatch(
-      /^last used .*\d:\d\d.* \(2 hours ago\)$/,
+      /^last used .*\d:\d\d(\s?[AP]M)? \(2 hours ago\)$/,
     )
+    // The table says how far off the expiry is, and only that.
+    const heads = [...dialog.querySelectorAll('.ik-settings-list-table th')].map((th) =>
+      th.textContent?.replace(/[↑↓]/g, '').trim(),
+    )
+    expect(heads).toEqual(['Name', 'ID', 'Last used', 'Expires', 'Workspace', 'Actions'])
+    expect(dialog.querySelector('.ik-settings-list-table__expires')?.textContent?.trim()).toBe(
+      'in 29 days',
+    )
+    // No list scrolls sideways at the dialog's width.
+    const scroller = dialog.querySelector<HTMLElement>('.ik-settings-list__scroll')
+    expect(scroller && scroller.scrollWidth <= scroller.clientWidth + 1).toBe(true)
+
+    // On a phone: a chip by the name.
+    await page.viewport(390, 844)
+    await settle()
+    const chip = settings()?.querySelector('.ik-settings-list-table__name .ik-chip')
+    expect(chip?.textContent?.trim()).toBe('in 29 days')
   })
 })
 
