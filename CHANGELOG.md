@@ -159,7 +159,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   the left, on a phone as on a desktop; the edge beside the held columns
   shows once it is scrolled, and a fade on the right says more columns are
   there. The table is its own scroll box, at most a screen tall, so its
-  header stays in sight as the rows scroll under it. Columns pins up to two
+  header stays in sight as the rows scroll under it (UI kit 2.22.0).
+  Columns pins up to two
   more columns (a pin toggle on each, a 44px target on a touch screen):
   pinned ones are listed first there, after Name, and stay at the left
   with Name as the table scrolls; on a phone where they do not fit, Name
