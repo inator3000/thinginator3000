@@ -1,0 +1,227 @@
+// The label templates' dialog in Chromium with the kit's styles, over a fake
+// API: the built-in templates and the workspace's own listed; New template's
+// text drawn beside it as it prints (the print's own renderer, its dots one
+// canvas pixel each) with the line under it saying it fits, or the line of
+// the first problem as it is typed, or of the server's refusal on Save; a
+// template saved joins the list; Duplicate of a built-in one is its YAML for
+// the size in use; each size's default is chosen here; a viewer changes
+// nothing.
+import '@inator/ui-kit/style/core.css'
+import '@inator/ui-kit/v2.css'
+import '../../src/styles/tailwind.css'
+import { ApiError } from '@inator/ui-kit/api'
+import { CodeEditor } from '@inator/ui-kit/code-editor'
+import { clearToasts, Select } from '@inator/ui-kit/v2'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { page } from 'vitest/browser'
+import { defineComponent, h, ref } from 'vue'
+
+const api = vi.hoisted(() => ({
+  labelTemplates: vi.fn(),
+  createLabelTemplate: vi.fn(),
+  updateLabelTemplate: vi.fn(),
+  deleteLabelTemplate: vi.fn(),
+  setLabelTemplateDefault: vi.fn(),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import { workspaceStore } from '../../src/api/client'
+import LabelTemplatesDialog from '../../src/components/LabelTemplatesDialog.vue'
+
+const SHELF = {
+  id: '019f0000-0000-7000-8000-000000000001',
+  name: 'Shelf label',
+  size: '12x40',
+  definition: {
+    name: 'Shelf label',
+    size: '12x40',
+    items: [{ qrcode: { x: 0, y: 0, size: 12 } }, { text: '{name}', x: 13, y: 1, font: 9 }],
+  },
+  created_at: '2026-11-26T19:00:00Z',
+  updated_at: '2026-11-26T19:00:00Z',
+}
+let wrapper: VueWrapper | undefined
+let workspace = 10
+
+async function openDialog({ canEdit = true, width = 1440 } = {}) {
+  await page.viewport(width, 900)
+  // A workspace of its own for each test: the templates are read anew.
+  workspace++
+  workspaceStore.sync({
+    workspaces: [{ id: String(workspace), name: 'Home', kind: 'personal', role: 'owner' }],
+    default_workspace_id: String(workspace),
+  } as never)
+  api.labelTemplates.mockResolvedValue({ items: [SHELF], defaults: {} })
+  const Host = defineComponent(() => {
+    const show = ref(true)
+    return () =>
+      h(LabelTemplatesDialog, {
+        show: show.value,
+        'onUpdate:show': (value: boolean) => (show.value = value),
+        canEdit,
+        size: { across: 12, along: 40 },
+      })
+  })
+  wrapper = mount(Host, { global: { plugins: [createPinia()] }, attachTo: document.body })
+  await vi.waitFor(() => expect(text('.t-templates')).toContain('Shelf label'))
+}
+
+const text = (selector: string) => document.querySelector(selector)?.textContent ?? ''
+const status = () => text('[data-testid="template-status"]').replace(/\s+/g, ' ').trim()
+const buttons = (label: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('button')].filter(
+    (one) => one.textContent?.trim() === label,
+  )
+const button = (label: string) => buttons(label)[0]
+
+/** What the editor holds, as typing it would leave it. */
+async function type(yaml: string) {
+  await vi.waitFor(() => expect(wrapper!.findComponent(CodeEditor).exists()).toBe(true))
+  const editor = wrapper!.findComponent(CodeEditor)
+  editor.vm.$emit('update:modelValue', yaml)
+  await flushPromises()
+}
+/** What the editor holds, once it has loaded. */
+async function editorText() {
+  await vi.waitFor(() => expect(wrapper!.findComponent(CodeEditor).exists()).toBe(true))
+  return wrapper!.findComponent(CodeEditor).props('modelValue') as string
+}
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  workspaceStore.clear()
+  localStorage.clear()
+  clearToasts()
+  document.body.innerHTML = ''
+  vi.clearAllMocks()
+})
+
+describe('the label templates', () => {
+  it('lists the built-in ones and the workspace’s own', async () => {
+    await openDialog()
+    const rows = [...document.querySelectorAll('.t-templates__copy strong')].map(
+      (one) => one.textContent,
+    )
+    expect(rows).toEqual([
+      'QR + code',
+      'QR + name + code',
+      'QR + name + place',
+      'Big code',
+      'Name only',
+      'Shelf label',
+    ])
+  })
+
+  it('draws a new template as it prints and says it fits, then where it does not', async () => {
+    await openDialog()
+    button('New template')!.click()
+    await vi.waitFor(() => expect(status()).toBe('fits · 12 × 40 mm'))
+    const canvas = document.querySelector<HTMLCanvasElement>('.t-template-edit__preview canvas')!
+    expect([canvas.width, canvas.height]).toEqual([472, 142])
+    expect(button('Save')!.disabled).toBe(false)
+
+    await type((await editorText()).replace('x: 13\n    y: 8', 'x: 41\n    y: 8'))
+    expect(status()).toBe('Line 11: x 41 mm is outside a 40 mm label')
+    expect(button('Save')!.disabled).toBe(true)
+
+    await type((await editorText()).replace('size: 12}', 'size: 4}').replace('x: 41', 'x: 13'))
+    expect(status()).toMatch(
+      /^Line 4: a QR code this small does not scan: give it \d+(\.5)? mm or more$/,
+    )
+
+    await type((await editorText()).replace('size: 4}', 'size: 12}'))
+    expect(status()).toBe('fits · 12 × 40 mm')
+  })
+
+  it('shows the server’s refusal at its line, and a saved template in the list', async () => {
+    await openDialog()
+    button('New template')!.click()
+    await vi.waitFor(() => expect(status()).toBe('fits · 12 × 40 mm'))
+    api.createLabelTemplate.mockRejectedValueOnce(
+      new ApiError(
+        new Response(null, { status: 422 }),
+        'No',
+        {
+          detail: [
+            {
+              type: 'value_error',
+              loc: ['body', 'definition', 'items', 2, 'text'],
+              msg: 'unknown field {shelf}',
+            },
+          ],
+        },
+        'POST',
+      ),
+    )
+    button('Save')!.click()
+    await vi.waitFor(() => expect(status()).toBe('Line 10: unknown field {shelf}'))
+
+    api.createLabelTemplate.mockImplementationOnce(async (definition: { name: string }) => ({
+      ...SHELF,
+      id: '019f0000-0000-7000-8000-000000000002',
+      name: 'Box label',
+      definition: { ...definition, name: 'Box label' },
+    }))
+    await type((await editorText()).replace('name: Shelf label', 'name: Box label'))
+    expect(status()).toBe('fits · 12 × 40 mm')
+    button('Save')!.click()
+    await vi.waitFor(() => expect(text('.t-templates')).toContain('Box label'))
+    expect(api.createLabelTemplate.mock.lastCall![0]).toMatchObject({
+      name: 'Box label',
+      size: '12x40',
+    })
+  })
+
+  it('duplicates a built-in one as its YAML for the size in use', async () => {
+    await openDialog()
+    buttons('Duplicate')[3]!.click()
+    await vi.waitFor(() => expect(status()).toBe('fits · 12 × 40 mm'))
+    const yaml = await editorText()
+    expect(yaml).toContain('name: Big code copy')
+    expect(yaml).toContain('size: 12x40')
+    expect(yaml).toContain("text: '{code}'")
+  })
+
+  it('sets a size’s default', async () => {
+    await openDialog()
+    api.setLabelTemplateDefault.mockResolvedValue({
+      items: [SHELF],
+      defaults: { '12x40': SHELF.id },
+    })
+    const select = wrapper!
+      .findAllComponents(Select)
+      .find((one) => one.vm.$attrs['aria-label'] === 'Default template for 12 × 40 mm')!
+    select.vm.$emit('update:modelValue', SHELF.id)
+    await flushPromises()
+    expect(api.setLabelTemplateDefault).toHaveBeenCalledWith('12x40', SHELF.id)
+  })
+
+  it('lets a viewer look and change nothing', async () => {
+    await openDialog({ canEdit: false })
+    expect(button('New template')).toBeUndefined()
+    expect(buttons('Duplicate')).toEqual([])
+    expect(buttons('Delete')).toEqual([])
+    buttons('View')[5]!.click()
+    await vi.waitFor(() => expect(status()).toBe('fits · 12 × 40 mm'))
+    expect(button('Save')).toBeUndefined()
+  })
+
+  it('keeps a 390 phone’s dialog its width, the label under the text', async () => {
+    await openDialog({ width: 390 })
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
+    button('New template')!.click()
+    await vi.waitFor(() => expect(status()).toBe('fits · 12 × 40 mm'))
+    const canvas = document
+      .querySelector('.t-template-edit__preview canvas')!
+      .getBoundingClientRect()
+    const editor = document.querySelector('.t-template-edit__editor')!.getBoundingClientRect()
+    expect(canvas.top).toBeGreaterThanOrEqual(editor.bottom)
+    expect(canvas.right).toBeLessThanOrEqual(390)
+  })
+})

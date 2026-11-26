@@ -709,7 +709,7 @@ describe('a workspace’s General page', () => {
     expect(row('In this workspace').textContent).not.toContain('Import')
   })
 
-  it('frames its settings under their own headings: the workspace’s, Warranties, Search, New things, Contents, then the danger zone', async () => {
+  it('frames its settings under their own headings: the workspace’s, Warranties, Search, New things, Labels, Contents, then the danger zone', async () => {
     await open(detail())
     const groups = [...document.body.querySelectorAll('.ik-settings-group')].map((group) => ({
       title: group.querySelector('.ik-settings-group__title')?.textContent?.trim(),
@@ -725,6 +725,7 @@ describe('a workspace’s General page', () => {
       },
       { title: 'Search', rows: ['Default search'] },
       { title: 'New things', rows: ['Default classes'] },
+      { title: 'Labels', rows: ['Label templates'] },
       { title: 'Contents', rows: ['In this workspace'] },
       { title: expect.any(String), rows: ['Leave workspace', 'Delete workspace'] },
     ])

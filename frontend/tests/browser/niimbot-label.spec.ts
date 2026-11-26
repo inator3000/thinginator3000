@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest'
 import {
   type Bitmap,
   bitmapPixels,
+  D11_H,
   forPrintDirection,
   LabelTooSmallError,
   NIIMBOT_LABEL_SIZES,
@@ -99,12 +100,19 @@ describe('a Niimbot label', () => {
     expect(Array.from(other.data).join('')).not.toBe(Array.from(withCode.data).join(''))
   })
 
-  it('writes the name too when there is room, and the code still reads', () => {
+  it('writes the name too with "QR + name + code", and the code still reads', () => {
     const size = { across: 12, along: 40 }
-    const bare = renderLabel({ url: URL_SHORT, code: '000-244', name: '' }, size).bitmap
+    const bare = renderLabel(
+      { url: URL_SHORT, code: '000-244', name: '' },
+      size,
+      D11_H,
+      'qr-name-code',
+    ).bitmap
     const named = renderLabel(
       { url: URL_SHORT, code: '000-244', name: 'A cordless drill with a very long name indeed' },
       size,
+      D11_H,
+      'qr-name-code',
     ).bitmap
     expect(dark(named, 160, named.width)).toBeGreaterThan(dark(bare, 160, bare.width))
     expect(decode(named)).toBe(URL_SHORT)

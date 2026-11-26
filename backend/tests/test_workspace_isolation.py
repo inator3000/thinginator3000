@@ -226,6 +226,7 @@ NO_ID_ROUTES = {
         "test_builtin_fields compares another workspace's field id with a never-existing one"
     ),
     "POST /api/dashboards/import": "adds a page from a file: no id in the body",
+    "POST /api/label-templates": "adds a label template to the header's workspace: no id",
     "POST /api/dashboards/import-pages": (
         "imports a file by a plan of page indexes: a page's id in the file is not read, and "
         "replace finds its page by name among the member's own workspace's"
@@ -385,6 +386,7 @@ async def _seed(
             "title": f"{label} card",
         },
     )
+    template = await _send(client, "POST", "/api/label-templates", {"definition": _template(label)})
     # A public link on the list, so its share routes answer the owner.
     await _send(client, "PUT", f"/api/lists/{view['id']}/share")
     me = await _send(client, "GET", "/api/auth/me")
@@ -419,8 +421,19 @@ async def _seed(
         "static_list_id": picked["id"],
         "card_id": card["id"],
         "dashboard_id": home["id"],
+        "template_id": template["id"],
         "reservation_id": await _reserved(database, client, picked["id"]),
         "notification_id": await _notice(database, me["id"], workspace["id"], label),
+    }
+
+
+def _template(label: str) -> dict:
+    """A label template's definition, named for its workspace."""
+
+    return {
+        "name": f"{label} template",
+        "size": "12x40",
+        "items": [{"qrcode": {"x": 0, "y": 0, "size": 12}}, {"text": "{name}", "x": 13, "y": 1}],
     }
 
 
@@ -489,6 +502,7 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
         "POST /api/things.csv": ids(ids="thing_id"),
         # The page opened last, by its id.
         "PUT /api/dashboards/last": ids(id="dashboard_id"),
+        "PUT /api/label-template-defaults": ids(template="template_id"),
         # An item field accepts Things of these classes; a text field follows a field.
         "POST /api/classes": ids(accepts_class_id="class_id", field_id="text_field_id"),
         # A static list's reservations: B's list with B's visitor's, A's with A's.
@@ -678,6 +692,15 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         client_a, "POST", f"/api/dashboards/{own['dashboard_id']}/charts", {}
                     )
                     return {"card_id": chart["id"]}
+                # Deleting a label template takes it away: a fresh one of A's.
+                if route == "DELETE /api/label-templates/{template_id}":
+                    fresh = await _send(
+                        client_a,
+                        "POST",
+                        "/api/label-templates",
+                        {"definition": _template(f"probe {uuid4().hex[:6]}")},
+                    )
+                    return {"template_id": fresh["id"]}
                 if route == "DELETE /api/workspaces/{workspace_id}":
                     doomed = await _send(
                         client_a, "POST", "/api/workspaces", {"name": "probe doomed"}
@@ -739,6 +762,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "place_id": foreign["parent_id"],
                     "card_id": foreign["card_id"],
                     "dashboard_id": foreign["dashboard_id"],
+                    "template_id": foreign["template_id"],
                     "reservation_id": foreign["reservation_id"],
                     "notification_id": foreign["notification_id"],
                 },
@@ -764,6 +788,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "place_id": own["parent_id"],
                     "card_id": own["card_id"],
                     "dashboard_id": own["dashboard_id"],
+                    "template_id": own["template_id"],
                     "reservation_id": own["reservation_id"],
                     "notification_id": own["notification_id"],
                 },
@@ -800,6 +825,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "bob view",
                     "bob-query",
                     "bob card",
+                    "bob template",
                     "bob notice",
                 ],
                 excluded={
@@ -980,6 +1006,11 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "POST /api/things:export": lambda ids: {"ids": [ids["ids"]]},
                     "POST /api/things.csv": lambda ids: {"ids": [ids["ids"]]},
                     "PUT /api/dashboards/last": lambda ids: {"id": ids["id"]},
+                    "PUT /api/label-templates/{template_id}": {"definition": _template("probe")},
+                    "PUT /api/label-template-defaults": lambda ids: {
+                        "size": "12x40",
+                        "template": ids["template"],
+                    },
                     # A card's search names a list by its name, not its id: no id in the body.
                     "POST /api/dashboards/{dashboard_id}/cards": {
                         "kind": "query",

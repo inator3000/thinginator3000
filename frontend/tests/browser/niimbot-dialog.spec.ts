@@ -16,7 +16,11 @@ import { page } from 'vitest/browser'
 import { h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
-const api = vi.hoisted(() => ({ getThing: vi.fn(), listThings: vi.fn() }))
+const api = vi.hoisted(() => ({
+  getThing: vi.fn(),
+  listThings: vi.fn(),
+  labelTemplates: vi.fn(async () => ({ items: [], defaults: {} })),
+}))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
   return { ...real, api: { ...real.api, ...api } }
