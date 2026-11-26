@@ -96,6 +96,40 @@ const KEYS: Record<Kind, readonly string[]> = {
   line: ['x1', 'y1', 'x2', 'y2', 'width'],
   rect: ['x', 'y', 'w', 'h', 'width', 'fill'],
 }
+/**
+ * A definition with its keys in the order one writes them: name, size, items,
+ * and each item's kind first, then its keys as listed above. The server hands
+ * a definition back in its database's order (PostgreSQL's jsonb: shortest key
+ * first), which would show a text item as `- x: 13` with its text at the end.
+ */
+export function inWrittenOrder(definition: unknown): unknown {
+  if (!isPlainObject(definition)) return definition
+  const top = ordered(definition, ['name', 'size', 'items'])
+  if (Array.isArray(top.items)) top.items = top.items.map(itemInWrittenOrder)
+  return top
+}
+
+function itemInWrittenOrder(item: unknown): unknown {
+  if (!isPlainObject(item)) return item
+  const kind = KINDS.find((one) => one in item)
+  if (!kind) return item
+  const own = item[kind]
+  const out = ordered(item, [kind, ...KEYS[kind]])
+  if (isPlainObject(own)) out[kind] = ordered(own, KEYS[kind])
+  return out
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function ordered(value: Record<string, unknown>, first: readonly string[]) {
+  const out: Record<string, unknown> = {}
+  for (const key of first) if (key in value) out[key] = value[key]
+  for (const [key, one] of Object.entries(value)) if (!(key in out)) out[key] = one
+  return out
+}
+
 const REQUIRED: Record<Kind, readonly string[]> = {
   qrcode: ['x', 'y', 'size'],
   text: ['x', 'y'],

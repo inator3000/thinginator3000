@@ -43,7 +43,7 @@ import {
   useLabelTemplates,
 } from '../lib/niimbot/templateStore'
 import { firstProblem, lineOf, pastThePrinter, readTemplateText } from '../lib/niimbot/templateText'
-import { type LabelMm, sizeKey, templateDefinition } from '../lib/niimbot/templates'
+import { inWrittenOrder, type LabelMm, sizeKey, templateDefinition } from '../lib/niimbot/templates'
 import { useNiimbotSettings } from '../lib/niimbot/settings'
 import { thingCodeUrl } from '../lib/thingCodes'
 import LabelTemplatePreview from './LabelTemplatePreview.vue'
@@ -218,7 +218,8 @@ function freeName(base: string) {
   }
 }
 
-const yamlOf = (definition: unknown) => codec.value?.stringifyData(definition, 'yaml') ?? ''
+const yamlOf = (definition: unknown) =>
+  codec.value?.stringifyData(inWrittenOrder(definition), 'yaml') ?? ''
 
 function duplicateBuiltin(id: BuiltinId) {
   const spec = builtinTemplate(id, size.value, printable.value)
