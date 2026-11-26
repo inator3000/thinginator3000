@@ -7,6 +7,7 @@ import {
   DataTable,
   type DataTableSort,
   ToneChip,
+  type ListKeysOptions,
   useListKeys,
 } from '@inator/ui-kit/v2'
 import type { ThingListItem } from '../api/contracts'
@@ -63,6 +64,12 @@ const props = withDefaults(
      * `ORDER_COLUMN`), as Name's sorts by name.
      */
     order?: ReadonlyMap<string, number>
+    /**
+     * The page's part of the rows' keys (`useListKeys`): the Things page's
+     * `page` (its search, the Thing worked on last), Enter's `open`, and
+     * the selection's Space and Shift+arrows. Read once, as the table is made.
+     */
+    keys?: Partial<ListKeysOptions>
   }>(),
   { columnPicker: true, thenBy: () => [], sorted: () => [], pickable: false },
 )
@@ -107,9 +114,10 @@ const attrsOf = (thing: ThingListItem, index: number) => ({
 // The keys over the rows: their name (a link, or the pick box while
 // selecting) one Tab stop, ↑/↓, Home/End; Enter opens, Space picks.
 useListKeys(useTemplateRef<HTMLElement>('root'), {
+  selecting: () => !!props.picked,
+  ...props.keys,
   items: '.t-table__name, .t-table__pick input',
   keyOf: (item, index) => item.closest<HTMLElement>('tr')?.dataset.key ?? String(index),
-  selecting: () => !!props.picked,
 })
 // A shift-click picks a run; it does not select the text of the rows between.
 function noTextRun(event: MouseEvent) {

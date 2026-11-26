@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, ref, useSlots, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { ActionMenu, type ActionMenuOption, Icon, ToneChip } from '@inator/ui-kit/v2'
+import {
+  ActionMenu,
+  type ActionMenuOption,
+  Icon,
+  type ListKeysOptions,
+  ToneChip,
+  useListKeys,
+} from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import type { PlaceNode, ThingListItem, ThingRef, ThingStatus } from '../api/contracts'
 import { contentsOrder, foldedChain, listForest, type TreeNode, treeForest } from '../lib/thingTree'
@@ -54,6 +61,12 @@ const props = withDefaults(
     rowAttrs?: (thing: ThingListItem, index: number) => Record<string, unknown>
     /** How wide every row's end is: as wide as the widest `actions` it holds. */
     endWidth?: string
+    /**
+     * The page's part of the rows' keys (`useListKeys`): the Things page's
+     * `page` (its search, the Thing worked on last) and the selection's Space
+     * and Shift+arrows on the matches. Read once, as the tree is made.
+     */
+    keys?: Partial<ListKeysOptions>
   }>(),
   {
     picked: undefined,
@@ -69,6 +82,7 @@ const props = withDefaults(
     flag: () => '',
     rowAttrs: undefined,
     endWidth: undefined,
+    keys: undefined,
   },
 )
 defineSlots<{ actions?: (props: { thing: ThingListItem; index: number }) => unknown }>()
@@ -504,54 +518,38 @@ function activate(row: TreeRow, event: MouseEvent | KeyboardEvent) {
   void router.push(`/things/${id}`)
 }
 
-// The keys of a tree (APG): Up and Down walk the rows shown, Right opens or
-// goes in, Left closes or goes up, Home and End; Enter opens the Thing (or
-// picks a match while selecting); Space picks a match, or opens a node.
-const focusKey = ref('')
+// The keys of a tree (APG), the kit's over every list (`useListKeys`,
+// `layout: 'tree'`): one row in the Tab order, Up and Down walk the rows
+// shown, Right opens or goes in, Left closes or goes up, Home and End, Page
+// Up and Down; from anywhere on the Things page too (`keys.page`). Here:
+// Enter opens the Thing (or picks a match while selecting); Space picks a
+// match (the page's `keys.toggle`, entering selection), or opens a node; *
+// opens a row's siblings.
 const list = ref<HTMLElement>()
+const rowKeys = useListKeys(list, {
+  selecting: () => selecting.value,
+  ...props.keys,
+  items: '.t-tree__row',
+  layout: 'tree',
+  expand: (item, open) => {
+    const row = rows.value.find((one) => one.key === item.dataset.key)
+    if (row?.kind === 'node' && row.expandable) setOpen(row, open)
+  },
+})
 watch(
   rows,
   (now) => {
-    if (!now.some((row) => row.key === focusKey.value)) focusKey.value = now[0]?.key ?? ''
     drawn = now.flatMap((row) => (row.kind === 'node' ? [{ chain: row.fold, open: row.open }] : []))
   },
   { immediate: true },
 )
 async function focusRow(key: string) {
-  focusKey.value = key
   await nextTick()
-  list.value?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)?.focus()
+  rowKeys.focus(key)
 }
 function onKey(event: KeyboardEvent, row: TreeRow) {
   const all = rows.value
-  const at = all.findIndex((one) => one.key === row.key)
-  const go = (index: number) => {
-    const next = all[Math.max(0, Math.min(all.length - 1, index))]
-    if (next) void focusRow(next.key)
-  }
   switch (event.key) {
-    case 'ArrowDown':
-      go(at + 1)
-      break
-    case 'ArrowUp':
-      go(at - 1)
-      break
-    case 'Home':
-      go(0)
-      break
-    case 'End':
-      go(all.length - 1)
-      break
-    case 'ArrowRight':
-      if (row.kind !== 'node' || !row.expandable) return
-      if (!row.open) setOpen(row, true)
-      else go(at + 1)
-      break
-    case 'ArrowLeft':
-      if (row.kind === 'node' && row.open) setOpen(row, false)
-      else if (row.parent) void focusRow(row.parent)
-      else return
-      break
     case '*':
       // The row's siblings, each opened, their contents loading together.
       for (const one of all) {
@@ -564,6 +562,9 @@ function onKey(event: KeyboardEvent, row: TreeRow) {
       activate(row, event)
       break
     case ' ':
+      // A match the page picks: the list's keys (`keys.toggle`) do.
+      if (row.kind === 'node' && row.node.match && row.item && props.pickable && props.keys?.toggle)
+        return
       if (row.kind === 'node' && row.node.match && row.item && selecting.value) {
         emit('press', event, row.item)
       } else if (row.kind === 'node' && row.expandable) setOpen(row, !row.open)
@@ -637,7 +638,6 @@ function onMenu(row: NodeRow, key: string | number) {
           ? !!picked?.has(row.node.id)
           : undefined
       "
-      :tabindex="row.key === focusKey ? 0 : -1"
       :aria-label="row.kind === 'node' ? rowLabel(row) : undefined"
       class="t-tree__row"
       :class="[
@@ -649,7 +649,6 @@ function onMenu(row: NodeRow, key: string | number) {
       :style="{ '--level': row.level }"
       @click="activate(row, $event)"
       @keydown="onKey($event, row)"
-      @focus="focusKey = row.key"
       @pointerdown="onPointerDown($event, row)"
       @pointerup="emit('release')"
       @pointerleave="emit('release')"

@@ -33,6 +33,7 @@ import {
   PageHeader,
   PageShell,
   Select,
+  type ListKeysOptions,
   type SelectOption,
   useCursorPager,
   useListKeys,
@@ -780,7 +781,7 @@ const sel = useRowSelection(found, found, () => canEdit, {
   matchAll: true,
   search: () => `${sentQuery.value}\n${place.value}`,
 })
-const { selecting, toggleSelecting, onRow, onRowKey, press, unpress } = useSelectionMode(
+const { selecting, toggleSelecting, onRow, onRowKey, press, unpress, listKeys } = useSelectionMode(
   sel,
   phone,
   (thing) => void router.push(`/things/${thing.id}`),
@@ -795,12 +796,32 @@ const treeOn = computed(() => view.value === 'tree')
 // match. In the address, so a link (the old /places) opens it so.
 const allPlaces = computed(() => firstQueryValue(route.query.places) === 'all')
 const thingTree = useTemplateRef<InstanceType<typeof ThingTree>>('thingTree')
-// The keys over the tiles as the grid lays them out: one in the Tab order,
-// the arrows by its columns, Home/End, Enter opens, Space picks while selecting.
+// The keys over the list, the same on the cards, the table and the tree
+// (the kit's `useListKeys`): from anywhere on the page outside a field, the
+// first arrow puts the focus on the Thing worked on last if it is in view
+// (Back from its page comes back to it), else on the first in view; ↓ from
+// the search goes into the list, ↑ from its first Thing and Esc come back,
+// "/" goes to the search. Enter opens a Thing; an owner's or an editor's
+// Space picks it (entering selection) and Shift with an arrow picks the run.
+const queryField = useTemplateRef('queryField')
+const thingOf = (item: HTMLElement) => {
+  const key = item.closest<HTMLElement>('[data-key]')?.dataset.key
+  return found.value.find((one) => one.id === key)
+}
+const listKeyOptions: Partial<ListKeysOptions> = {
+  page: { search: queryField, remember: 'things' },
+  open: (item) => {
+    const thing = thingOf(item)
+    if (thing) void router.push(`/things/${thing.id}`)
+  },
+  ...listKeys(thingOf),
+  pickable: canEdit,
+}
+// The tiles as the grid lays them out: one in the Tab order, the arrows by its columns.
 useListKeys(useTemplateRef<HTMLElement>('tilesGrid'), {
+  ...listKeyOptions,
   items: '.t-tile',
   layout: 'grid',
-  selecting,
 })
 const openAllLabel = computed(() => (thingTree.value?.allOpen ? 'Close all' : 'Open all'))
 function toggleAllPlaces() {
@@ -1183,6 +1204,7 @@ onMounted(() => {
           >
             <template #search>
               <ThingQueryInput
+                ref="queryField"
                 v-model="query"
                 :vocabulary="vocabulary"
                 :problem="problem"
@@ -1472,6 +1494,7 @@ onMounted(() => {
           :picked="selecting ? sel.picked.value : undefined"
           :column-picker="false"
           :pickable="canEdit"
+          :keys="listKeyOptions"
           @sort="sortTo($event.key, $event.direction)"
           @press="onRow"
           @hold="(event, thing) => press(thing, event)"
@@ -1488,6 +1511,7 @@ onMounted(() => {
           :can-add="canEdit"
           :picked="selecting ? sel.picked.value : undefined"
           :pickable="canEdit"
+          :keys="listKeyOptions"
           :figure="figure"
           :sorted="line"
           :appended="appended"
