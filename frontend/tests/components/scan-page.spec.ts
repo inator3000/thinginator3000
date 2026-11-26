@@ -965,6 +965,9 @@ describe('Scan several', () => {
       await rescan(`${origin}/a/000-041?workspace=7`)
       await vi.waitFor(() => expect(tones).toHaveLength(2))
       expect(tones[1]).not.toBe(tones[0])
+      // Its buzz is another too (a double one).
+      expect(buzzes).toHaveLength(2)
+      expect(buzzes[1]).not.toEqual(buzzes[0])
       expect(took()).toBe('“Box 41” is in the selection already')
       expect(lit()).toEqual(['Box 41'])
       expect(picked()).toEqual(['Box 41'])
@@ -997,6 +1000,38 @@ describe('Scan several', () => {
       expect(buzzes).toHaveLength(1)
     })
 
+    // A browser plays a page's sound only once a person has acted on it, and
+    // only from inside that act (Safari): audio made or resumed later stays
+    // silent. A finger's tap is an act as it lifts (pointerup), not as it
+    // lands. Here, a fresh audio that only starts within a tap.
+    it('after one tap on the page the first scan is heard', async () => {
+      let tapping = false
+      class ShyAudio extends FakeAudio {
+        override state = tapping ? 'running' : 'suspended'
+        override resume = async () => {
+          if (tapping) this.state = 'running'
+        }
+        override createOscillator() {
+          const node = super.createOscillator()
+          const start = node.start
+          node.start = () => (this.state === 'running' ? start() : 0)
+          return node
+        }
+      }
+      vi.stubGlobal('AudioContext', ShyAudio)
+      await open()
+      several()
+      await flushPromises()
+      tapping = true
+      document.body.dispatchEvent(
+        new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }),
+      )
+      tapping = false
+      inView = ['000041']
+      await vi.waitFor(() => expect(picked()).toEqual(['Box 41']))
+      await vi.waitFor(() => expect(tones).toHaveLength(1))
+    })
+
     it('a code that finds no Thing neither beeps nor buzzes', async () => {
       api.thingByAsset.mockImplementation(async () => {
         throw new ApiError(new Response(null, { status: 404 }), 'Thing not found', {}, 'GET')
@@ -1012,7 +1047,7 @@ describe('Scan several', () => {
     })
   })
 
-  it('a row opens its Thing in its workspace; Remove takes it out and stays', async () => {
+  it('a row opens its Thing; Remove takes it out and stays', async () => {
     const router = await open()
     several()
     await typeAndFind('41')
@@ -1029,7 +1064,7 @@ describe('Scan several', () => {
     )!
     row.click()
     await flushPromises()
-    expect(where(router)).toBe(`/things/${boxes('41').id}?workspace=7`)
+    expect(where(router)).toBe(`/things/${boxes('41').id}`)
   })
 
   it('each row shows its Thing’s cover, small; one without a cover a placeholder', async () => {
