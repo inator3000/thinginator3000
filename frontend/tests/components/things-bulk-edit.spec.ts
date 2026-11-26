@@ -7,6 +7,7 @@
 // would do, Thing by Thing (was → will be), and names those it cannot be
 // applied to; Apply sends the same edit, and the toast's Undo puts them all
 // back.
+import { ApiError } from '@inator/ui-kit/api'
 import { ConfirmHost, clearToasts, Toaster, toasts as toastQueue } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -384,5 +385,83 @@ describe('Edit N things', () => {
       edit: { status: 'owned' },
     })
     expect(toasts()).toContain('Edited 7 things')
+  })
+
+  it('when Apply finds another count now, nothing changed: it says so and previews the things found now', async () => {
+    api.listThings.mockResolvedValue(page(9))
+    await open()
+    click(button('Select'))
+    await flushPromises()
+    click(button('Select all 9', bar() ?? document))
+    await flushPromises()
+    click(button('Edit', bar() ?? document))
+    await settle()
+    let found = 9
+    api.bulkEditThings.mockImplementation(async (body: { dry_run?: boolean; count?: number }) => {
+      if (!body.dry_run && body.count !== found)
+        throw new ApiError(
+          new Response(null, { status: 409 }),
+          'Conflict',
+          {
+            detail: {
+              code: 'thing.bulk_count_changed',
+              message: `The search finds ${found} things now, not ${body.count}`,
+              params: { count: found },
+            },
+          },
+          'POST',
+        )
+      return answer({
+        count: found,
+        changing: found,
+        unchanged: 0,
+        rows: PREVIEW_ROWS,
+        edit_id: body.dry_run ? null : 'e3',
+      })
+    })
+    click(button('Set Status', dialog() ?? document))
+    await flushPromises()
+    click(button('Preview', dialog() ?? document))
+    await settle()
+    found = 10 // a Thing added meanwhile
+    const sent = api.bulkEditThings.mock.calls.length
+    click(button('Apply to 9', dialog() ?? document))
+    await settle()
+    // Refused, nothing changed: the dialog says so, asks the preview again
+    // and offers to apply to the 10 found now.
+    expect(dialog()).toBeTruthy()
+    expect(dialog()?.textContent).toContain('finds 10 things now, not 9')
+    expect(
+      api.bulkEditThings.mock.calls.slice(sent).map(([body]) => body.dry_run ?? false),
+    ).toEqual([false, true])
+    expect(dialog()?.textContent).toContain('10 things')
+    expect(toasts()).not.toContain('Edited 10 things')
+    click(button('Apply to 10', dialog() ?? document))
+    await settle()
+    expect(api.bulkEditThings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ count: 10, edit: { status: 'owned' } }),
+    )
+    expect(toasts()).toContain('Edited 10 things')
+  })
+
+  it('takes a quantity only as a whole number, 1 or more: anything else holds Preview and says why', async () => {
+    await editing('amp', 'cable')
+    click(button('Set Quantity', dialog() ?? document))
+    await flushPromises()
+    const preview = () => button('Preview', dialog() ?? document)
+    for (const typed of ['two', '1.5', '0', '-3']) {
+      type(inputOf('Quantity'), typed)
+      await flushPromises()
+      expect(preview()?.disabled, typed).toBe(true)
+      expect(fieldRow('Quantity')?.textContent, typed).toContain('A whole number, 1 or more')
+    }
+    type(inputOf('Quantity'), ' 3 ')
+    await flushPromises()
+    expect(fieldRow('Quantity')?.textContent).not.toContain('A whole number')
+    click(preview())
+    await settle()
+    expect(api.bulkEditThings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ edit: { set: { quantity: 3 } }, dry_run: true }),
+    )
   })
 })
