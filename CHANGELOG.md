@@ -917,6 +917,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   before moves to the account on its next sign-in, once. Things' own dates
   (added, bought, warranty, imports, History) follow them; Auto writes them
   as the browser's language does, where they were always `3 Feb 2026`.
+  A day of this year written without its year, as on a Recently added
+  badge or an invite's expiry in Settings → Invites, is `20.11` in the
+  dotted format, with no dot after the month (UI kit 2.27.1).
 - **Settings → Admin** (admins only): every account with when it joined and
   was last seen, drawn as Members (All / Admins / Disabled, a Role column,
   each account's picture; on a phone the role and "joined" under the name),
