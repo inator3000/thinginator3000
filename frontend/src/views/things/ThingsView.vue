@@ -1379,11 +1379,13 @@ onMounted(() => {
             :options="shownOptions"
             @update:model-value="pickColumns"
           />
-          <!-- The tree's map: the matches' places, or all of them. -->
+          <!-- The tree's map: the matches' places, or all of them. Ghosts, as the
+               switcher at the line's start: triggers in a head, not a row's
+               actions (quiet's frame is for those). -->
           <Button
             v-if="treeOn"
             size="small"
-            variant="quiet"
+            variant="ghost"
             class="t-all-places"
             :icon-only="phone"
             :aria-pressed="allPlaces"
@@ -1398,7 +1400,7 @@ onMounted(() => {
           <Button
             v-if="treeOn && thingTree?.canOpenAll"
             size="small"
-            variant="quiet"
+            variant="ghost"
             class="t-open-all"
             :icon-only="phone"
             :aria-label="phone ? openAllLabel : undefined"

@@ -868,8 +868,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   other icon-only actions stay unframed (UI kit 2.17.0).
 - **Triggers in a heading or a bar have no frame.** The saved-search
   switcher over the Things list ("Custom search ▾", All things, a list's
-  name) and the selection bar's "Select all 312" read as part of their line
-  again: no frame or fill at rest, a fill under the pointer and while the
+  name), the tree view's All places and Open all beside it, and the
+  selection bar's "Select all 312" read as part of their line again: no frame or fill at rest, a fill under the pointer and while the
   menu is open. Actions in a row or a card keep the quiet frame (UI kit
   2.24.0).
 - **Date and time preferences.** Settings → Account → Preferences picks the
