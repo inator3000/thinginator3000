@@ -177,10 +177,10 @@ describe('where the bin stands', () => {
   const bin = (row: Element | undefined) => row?.querySelector('[aria-label="Delete entry"]')
   const time = (row: Element | undefined) => row?.querySelector('.t-timeline__when')
 
-  it("with a mouse, shares the time's place at the end of each row", async () => {
+  it('with a mouse, sits after the time at the end of each row', async () => {
     await openHistory(false, statuses)
     for (const row of rows()) {
-      // Both in the one cell at the row's end; hover or focus swaps them.
+      // Both at the row's end, the bin last; hover or focus shows it.
       expect(end(row)?.contains(time(row) ?? null)).toBe(true)
       expect(end(row)?.contains(bin(row) ?? null)).toBe(true)
     }

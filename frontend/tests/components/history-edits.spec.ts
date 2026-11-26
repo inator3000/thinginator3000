@@ -152,9 +152,8 @@ describe('History rows', () => {
       entry('moved', { from: null, to: { id: 'p', name: 'Гараж' } }),
       entry('status_changed', { from: 'owned', to: 'gone', note: 'Віддав братові' }),
       entry('maintenance_added', { maintenance: { title: 'Descale' }, done_on: '2026-10-01' }),
-      entry('class_applied', { class: { id: 'c', name: 'Coffee machine' } }),
-      entry('class_removed', { class: { id: 'c', name: 'Coffee machine' } }),
       entry('duplicated', { from: { id: 'x', name: 'Lamp' } }),
+      entry('child_deleted', { child: { id: 'y', name: 'Bulb' } }),
       entry('imported', {}),
     ]
     const events = [
@@ -170,6 +169,39 @@ describe('History rows', () => {
 
     expect(rows.map((row) => row.id)).toEqual(kept.map((event) => event.id))
     expect(hiddenEdits).toBe(3)
+  })
+
+  it('counts what classes a thing is in as edits, all but a class deleted from the workspace', () => {
+    const coffee = { id: 'c', name: 'Coffee machine' }
+    const classEdits = [
+      entry('class_applied', { class: coffee }),
+      entry('class_removed', { class: coffee, dropped_values: 2 }),
+      entry('builtin_added', { name: 'Purchase', reason: 'values_set' }),
+      entry('builtin_removed', { name: 'Warranty', dropped_values: 1 }),
+      entry('class_fields_removed', { class: coffee, dropped_values: ['Grinder'] }),
+    ]
+    // The class itself was deleted, for every thing in the workspace: not
+    // something done to this thing, so it stays in view.
+    const classDeleted = entry('class_removed', { class: coffee, reason: 'class_deleted' })
+    const created = entry('created', {})
+    const events = [...classEdits, classDeleted, created]
+
+    const viewing = historyRows(events, false)
+    expect(viewing.rows.map((row) => row.id)).toEqual([classDeleted.id, created.id])
+    expect(viewing.rows[0]?.meta).toBe('the class was deleted')
+    expect(viewing.hiddenEdits).toBe(5)
+
+    const editing = historyRows(events, true)
+    expect(editing.rows.map((row) => row.title)).toEqual([
+      'Is now a Coffee machine',
+      'No longer a Coffee machine',
+      'Added Purchase',
+      'Removed Warranty',
+      'Coffee machine fields removed',
+      'No longer a Coffee machine',
+      'Added',
+    ])
+    expect(editing.hiddenEdits).toBe(0)
   })
 
   it("counts a photo's and a document's entries as edits", () => {

@@ -271,11 +271,11 @@ describe('the page menu', () => {
         ['owned', 'wanted', 'gone'].filter((other) => other !== status).map((s) => `status:${s}`),
       )
     }
-    // An editor in view mode: Add class waits for edit mode, as the page's
-    // other class actions do.
+    // An editor, in view mode or edit mode: Add class is there either way.
     expect(keys(thingMenu(thing(), true))).toEqual([
       'move',
       'inside',
+      'class',
       'duplicate',
       'list',
       'status',
@@ -285,12 +285,10 @@ describe('the page menu', () => {
       'qr',
       'delete',
     ])
-    expect(keys(thingMenu(thing(), true, true))).toContain('class')
   })
 
   it('offers a viewer only what changes nothing: the QR code and its label', () => {
     expect(keys(thingMenu(thing(), false))).toEqual(['qr'])
-    expect(keys(thingMenu(thing(), false, true))).toEqual(['qr'])
   })
 
   it('offers labels for everything inside a Thing only while something is inside it', () => {

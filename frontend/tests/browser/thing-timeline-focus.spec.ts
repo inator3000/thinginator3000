@@ -1,5 +1,6 @@
-// History with a mouse: an entry's bin waits behind its time until the
-// pointer is over the row. Reached with the keyboard, the row keyboard focus
+// History with a mouse: an entry's bin has its own place after its time and
+// shows when the pointer is over the row; nothing lies over it, so the
+// pointer anywhere on it is the button's and a click there asks to delete. Reached with the keyboard, the row keyboard focus
 // is in shows its bin: on the entry's own toggle the bin comes up as the next
 // stop, and on the bin itself it is ringed by the kit's focus ring. Tab goes
 // through a row (its toggle, then its bin) before the next row. A row the
@@ -63,7 +64,7 @@ it('shows the bin that keyboard focus lands on, ringed, and no other', async () 
   await settle()
   // Focus in the row: its bin is in sight, the next stop after the toggle.
   expect(shown(bin(0))).toBe(true)
-  expect(shown(time(0))).toBe(false)
+  expect(shown(time(0))).toBe(true)
   expect([1, 2].map((row) => shown(bin(row)))).toEqual([false, false])
 
   await userEvent.tab()
@@ -72,7 +73,7 @@ it('shows the bin that keyboard focus lands on, ringed, and no other', async () 
   expect(bin(0).contains(focused)).toBe(true)
   await settle()
   expect(shown(bin(0))).toBe(true)
-  expect(shown(time(0))).toBe(false)
+  expect(shown(time(0))).toBe(true)
   // The kit's focus ring, drawn round the bin now in sight.
   const ring = getComputedStyle(focused)
   expect(ring.outlineStyle).toBe('solid')
@@ -111,4 +112,30 @@ it('hides the bin again once focus leaves the row by mouse', async () => {
   await settle()
   expect(shown(bin(0))).toBe(false)
   expect(shown(time(0))).toBe(true)
+})
+
+it('is the bin all over, nothing over its middle: the pointer and a click there are its', async () => {
+  await mountTimeline()
+  await userEvent.hover(rows()[0])
+  await settle()
+  expect(shown(bin(0))).toBe(true)
+  const button = bin(0).querySelector<HTMLElement>('button')!
+  const box = button.getBoundingClientRect()
+  const points = [
+    [box.left + box.width / 2, box.top + box.height / 2],
+    [box.left + 3, box.top + 3],
+    [box.right - 3, box.bottom - 3],
+  ] as const
+  for (const [x, y] of points) {
+    const hit = document.elementFromPoint(x, y)
+    expect(hit && button.contains(hit), `${x},${y}: ${hit?.className}`).toBe(true)
+    expect(getComputedStyle(hit!).cursor).toBe('pointer')
+  }
+  // A click lands on what is at the bin's centre.
+  const centre = document.elementFromPoint(points[0][0], points[0][1]) as HTMLElement
+  centre.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+  expect(wrapper!.emitted('delete')).toEqual([['e1']])
+  // The time stays in sight beside the bin, never under it.
+  expect(shown(time(0))).toBe(true)
+  expect(time(0).getBoundingClientRect().right).toBeLessThanOrEqual(box.left + 0.5)
 })

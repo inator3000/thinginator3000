@@ -1,5 +1,5 @@
 // A Thing's page by who looks at it. An owner or an editor gets the Edit mode
-// switch, Move, Edit and the ⋮; Add class there waits for edit mode. A viewer
+// switch, Move, Edit and the ⋮; Add class is in the ⋮ in either mode. A viewer
 // reads the page: no switch, no Move, no Edit, no ⋮, no ⋮ on a document or
 // a maintenance entry, and edit mode left on elsewhere does not open the
 // cards to them. A Thing in a slot says which one among its chips; "not a
@@ -87,12 +87,12 @@ const readOnly = (status: number) =>
   )
 
 describe('the header of an editor', () => {
-  it('has the switch, Move, Edit and the ⋮; Add class there only in edit mode', async () => {
+  it('has the switch, Move, Edit and the ⋮, with Add class in it in either mode', async () => {
     await open()
     expect(byLabel('Edit mode')).not.toBeNull()
     expect(byLabel('Move to')).not.toBeNull()
     expect(byLabel('Edit')).not.toBeNull()
-    expect(await menuRows()).not.toContain('Add class')
+    expect(await menuRows()).toContain('Add class')
     wrapper?.unmount()
     document.body.innerHTML = ''
 

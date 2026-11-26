@@ -344,7 +344,7 @@ describe('the Thing page in view mode', () => {
     expect(light().textContent).toContain('Pick an existing thing')
   })
 
-  it('offers no class to add or take off in view mode; Add class is edit mode’s', async () => {
+  it('shows no class control on the page in view mode (Add class is in the ⋮); edit mode adds its own', async () => {
     await open(
       {
         [LAMP]: thing({

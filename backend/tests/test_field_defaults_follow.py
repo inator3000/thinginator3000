@@ -570,3 +570,171 @@ async def test_a_built_in_blocks_field_the_save_deletes_is_no_source(api_databas
 async def _builtin_details(alice) -> dict:
     items = (await alice.ok("GET", "/api/classes/builtin"))["items"]
     return next(item for item in items if item["key"] == "details")
+
+
+async def _gadget(alice) -> tuple[dict, dict, dict]:
+    """A Gadget class with Price and Current price, and its two fields."""
+
+    gadget = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Gadget",
+            "fields": [
+                {"name": "Price", "type": "number"},
+                {"name": "Current price", "type": "number"},
+                {"name": "Shop", "type": "text"},
+            ],
+        },
+    )
+    price, current = gadget["fields"][0], gadget["fields"][1]
+    return gadget, price, current
+
+
+async def _priced(alice, gadget: dict, name: str, price: str | None, current: str | None) -> dict:
+    values = [
+        {"field_id": field["id"], "value": value}
+        for field, value in zip(gadget["fields"][:2], (price, current), strict=True)
+        if value is not None
+    ]
+    return await alice.thing(name, class_ids=[gadget["id"]], field_values=values)
+
+
+async def _prices(alice, thing: dict) -> tuple:
+    got = await alice.ok("GET", f"/api/things/{thing['id']}")
+    return (_value(got, "Gadget", "Price"), _value(got, "Gadget", "Current price"))
+
+
+async def test_an_existing_field_copies_values_only_into_the_things_that_leave_it_empty(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    gadget, price, current = await _gadget(alice)
+    empty = await _priced(alice, gadget, "Empty", "100", None)
+    own = await _priced(alice, gadget, "Own", "120", "110")
+    nothing = await _priced(alice, gadget, "Nothing", None, None)
+
+    saved = await alice.edit_class_ok(
+        f"/api/classes/{gadget['id']}",
+        {
+            "name": "Gadget",
+            "fields": [
+                _spec(price),
+                _spec(current, copy_values_from={"field_id": price["id"], "column": None}),
+                _spec(gadget["fields"][2]),
+            ],
+        },
+    )
+    # A copy, once: the field follows nothing.
+    assert saved["fields"][1]["follows"] is None
+
+    assert await _prices(alice, empty) == ("100", "100")
+    assert ("Current price", None, "100", "copied") in await _changes(alice, empty["id"])
+    # A value of its own stays, with nothing in its history.
+    assert await _prices(alice, own) == ("120", "110")
+    assert [c for c in await _changes(alice, own["id"]) if c[3] == "copied"] == []
+    assert await _prices(alice, nothing) == (None, None)
+
+    # Once: a later write of the source is not copied.
+    await alice.ok(
+        "PUT",
+        f"/api/things/{empty['id']}/fields",
+        {"values": [{"field_id": price["id"], "value": "105"}]},
+    )
+    assert await _prices(alice, empty) == ("105", "100")
+
+
+async def test_an_existing_field_follows_where_it_is_empty_or_holds_the_old_value(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    gadget, price, current = await _gadget(alice)
+    empty = await _priced(alice, gadget, "Empty", "100", None)
+    own = await _priced(alice, gadget, "Own", "120", "110")
+    same = await _priced(alice, gadget, "Same", "90", "90")
+    nothing = await _priced(alice, gadget, "Nothing", None, None)
+
+    source = {"field_id": price["id"], "column": None}
+    await alice.edit_class_ok(
+        f"/api/classes/{gadget['id']}",
+        {
+            "name": "Gadget",
+            "fields": [
+                _spec(price),
+                _spec(current, copy_values_from=source, follows=source),
+                _spec(gadget["fields"][2]),
+            ],
+        },
+    )
+    assert await _prices(alice, empty) == ("100", "100")
+
+    async def write(thing: dict, value: str) -> tuple:
+        await alice.ok(
+            "PUT",
+            f"/api/things/{thing['id']}/fields",
+            {"values": [{"field_id": price["id"], "value": value}]},
+        )
+        return await _prices(alice, thing)
+
+    # Copied (it held the old value), the same value, and empty: they follow.
+    assert await write(empty, "105") == ("105", "105")
+    assert await write(same, "95") == ("95", "95")
+    assert await write(nothing, "50") == ("50", "50")
+    # A value of its own is not overwritten, now or later.
+    assert await write(own, "125") == ("125", "110")
+    assert await write(own, "130") == ("130", "110")
+    # Changed by hand where it followed: from then on it is that Thing's own.
+    await alice.ok(
+        "PUT",
+        f"/api/things/{same['id']}/fields",
+        {"values": [{"field_id": current["id"], "value": "80"}]},
+    )
+    assert await write(same, "99") == ("99", "80")
+
+
+async def test_an_existing_field_takes_only_a_source_it_can(api_database) -> None:
+    """Of its type, of its own class, not itself, of its workspace, no loop."""
+
+    alice = await member(api_database, "alice")
+    gadget, price, current = await _gadget(alice)
+    shop = gadget["fields"][2]
+    box = await _box(alice)
+    path = f"/api/classes/{gadget['id']}"
+
+    async def refused(fields: list[dict], reason: str) -> None:
+        status, body, _ = await alice.edit_class(path, {"name": "Gadget", "fields": fields})
+        assert status == 422, body
+        assert body["detail"]["code"] == "class.field_source_invalid", body
+        assert body["detail"]["params"]["reason"].startswith(reason), body
+
+    def source(field: dict) -> dict:
+        return {"field_id": field["id"], "column": None}
+
+    await refused(
+        [_spec(price), _spec(current, copy_values_from=source(shop)), _spec(shop)], "another type"
+    )
+    await refused(
+        [_spec(price), _spec(current, copy_values_from=source(current)), _spec(shop)], "itself"
+    )
+    await refused(
+        [_spec(price), _spec(current, copy_values_from=source(box["fields"][0])), _spec(shop)],
+        "a field of another class",
+    )
+    # A loop: each follows the other.
+    await refused(
+        [
+            _spec(price, follows=source(current)),
+            _spec(current, follows=source(price)),
+            _spec(shop),
+        ],
+        "a field that follows another",
+    )
+    bob = await member(api_database, "bob")
+    _, bob_price, _ = await _gadget(bob)
+    await refused(
+        [_spec(price), _spec(current, copy_values_from=source(bob_price)), _spec(shop)],
+        "no such field",
+    )
+    # Nothing was stored.
+    unchanged = await alice.ok("GET", path)
+    assert [field.get("follows") for field in unchanged["fields"]] == [None, None, None]
