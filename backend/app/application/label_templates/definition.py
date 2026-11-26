@@ -16,7 +16,7 @@ where it is in what was given (``("definition", "items", 2, "x")``), worded
 for the person editing it: the editor shows each at its line.
 
 The browser checks the same rules as the text is typed
-(``frontend/src/lib/labels/templates.ts``); this check is what is kept.
+(``frontend/src/lib/niimbot/templates.ts``); this check is what is kept.
 """
 
 from __future__ import annotations
@@ -133,9 +133,11 @@ def field_problem(text: str) -> str | None:
 def _number(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    if not math.isfinite(value):
+    try:
+        number = float(value)
+    except OverflowError:  # an int past a float's range: no length on a label
         return None
-    return float(value)
+    return number if math.isfinite(number) else None
 
 
 class _Item:
@@ -326,6 +328,13 @@ _CHECKS = {"qrcode": _check_qrcode, "text": _check_text, "line": _check_line, "r
 class Checked:
     name: str
     size: LabelSize
+    items: list
+
+    @property
+    def definition(self) -> dict:
+        """What is kept: the name and size as read (no padding), the items as checked."""
+
+        return {"name": self.name, "size": self.size.key, "items": self.items}
 
 
 def check_definition(definition: object) -> tuple[Checked | None, list[Problem]]:
@@ -368,4 +377,4 @@ def check_definition(definition: object) -> tuple[Checked | None, list[Problem]]
             problems.extend(item.problems)
     if problems or name is None or size is None:
         return None, problems
-    return Checked(name.strip(), size), []
+    return Checked(name.strip(), size, items), []

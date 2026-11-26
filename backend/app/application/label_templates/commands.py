@@ -29,7 +29,7 @@ from app.ports.persistence import UnitOfWorkFactory
 from db.models import LabelTemplate, LabelTemplateDefault, Workspace, name_key
 
 MAX_TEMPLATES = 100
-# The print dialog's built-in templates (frontend/src/lib/labels/builtins.ts).
+# The print dialog's built-in templates (frontend/src/lib/niimbot/builtins.ts).
 BUILTINS = ("qr-code", "qr-name-code", "qr-name-place", "big-code", "name-only")
 BUILTIN = "builtin:"
 
@@ -124,6 +124,8 @@ async def create_template(
     checked = _checked(payload)
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        # One add at a time per workspace, so two at the limit do not both fit.
+        await db.execute(select(Workspace.id).where(Workspace.id == workspace_id).with_for_update())
         held = (
             await db.execute(select(func.count()).where(LabelTemplate.workspace_id == workspace_id))
         ).scalar_one()
@@ -134,7 +136,7 @@ async def create_template(
             workspace_id=workspace_id,
             name=checked.name,
             size=checked.size.key,
-            definition=payload.definition,
+            definition=checked.definition,
         )
         db.add(row)
         await _flush(db)
@@ -164,7 +166,7 @@ async def update_template(
                 delete(LabelTemplateDefault).where(LabelTemplateDefault.template_id == row.id)
             )
         row.size = checked.size.key
-        row.definition = payload.definition
+        row.definition = checked.definition
         await _flush(db)
         await db.refresh(row)
         result = _out(row)
