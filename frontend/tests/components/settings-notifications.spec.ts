@@ -111,7 +111,7 @@ describe('Settings → Notifications', () => {
     wrapper = null
   })
 
-  it('is listed right after Account and holds the events, the digest, its time and zone', async () => {
+  it('is listed right after Account and holds the events, the digest, its time and its zone line', async () => {
     ;({ wrapper } = await openSettings('/settings/notifications'))
     const entries = navEntries()
     expect(entries[entries.indexOf('Account') + 1]).toBe('Notifications')
@@ -119,7 +119,7 @@ describe('Settings → Notifications', () => {
     expect(text).toContain('Maintenance due')
     expect(text).toContain('Daily maintenance digest')
     expect(text).toContain("Time of the day's notices")
-    expect(text).toContain('Time zone')
+    expect(text).toContain('change in Preferences')
   })
 
   it('leaves Account with the profile and the sign-in, without asking for the digest', async () => {

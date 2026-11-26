@@ -28,7 +28,8 @@ import { GENERAL_ANCHORS } from '../../lib/settingsLinks'
 import WorkspaceMembers from './WorkspaceMembers.vue'
 
 // Settings as a dialog over the page, each page one flat URL (/settings/<key>)
-// in the kit's groups: Account (Account, Notifications, API tokens, Invites),
+// in the kit's groups: Account (Account, Notifications, API tokens, Invites;
+// the date and time preferences are a page of their own, /preferences),
 // Workspace for the workspace in use with its switcher (General, Members and,
 // for its owners, Member invites), Instance for an admin (Users, Registration).
 const auth = useAuthStore()
@@ -59,6 +60,7 @@ const sections = computed<SettingsDialogSection[]>(() => [
       ...(settingsSections.notifications.keywords ?? []),
       'digest',
       'maintenance',
+      // Its line names the notices' zone and links to Preferences, where it changes.
       'time zone',
       'ntfy',
     ],
@@ -139,7 +141,9 @@ function passwordChanged({ revokedApiTokens }: { revokedApiTokens: boolean }) {
 
 // ── API tokens: each acts in the workspace it was made in ──────────────
 // The kit's page says a failed load, create or revoke; its Create dialog asks
-// for the current password, which the backend wants for a new token.
+// for the current password, which the backend wants for a new token. A new
+// token's reveal is the token alone: no quick start (its `#docs` slot is
+// where a link to API docs goes once there are some).
 const tokens = useTokenManager({
   ...kit.tokens,
   errorMessage: (error, operation) =>
@@ -194,6 +198,7 @@ const inviteSettings = () => kit.inviteSettings()
         :sso="sso"
         :avatar="avatar"
         :avatar-url="auth.user?.avatar ?? null"
+        :preferences="false"
         @password-changed="passwordChanged"
         @avatar-changed="avatarChanged"
       />
@@ -202,6 +207,7 @@ const inviteSettings = () => kit.inviteSettings()
         v-else-if="section === 'tokens'"
         :manager="tokens"
         :base-url="origin"
+        :quick-start="false"
         column-label="Workspace"
       >
         <template #column="{ token }">{{ actsIn(token.workspace_id) }}</template>

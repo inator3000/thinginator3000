@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue'
+import { RouterLink } from 'vue-router'
 import {
   Button,
-  ComboBox,
   InlineNotice,
   Loading,
   NotificationPreferences,
@@ -18,12 +18,13 @@ import {
 } from '@inator/ui-kit/v2'
 import { api, transport } from '../../api/client'
 import type { MaintenanceDigest } from '../../api/contracts'
-import { digestTimes, timeZoneChoices } from '../../lib/maintenanceDigest'
+import { digestTimes } from '../../lib/maintenanceDigest'
 
 // Settings → Notifications: this device's Web Push, the account's choice of
 // channel per event (the kit's NotificationPreferences; the digest's Push box
 // is the old digest switch), its quiet hours, and when the day's maintenance
-// notices come, on which zone.
+// notices come. They come on the account's Preferences zone (the server says
+// which, `time_zone`); it changes in Preferences, linked from here.
 const toast = useToast()
 const digest = ref<MaintenanceDigest | null>(null)
 const failed = ref(false)
@@ -31,7 +32,7 @@ const saving = ref(false)
 const push = shallowRef<ReturnType<typeof usePushNotifications> | null>(null)
 
 const times = digestTimes()
-const zones = computed(() => timeZoneChoices(digest.value?.time_zone))
+const zone = computed(() => digest.value?.time_zone?.replaceAll('_', ' ') ?? '')
 const sendAt = computed(() => digest.value?.send_at.slice(0, 5) ?? '09:00')
 
 async function load() {
@@ -49,13 +50,12 @@ async function load() {
 }
 onMounted(load)
 
-async function save(change: Partial<Pick<MaintenanceDigest, 'enabled' | 'send_at' | 'time_zone'>>) {
+async function save(change: Partial<Pick<MaintenanceDigest, 'enabled' | 'send_at'>>) {
   const current = digest.value
   if (!current || saving.value) return
   const body = {
     enabled: change.enabled ?? current.enabled,
     send_at: change.send_at ?? sendAt.value,
-    time_zone: change.time_zone ?? current.time_zone,
   }
   saving.value = true
   try {
@@ -68,7 +68,7 @@ async function save(change: Partial<Pick<MaintenanceDigest, 'enabled' | 'send_at
 }
 
 // A choice saved in the preferences may be the digest's push: read the
-// switch again, so a later time or zone change does not write it back.
+// switch again, so a later time change does not write it back.
 async function refreshDigest() {
   try {
     digest.value = await api.maintenanceDigest()
@@ -79,11 +79,6 @@ async function refreshDigest() {
 
 function pickTime(value: string | null) {
   if (value && value !== sendAt.value) void save({ send_at: value })
-}
-
-function pickZone(value: string | string[] | null) {
-  if (typeof value === 'string' && value !== digest.value?.time_zone)
-    void save({ time_zone: value })
 }
 </script>
 
@@ -110,10 +105,14 @@ function pickZone(value: string | string[] | null) {
     <PushDeviceList v-if="push" :push="push" />
     <NotificationPreferences :api="transport" @saved="refreshDigest" />
     <SettingsGroup title="Maintenance">
-      <SettingsRow
-        label="Time of the day's notices"
-        description="Due and overdue entries, and the digest, come at this time on the zone below."
-      >
+      <SettingsRow label="Time of the day's notices">
+        <template #description>
+          Due and overdue entries, and the digest, come at this time.
+          <span class="notification-settings__zone">
+            Times in {{ zone }} ·
+            <RouterLink to="/preferences">change in Preferences</RouterLink>
+          </span>
+        </template>
         <Select
           :model-value="sendAt"
           :options="times"
@@ -122,15 +121,13 @@ function pickZone(value: string | string[] | null) {
           @update:model-value="pickTime"
         />
       </SettingsRow>
-      <SettingsRow label="Time zone">
-        <ComboBox
-          :model-value="digest.time_zone"
-          :options="zones"
-          :disabled="saving"
-          aria-label="Time zone"
-          @update:model-value="pickZone"
-        />
-      </SettingsRow>
     </SettingsGroup>
   </template>
 </template>
+
+<style scoped>
+/* The zone on a line of its own under the row's words. */
+.notification-settings__zone {
+  display: block;
+}
+</style>

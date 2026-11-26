@@ -270,7 +270,7 @@ describe('a workspace’s General page', () => {
   const removals = () => sent().filter((request) => request.method === 'DELETE')
 
   /** The kit's confirm question, answered; then it is gone. */
-  async function answerConfirm(label: 'Cancel' | 'Leave') {
+  async function answerConfirm(label: 'Cancel' | 'Leave' | 'Remove') {
     await vi.waitFor(() => dialog())
     button(label, dialog()).click()
     await vi.waitFor(() => expect(document.body.querySelector('dialog[open]')).toBeNull())
@@ -633,6 +633,12 @@ describe('a workspace’s General page', () => {
         expect(row('Picture').querySelector('.ik-avatar img')).toBeInstanceOf(HTMLImageElement),
       )
       button('Remove', row('Picture')).click()
+      // The kit asks first; nothing is sent until the answer.
+      await vi.waitFor(() =>
+        expect(dialog().textContent).toContain('Remove the workspace’s avatar?'),
+      )
+      expect(pictureRequests()).toEqual([])
+      await answerConfirm('Remove')
       await vi.waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Picture removed'))
       expect(pictureRequests().map((request) => request.method)).toEqual(['DELETE'])
     })
@@ -664,6 +670,7 @@ describe('a workspace’s General page', () => {
       await vi.waitFor(() => expect(row('Picture').textContent).toContain('Picture'))
       await vi.waitFor(() => expect(document.body.textContent).toContain('How Home is set up'))
       button('Remove', row('Picture')).click()
+      await answerConfirm('Remove')
       await vi.waitFor(() => expect(mocks.success).toHaveBeenCalledWith('Picture removed'))
       expect(
         sent()
