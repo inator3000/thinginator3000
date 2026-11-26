@@ -327,15 +327,35 @@ describe('Import, step 2: Review', () => {
     api.importDashboards.mockResolvedValue(listed([HOME, page('m2', 'Mine', 'shared'), MINE]))
     inDialog('Import 2 pages').click()
     await flushPromises()
+    // Garage, skipped, is not sent: not read at all.
     expect(api.importDashboards).toHaveBeenCalledWith({
-      definition: file,
+      definition: { pages: [file.pages[0], file.pages[2]] },
       pages: [
         { index: 0, mode: 'replace', scope: 'shared' },
-        { index: 1, mode: 'skip' },
-        { index: 2, mode: 'add', scope: 'shared' },
+        { index: 1, mode: 'add', scope: 'shared' },
       ],
     })
     expect(tabs()).toEqual(['Home', 'Mine', 'Mine'])
+  })
+
+  it('offers Replace to one page of the file per page there, the first', async () => {
+    await openImport([HOME, MINE])
+    const file = {
+      pages: [
+        { name: 'Mine', scope: 'personal', cards: [] },
+        { name: ' mine ', scope: 'personal', cards: [card('Books')] },
+      ],
+    }
+    await write(JSON.stringify(file))
+    await review('Review 2 pages')
+    expect(rows().map((row) => row.split(' · ')[0])).toEqual([
+      'Mine Replaces yours 0 cards',
+      'mine New page 1 card',
+    ])
+    expect(optionOf('What to do with  mine ', 'replace')?.disabled).toBe(true)
+    // The first one added instead: the second may replace Mine.
+    await choose('What to do with Mine', 'add')
+    expect(optionOf('What to do with  mine ', 'replace')?.disabled).toBe(false)
   })
 
   it('imports nothing while every page is skipped, and Back keeps the text', async () => {
@@ -369,6 +389,48 @@ describe('Import, step 2: Review', () => {
       definition: file,
       pages: [{ index: 0, mode: 'add', scope: 'personal' }],
     })
+  })
+
+  it('names a problem in a page sent after a skipped one by the file’s page and line', async () => {
+    await openImport([HOME])
+    const yaml = `pages:
+  - name: Old
+    scope: shared
+    cards: []
+  - name: Garage
+    scope: shared
+    colour: red
+    cards:
+${'      - kind: query\n        query: list:"Tools"\n        title: Tools\n'}`
+    await write(yaml)
+    await review('Review 2 pages')
+    await choose('What to do with Old', 'skip')
+    api.importDashboards.mockRejectedValue(
+      new ApiError(new Response(null, { status: 422 }), 'Unprocessable', {
+        detail: [
+          {
+            type: 'extra_forbidden',
+            loc: ['body', 'definition', 'pages', 0, 'colour'],
+            msg: 'Extra inputs are not permitted',
+          },
+          {
+            type: 'value_error',
+            loc: ['body', 'definition', 'pages', 0, 'cards', 0, 'query'],
+            msg: 'No list is named “Tools”',
+          },
+        ],
+      }),
+    )
+    inDialog('Import 1 page').click()
+    await flushPromises()
+    expect(api.importDashboards).toHaveBeenCalledWith(
+      expect.objectContaining({ pages: [{ index: 0, mode: 'add', scope: 'shared' }] }),
+    )
+    const shown = [...(dialog()?.querySelectorAll('[aria-label="Problems"] li') ?? [])].map(text)
+    expect(shown).toEqual([
+      'Line 7 · Page 2 “Garage”: Unknown field "colour"',
+      'Page 2 “Garage” · Card 1 “Tools” · query: No list is named “Tools”',
+    ])
   })
 
   it('names a problem the server finds at its line and page, and keeps the dialog', async () => {

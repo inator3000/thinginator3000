@@ -671,6 +671,35 @@ async def test_a_plan_takes_each_page_once_and_imports_one_at_least(api_database
     assert await alice.read(EDITABLE) == before
 
 
+async def test_a_skipped_page_is_still_read_as_a_page(api_database) -> None:
+    # Skip leaves a page's searches unchecked, not its shape: the file is
+    # still read whole (the dialog sends only the pages it imports).
+    alice = await member(api_database, "all-skip-shape")
+    await _pages(alice)
+    before = await alice.read(EDITABLE)
+    file = {
+        "pages": [
+            _page("Kept", "personal", [COUNT]),
+            _page("Odd", "personal", [{"kind": "query", "bogus": 1}]),
+        ]
+    }
+
+    status, reply, _ = await alice.call(
+        "POST",
+        IMPORT,
+        {
+            "definition": file,
+            "pages": [{"index": 0, "mode": "add"}, {"index": 1, "mode": "skip"}],
+        },
+    )
+
+    assert status == 422, reply
+    assert ["body", "definition", "pages", 1, "cards", 0, "query", "bogus"] in [
+        item["loc"] for item in reply["detail"]
+    ]
+    assert await alice.read(EDITABLE) == before
+
+
 async def test_a_failure_midway_through_the_plan_imports_nothing(api_database, monkeypatch) -> None:
     alice = await member(api_database, "all-midway")
     _home_id, mine = await _pages(alice)
