@@ -85,8 +85,13 @@ class ThingClasses:
 
 
 async def load(
-    db: AsyncSession, workspace_id: UUID, thing_ids: Iterable[UUID]
+    db: AsyncSession, workspace_id: UUID, thing_ids: Iterable[UUID], *, fresh: bool = False
 ) -> dict[UUID, ThingClasses]:
+    """The Things' classes, values and overrides. ``fresh`` reads them past
+    the session's identity map: a re-read under a lock must see what another
+    request changed since this session loaded them, not its own old copies."""
+
+    fresh_options = {"populate_existing": True} if fresh else {}
     ids = list(dict.fromkeys(thing_ids))
     result = {thing_id: ThingClasses() for thing_id in ids}
     if not ids:
@@ -102,7 +107,9 @@ async def load(
             )
         ).all()
     )
-    classes = await classes_by_id(db, workspace_id, {class_id for _thing, class_id in links})
+    classes = await classes_by_id(
+        db, workspace_id, {class_id for _thing, class_id in links}, fresh=fresh
+    )
     for thing_id, class_id in links:
         result[thing_id].classes.append(classes[class_id])
     rows = [row for row in (await builtin_rows(db, workspace_id)).values() if row.fields]
@@ -117,17 +124,19 @@ async def load(
         return result
     for value in (
         await db.execute(
-            select(ThingFieldValue).where(
-                ThingFieldValue.workspace_id == workspace_id, ThingFieldValue.thing_id.in_(ids)
-            )
+            select(ThingFieldValue)
+            .where(ThingFieldValue.workspace_id == workspace_id, ThingFieldValue.thing_id.in_(ids))
+            .execution_options(**fresh_options)
         )
     ).scalars():
         result[value.thing_id].values[value.field_id] = value
     for override in (
         await db.execute(
-            select(ThingSlotOverride).where(
+            select(ThingSlotOverride)
+            .where(
                 ThingSlotOverride.workspace_id == workspace_id, ThingSlotOverride.thing_id.in_(ids)
             )
+            .execution_options(**fresh_options)
         )
     ).scalars():
         result[override.thing_id].overrides[override.field_id] = override
@@ -176,7 +185,7 @@ async def hidden_columns(db: AsyncSession, workspace_id: UUID) -> list[str]:
 
 
 async def classes_by_id(
-    db: AsyncSession, workspace_id: UUID, class_ids: Iterable[UUID]
+    db: AsyncSession, workspace_id: UUID, class_ids: Iterable[UUID], *, fresh: bool = False
 ) -> dict[UUID, ThingClass]:
     ids = list(class_ids)
     if not ids:
@@ -186,6 +195,7 @@ async def classes_by_id(
             select(ThingClass)
             .options(selectinload(ThingClass.fields))
             .where(ThingClass.workspace_id == workspace_id, ThingClass.id.in_(ids))
+            .execution_options(**({"populate_existing": True} if fresh else {}))
         )
     ).scalars()
     return {cls.id: cls for cls in rows}

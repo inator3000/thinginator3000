@@ -193,16 +193,22 @@ async def _load(
     return _Loaded(
         rows=rows,
         tags=tags,
-        classes=await state.load(db, workspace_id, present),
+        classes=await state.load(db, workspace_id, present, fresh=lock),
         unfollowed=unfollowed,
         builtin=await state.builtin_rows(db, workspace_id),
     )
 
 
 async def _followers(
-    db: AsyncSession, workspace_id: UUID, columns: Iterable[str], field_ids: Iterable[UUID]
+    db: AsyncSession,
+    workspace_id: UUID,
+    columns: Iterable[str],
+    field_ids: Iterable[UUID],
+    *,
+    fresh: bool = False,
 ) -> list[ClassField]:
-    """The fields following any of ``columns`` or ``field_ids``."""
+    """The fields following any of ``columns`` or ``field_ids`` (``fresh``:
+    read past the session's identity map, as under the lock)."""
 
     columns, field_ids = list(columns), list(field_ids)
     conditions = []
@@ -215,7 +221,9 @@ async def _followers(
     return list(
         (
             await db.execute(
-                select(ClassField).where(ClassField.workspace_id == workspace_id, or_(*conditions))
+                select(ClassField)
+                .where(ClassField.workspace_id == workspace_id, or_(*conditions))
+                .execution_options(**({"populate_existing": True} if fresh else {}))
             )
         ).scalars()
     )
@@ -936,7 +944,7 @@ async def _planned(
     if "price" in columns:
         columns.add("currency")
     followers = await _followers(
-        db, workspace_id, columns, [entry.field_id for entry in edit.field_values]
+        db, workspace_id, columns, [entry.field_id for entry in edit.field_values], fresh=lock
     )
     currency = None
     if "price" in edit.set.model_fields_set and "currency" not in edit.set.model_fields_set:
