@@ -509,8 +509,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   rows; on a phone every field goes under its name. While a setting is on
   Auto, its hint says what Auto is in this browser: "Auto: 24h, from
   browser's language", "Auto: Sunday, from browser's language", "Auto:
-  Europe/Kyiv, from this device". A chosen value has no hint. Date format
-  keeps "Now: …" (UI kit 2.16.1).
+  Europe/Kyiv, from this device". A chosen value has no hint, but its row
+  keeps the hint's space, so switching between Auto and a value no longer
+  makes the card grow or shrink (UI kit 2.21.1). Date format keeps "Now: …"
+  (UI kit 2.16.1).
 - **The Classes page.** One search finds classes by name, description and
   field names, the built-in classes' too (any case, accents ignored). The
   built-in classes are a folded group after the custom ones instead of a
