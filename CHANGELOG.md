@@ -489,8 +489,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   years, as the Windows calendar does. Escape goes back down a level. Moving
   between levels zooms, and the arrows slide the page; with reduced motion
   both are instant. The neighbouring months' days are dimmer. The keyboard
-  focus ring is neutral, so it cannot be confused with today's ring
-  (UI kit 2.16.0).
+  focus ring is neutral, so it cannot be confused with today's ring. The
+  day, month or year under the pointer gets a light tint on the dark theme
+  (a dark one on a light theme), so it is clearly visible on the dark popup
+  (UI kit 2.16.0, 2.17.1).
 - **Settings → Account → Preferences.** No line under the heading. The Date
   format and Time zone fields sit at the end of their row, like the other
   rows; on a phone every field goes under its name. While a setting is on
