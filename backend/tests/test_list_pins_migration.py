@@ -1,7 +1,7 @@
-"""0046: a saved search keeps its pinned columns (``pins``) beside its
+"""0047: a saved search keeps its pinned columns (``pins``) beside its
 columns. The upgrade adds the column on top of 0046_label_templates: every
 list kept has none pinned, its columns as they were; the downgrade back to
-0045 drops it and leaves the lists and their columns.
+0046_label_templates drops it and leaves the lists and their columns.
 
 Runs the real migrations on PostgreSQL (with ``INATOR_TEST_POSTGRES_URL``):
 they run nowhere else (the SQLite tests build their schema from the models).
