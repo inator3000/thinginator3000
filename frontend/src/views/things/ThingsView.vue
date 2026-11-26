@@ -127,6 +127,7 @@ import {
   type QueryColumns,
   queryColumns,
   shownColumns,
+  shownPins,
   sortColumns,
   sortLine,
   storeClassColumns,
@@ -214,6 +215,16 @@ function leaveSearch() {
   showOwnColumns()
   showOwnPins()
 }
+// A pin the columns do not show (an address's or one remembered) is dropped,
+// so it is neither saved nor held unasked once its column is added.
+watch(
+  [columns, pins],
+  ([shown, pinned]) => {
+    const kept = shownPins(shown, pinned)
+    if (kept.join(',') !== pinned.join(',')) pins.value = kept
+  },
+  { immediate: true },
+)
 // The workspace's classes (the search's names, the table's field columns) and
 // the built-in fields its pages leave out (not offered as columns).
 const classList = ref<ThingClass[]>([])

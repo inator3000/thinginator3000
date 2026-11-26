@@ -131,6 +131,11 @@ export function parsePins(text: string | null | undefined): string[] {
   return [...new Set(keys)].slice(0, MAX_PINS)
 }
 
+/** The `pins` among `columns`, in their order: a table holds only columns it shows, and keeps no others. */
+export function shownPins(columns: readonly string[], pins: readonly string[]): string[] {
+  return pinnedOrder(columns, pins, ['name']).pinned
+}
+
 /** The class fields among `columns`, which the list asks the server for. */
 export function fieldColumns(columns: readonly string[]): string[] {
   return columns.filter(isFieldColumn)

@@ -8,7 +8,7 @@ import re
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 from uuid import UUID
 
 from inator_backend_kit import (
@@ -89,6 +89,13 @@ def _distinct(values: list[str]) -> list[str]:
 MAX_PINS = 2
 
 
+def shown_pins(columns: list[str], pins: list[str]) -> list[str]:
+    """The pins among ``columns``: a list holds only columns it shows. A list
+    with no columns of its own shows the page's, so its pins stay as sent."""
+
+    return [pin for pin in pins if pin in columns] if columns else list(pins)
+
+
 def _not_name(values: list[str]) -> list[str]:
     if "name" in values:
         raise ValueError("Name is held at the left edge anyway: it is not pinned")
@@ -140,13 +147,19 @@ class _ListState(StrictRequestModel):
     # The table's columns in order; kept whatever ``view`` is.
     columns: ViewColumns = Field(default_factory=list)
     # The columns held at the table's left edge after Name, in order; none
-    # unless sent (a list saved before pins has none).
+    # unless sent (a list saved before pins has none). Only shown columns:
+    # one ``columns`` lacks is left out (``shown_pins``).
     pins: ViewPins = Field(default_factory=list)
     # ``None``: a static list's own order (``manual``), a dynamic one's ``name``.
     sort: ListSort | None = None
     # With ``sort: field``, the class field (``server.ram``); no other sort has one.
     sort_field: OptionalSortField = None
     direction: SortDirection | None = None
+
+    @model_validator(mode="after")
+    def _shown_pins(self) -> Self:
+        self.pins = shown_pins(self.columns, self.pins)
+        return self
 
 
 # The older sorts with their direction built in; the list refuses the other one.

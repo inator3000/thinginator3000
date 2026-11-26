@@ -43,6 +43,7 @@ from app.contracts.lists import (
     ThingListRefOut,
     ThingListsOut,
     ViewMode,
+    shown_pins,
 )
 from app.contracts.things import SortDirection, ThingSort
 from app.ports.persistence import UnitOfWorkFactory
@@ -307,6 +308,9 @@ async def update_list(
         for name in _STATE:
             if name in sent:
                 setattr(the_list, name, getattr(payload, name))
+        # Columns sent alone take the pins they leave out; pins sent alone
+        # keep only the list's columns.
+        the_list.pins = shown_pins(list(the_list.columns or []), list(the_list.pins or []))
         # A sort sent alone takes its own field and direction, not the old sort's.
         if "sort" in sent and "sort_field" not in sent:
             the_list.sort_field = None

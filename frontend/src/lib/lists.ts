@@ -7,7 +7,7 @@ import {
   withQuerySort,
   withQueryTerm,
 } from './thingQuery'
-import { DEFAULT_COLUMNS, parsePins } from './thingTable'
+import { DEFAULT_COLUMNS, parsePins, shownPins } from './thingTable'
 import {
   apiSort,
   askedSort,
@@ -63,14 +63,18 @@ function sortKey(list: Pick<ThingList, 'sort' | 'sort_field'>): string {
 export function stateOf(list: ThingList): ThingsState {
   const q = withFilters(list.q, list.status, list.tag)
   const direction = list.direction ?? (DESCENDING.has(list.sort) ? 'desc' : 'asc')
+  // A list saved with `total(price)` shows the one `sum(price)` column.
+  const columns = list.columns.length
+    ? [...new Set(list.columns.map(sumKey))]
+    : [...DEFAULT_COLUMNS]
   const state = {
     q,
     place: list.place_id ?? '',
     // Saved as rows, as every list keeps the first view; the Things page's is the tree.
     view: shownView(list.view, { tree: true }),
-    // A list saved with `total(price)` shows the one `sum(price)` column.
-    columns: list.columns.length ? [...new Set(list.columns.map(sumKey))] : [...DEFAULT_COLUMNS],
-    pins: parsePins((list.pins ?? []).join(',')),
+    columns,
+    // Only those among its columns (one saved otherwise is not held).
+    pins: shownPins(columns, parsePins((list.pins ?? []).join(','))),
     sort: sortKey(list),
     direction,
   }
@@ -125,7 +129,8 @@ export function listInput(name: string, state: ThingsState): ListInput {
     tag: null,
     view: savedView(state.view),
     columns: state.columns,
-    pins: state.pins,
+    // Only the shown ones: a pin the columns lack is not saved.
+    pins: shownPins(state.columns, state.pins),
     ...listSort(state.sort, state.direction),
   }
 }
@@ -134,7 +139,7 @@ export function listInput(name: string, state: ThingsState): ListInput {
  * Whether the page shows what dynamic `list` saved: the same search (spaces
  * at its ends and its `layout:` terms aside: the view shown is what counts),
  * filters, view and sort, and in a table the same columns in the same order
- * with the same pins (rows and cards show no columns, so they do not count there).
+ * with the same pins among them (rows and cards show no columns, so they do not count there).
  */
 export function showsList(state: ThingsState, list: ThingList): boolean {
   if (list.kind !== 'dynamic') return false
@@ -151,7 +156,7 @@ export function showsList(state: ThingsState, list: ThingList): boolean {
   return (
     state.view !== 'table' ||
     (state.columns.join(',') === saved.columns.join(',') &&
-      state.pins.join(',') === saved.pins.join(','))
+      shownPins(state.columns, state.pins).join(',') === saved.pins.join(','))
   )
 }
 

@@ -877,9 +877,9 @@ def _read_columns(value: Any, left: _Left) -> list[str]:
     return columns
 
 
-def _read_pins(value: Any, left: _Left) -> list[str]:
-    """The first pins a list can keep (distinct columns, not Name, two at
-    most); the others are left out and counted."""
+def _read_pins(value: Any, columns: list[str], left: _Left) -> list[str]:
+    """The first pins a list can keep (distinct columns among its ``columns``,
+    not Name, two at most); the others are left out and counted."""
 
     pins: list[str] = []
     for column in value if isinstance(value, list) else []:
@@ -888,6 +888,7 @@ def _read_pins(value: Any, left: _Left) -> list[str]:
             and column != "name"
             and list_contract.COLUMN.fullmatch(column)
             and column not in pins
+            and (not columns or column in columns)
             and len(pins) < MAX_PINS
         ):
             pins.append(column)
@@ -921,12 +922,13 @@ def _settings(raw: dict, kind: Any, name: str, left: _Left) -> ListIn | None:
     a view it refuses is left out."""
 
     cut, joined = left.cut, left.joined
+    columns = _read_columns(raw.get("columns"), left)
     values = {
         "kind": kind,
         "name": name,
         "view": raw.get("view", "rows"),
-        "columns": _read_columns(raw.get("columns"), left),
-        "pins": _read_pins(raw.get("pins"), left),
+        "columns": columns,
+        "pins": _read_pins(raw.get("pins"), columns, left),
         "sort": raw.get("sort"),
         "sort_field": raw.get("sort_field"),
         "direction": raw.get("direction"),
