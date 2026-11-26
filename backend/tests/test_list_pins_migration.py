@@ -1,5 +1,5 @@
 """0046: a saved search keeps its pinned columns (``pins``) beside its
-columns. The upgrade adds the column on top of 0045_thing_bulk_edits: every
+columns. The upgrade adds the column on top of 0046_label_templates: every
 list kept has none pinned, its columns as they were; the downgrade back to
 0045 drops it and leaves the lists and their columns.
 
@@ -35,7 +35,7 @@ async def _list_columns(connection) -> set[str]:
 async def test_lists_keep_their_pins_beside_their_columns(postgres_database: str) -> None:
     url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
     migrated_url = url.render_as_string(hide_password=False)
-    _alembic(migrated_url, "0045_thing_bulk_edits")
+    _alembic(migrated_url, "0046_label_templates")
     engine = create_async_engine(migrated_url)
     workspace, saved = uuid4(), uuid4()
     try:
@@ -56,7 +56,7 @@ async def test_lists_keep_their_pins_beside_their_columns(postgres_database: str
                 {"id": saved, "workspace": workspace, "columns": json.dumps(COLUMNS)},
             )
 
-        _alembic(migrated_url, "0046_list_pins")
+        _alembic(migrated_url, "0047_list_pins")
         # Rerun-safe: a second upgrade over the column leaves it as it is.
         _alembic(migrated_url, "head")
         async with engine.begin() as connection:
@@ -76,11 +76,11 @@ async def test_lists_keep_their_pins_beside_their_columns(postgres_database: str
             )
             assert pins.scalar_one() == ["price"]
 
-        _downgrade(migrated_url, "0045_thing_bulk_edits")
+        _downgrade(migrated_url, "0046_label_templates")
         async with engine.begin() as connection:
             assert "pins" not in await _list_columns(connection)
             version = await connection.execute(sa.text("SELECT version_num FROM alembic_version"))
-            assert version.scalar_one() == "0045_thing_bulk_edits", "one step down, not two"
+            assert version.scalar_one() == "0046_label_templates", "one step down, not two"
             kept = await connection.execute(
                 sa.text("SELECT columns FROM lists WHERE id = :id"), {"id": saved}
             )

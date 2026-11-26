@@ -1,7 +1,7 @@
 """list pins: a saved search keeps its pinned columns beside its columns
 
-Revision ID: 0046_list_pins
-Revises: 0045_thing_bulk_edits
+Revision ID: 0047_list_pins
+Revises: 0046_label_templates
 Create Date: 2026-11-26 10:30:00
 
 One column, nothing else written:
@@ -21,8 +21,8 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = "0046_list_pins"
-down_revision: Union[str, Sequence[str], None] = "0045_thing_bulk_edits"
+revision: str = "0047_list_pins"
+down_revision: Union[str, Sequence[str], None] = "0046_label_templates"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
