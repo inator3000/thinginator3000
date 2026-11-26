@@ -237,6 +237,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   arrows move from Thing to Thing (on the cards by the columns the width
   lays out, ↓ to the card under), Home and End to the ends, Enter opens,
   Space picks while selecting; a ring shows where the keys are.
+  On the Things page the arrows work from anywhere outside a field (no
+  menu or dialog open), on the cards, the table and the tree alike: the
+  first puts the focus on the Thing worked on last if it is in view (Back
+  from its page comes back to it), else on the first Thing in view, with no
+  scroll, and the next moves. Page Up and Page Down go a screen at a time;
+  in the tree → opens and goes in, ← closes and goes up. "/" goes to the
+  search, ↓ from it into the list, ↑ from the first Thing and Esc back.
+  Space picks a Thing (starting selection), Shift with an arrow the run.
 - **Links to a setting.** `/settings/general#default-search` opens Settings
   on General scrolled to the Default search, marked a moment, its field
   focused; the Things page's "default search" (and "default search
