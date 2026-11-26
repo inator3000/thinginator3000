@@ -223,6 +223,15 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   moves up). A toast says how it went Thing by Thing
   ("Moved 4 of 5 to Garage; 1 failed: “Rack”: …"), and what failed stays
   picked. A viewer has no Select.
+- **Edit N things** (the selection bar's Edit, for the picked or "Select all
+  312"): one form of what they share. A field they hold alike shows its value;
+  one that differs says Mixed · keep and stays as each Thing has it unless it
+  is set or cleared. The form covers the name (a template: `{n}` its place,
+  `{name}`, `{asset}`), status, the Thing's own fields, tags added or removed,
+  and the text, number and url fields of the classes all of them carry. A
+  preview shows each Thing was → will be and the ones it cannot be applied to.
+  Apply changes them all at once or none, each with its own History. The
+  toast's Undo puts every one back, and the toast stays until dismissed.
 - **Keys over the lists.** The Things page's cards, table and rows, the
   Lists page and a list's rows, cards and table are one Tab stop each: the
   arrows move from Thing to Thing (on the cards by the columns the width
