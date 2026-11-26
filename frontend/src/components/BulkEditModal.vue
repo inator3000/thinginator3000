@@ -523,7 +523,7 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
   display: block;
 }
 .t-bulk-edit__problem {
-  color: var(--color-danger);
+  color: var(--color-danger, var(--color-error, #ff6b81));
 }
 .t-bulk-edit__change-label {
   color: var(--color-text-muted);
