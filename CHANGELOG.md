@@ -704,13 +704,16 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   each with cursors of its own. "+ Log" writes something that happened
   ("Broke", "Repaired") as a done entry, today unless another day is picked,
   with an optional cost and notes and no plan, so the Maintenance page, the
-  costs and the digest count it; opened, a done entry offers Edit and Delete,
-  which change it as maintenance.
+  costs and the digest count it; in edit mode a done entry's row has a pencil
+  and a bin, which change it as maintenance.
   Edits (field edits, the entries of photos and documents, and a class or
   built-in class added or taken off or its fields removed; a class deleted
   from the workspace is not one) show in edit mode only and are counted
-  outside it. With a mouse an entry's bin has a place of its own after its
-  time, shown on the row under the pointer or keyboard focus; the fields one Save changed are one entry, «Edited 3 fields», that
+  outside it. Every entry's time stands in one column at the right edge.
+  Outside edit mode an entry has no buttons; in edit mode each row ends,
+  after its time, in its own bin (a done entry's pencil before it), with a
+  mouse and on a touch screen alike, the times still in one column and the
+  bins under one another. The fields one Save changed are one entry, «Edited 3 fields», that
   opens to a line per field («Set maker: DELONGHI», «Cleared maker (was
   DELONGHI)»). Entries written by one save share `save_id` on
   `GET /things/{id}/events` (migration `0015_event_saves`; older entries have

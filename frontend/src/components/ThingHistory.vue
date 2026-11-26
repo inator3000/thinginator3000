@@ -14,7 +14,6 @@ import {
   Loading,
   TextTabs,
   useConfirmAction,
-  useMediaQuery,
   useToast,
 } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
@@ -31,7 +30,7 @@ import ThingTimeline from './ThingTimeline.vue'
 // maintenance entries, on the day each was done). The page owns the pager (it
 // reloads the history after its own changes) and its filter; this card shows
 // them, deletes entries, logs a done one ("+ Log") and edits or deletes a done
-// one as maintenance, telling the page (its Maintenance card plans).
+// one as maintenance (in edit mode, its row's pencil and bin), telling the page (its Maintenance card plans).
 const props = defineProps<{ thingId: string; pager: CursorPager<ThingEvent> }>()
 const kind = defineModel<HistoryKind>('kind', { default: 'all' })
 const emit = defineEmits<{ 'maintenance-changed': [] }>()
@@ -46,7 +45,7 @@ const kinds: { label: string; value: HistoryKind }[] = [
 ]
 const panelId = useId()
 
-// The maintenance form: "+ Log" (a done entry, no plan) or a done entry's Edit.
+// The maintenance form: "+ Log" (a done entry, no plan) or a done entry's pencil.
 // Made the first time it is asked for: most visits to a Thing log nothing.
 const formMade = ref(false)
 const formOpen = ref(false)
@@ -61,12 +60,10 @@ const expanded = ref(false)
 // Edits (fields, photos, documents) are the page's edit mode's: they show
 // while it is on, and outside it the card only counts them.
 const showEdits = useEditMode()
-// With a mouse an entry's bin shows on hover in either mode; a touch screen
-// has no hover, so there the bin stands in the time's place in edit mode only.
-const hover = useMediaQuery('(hover: hover)')
-// A viewer deletes no entry.
+// An entry's actions (its pencil and bin, after its time) are edit mode's,
+// with a mouse and on a touch screen alike; a viewer changes no entry.
 const canEdit = useCanEdit()
-const deletable = computed(() => canEdit && (hover.value || showEdits.value))
+const editing = computed(() => canEdit && showEdits.value)
 
 // Entries deleted here leave the list at once; a failed delete brings the
 // entry back where it was. The pager's own pages stay as loaded.
@@ -220,7 +217,7 @@ async function removeConfirmed() {
       <ThingTimeline
         v-if="timeline.length"
         :events="shown"
-        :deletable="deletable"
+        :editing="editing"
         @delete="remove"
         @edit="edit"
       />

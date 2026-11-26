@@ -173,39 +173,35 @@ describe('where the bin stands', () => {
         : real(query),
     )
   }
-  const end = (row: Element | undefined) => row?.querySelector('.t-timeline__end')
   const bin = (row: Element | undefined) => row?.querySelector('[aria-label="Delete entry"]')
   const time = (row: Element | undefined) => row?.querySelector('.t-timeline__when')
 
-  it('with a mouse, sits after the time at the end of each row', async () => {
+  it('outside edit mode, is nowhere, with a mouse or on a touch screen', async () => {
     await openHistory(false, statuses)
     for (const row of rows()) {
-      // Both at the row's end, the bin last; hover or focus shows it.
-      expect(end(row)?.contains(time(row) ?? null)).toBe(true)
-      expect(end(row)?.contains(bin(row) ?? null)).toBe(true)
+      expect(time(row)?.textContent).toBeTruthy()
+      expect(bin(row)).toBeNull()
     }
-    // No ⋮ menu beside it.
-    expect(document.body.querySelector('.t-timeline [aria-haspopup]')).toBeNull()
-  })
-
-  it('on a touch screen, keeps the time outside edit mode, with nothing to delete', async () => {
+    wrapper?.unmount()
     touchScreen()
     await openHistory(false, statuses)
     for (const row of rows()) {
       expect(time(row)?.textContent).toBeTruthy()
       expect(bin(row)).toBeNull()
     }
-    expect(document.body.querySelector('.t-timeline [aria-haspopup]')).toBeNull()
   })
 
-  it('on a touch screen in edit mode, shows the bin in place of the time', async () => {
+  it('in edit mode, follows the time on every row, a touch screen too, and deletes', async () => {
     touchScreen()
     api.deleteThingEvent.mockResolvedValue(undefined)
     await openHistory(true, statuses)
     for (const row of rows()) {
-      expect(time(row)).toBeNull()
-      expect(end(row)?.contains(bin(row) ?? null)).toBe(true)
+      expect(time(row)?.textContent).toBeTruthy()
+      const after = time(row)?.compareDocumentPosition(bin(row) as Node) ?? 0
+      expect(after & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
+    // No ⋮ menu beside it.
+    expect(document.body.querySelector('.t-timeline [aria-haspopup]')).toBeNull()
 
     await deleteFirst()
 

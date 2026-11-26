@@ -1,7 +1,7 @@
 // History's filter is three light text tabs, "All  Maintenance  Changes", like
 // the kit's other text tabs: no frame or fill, the open one on the brand
 // underline. "+ Log" stands on the title's line. A done entry's notes wrap
-// inside the card, and opened it shows Edit and Delete inside it too. The
+// inside the card, and in edit mode its pencil and bin stand inside it too. The
 // Maintenance card's notes are one line, cut short. Measured in Chromium with
 // the kit's stylesheet, in the Thing page's side card (340) and on a phone (362).
 import '@inator/ui-kit/style/core.css'
@@ -123,7 +123,7 @@ const box = (node: Element | null | undefined) => node?.getBoundingClientRect() 
 
 describe("History's filter and its done entries", () => {
   for (const width of [340, 362]) {
-    it(`fit a ${width}px card: light tabs, Log on the title's line, notes and buttons inside`, async () => {
+    it(`fit a ${width}px card: light tabs, Log on the title's line, notes and actions inside`, async () => {
       await cards(width)
       expect(tabs().map((node) => node.textContent?.trim())).toEqual([
         'All',
@@ -155,15 +155,17 @@ describe("History's filter and its done entries", () => {
       expect(note?.textContent).toBe(LONG)
       expect(box(note).right).toBeLessThanOrEqual(width + 0.5)
       expect(box(note).height).toBeGreaterThan(30)
-      // Opened: Edit and Delete inside the card, under the note.
-      await userEvent.click(history().querySelector('.t-timeline__toggle') as HTMLElement)
-      await flushPromises()
-      const buttons = [...history().querySelectorAll<HTMLElement>('.t-timeline__buttons button')]
-      expect(buttons.map((node) => node.textContent?.trim())).toEqual(['Edit', 'Delete'])
-      for (const node of buttons) {
-        expect(box(node).right).toBeLessThanOrEqual(width + 0.5)
-        expect(box(node).top).toBeGreaterThanOrEqual(box(note).bottom)
-      }
+      // In edit mode the done entry's pencil and bin, after its time, inside the card.
+      const actions = [
+        ...history().querySelectorAll<HTMLElement>(
+          '.t-timeline__item:first-child .t-timeline__actions button',
+        ),
+      ]
+      expect(actions.map((node) => node.getAttribute('aria-label'))).toEqual([
+        'Edit entry',
+        'Delete entry',
+      ])
+      for (const node of actions) expect(box(node).right).toBeLessThanOrEqual(width + 0.5)
       // The Maintenance card's note: one line, cut short.
       const line = document.querySelector<HTMLElement>('.ik-row .t-note-line')
       expect(line?.textContent).toBe(LONG)

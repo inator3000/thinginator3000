@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { type Component, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { Button, CardAction, Icon, icons, useMediaQuery } from '@inator/ui-kit/v2'
+import { Button, Icon, icons } from '@inator/ui-kit/v2'
 import type { EventKind, TitlePart } from '../lib/thingEvents'
 import '../styles/things.css'
 
@@ -17,23 +17,25 @@ defineProps<{
     when: string
     /** A line per field, under the entry once it is opened. */
     lines?: { title: string; meta: string }[]
-    /** A done maintenance entry the reader may change: opened, it offers Edit
-     * and Delete, and no bin stands in its time's place. */
+    /** A done maintenance entry the reader may change: in edit mode its row
+     * has a pencil before the bin. */
     changeable?: boolean
   }[]
   dense?: boolean
-  /** Each entry offers "Delete entry"; the parent confirms and deletes. */
-  deletable?: boolean
+  /** The page's edit mode: every row ends in its actions, after the time (a
+   * pencil on a changeable entry, then the bin); the parent edits, confirms
+   * and deletes. Outside it a row has no actions at all. */
+  editing?: boolean
 }>()
 const emit = defineEmits<{ delete: [id: string]; edit: [id: string] }>()
 
-// The bin has a place of its own at the row's end, after the time and after
-// the row's own controls in Tab order: nothing lies over it, so all of it is
-// the button. With a mouse it shows on the row under the pointer or the row
-// keyboard focus is in, its place kept while it is out of sight so nothing
-// moves; a touch screen has no hover, so a deletable row shows the bin and
-// no time (the parent offers deleting there in edit mode only).
-const hover = useMediaQuery('(hover: hover)')
+// The times stand in one column at the rows' right edge, whatever the row:
+// right-aligned on tabular figures. In edit mode the actions follow in a
+// column of their own of one width on every row (a row without a pencil
+// keeps its place empty), so the times move left together and the bins
+// stand under one another. Nothing lies over a button, so all of it is the
+// button; Tab goes through a row's own controls, then its pencil, then its
+// bin. Always in sight there: a touch screen has no hover.
 
 // The entries opened to their lines; none is open at first.
 const opened = ref<ReadonlySet<string>>(new Set())
@@ -58,22 +60,19 @@ const eventIcons: Record<EventKind, Component> = {
 </script>
 
 <template>
-  <ol class="t-timeline" :class="{ 't-timeline--dense': dense }">
+  <ol class="t-timeline" :class="{ 't-timeline--dense': dense, 't-timeline--editing': editing }">
     <li
       v-for="event in events"
       :key="event.id"
       class="t-timeline__item"
-      :class="[
-        `t-timeline__item--${event.kind}`,
-        { 't-timeline__item--reveal': deletable && hover && !event.changeable },
-      ]"
+      :class="`t-timeline__item--${event.kind}`"
     >
       <span class="t-timeline__dot">
         <Icon :size="13"><component :is="eventIcons[event.kind]" /></Icon>
       </span>
       <div class="t-timeline__body">
         <button
-          v-if="event.lines?.length || event.changeable"
+          v-if="event.lines?.length"
           type="button"
           class="t-timeline__toggle"
           :aria-expanded="opened.has(event.id)"
@@ -92,12 +91,6 @@ const eventIcons: Record<EventKind, Component> = {
         <span v-else class="t-timeline__title">{{ event.title }}</span>
         <span v-if="event.meta" class="t-timeline__meta">{{ event.meta }}</span>
         <span v-if="event.note" class="t-timeline__note">{{ event.note }}</span>
-        <span v-if="event.changeable && opened.has(event.id)" class="t-timeline__buttons">
-          <Button size="small" variant="soft" @click="emit('edit', event.id)">Edit</Button>
-          <Button size="small" variant="quiet" tone="danger" @click="emit('delete', event.id)"
-            >Delete</Button
-          >
-        </span>
         <ul v-if="event.lines?.length && opened.has(event.id)" class="t-timeline__lines">
           <li v-for="(line, index) in event.lines" :key="index">
             {{ line.title
@@ -105,15 +98,35 @@ const eventIcons: Record<EventKind, Component> = {
           </li>
         </ul>
       </div>
-      <span class="t-timeline__end">
-        <span v-if="!deletable || hover || event.changeable" class="t-timeline__when t-mono">{{
-          event.when
-        }}</span>
-        <span v-if="deletable && !event.changeable" class="t-timeline__action">
-          <CardAction label="Delete entry" @click="emit('delete', event.id)">
-            <icons.delete />
-          </CardAction>
-        </span>
+      <span class="t-timeline__when t-mono">{{ event.when }}</span>
+      <span v-if="editing" class="t-timeline__actions">
+        <Button
+          v-if="event.changeable"
+          variant="ghost"
+          size="small"
+          shape="round"
+          icon-only
+          aria-label="Edit entry"
+          @click="emit('edit', event.id)"
+        >
+          <template #icon>
+            <Icon :size="14"><icons.edit /></Icon>
+          </template>
+        </Button>
+        <span v-else class="t-timeline__slot" aria-hidden="true" />
+        <Button
+          variant="ghost"
+          tone="danger"
+          size="small"
+          shape="round"
+          icon-only
+          aria-label="Delete entry"
+          @click="emit('delete', event.id)"
+        >
+          <template #icon>
+            <Icon :size="14"><icons.delete /></Icon>
+          </template>
+        </Button>
       </span>
     </li>
   </ol>
@@ -132,6 +145,9 @@ const eventIcons: Record<EventKind, Component> = {
   align-items: center;
   column-gap: 12px;
   padding: 10px 0;
+}
+.t-timeline--editing .t-timeline__item {
+  grid-template-columns: 26px minmax(0, 1fr) auto auto;
 }
 .t-timeline__item::before {
   position: absolute;
@@ -220,48 +236,30 @@ const eventIcons: Record<EventKind, Component> = {
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
+/* One column of times at the row's end: right-aligned on figures of one
+   width, at least a date's room, so every row's time ends on one edge. */
 .t-timeline__when {
-  padding-left: 6px;
+  min-width: 10ch;
   color: var(--color-text-dim);
   font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
   white-space: nowrap;
 }
-/* The time, then the bin in a place of its own at the right edge: nothing
-   lies over the bin, so the pointer and a click anywhere on it are the
-   button's. */
-.t-timeline__end {
-  display: flex;
-  align-items: center;
+/* Edit mode's actions after the time: two 28px places on every row, the
+   pencil's left empty where there is none, so the bins line up. The bin's
+   glyph, not its frame, stands on the card's inset. */
+.t-timeline__actions {
+  display: grid;
+  grid-template-columns: 28px 28px;
   gap: 2px;
-}
-.t-timeline__action {
-  display: flex;
   align-items: center;
-  /* The 28px button's glyph, not its frame, on the card's inset. */
   margin-right: -6px;
+  /* The pencil's glyph, not its frame, a gap's width after the time. */
+  margin-left: -6px;
 }
-.t-timeline__item--reveal .t-timeline__action {
-  opacity: 0;
-  transition: opacity 120ms ease;
-}
-/* The bin shows on the row under the pointer, or on the row keyboard focus is
-   in: on its toggle or a link in its title the bin comes up as the next stop,
-   on the bin itself it is ringed. While a key has put focus in a row, that
-   row's is the only bin shown, whatever row the pointer rests on. A click
-   leaves no keyboard focus behind, so the bin goes with the pointer. */
-.t-timeline__item--reveal:hover .t-timeline__action,
-.t-timeline__item--reveal:has(:focus-visible) .t-timeline__action {
-  opacity: 1;
-}
-.t-timeline:has(.t-timeline__item :focus-visible)
-  .t-timeline__item--reveal:hover:not(:has(:focus-visible))
-  .t-timeline__action {
-  opacity: 0;
-}
-@media (prefers-reduced-motion: reduce) {
-  .t-timeline__item--reveal .t-timeline__action {
-    transition: none;
-  }
+.t-timeline__slot {
+  width: 28px;
 }
 /* A disclosure row the kit does not have yet (the Thing page's "+ N empty
    fields" wants one too): a native button with the kit's tokens, like the
@@ -309,13 +307,6 @@ const eventIcons: Record<EventKind, Component> = {
   font-size: 13px;
   line-height: 1.35;
   overflow-wrap: anywhere;
-}
-/* Edit and Delete under an opened done entry, in line with its text. */
-.t-timeline__buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
 }
 .t-timeline__line-meta {
   color: var(--color-text-muted);

@@ -188,20 +188,25 @@ describe('a done maintenance entry in History', () => {
     expect(hiddenEdits).toBe(1)
   })
 
-  it('opened, offers Edit (soft) and Delete (quiet, red)', async () => {
+  it('in edit mode, offers a pencil and a bin on its row, nothing in its text', async () => {
     await openHistory()
-    await press(rows()[1]?.querySelector('.t-timeline__toggle'))
-    const edit = button('Edit', rows()[1] as Element)
-    const remove = button('Delete', rows()[1] as Element)
-    expect(edit?.className).toMatch(/soft/)
-    expect(remove?.className).toMatch(/quiet/)
-    expect(remove?.className).toMatch(/danger/)
+    const row = rows()[1] as Element
+    expect(row.querySelector('[aria-label="Edit entry"]')?.className).toMatch(/ghost/)
+    expect(row.querySelector('[aria-label="Delete entry"]')?.className).toMatch(/danger/)
+    expect(row.querySelector('.t-timeline__toggle')).toBeNull()
+    expect(button('Edit', row)).toBeUndefined()
+    expect(button('Delete', row)).toBeUndefined()
+  })
+
+  it('outside edit mode, offers nothing to change on its row', async () => {
+    await openHistory(undefined, { edit: false })
+    const row = rows().find((node) => node.textContent?.includes('Broke')) as Element
+    expect(row.querySelector('button')).toBeNull()
   })
 
   it('edits through the maintenance form and tells the page', async () => {
     await openHistory()
-    await press(rows()[1]?.querySelector('.t-timeline__toggle'))
-    await press(button('Edit', rows()[1] as Element))
+    await press(rows()[1]?.querySelector('[aria-label="Edit entry"]'))
     expect(openDialog()?.textContent).toContain('Edit maintenance')
     fill('textarea', 'Pump replaced')
     await press(button('Save', openDialog() as Element))
@@ -217,8 +222,7 @@ describe('a done maintenance entry in History', () => {
 
   it('deletes as maintenance after asking, naming it', async () => {
     await openHistory()
-    await press(rows()[1]?.querySelector('.t-timeline__toggle'))
-    await press(button('Delete', rows()[1] as Element))
+    await press(rows()[1]?.querySelector('[aria-label="Delete entry"]'))
     expect(openDialog()?.textContent).toContain('Delete “Broke”?')
     await press(button('Delete', openDialog() as Element))
     expect(api.deleteMaintenance).toHaveBeenCalledWith(BOILER, broke.id)
@@ -228,7 +232,7 @@ describe('a done maintenance entry in History', () => {
 
   it('offers a viewer nothing to change', async () => {
     await openHistory(undefined, { canEdit: false })
-    expect(rows()[1]?.querySelector('.t-timeline__toggle')).toBeNull()
+    expect(rows()[1]?.querySelector('button')).toBeNull()
     expect(button('Log')).toBeUndefined()
   })
 })
