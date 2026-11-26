@@ -36,9 +36,14 @@ const server = vi.hoisted(() => ({
   items: [] as { id: string; name: string }[],
   known: new Map<string, { id: string; name: string }>(),
 }))
+// A cover's thumbnail comes through the API's transport (an <img> cannot send
+// the credentials): each answers with a photo's bytes.
+const transport = vi.hoisted(() => ({
+  request: vi.fn(async () => new Blob(['webp bytes'], { type: 'image/webp' })),
+}))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
-  return { ...real, api: { ...real.api, ...api } }
+  return { ...real, api: { ...real.api, ...api }, transport }
 })
 
 import { workspaceStore } from '../../src/api/client'
@@ -850,6 +855,226 @@ describe('Scan several', () => {
     expect(api.removeManyFromScanSession).toHaveBeenCalledExactlyOnceWith([boxes('41').id])
     await vi.waitFor(() => expect(picked()).toEqual(['Box 44']))
     expect(server.items.map((one) => one.name)).toEqual(['Box 44'])
+  })
+
+  // What a scan sounds and feels like: the browser's vibration and its audio
+  // (an oscillator, no sound file), faked; each tone started is heard.
+  describe('feedback', () => {
+    let tones: number[] = []
+    let buzzes: unknown[] = []
+    let skew = 0
+    class FakeAudio {
+      state = 'running'
+      currentTime = 0
+      destination = {}
+      resume = async () => {}
+      createOscillator() {
+        const node = {
+          type: 'sine',
+          frequency: {
+            value: 440,
+            setValueAtTime: (value: number) => {
+              node.frequency.value = value
+            },
+          },
+          connect: (next: unknown) => next,
+          start: () => tones.push(node.frequency.value),
+          stop: () => {},
+          addEventListener: () => {},
+          disconnect: () => {},
+        }
+        return node
+      }
+      createGain() {
+        const param = {
+          value: 1,
+          setValueAtTime: () => {},
+          linearRampToValueAtTime: () => {},
+          exponentialRampToValueAtTime: () => {},
+        }
+        return { gain: param, connect: (next: unknown) => next, disconnect: () => {} }
+      }
+    }
+    const rowOf = (name: string) =>
+      [...(selectionCard()?.querySelectorAll<HTMLElement>('.ik-row') ?? [])].find(
+        (row) => row.querySelector('.t-line')?.textContent?.trim() === name,
+      )
+    const lit = () =>
+      [...(selectionCard()?.querySelectorAll<HTMLElement>('.t-scan__flash') ?? [])].map((row) =>
+        row.querySelector('.t-line')?.textContent?.trim(),
+      )
+    const later = (ms: number) => {
+      skew += ms
+    }
+    async function scan(code: string) {
+      inView = [code]
+      await vi.waitFor(() => expect(api.thingByAsset).toHaveBeenCalled())
+      await settle()
+      // Out of view, long enough for the camera to read it as a new scan next time.
+      inView = []
+      await new Promise((resolve) => setTimeout(resolve, 1300))
+    }
+
+    beforeEach(() => {
+      tones = []
+      buzzes = []
+      skew = 0
+      const now = Date.now.bind(Date)
+      vi.spyOn(Date, 'now').mockImplementation(() => now() + skew)
+      vi.stubGlobal('AudioContext', FakeAudio)
+      Object.defineProperty(navigator, 'vibrate', {
+        configurable: true,
+        value: (pattern: unknown) => {
+          buzzes.push(pattern)
+          return true
+        },
+      })
+    })
+    afterEach(() => {
+      vi.mocked(Date.now).mockRestore()
+      Reflect.deleteProperty(navigator, 'vibrate')
+    })
+
+    it('a Thing added beeps and buzzes once, and its row lights up for about a second', async () => {
+      await open()
+      several()
+      await flushPromises()
+      expect(tones).toEqual([])
+      inView = ['000041']
+      await vi.waitFor(() => expect(picked()).toEqual(['Box 41']))
+      await vi.waitFor(() => expect(tones).toHaveLength(1))
+      expect(buzzes).toHaveLength(1)
+      expect(lit()).toEqual(['Box 41'])
+      await vi.waitFor(() => expect(lit()).toEqual([]), { timeout: 1600 })
+    })
+
+    it('the same code again within 2 s stays quiet; later it plays another tone and says it is in already', async () => {
+      await open()
+      several()
+      await flushPromises()
+      await scan('000041')
+      await vi.waitFor(() => expect(tones).toHaveLength(1))
+      // Read again straight away (a hand that wobbled): no second beep, no buzz.
+      later(-1300)
+      await scan('000041')
+      await vi.waitFor(() => expect(took()).toBe('“Box 41” is in the selection already'))
+      expect(tones).toHaveLength(1)
+      expect(buzzes).toHaveLength(1)
+      // Scanned again later: a tone of its own, the row lit again, in the list once.
+      later(2500)
+      await scan(`${origin}/a/000-041?workspace=7`)
+      await vi.waitFor(() => expect(tones).toHaveLength(2))
+      expect(tones[1]).not.toBe(tones[0])
+      expect(took()).toBe('“Box 41” is in the selection already')
+      expect(lit()).toEqual(['Box 41'])
+      expect(picked()).toEqual(['Box 41'])
+    })
+
+    it('a Thing typed in sounds the same; another Thing straight after beeps too', async () => {
+      await open()
+      several()
+      await typeAndFind('41')
+      await vi.waitFor(() => expect(tones).toHaveLength(1))
+      await typeAndFind('42')
+      await vi.waitFor(() => expect(tones).toHaveLength(2))
+      expect(tones[1]).toBe(tones[0])
+      expect(lit()).toEqual(['Box 42'])
+    })
+
+    it('with Scanner sound off it only buzzes; without vibration (a computer) it only beeps', async () => {
+      localStorage.setItem('thinginator.scan.sound', 'off')
+      await open()
+      several()
+      await typeAndFind('41')
+      await vi.waitFor(() => expect(buzzes).toHaveLength(1))
+      expect(tones).toEqual([])
+      expect(lit()).toEqual(['Box 41'])
+      localStorage.removeItem('thinginator.scan.sound')
+      Reflect.deleteProperty(navigator, 'vibrate')
+      await typeAndFind('42')
+      await vi.waitFor(() => expect(tones).toHaveLength(1))
+      expect(buzzes).toHaveLength(1)
+    })
+
+    it('a code that finds no Thing neither beeps nor buzzes', async () => {
+      api.thingByAsset.mockImplementation(async () => {
+        throw new ApiError(new Response(null, { status: 404 }), 'Thing not found', {}, 'GET')
+      })
+      await open()
+      several()
+      await typeAndFind('77')
+      await vi.waitFor(() => expect(took()).toBe('000-077: No thing has this label yet'))
+      await settle()
+      expect(tones).toEqual([])
+      expect(buzzes).toEqual([])
+      expect(rowOf('Box 77')).toBeUndefined()
+    })
+  })
+
+  it('a row opens its Thing in its workspace; Remove takes it out and stays', async () => {
+    const router = await open()
+    several()
+    await typeAndFind('41')
+    await typeAndFind('42')
+    await vi.waitFor(() => expect(picked()).toEqual(['Box 42', 'Box 41']))
+    selectionCard()!
+      .querySelector<HTMLButtonElement>('button[aria-label="Remove “Box 42” from the selection"]')!
+      .click()
+    await flushPromises()
+    expect(picked()).toEqual(['Box 41'])
+    expect(where(router)).toBe('/scan')
+    const row = [...selectionCard()!.querySelectorAll<HTMLAnchorElement>('a[href]')].find((one) =>
+      one.textContent?.includes('Box 41'),
+    )!
+    row.click()
+    await flushPromises()
+    expect(where(router)).toBe(`/things/${boxes('41').id}?workspace=7`)
+  })
+
+  it('each row shows its Thing’s cover, small; one without a cover a placeholder', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:cover')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const PHOTO = '019f0000-0000-7000-8000-000000000100'
+    api.thingByAsset.mockImplementation(async (number: string) => {
+      const one = boxes(number)
+      if (number !== '41') return one
+      const covered = {
+        ...one,
+        cover: {
+          id: PHOTO,
+          thumbnail_url: `/api/things/${one.id}/photos/${PHOTO}/thumbnail`,
+          width: 800,
+          height: 800,
+        },
+      }
+      server.known.set(one.id, covered)
+      return covered
+    })
+    await open()
+    several()
+    await typeAndFind('41')
+    await typeAndFind('42')
+    await vi.waitFor(() => expect(picked()).toEqual(['Box 42', 'Box 41']))
+    const leading = (name: string) =>
+      [...selectionCard()!.querySelectorAll<HTMLElement>('.ik-row')]
+        .find((row) => row.querySelector('.t-line')?.textContent?.trim() === name)!
+        .querySelector<HTMLElement>('.ik-row__leading')!
+    await vi.waitFor(() => expect(leading('Box 41').querySelector('img')?.src).toBe('blob:cover'))
+    expect(transport.request).toHaveBeenCalledWith(
+      `/things/${boxes('41').id}/photos/${PHOTO}/thumbnail`,
+      expect.objectContaining({ responseType: 'blob' }),
+    )
+    const photo = leading('Box 41').firstElementChild as HTMLElement
+    expect(photo.style.getPropertyValue('--t-thumb-size')).toBe('32px')
+    // No cover: a picture's placeholder, the same size, not the Thing's initials.
+    expect(leading('Box 42').querySelector('img')).toBeNull()
+    expect(leading('Box 42').querySelector('svg')).toBeTruthy()
+    expect(leading('Box 42').textContent?.trim()).toBe('')
+    expect(
+      (leading('Box 42').firstElementChild as HTMLElement).style.getPropertyValue('--t-thumb-size'),
+    ).toBe('32px')
+    vi.mocked(URL.createObjectURL).mockRestore()
+    vi.mocked(URL.revokeObjectURL).mockRestore()
   })
 })
 
