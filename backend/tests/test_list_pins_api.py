@@ -146,10 +146,21 @@ async def test_a_pin_the_columns_lack_is_not_kept(api_database, storage) -> None
                     "columns": ["name", "status", "place"],
                     "sort": "name",
                     "pins": ["server.ram", "status", "place"],
-                }
+                },
+                {
+                    "name": "Default columns",
+                    "kind": "dynamic",
+                    "view": "table",
+                    "columns": [],
+                    "sort": "name",
+                    "pins": ["server.ram", "status", "place"],
+                },
             ]
         },
     )
     await import_own(api_database, bob, archive)
     # The hidden one takes none of the two places: the next two shown are kept.
-    assert (await _lists(bob))["Hidden pin"]["pins"] == ["status", "place"]
+    lists = await _lists(bob)
+    assert lists["Hidden pin"]["pins"] == ["status", "place"]
+    # With no columns of its own, the default ones decide which pins it keeps.
+    assert lists["Default columns"]["pins"] == ["status", "place"]
