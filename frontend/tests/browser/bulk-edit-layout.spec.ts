@@ -175,6 +175,29 @@ describe.each([
     noSideways()
   })
 
+  it("says a quantity it cannot take in the error colour, not as the field's state", async () => {
+    await page.viewport(width, height)
+    await open()
+    button('Set Quantity')?.click()
+    await settle()
+    const input = fieldRow('Quantity')?.querySelector('input')
+    if (input) {
+      input.value = 'two'
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    await settle()
+    const reason = document.getElementById(input?.getAttribute('aria-describedby') ?? '')
+    // Neither the colour of the field's name nor of its state line.
+    const name = fieldRow('Quantity')?.querySelector('.t-bulk-edit__label')
+    const state = fieldRow('Quantity')?.querySelector('.t-bulk-edit__state')
+    expect(reason && name && state).toBeTruthy()
+    if (!reason || !name || !state) return
+    const colour = getComputedStyle(reason).color
+    expect(colour).not.toBe(getComputedStyle(name).color)
+    expect(colour).not.toBe(getComputedStyle(state).color)
+    expect(colour).not.toBe(getComputedStyle(dialog() ?? document.body).color)
+  })
+
   it('previews was → will be inside the dialog', async () => {
     await page.viewport(width, height)
     await open()

@@ -158,8 +158,9 @@ for (const [width, height] of [
     const controls = [...bar!.querySelectorAll<HTMLElement>('button')].filter((one) =>
       one.checkVisibility(),
     )
-    // The count's two (all, Done) and the seven actions.
-    expect(controls.length).toBe(9)
+    // The count's two (all, Done) and the eight actions, Edit among them.
+    expect(controls.length).toBe(10)
+    expect(controls.map((one) => one.textContent?.trim())).toContain('Edit')
     for (const control of controls) {
       const inner = control.getBoundingClientRect()
       expect(inner.left, control.textContent ?? '').toBeGreaterThanOrEqual(box.left)
