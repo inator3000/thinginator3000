@@ -1004,32 +1004,61 @@ describe('Scan several', () => {
     // only from inside that act (Safari): audio made or resumed later stays
     // silent. A finger's tap is an act as it lifts (pointerup), not as it
     // lands. Here, a fresh audio that only starts within a tap.
-    it('after one tap on the page the first scan is heard', async () => {
-      let tapping = false
+    // A tone started on audio that has not started plays once it does: late,
+    // at the next tap, so it is not started at all. A class of its own for
+    // each test: the page keeps its audio while the browser's stays the same.
+    let tapping = false
+    const shyAudio = () =>
       class ShyAudio extends FakeAudio {
         override state = tapping ? 'running' : 'suspended'
+        queued: number[] = []
         override resume = async () => {
-          if (tapping) this.state = 'running'
+          if (!tapping) return
+          this.state = 'running'
+          tones.push(...this.queued.splice(0))
         }
         override createOscillator() {
           const node = super.createOscillator()
           const start = node.start
-          node.start = () => (this.state === 'running' ? start() : 0)
+          node.start = () =>
+            this.state === 'running' ? start() : this.queued.push(node.frequency.value)
           return node
         }
       }
-      vi.stubGlobal('AudioContext', ShyAudio)
-      await open()
-      several()
-      await flushPromises()
+    // A finger's tap: it lands (no act yet), then it lifts (the act).
+    function tap() {
+      document.body.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }),
+      )
       tapping = true
       document.body.dispatchEvent(
         new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch' }),
       )
       tapping = false
+    }
+
+    it('after one tap on the page the first scan is heard', async () => {
+      vi.stubGlobal('AudioContext', shyAudio())
+      await open()
+      several()
+      await flushPromises()
+      tap()
       inView = ['000041']
       await vi.waitFor(() => expect(picked()).toEqual(['Box 41']))
       await vi.waitFor(() => expect(tones).toHaveLength(1))
+    })
+
+    it('a scan before any tap is not heard, not even late, at the tap after it', async () => {
+      vi.stubGlobal('AudioContext', shyAudio())
+      await open()
+      several()
+      await flushPromises()
+      inView = ['000041']
+      await vi.waitFor(() => expect(picked()).toEqual(['Box 41']))
+      await vi.waitFor(() => expect(buzzes).toHaveLength(1))
+      tap()
+      await settle()
+      expect(tones).toEqual([])
     })
 
     it('a code that finds no Thing neither beeps nor buzzes', async () => {
