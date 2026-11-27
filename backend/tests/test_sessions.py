@@ -75,3 +75,50 @@ async def test_each_sign_in_is_listed_with_its_browser_and_address() -> None:
         "GET", "/api/auth/me", headers={"authorization": f"Bearer {laptop}"}
     )
     assert status == 200
+
+
+@pytest.mark.asyncio
+async def test_one_account_cannot_sign_out_anothers_session() -> None:
+    """Sessions are the account's, not a workspace's: another account's
+    session id is 404 and stays signed in, and "Sign out all other sessions"
+    ends only the caller's own."""
+    engine = get_engine()
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.drop_all)
+        await connection.run_sync(Base.metadata.create_all)
+    alice, bob = f"alice-{uuid4().hex[:12]}", f"bob-{uuid4().hex[:12]}"
+    password = "a-browser-password"
+    async with get_session()() as db:
+        db.add(User(username=alice, password_hash=hash_password(password)))
+        db.add(User(username=bob, password_hash=hash_password(password)))
+        await db.commit()
+
+    alice_laptop = await _login(alice, password, agent=FIREFOX, host="203.0.113.7")
+    bob_laptop = await _login(bob, password, agent=FIREFOX, host="203.0.113.9")
+    bob_phone = await _login(bob, password, agent=IPHONE, host="198.51.100.4")
+
+    status, alices, _cookies = await app_request(
+        "GET", "/api/auth/sessions", headers={"authorization": f"Bearer {alice_laptop}"}
+    )
+    assert status == 200
+    assert len(alices) == 1
+
+    status, error, _cookies = await app_request(
+        "DELETE",
+        f"/api/auth/sessions/{alices[0]['id']}",
+        headers={"authorization": f"Bearer {bob_laptop}"},
+    )
+    assert status == 404
+    assert "session_not_found" in str(error)
+
+    status, _ok, _cookies = await app_request(
+        "POST",
+        "/api/auth/sessions/revoke-others",
+        headers={"authorization": f"Bearer {bob_laptop}"},
+    )
+    assert status == 200
+    for token, expected in ((alice_laptop, 200), (bob_laptop, 200), (bob_phone, 401)):
+        status, _me, _cookies = await app_request(
+            "GET", "/api/auth/me", headers={"authorization": f"Bearer {token}"}
+        )
+        assert status == expected

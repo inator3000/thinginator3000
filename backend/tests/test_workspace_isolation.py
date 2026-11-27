@@ -163,6 +163,19 @@ PUSH_DEVICE_ROUTES = {
 }
 
 
+# The caller's own sign-ins (backend-kit's /auth/sessions): an account's
+# browser sessions, not a workspace row, so B's workspace ids name none of
+# them. test_sessions holds that another account's session id is 404 and stays
+# signed in, and that "Sign out all other sessions" ends only the caller's own.
+BROWSER_SESSION_ROUTES = {
+    route: "the caller's own sign-in, not a workspace row; test_sessions covers another account's"
+    for route in (
+        "DELETE /api/auth/sessions/{session_id}",
+        "POST /api/auth/sessions/revoke-others",
+    )
+}
+
+
 # Writes that name no workspace row: nothing for the probe runner to send B's ids in.
 NO_ID_ROUTES = {
     **{
@@ -834,6 +847,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     **AVATAR_ROUTES,
                     **WORKSPACE_AVATAR_ROUTES,
                     **PUSH_DEVICE_ROUTES,
+                    **BROWSER_SESSION_ROUTES,
                     **{
                         route: (
                             "an invite code is the capability to join its workspace, by "
@@ -1070,6 +1084,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 *AVATAR_ROUTES,
                 *WORKSPACE_AVATAR_ROUTES,
                 *PUSH_DEVICE_ROUTES,
+                *BROWSER_SESSION_ROUTES,
             }
             # The runner proves something only if it reached the routes.
             assert len(report.probed) >= 18, report.probed
