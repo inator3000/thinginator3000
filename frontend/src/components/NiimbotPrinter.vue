@@ -83,6 +83,7 @@ const factsLine = computed(() => facts.value.map((one) => one.text).join(' · ')
     <strong class="t-printer__name" role="status" :title="title">{{ title }}</strong>
     <div class="t-printer__actions">
       <Button
+        v-if="connected"
         variant="ghost"
         size="small"
         shape="round"
@@ -111,8 +112,20 @@ const factsLine = computed(() => facts.value.map((one) => one.text).join(' · ')
           <Icon :size="14"><icons.tag /></Icon>
         </template>
       </Button>
-      <Button v-if="connected" size="small" :disabled="busy" @click="disconnect">
-        Disconnect
+      <Button
+        v-if="connected"
+        variant="ghost"
+        size="small"
+        shape="round"
+        icon-only
+        :disabled="busy"
+        aria-label="Disconnect"
+        title="Disconnect"
+        @click="disconnect"
+      >
+        <template #icon>
+          <Icon :size="14"><icons.power /></Icon>
+        </template>
       </Button>
       <Button
         v-else

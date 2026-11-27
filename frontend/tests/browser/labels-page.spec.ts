@@ -383,7 +383,12 @@ describe('the Labels page', () => {
   it('Test label shows the calibration label for the size before it prints it with the density', async () => {
     withBluetooth(true)
     await labels({ out: 'niimbot' })
-    await vi.waitFor(() => expect(button('Printer settings')).toBeDefined())
+    // Test label and Printer settings are there only once a printer is connected.
+    await vi.waitFor(() => expect(button('Connect')).toBeDefined())
+    expect(button('Test label')).toBeUndefined()
+    expect(button('Printer settings')).toBeUndefined()
+    button('Connect')!.click()
+    await vi.waitFor(() => expect(button('Disconnect')).toBeDefined())
     button('Printer settings')!.click()
     const density = await vi.waitFor(() => {
       const found = document.querySelector('[aria-label="Density"]')
@@ -396,10 +401,6 @@ describe('the Labels page', () => {
     await flushPromises()
     button('Done')!.click()
     await flushPromises()
-    // Test label is there only once a printer is connected.
-    expect(button('Test label')).toBeUndefined()
-    button('Connect')!.click()
-    await vi.waitFor(() => expect(button('Disconnect')).toBeDefined())
     button('Test label')!.click()
     // 40 × 12 mm at 300 dpi: 472 × 142 dots.
     const canvas = await testLabel(472)
