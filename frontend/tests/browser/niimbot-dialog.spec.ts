@@ -213,18 +213,21 @@ describe('Print on Niimbot', () => {
     })
   }
 
-  for (const width of [1440, 390]) {
-    it(`shows Templates… whole beside the template picker at ${width}`, async () => {
-      withBluetooth(true)
-      await labelPage(width)
-      await openDialog()
-      const templates = button('Templates…')!
-      for (const one of [templates, ...templates.querySelectorAll<HTMLElement>('*')]) {
-        expect(one.scrollWidth).toBeLessThanOrEqual(one.clientWidth)
-      }
-      expect(templates.getBoundingClientRect().right).toBeLessThanOrEqual(width)
-    })
-  }
+  it('puts Copies of each and Template side by side on a wide screen', async () => {
+    withBluetooth(true)
+    await labelPage(1440)
+    await openDialog()
+    const copies = [...document.querySelectorAll<HTMLElement>('label, .ik-field')].find((one) =>
+      one.textContent?.trim().startsWith('Copies of each'),
+    )!
+    const template = document.querySelector<HTMLElement>('[aria-label="Template"]')!
+    expect(
+      Math.abs(
+        copies.getBoundingClientRect().top -
+          template.closest<HTMLElement>('.ik-field, label')!.getBoundingClientRect().top,
+      ),
+    ).toBeLessThan(4)
+  })
 
   it('shows every label’s dots, 472 × 142 for the 12 × 40 roll, before printing', async () => {
     withBluetooth(true)

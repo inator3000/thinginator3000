@@ -499,7 +499,7 @@ describe('the Labels page', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBeUndefined())
   })
 
-  it('keeps the labels being printed when the Niimbot print’s Templates… opens the Templates tab', async () => {
+  it('keeps the labels being printed when the Templates tab opens from the Niimbot print', async () => {
     withBluetooth(true)
     api.getThing.mockImplementation(async (id: string) => ({
       id,
@@ -509,12 +509,10 @@ describe('the Labels page', () => {
     }))
     const id = '019f0000-0000-7000-8000-000000000001'
     await labels({ ids: id, format: 'a4-3x8', out: 'niimbot' })
-    const templates = await vi.waitFor(() => {
-      const found = button('Templates…')
-      expect(found).toBeDefined()
-      return found!
-    })
-    templates.click()
+    await vi.waitFor(() => expect(document.querySelector('[aria-label="Template"]')).not.toBeNull())
+    // The print card has no Templates… of its own: the tab above is the way there.
+    expect(button('Templates…')).toBeUndefined()
+    tabNamed('Templates')!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('templates'))
     expect(router.currentRoute.value.query).toMatchObject({ ids: id, format: 'a4-3x8' })
   })

@@ -376,11 +376,28 @@ defineExpose({ print, canPrint, printLabel })
           />
         </Field>
       </FormGrid>
-      <Field v-else label="Copies of each">
-        <NumberInput v-model="copies" :min="1" :max="99" :precision="0" stepper :disabled="busy" />
-      </Field>
 
-      <Field label="Template" class="t-niimbot__template">
+      <div v-if="hidePrinter" class="t-niimbot__pair">
+        <Field label="Copies of each">
+          <NumberInput
+            v-model="copies"
+            :min="1"
+            :max="99"
+            :precision="0"
+            stepper
+            :disabled="busy"
+          />
+        </Field>
+        <Field label="Template">
+          <Select
+            v-model="templateRef"
+            :options="templateOptions"
+            :disabled="busy"
+            aria-label="Template"
+          />
+        </Field>
+      </div>
+      <Field v-else label="Template" class="t-niimbot__template">
         <div class="t-niimbot__template-line">
           <Select
             v-model="templateRef"
@@ -452,6 +469,12 @@ defineExpose({ print, canPrint, printLabel })
 </template>
 
 <style scoped>
+/* Copies and Template, one line on the page: two equal columns. */
+.t-niimbot__pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
 .t-niimbot__actions {
   display: flex;
   justify-content: flex-end;
