@@ -213,9 +213,11 @@ watch(progress, (now) => {
 })
 const copiesOf = () => Math.max(1, settings.copies)
 const labelCount = computed(() => props.items.length * copiesOf())
-const printLabel = computed(() =>
-  labelCount.value === 1 ? 'Print 1 label' : `Print ${labelCount.value} labels`,
-)
+// Without a printer Print connects first (the browser's Bluetooth picker), so it says so.
+const printLabel = computed(() => {
+  const what = labelCount.value === 1 ? '1 label' : `${labelCount.value} labels`
+  return connected.value || !supported ? `Print ${what}` : `Connect and print ${what}`
+})
 const progressText = computed(() => {
   const now = progress.value
   if (!now) return ''

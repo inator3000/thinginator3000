@@ -156,6 +156,9 @@ const button = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find(
     (one) => one.textContent?.trim() === text || one.getAttribute('aria-label') === text,
   )
+/** Print on the Niimbot: "Connect and print …" until a printer is connected, then "Print …". */
+const printButton = (count = '3 labels') =>
+  button(`Print ${count}`) ?? button(`Connect and print ${count}`)
 
 const tabNamed = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
@@ -197,14 +200,14 @@ describe('Print on Niimbot', () => {
         'Web Bluetooth',
       ),
     )
-    expect(button('Print 3 labels')?.disabled).toBe(true)
+    expect(printButton()?.disabled).toBe(true)
   })
 
   for (const bluetooth of [true, false]) {
     it(`leaves a 390 phone's label page its width ${bluetooth ? 'with the print' : 'with the notice'}`, async () => {
       withBluetooth(bluetooth)
       await labelPage(390)
-      await vi.waitFor(() => expect(button('Print 3 labels')).toBeDefined())
+      await vi.waitFor(() => expect(printButton()).toBeDefined())
       await flushPromises()
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
       for (const one of document.querySelectorAll('#t-labels-panel button')) {
@@ -253,7 +256,7 @@ describe('Print on Niimbot', () => {
     withBluetooth(true)
     await labelPage()
     await openDialog()
-    button('Print 3 labels')!.click()
+    printButton()!.click()
     await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
     expect(printer.state.pages).toHaveLength(3)
     const status = document.querySelector('[data-testid="niimbot-printer"]')!
@@ -269,7 +272,7 @@ describe('Print on Niimbot', () => {
     Object.assign(printer.state, { dpi: 203, printheadPixels: 96 })
     await labelPage()
     await openDialog()
-    button('Print 3 labels')!.click()
+    printButton()!.click()
     await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
     expect(printer.state.pages).toEqual([
       { rows: 320, cols: 96 },
@@ -295,7 +298,7 @@ describe('Print on Niimbot', () => {
     labels.value = '1'
     labels.dispatchEvent(new Event('change'))
     button('Done')!.click()
-    button('Print 3 labels')!.click()
+    printButton()!.click()
     await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
     // 30 mm at 300 dpi along the tape, the 142-dot head (144 packed) across.
     expect(printer.state.pages).toEqual([
@@ -310,7 +313,7 @@ describe('Print on Niimbot', () => {
     printer.state.hang = true
     await labelPage()
     await openDialog()
-    button('Print 3 labels')!.click()
+    printButton()!.click()
     const bar = await vi.waitFor(() => {
       const found = document.querySelector('[data-testid="niimbot-progress"] [role="progressbar"]')
       expect(found).not.toBeNull()
@@ -336,7 +339,7 @@ describe('Print on Niimbot', () => {
     printer.state.hang = true
     await labelPage()
     await openDialog()
-    button('Print 3 labels')!.click()
+    printButton()!.click()
     await vi.waitFor(() =>
       expect(document.querySelector('[data-testid="niimbot-progress"]')?.textContent).toContain(
         'Printing 1 of 3',
@@ -367,7 +370,7 @@ describe('Print on Niimbot', () => {
     const after = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(after)
     expect(after.defaultPrevented).toBe(false)
-    await vi.waitFor(() => expect(button('Print 3 labels')?.disabled).toBe(false))
+    await vi.waitFor(() => expect(printButton()?.disabled).toBe(false))
     expect(button('Clear')?.disabled).toBe(false)
   })
 
@@ -392,13 +395,13 @@ describe('Print on Niimbot', () => {
       [...document.querySelectorAll('.ik-modal__footer button')].map((one) =>
         one.textContent?.trim(),
       )
-    await vi.waitFor(() => expect(footer()).toEqual(['Close', 'Print 3 labels']))
+    await vi.waitFor(() => expect(footer()).toEqual(['Close', 'Connect and print 3 labels']))
     expect(
       [...document.querySelectorAll('.ik-modal__body button')].map((one) =>
         one.textContent?.trim(),
       ),
-    ).not.toContain('Print 3 labels')
-    button('Print 3 labels')!.click()
+    ).not.toContain('Connect and print 3 labels')
+    printButton()!.click()
     await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
     expect(printer.state.pages).toHaveLength(3)
   })
@@ -409,7 +412,7 @@ describe('Print on Niimbot', () => {
     printer.state.failAfter = 1
     await labelPage()
     await openDialog()
-    button('Print 3 labels')!.click()
+    printButton()!.click()
     const left = await vi.waitFor(() => {
       const found = document.querySelector('[data-testid="niimbot-unfinished"]')
       expect(found).not.toBeNull()
@@ -453,7 +456,7 @@ describe('Print on Niimbot', () => {
     printer.state.failAfter = 1
     await labelPage()
     await openDialog()
-    button('Print 3 labels')!.click()
+    printButton()!.click()
     await vi.waitFor(() =>
       expect(document.querySelector('[data-testid="niimbot-unfinished"]')).not.toBeNull(),
     )
@@ -468,7 +471,7 @@ describe('Print on Niimbot', () => {
     printer.state.initError = new PrintError('Print error 9: PrinterBusy', 9)
     await labelPage()
     await openDialog()
-    button('Print 3 labels')!.click()
+    printButton()!.click()
     await vi.waitFor(() =>
       expect(toasts.map((one) => one.text).join(' ')).toContain('Close the NIIMBOT app'),
     )

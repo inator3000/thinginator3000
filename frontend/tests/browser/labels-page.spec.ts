@@ -108,6 +108,9 @@ const button = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find(
     (one) => one.textContent?.trim() === text || one.getAttribute('aria-label') === text,
   )
+/** Print on the Niimbot: "Connect and print …" until a printer is connected, then "Print …". */
+const printButton = (count = '3 labels') =>
+  button(`Print ${count}`) ?? button(`Connect and print ${count}`)
 const tabNamed = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
     (one) => one.textContent?.trim() === text || one.getAttribute('aria-label') === text,
@@ -309,15 +312,26 @@ describe('the Labels page', () => {
     }
   })
 
+  it('says Print connects first while no printer is connected', async () => {
+    withBluetooth(true)
+    withThings()
+    await labels({ ids, out: 'niimbot' })
+    await vi.waitFor(() => expect(button('Connect and print 3 labels')?.disabled).toBe(false))
+    button('Connect')!.click()
+    await vi.waitFor(() => expect(button('Print 3 labels')).toBeDefined())
+    expect(button('Connect and print 3 labels')).toBeUndefined()
+  })
+
   it('has one Print, the count in it alone, for the Niimbot and for sheets', async () => {
     withBluetooth(true)
     withThings()
     const browserPrint = vi.spyOn(window, 'print').mockImplementation(() => {})
     await labels({ ids, out: 'niimbot' })
-    await vi.waitFor(() => expect(button('Print 3 labels')?.disabled).toBe(false))
+    await vi.waitFor(() => expect(printButton()?.disabled).toBe(false))
     const prints = () =>
       [...document.querySelectorAll<HTMLButtonElement>('#t-labels-panel button')].filter(
-        (one) => one.checkVisibility() && /^Print\b/.test(one.textContent?.trim() ?? ''),
+        (one) =>
+          one.checkVisibility() && /^(Connect and )?print\b/i.test(one.textContent?.trim() ?? ''),
       )
     expect(prints()).toHaveLength(1)
     // The count is said once: in the button.
@@ -327,7 +341,7 @@ describe('the Labels page', () => {
       )
     expect(saying(/\b3 labels\b/)).toHaveLength(1)
 
-    button('Print 3 labels')!.click()
+    printButton()!.click()
     await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
     expect(printer.state.pages).toHaveLength(3)
 
