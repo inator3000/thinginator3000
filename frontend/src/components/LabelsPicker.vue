@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { Button, InlineNotice, Loading, SearchInput } from '@inator/ui-kit/v2'
+import { Button, Icon, InlineNotice, Loading, SearchInput } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { ThingListItem } from '../api/contracts'
@@ -75,40 +75,56 @@ const shown = computed(() =>
     <p v-else-if="state === 'ready' && !results.length" class="t-labels-picker__none">
       Nothing found.
     </p>
-    <ul v-if="results.length" class="t-labels-picker__results" aria-label="Found">
-      <li v-for="one in shown" :key="one.thing.id" class="t-labels-picker__row">
-        <ThingThumb :name="one.thing.name" :place="one.thing.is_place" :cover="one.thing.cover" />
-        <div class="t-labels-picker__copy">
-          <strong>{{ one.thing.name }}</strong>
-          <span class="t-labels-picker__meta">
-            <span v-if="one.thing.asset_label">{{ one.thing.asset_label }}</span>
-            <ThingPath v-if="one.thing.path.length" :path="one.thing.path" prefix="in" />
+    <section v-if="results.length" class="t-labels-picker__found" aria-label="Search results">
+      <header class="t-labels-picker__head">
+        <span>Found {{ results.length }}{{ more ? '+' : '' }}</span>
+        <Button size="small" variant="ghost" @click="query = ''">Done</Button>
+      </header>
+      <ul class="t-labels-picker__results" aria-label="Found">
+        <li v-for="one in shown" :key="one.thing.id" class="t-labels-picker__row">
+          <ThingThumb
+            v-if="one.thing.cover"
+            :name="one.thing.name"
+            :place="one.thing.is_place"
+            :cover="one.thing.cover"
+          />
+          <span v-else class="t-labels-picker__glyph">
+            <Icon :name="one.thing.is_place ? 'places' : 'tag'" />
           </span>
-        </div>
-        <div class="t-labels-picker__actions">
-          <Button
-            v-if="one.thing.is_place"
-            size="small"
-            variant="quiet"
-            :disabled="busy"
-            :aria-label="`Add ${one.thing.name} and everything in it`"
-            @click="emit('addWithin', one.thing)"
-          >
-            Add all inside
-          </Button>
-          <Button
-            size="small"
-            :variant="one.picked ? 'quiet' : 'soft'"
-            :disabled="busy || one.picked"
-            :aria-label="one.picked ? `${one.thing.name} is added` : `Add ${one.thing.name}`"
-            @click="emit('add', one.thing)"
-          >
-            {{ one.picked ? 'Added' : 'Add' }}
-          </Button>
-        </div>
-      </li>
-    </ul>
-    <p v-if="more" class="t-labels-picker__none">More are found: say more to narrow it.</p>
+          <div class="t-labels-picker__copy">
+            <strong>{{ one.thing.name }}</strong>
+            <span class="t-labels-picker__meta">
+              <span v-if="one.thing.asset_label">{{ one.thing.asset_label }}</span>
+              <ThingPath v-if="one.thing.path.length" :path="one.thing.path" prefix="in" />
+            </span>
+          </div>
+          <div class="t-labels-picker__actions">
+            <Button
+              v-if="one.thing.is_place"
+              size="small"
+              variant="quiet"
+              :disabled="busy"
+              :aria-label="`Add ${one.thing.name} and everything in it`"
+              @click="emit('addWithin', one.thing)"
+            >
+              Add all inside
+            </Button>
+            <Button
+              size="small"
+              :variant="one.picked ? 'quiet' : 'soft'"
+              :disabled="busy || one.picked"
+              :aria-label="one.picked ? `${one.thing.name} is added` : `Add ${one.thing.name}`"
+              @click="emit('add', one.thing)"
+            >
+              {{ one.picked ? 'Added' : 'Add' }}
+            </Button>
+          </div>
+        </li>
+      </ul>
+      <p v-if="more" class="t-labels-picker__none t-labels-picker__more"
+        >More are found: say more to narrow it.</p
+      >
+    </section>
   </div>
 </template>
 
@@ -117,6 +133,37 @@ const shown = computed(() =>
   display: grid;
   gap: 10px;
   min-width: 0;
+}
+.t-labels-picker__found {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-inset, var(--color-surface-2));
+}
+.t-labels-picker__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 0 6px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.t-labels-picker__glyph {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--color-surface-2, var(--color-surface-inset));
+  color: var(--color-text-muted);
+}
+.t-labels-picker__more {
+  padding: 0 6px 4px;
 }
 .t-labels-picker__results {
   display: grid;
