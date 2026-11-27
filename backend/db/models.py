@@ -7,6 +7,7 @@ from uuid import UUID
 from inator_backend_kit import (
     AdminUserFieldsMixin,
     BrowserSessionClientMixin,
+    BrowserSessionSignInMixin,
     InviteCodeHintMixin,
     KitSettingMixin,
     UUIDv7ActorAuditMixin,
@@ -108,8 +109,11 @@ class WorkspaceAvatar(WorkspaceAvatarMixin, Base):
     __tablename__ = "workspace_avatars"
 
 
-class BrowserSession(UUIDv7BrowserSessionMixin, BrowserSessionClientMixin, Base):
+class BrowserSession(
+    UUIDv7BrowserSessionMixin, BrowserSessionClientMixin, BrowserSessionSignInMixin, Base
+):
     """One signed-in browser; the User-Agent and address it last refreshed from
+    and how it signed in (password or single sign-on, with the provider's name)
     for Settings → Security → Sessions (backend-kit records them)."""
 
     __tablename__ = "browser_sessions"

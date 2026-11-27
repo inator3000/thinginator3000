@@ -552,8 +552,34 @@
       },
       "BrowserSessionOut": {
         "additionalProperties": false,
-        "description": "``GET /auth/sessions``: one live browser session of the signed-in account.\n\n``current`` marks the session the request came from (\"This device\").\n``last_active_at`` is its last sign-in or refresh, so it trails real use\nby at most the access-token lifetime. ``browser``, ``os`` and ``device``\nare read from ``user_agent``; it and ``ip_address`` are the browser's at\nits last refresh, and ``None`` for an application without\n``BrowserSessionClientMixin`` or a session that has not refreshed since\nthe application added it.",
+        "description": "``GET /auth/sessions``: one live browser session of the signed-in account.\n\n``current`` marks the session the request came from (\"This device\").\n``last_active_at`` is its last sign-in or refresh, so it trails real use\nby at most the access-token lifetime. ``browser``, ``os`` and ``device``\nare read from ``user_agent``; it and ``ip_address`` are the browser's at\nits last refresh, and ``None`` for an application without\n``BrowserSessionClientMixin`` or a session that has not refreshed since\nthe application added it.\n\n``auth_method`` is how the session signed in: ``password`` (a password\nsign-in or registration) or ``sso`` (single sign-on), and\n``auth_provider`` the single sign-on provider's name (its login button's\nlabel, e.g. \"Authentik\"). Both are ``None`` for an application without\n``BrowserSessionSignInMixin`` and for a session that started before it.",
         "properties": {
+          "auth_method": {
+            "anyOf": [
+              {
+                "enum": [
+                  "password",
+                  "sso"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auth Method"
+          },
+          "auth_provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auth Provider"
+          },
           "browser": {
             "anyOf": [
               {

@@ -3653,8 +3653,18 @@ export interface components {
          *     its last refresh, and ``None`` for an application without
          *     ``BrowserSessionClientMixin`` or a session that has not refreshed since
          *     the application added it.
+         *
+         *     ``auth_method`` is how the session signed in: ``password`` (a password
+         *     sign-in or registration) or ``sso`` (single sign-on), and
+         *     ``auth_provider`` the single sign-on provider's name (its login button's
+         *     label, e.g. "Authentik"). Both are ``None`` for an application without
+         *     ``BrowserSessionSignInMixin`` and for a session that started before it.
          */
         BrowserSessionOut: {
+            /** Auth Method */
+            auth_method?: ("password" | "sso") | null;
+            /** Auth Provider */
+            auth_provider?: string | null;
             /** Browser */
             browser?: string | null;
             /**
