@@ -281,10 +281,17 @@ describe('Print on Niimbot', () => {
     await openDialog()
     button('Connect')!.click()
     await vi.waitFor(() => expect(button('Disconnect')).toBeDefined())
-    const labels = document.querySelector<HTMLSelectElement>('select[aria-label="Labels"]')!
+    // The roll is in Printer settings.
+    button('Printer settings')!.click()
+    const labels = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLSelectElement>('select[aria-label="Labels"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
     // The second roll, 12 × 30 mm (the kit's select holds each option's index).
     labels.value = '1'
     labels.dispatchEvent(new Event('change'))
+    button('Done')!.click()
     button('Print 3 labels')!.click()
     await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
     // 30 mm at 300 dpi along the tape, the 142-dot head (144 packed) across.

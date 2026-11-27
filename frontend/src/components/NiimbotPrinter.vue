@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Button, Icon, icons, InlineNotice, useToast } from '@inator/ui-kit/v2'
+import { useNiimbotSettings } from '../lib/niimbot/settings'
 import {
   bluetoothSupported,
   connectNiimbot,
@@ -9,6 +10,7 @@ import {
   niimbotErrorMessage,
   preloadNiimbot,
 } from '../lib/niimbot/session'
+import NiimbotSettingsModal from './NiimbotSettingsModal.vue'
 import NiimbotTestLabel from './NiimbotTestLabel.vue'
 
 // The Niimbot the labels go to, at the top of the Labels page's print card:
@@ -55,6 +57,13 @@ function disconnect() {
   void disconnectNiimbot()
 }
 const testing = ref(false)
+const setting = ref(false)
+const { settings, size } = useNiimbotSettings()
+/** The labels and density, on the settings button's tooltip. */
+const settingsTitle = computed(
+  () =>
+    `Printer settings: ${size.value.along} × ${size.value.across} mm, density ${settings.density}`,
+)
 const factsLine = computed(() => facts.value.map((one) => one.text).join(' · '))
 </script>
 
@@ -73,6 +82,20 @@ const factsLine = computed(() => facts.value.map((one) => one.text).join(' · ')
     <span class="t-printer__dot" :class="{ 't-printer__dot--on': connected }" aria-hidden="true" />
     <strong class="t-printer__name" role="status" :title="title">{{ title }}</strong>
     <div class="t-printer__actions">
+      <Button
+        variant="ghost"
+        size="small"
+        shape="round"
+        icon-only
+        :disabled="busy"
+        aria-label="Printer settings"
+        :title="settingsTitle"
+        @click="setting = true"
+      >
+        <template #icon>
+          <Icon :size="14"><icons.settings /></Icon>
+        </template>
+      </Button>
       <Button
         v-if="connected"
         variant="ghost"
@@ -117,6 +140,7 @@ const factsLine = computed(() => facts.value.map((one) => one.text).join(' · ')
     </span>
     <span v-else class="t-printer__line">Turn it on and close the NIIMBOT app</span>
     <NiimbotTestLabel v-model:show="testing" />
+    <NiimbotSettingsModal v-model:show="setting" />
   </section>
 </template>
 

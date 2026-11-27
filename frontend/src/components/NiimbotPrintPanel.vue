@@ -65,7 +65,7 @@ const props = defineProps<{
   urlOf: (item: LabelThing) => string
   /** The dialog holding it shows Print in its own footer (the exposed `print`, `canPrint`, `printLabel`). */
   hideActions?: boolean
-  /** The page shows the printer (its connection, Test label) itself. */
+  /** The page shows the printer (its connection, Test label, labels and density) itself. */
   hidePrinter?: boolean
   /** The preview's labels side by side, smaller, rather than one under another. */
   previewGrid?: boolean
@@ -344,7 +344,7 @@ defineExpose({ print, canPrint, printLabel })
         <Button v-else size="small" :disabled="connecting" @click="connect">Connect</Button>
       </div>
 
-      <FormGrid>
+      <FormGrid v-if="!hidePrinter">
         <Field label="Labels">
           <Select v-model="sizeId" :options="sizeOptions" :disabled="busy" aria-label="Labels" />
         </Field>
@@ -376,6 +376,9 @@ defineExpose({ print, canPrint, printLabel })
           />
         </Field>
       </FormGrid>
+      <Field v-else label="Copies of each">
+        <NumberInput v-model="copies" :min="1" :max="99" :precision="0" stepper :disabled="busy" />
+      </Field>
 
       <Field label="Template" class="t-niimbot__template">
         <div class="t-niimbot__template-line">

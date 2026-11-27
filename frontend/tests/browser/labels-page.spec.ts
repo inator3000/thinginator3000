@@ -363,9 +363,15 @@ describe('the Labels page', () => {
     expect(status).toContain('Battery 75%')
     expect(status).toContain('120/155 labels')
     expect(buttonsIn(document, 'Disconnect')).toHaveLength(1)
-    // The settings are in the same card, once.
-    expect(card.querySelectorAll('[aria-label="Density"]')).toHaveLength(1)
-    expect(document.querySelectorAll('[aria-label="Density"]')).toHaveLength(1)
+    // The labels and density are out of the card, behind Printer settings.
+    expect(document.querySelectorAll('[aria-label="Density"]')).toHaveLength(0)
+    expect(card.querySelectorAll('[aria-label="Labels"]')).toHaveLength(0)
+    buttonsIn(card, 'Printer settings')[0]!.click()
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('[aria-label="Density"]')).toHaveLength(1),
+    )
+    expect(document.querySelectorAll('select[aria-label="Labels"]')).toHaveLength(1)
+    button('Done')!.click()
     buttonsIn(card, 'Disconnect')[0]!.click()
     await vi.waitFor(() =>
       expect(card.querySelector('[data-testid="niimbot-printer"]')?.textContent).toContain(
@@ -377,6 +383,8 @@ describe('the Labels page', () => {
   it('Test label shows the calibration label for the size before it prints it with the density', async () => {
     withBluetooth(true)
     await labels({ out: 'niimbot' })
+    await vi.waitFor(() => expect(button('Printer settings')).toBeDefined())
+    button('Printer settings')!.click()
     const density = await vi.waitFor(() => {
       const found = document.querySelector('[aria-label="Density"]')
       expect(found).not.toBeNull()
@@ -385,6 +393,8 @@ describe('the Labels page', () => {
     ;[...density.querySelectorAll<HTMLElement>('button, [role="radio"]')]
       .find((one) => one.textContent?.trim() === '5')!
       .click()
+    await flushPromises()
+    button('Done')!.click()
     await flushPromises()
     // Test label is there only once a printer is connected.
     expect(button('Test label')).toBeUndefined()
