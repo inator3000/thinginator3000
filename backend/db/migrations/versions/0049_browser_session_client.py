@@ -1,7 +1,7 @@
 """browser session client: the browser a session was last used from
 
-Revision ID: 0048_browser_session_client
-Revises: 0047_digest_zone_preferences
+Revision ID: 0049_browser_session_client
+Revises: 0048_list_pins
 Create Date: 2026-11-26 23:50:00
 
 Two nullable columns on ``browser_sessions`` (backend-kit
@@ -25,8 +25,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0048_browser_session_client"
-down_revision: Union[str, Sequence[str], None] = "0047_digest_zone_preferences"
+revision: str = "0049_browser_session_client"
+down_revision: Union[str, Sequence[str], None] = "0048_list_pins"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
