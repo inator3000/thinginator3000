@@ -111,10 +111,11 @@ describe('Settings → Notifications', () => {
     wrapper = null
   })
 
-  it('is listed right after Account and holds the events, the digest, its time and its zone line', async () => {
+  it('is listed after Account and Preferences and holds the events, the digest, its time and its zone line', async () => {
     ;({ wrapper } = await openSettings('/settings/notifications'))
     const entries = navEntries()
-    expect(entries[entries.indexOf('Account') + 1]).toBe('Notifications')
+    const at = entries.indexOf('Account')
+    expect(entries.slice(at, at + 3)).toEqual(['Account', 'Preferences', 'Notifications'])
     const text = document.body.querySelector('dialog[open]')?.textContent ?? ''
     expect(text).toContain('Maintenance due')
     expect(text).toContain('Daily maintenance digest')

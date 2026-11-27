@@ -2,7 +2,7 @@
 // delivers (the digest's Push box is the old digest switch), and the time of
 // the day's maintenance notices, which saves what is picked without undoing a
 // box ticked meanwhile. The notices have no zone of their own: one line names
-// the account's Preferences zone and links to Preferences, where it changes. A server that sends no Web Push says so; one
+// the account's Preferences zone and links to Settings → Preferences' Time zone, where it changes. A server that sends no Web Push says so; one
 // that does lists the user's devices from its /push/devices route.
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { Select } from '@inator/ui-kit/v2'
@@ -55,7 +55,10 @@ let router: ReturnType<typeof createRouter>
 async function open() {
   router = createRouter({
     history: createMemoryHistory(),
-    routes: ['/', '/preferences'].map((path) => ({ path, component: { template: '<p />' } })),
+    routes: ['/', '/settings/preferences'].map((path) => ({
+      path,
+      component: { template: '<p />' },
+    })),
   })
   await router.push('/')
   wrapper = mount(NotificationSettings, { attachTo: document.body, global: { plugins: [router] } })
@@ -95,7 +98,7 @@ it('shows every event with its channels, and the time of the day’s notices', a
   expect(document.body.textContent).toContain("Time of the day's notices")
 })
 
-it('has no Time zone of its own: one line names the Preferences zone and links to Preferences', async () => {
+it('has no Time zone of its own: one line names the Preferences zone and links to its Time zone in Settings', async () => {
   api.maintenanceDigest.mockResolvedValue({ ...OFF, time_zone: 'America/New_York' })
   await open()
   const labels = [...document.body.querySelectorAll('.ik-settings-row')].map((row) =>
@@ -108,10 +111,13 @@ it('has no Time zone of its own: one line names the Preferences zone and links t
   const link = [...document.body.querySelectorAll<HTMLAnchorElement>('a')].find(
     (one) => one.textContent?.trim() === 'change in Preferences',
   )
-  expect(link?.getAttribute('href')).toBe('/preferences')
+  // A link in the row's hint: the kit draws it as the hint (a quiet link).
+  expect(link?.closest('.ik-settings-row__description')).not.toBeNull()
+  expect(link?.getAttribute('href')).toBe('/settings/preferences#time-zone')
   link?.click()
   await flushPromises()
-  expect(router.currentRoute.value.path).toBe('/preferences')
+  expect(router.currentRoute.value.path).toBe('/settings/preferences')
+  expect(router.currentRoute.value.hash).toBe('#time-zone')
 })
 
 it('a picked time is saved, keeping the rest, and sends no zone', async () => {

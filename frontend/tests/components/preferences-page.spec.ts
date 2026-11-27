@@ -1,11 +1,10 @@
-// Preferences are a page of their own (/preferences, a sidebar entry beside
-// the sections): date format, clock, first day of the week and time zone,
-// with room for the application's own rows. Settings keeps the account, the
-// workspace, the tokens and the notifications: Settings → Account has no
-// date and time rows any more. The address under Settings
-// (/settings/preferences) opens the page. The
-// app's own router runs; only the network under it is replaced.
-import { flushPromises, mount } from '@vue/test-utils'
+// Preferences are a section of the Settings dialog (/settings/preferences, in
+// its Account group after Account), not a page of the app's sidebar: date
+// format, clock, first day of the week and time zone, then the app's own Scan
+// group. Settings → Account has no date and time rows. The old address,
+// /preferences, opens the section. The app's own router runs; only the
+// network under it is replaced.
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
@@ -18,7 +17,6 @@ const mocks = vi.hoisted(() => {
 import { setTokensFromResponse, type User } from '../../src/api/client'
 import { router } from '../../src/router'
 import { useAuthStore } from '../../src/stores/auth'
-import PreferencesView from '../../src/views/PreferencesView.vue'
 import { openSettings } from './settings-support'
 
 const ME = {
@@ -56,26 +54,39 @@ afterEach(() => {
 const rowLabels = () =>
   [...document.body.querySelectorAll('.ik-settings-row')].map((row) => row.textContent ?? '')
 
-it('is a page of its own at /preferences, titled Preferences', async () => {
+it('the old address, /preferences, opens Settings → Preferences', async () => {
   await router.push('/preferences')
   await flushPromises()
-  expect(router.currentRoute.value.path).toBe('/preferences')
-  expect(router.currentRoute.value.meta.title).toBe('Preferences')
+  expect(router.currentRoute.value.path).toBe('/settings/preferences')
 })
 
-it('opens the page from the address under Settings, /settings/preferences', async () => {
-  await router.push('/settings/preferences')
-  await flushPromises()
-  expect(router.currentRoute.value.path).toBe('/preferences')
-})
-
-it('has the date format, the clock, the first day of the week and the time zone', async () => {
+it('is a section of Settings, after Account in its Account group', async () => {
   useAuthStore().applyUser(ME as unknown as User)
-  wrapper = mount(PreferencesView, { attachTo: document.body })
-  await flushPromises()
-  expect(document.body.querySelector('h1')?.textContent?.trim()).toBe('Preferences')
+  ;({ wrapper } = await openSettings('/settings/preferences'))
+  const group = [...document.body.querySelectorAll('.ik-settings-dialog__group')].find(
+    (one) =>
+      one.querySelector('.ik-settings-dialog__group-label')?.textContent?.trim() === 'Account',
+  )
+  const entries = [...(group?.querySelectorAll<HTMLAnchorElement>('[data-section]') ?? [])]
+    .filter((one) => !one.dataset.anchor)
+    .map((one) => [one.textContent?.trim(), one.getAttribute('href')])
+  expect(entries.slice(0, 2)).toEqual([
+    ['Account', '/settings/account'],
+    ['Preferences', '/settings/preferences'],
+  ])
+})
+
+it('has the date format, the clock, the first day of the week and the time zone, then Scan', async () => {
+  useAuthStore().applyUser(ME as unknown as User)
+  ;({ wrapper } = await openSettings('/settings/preferences'))
   const rows = rowLabels()
-  for (const label of ['Date format', 'Time', 'First day of the week', 'Time zone'])
+  for (const label of [
+    'Date format',
+    'Time',
+    'First day of the week',
+    'Time zone',
+    'Scanner sound',
+  ])
     expect(rows.some((text) => text.includes(label))).toBe(true)
 })
 

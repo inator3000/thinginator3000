@@ -81,6 +81,27 @@ const homeDetail = {
   delete_blocked: 'personal',
 }
 
+// Settings → Notifications' answers: the digest's time and zone, the events.
+const digest = {
+  enabled: false,
+  send_at: '09:00:00',
+  time_zone: 'Europe/Kyiv',
+  push_available: false,
+}
+const notificationPrefs = {
+  events: [
+    {
+      key: 'maintenance.due',
+      label: 'Maintenance due',
+      description: '',
+      channels: { inbox: true },
+    },
+  ],
+  channels: [{ key: 'inbox', label: 'In app', available: true }],
+  quiet_hours: { from: null, to: null, time_zone: 'Europe/Kyiv' },
+  ntfy: null,
+}
+
 let wrapper: ReturnType<typeof mount> | null = null
 // What GET /api/tokens answers (backend-kit's ApiTokenOut list).
 let tokenList: unknown[] = []
@@ -99,6 +120,8 @@ async function openAt(path: string) {
     if (url.pathname === `/api/workspaces/${home.id}`) return Response.json(homeDetail)
     if (url.pathname === '/api/tokens') return Response.json(tokenList)
     if (url.pathname === '/api/invites') return Response.json([])
+    if (url.pathname === '/api/account/maintenance-digest') return Response.json(digest)
+    if (url.pathname === '/api/notifications/preferences') return Response.json(notificationPrefs)
     return new Response(null, { status: 404 })
   })
   setActivePinia(createPinia())
@@ -174,6 +197,7 @@ describe('Settings on a desktop', () => {
     ).toEqual(['Account', 'Security', 'Workspace'])
     expect(navLabels(dialog)).toEqual([
       'Account',
+      'Preferences',
       'Notifications',
       'API tokens',
       'Invites',
@@ -340,6 +364,39 @@ describe('Settings on a desktop', () => {
     await settle()
     const chip = settings()?.querySelector('.ik-settings-list-table__name .ik-chip')
     expect(chip?.textContent?.trim()).toBe('in 29 days')
+  })
+})
+
+describe('Settings → Notifications → Maintenance', () => {
+  // The zone line's link reads as the line: its colour, no underline until it
+  // is pointed at or focused. It opens Preferences on its Time zone.
+  it('links to Preferences’ Time zone in the line’s own colour, underlined only on hover and focus', async () => {
+    await page.viewport(1280, 800)
+    const router = await openAt('/settings/notifications')
+    let link: HTMLAnchorElement | undefined
+    for (let i = 0; i < 40 && !link; i += 1) {
+      await settle()
+      link = [...document.querySelectorAll<HTMLAnchorElement>('dialog[open] a')].find(
+        (one) => one.textContent?.trim() === 'change in Preferences',
+      )
+    }
+    if (!link) throw new Error('no link to Preferences')
+    const line = link.closest<HTMLElement>('.ik-settings-row__description')!
+    const look = () => ({
+      color: getComputedStyle(link!).color,
+      underline: getComputedStyle(link!).textDecorationLine,
+    })
+    expect(look()).toEqual({ color: getComputedStyle(line).color, underline: 'none' })
+    await userEvent.hover(link)
+    expect(look().underline).toBe('underline')
+    await userEvent.unhover(link)
+    expect(look().underline).toBe('none')
+
+    await userEvent.click(link)
+    const zone = () => document.activeElement?.closest<HTMLElement>('[data-settings-anchor]')
+    for (let i = 0; i < 40 && zone()?.dataset.settingsAnchor !== 'time-zone'; i += 1) await settle()
+    expect(router.currentRoute.value.path).toBe('/settings/preferences')
+    expect(zone()?.dataset.settingsAnchor).toBe('time-zone')
   })
 })
 

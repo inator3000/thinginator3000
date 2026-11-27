@@ -1,8 +1,8 @@
-// Preferences (the page, /preferences) has Scanner sound: on until it is
-// turned off, in a Scan group of its own after the kit's Date and time (not a
-// row under the date rows), kept on this device; Settings → Account has none.
+// Settings → Preferences (/settings/preferences) has Scanner sound: on until it
+// is turned off, in a Scan group of its own after the kit's Date and time (not
+// a row under the date rows), kept on this device; Settings → Account has none.
 // Scan reads it (scan-page.spec.ts: off, a scan only buzzes).
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -14,7 +14,6 @@ const mocks = vi.hoisted(() => {
 
 import { setTokensFromResponse, type User } from '../../src/api/client'
 import { useAuthStore } from '../../src/stores/auth'
-import PreferencesView from '../../src/views/PreferencesView.vue'
 import { openSettings } from './settings-support'
 
 const misaka: User = {
@@ -45,10 +44,9 @@ function switchNamed(words: string, scope: ParentNode): HTMLInputElement | null 
     : null
 }
 
-/** Preferences, as the sidebar's entry opens it. */
+/** Settings → Preferences, as its nav entry opens it. */
 async function openPreferences() {
-  const wrapper = mount(PreferencesView, { attachTo: document.body })
-  await flushPromises()
+  const { wrapper } = await openSettings('/settings/preferences')
   return wrapper
 }
 
