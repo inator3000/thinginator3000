@@ -197,15 +197,24 @@ describe('Settings on a desktop', () => {
 
     // Tab never reaches the page under the dialog: it goes round the dialog's
     // controls (past the last one the browser's own chrome, here the body).
+    // Each control Tab reaches is recorded in the page as focus lands on it,
+    // so the 40 presses go as one command, not 40 round trips to the browser
+    // (a few hundred ms each on a loaded runner).
     const visited = new Set<Element>()
-    for (let i = 0; i < 40; i += 1) {
-      await userEvent.keyboard('{Tab}')
-      const active = document.activeElement
-      if (active && active !== document.body) {
-        expect(dialog.contains(active)).toBe(true)
-        visited.add(active)
-      }
+    const outside: string[] = []
+    const record = (event: FocusEvent) => {
+      const target = event.target
+      if (!(target instanceof Element) || target === document.body) return
+      if (dialog.contains(target)) visited.add(target)
+      else outside.push(target.outerHTML.slice(0, 80))
     }
+    document.addEventListener('focusin', record)
+    try {
+      await userEvent.keyboard('{Tab}'.repeat(40))
+    } finally {
+      document.removeEventListener('focusin', record)
+    }
+    expect(outside).toEqual([])
     expect(visited.size).toBeGreaterThan(5)
 
     // From the dialog's own control (where the Tab round stops depends on how many
