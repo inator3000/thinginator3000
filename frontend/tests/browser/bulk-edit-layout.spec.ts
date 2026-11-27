@@ -86,10 +86,21 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+// The kit's dialog grows in from half its size, so a box read while it
+// grows is scaled with it (a 4px gap read as 3px): wait until nothing on
+// the page moves any more. Reading the animations starts any transition
+// the last change asked for; one that never ends (a spinner) is left alone.
+async function still() {
+  const moving = document
+    .getAnimations()
+    .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+  await Promise.all(moving.map((animation) => animation.finished.catch(() => undefined)))
+}
 const settle = async () => {
   await flushPromises()
   await new Promise((resolve) => setTimeout(resolve, 250))
   await flushPromises()
+  await still()
 }
 const dialog = () => document.querySelector<HTMLElement>('dialog[open]')
 const button = (label: string) =>
