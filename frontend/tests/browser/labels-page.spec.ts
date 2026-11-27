@@ -386,7 +386,11 @@ describe('the Labels page', () => {
       .find((one) => one.textContent?.trim() === '5')!
       .click()
     await flushPromises()
-    button('Test label…')!.click()
+    // Test label is there only once a printer is connected.
+    expect(button('Test label')).toBeUndefined()
+    button('Connect')!.click()
+    await vi.waitFor(() => expect(button('Disconnect')).toBeDefined())
+    button('Test label')!.click()
     // 40 × 12 mm at 300 dpi: 472 × 142 dots.
     const canvas = await testLabel(472)
     expect(canvas.height).toBe(142)
@@ -420,8 +424,10 @@ describe('the Labels page', () => {
     withBluetooth(true)
     localStorage.setItem('thinginator.niimbot.settings', JSON.stringify({ sizeId: '12x22' }))
     await labels({ out: 'niimbot' })
-    await vi.waitFor(() => expect(button('Test label…')).toBeDefined())
-    button('Test label…')!.click()
+    await vi.waitFor(() => expect(button('Connect')).toBeDefined())
+    button('Connect')!.click()
+    await vi.waitFor(() => expect(button('Test label')).toBeDefined())
+    button('Test label')!.click()
     // 22 mm at 300 dpi: 260 dots.
     const dots = dotsOf(await testLabel(260))
     const corners = cornerSquares(dots)

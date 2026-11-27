@@ -57,6 +57,7 @@ function disconnect() {
   void disconnectNiimbot()
 }
 const testing = ref(false)
+const factsLine = computed(() => facts.value.map((one) => one.text).join(' · '))
 </script>
 
 <template>
@@ -71,68 +72,69 @@ const testing = ref(false)
     instead.
   </InlineNotice>
   <section v-else class="t-printer" aria-label="Printer" data-testid="niimbot-printer">
-    <div class="t-printer__head">
-      <span
-        class="t-printer__dot"
-        :class="{ 't-printer__dot--on': connected }"
-        aria-hidden="true"
-      />
-      <div class="t-printer__who" role="status">
-        <strong class="t-printer__name">{{ title }}</strong>
-        <span v-if="connected" class="t-printer__facts">
-          <span
-            v-for="one in facts"
-            :key="one.text"
-            :class="{ 't-printer__fact--warning': one.warning }"
-            >{{
-              one.text
-            }}</span
-          >
-        </span>
-        <span v-else-if="!connecting" class="t-printer__hint">
-          Switch it on and close the NIIMBOT app, then Connect and pick it (<code>D11_H-…</code>).
-        </span>
-      </div>
-    </div>
+    <span class="t-printer__dot" :class="{ 't-printer__dot--on': connected }" aria-hidden="true" />
+    <strong class="t-printer__name" role="status">{{ title }}</strong>
     <div class="t-printer__actions">
-      <Button size="small" variant="quiet" :disabled="busy" @click="testing = true">
-        Test label…
+      <Button
+        v-if="connected"
+        size="small"
+        variant="quiet"
+        :disabled="busy"
+        @click="testing = true"
+      >
+        Test label
       </Button>
       <Button v-if="connected" size="small" :disabled="busy" @click="disconnect">
         Disconnect
       </Button>
-      <Button v-else size="small" variant="primary" :disabled="connecting" @click="connect">
+      <Button
+        v-else
+        size="small"
+        variant="primary"
+        :loading="connecting"
+        :disabled="connecting"
+        @click="connect"
+      >
         Connect
       </Button>
     </div>
+    <span v-if="connected" class="t-printer__line" :title="factsLine">
+      <span
+        v-for="one in facts"
+        :key="one.text"
+        :class="{ 't-printer__fact--warning': one.warning }"
+        >{{
+          one.text
+        }}</span
+      >
+    </span>
+    <span v-else-if="connecting" class="t-printer__line">
+      Pick it in the browser's list (<code>D11_H-…</code>)
+    </span>
+    <span v-else class="t-printer__line">Turn it on and close the NIIMBOT app</span>
     <NiimbotTestLabel v-model:show="testing" />
   </section>
 </template>
 
 <style scoped>
+/* One shape in every state: the dot, the name and the buttons on the first
+   line, one line of what it says (or what to do) under them, so the card
+   keeps its height while it connects and once it has. */
 .t-printer {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: 28px 18px;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px 12px;
+  column-gap: 10px;
+  row-gap: 2px;
   min-width: 0;
   padding: 10px 12px;
   border: 1px solid var(--color-border);
   border-radius: 10px;
 }
-.t-printer__head {
-  display: flex;
-  flex: 1 1 200px;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
-}
 .t-printer__dot {
-  flex: none;
   width: 8px;
   height: 8px;
-  margin-top: 6px;
   border-radius: 50%;
   background: var(--color-text-muted);
   opacity: 0.5;
@@ -140,11 +142,6 @@ const testing = ref(false)
 .t-printer__dot--on {
   background: var(--color-success, var(--ik-tone-success-fallback));
   opacity: 1;
-}
-.t-printer__who {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
 }
 .t-printer__name {
   overflow: hidden;
@@ -154,25 +151,24 @@ const testing = ref(false)
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.t-printer__facts {
+.t-printer__actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 2px 10px;
+  gap: 6px;
+}
+.t-printer__line {
+  grid-column: 2 / 4;
+  overflow: hidden;
   color: var(--color-text-muted);
   font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-printer__line > span + span::before {
+  content: ' · ';
+  color: var(--color-text-muted);
 }
 .t-printer__fact--warning {
   color: var(--color-warning, var(--ik-tone-warning-fallback));
-}
-.t-printer__hint {
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-.t-printer__actions {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-left: auto;
 }
 </style>
