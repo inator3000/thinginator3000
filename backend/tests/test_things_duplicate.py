@@ -182,23 +182,18 @@ async def test_a_copy_takes_everything_recorded_about_the_thing(api_database) ->
     assert await alice.ok("GET", f"/api/things/{machine['id']}") == machine
 
 
-async def test_a_copy_leaves_what_is_inside_documents_maintenance_and_history(
+async def test_a_copy_leaves_what_is_inside_maintenance_and_history(
     api_database, file_store
 ) -> None:
     alice = await member(api_database, "alice")
     made = await _server(alice)
     machine = made["machine"]
-    status, _ = await alice.upload(
-        f"/api/things/{machine['id']}/documents", PDF, "manual.pdf", kind="manual"
-    )
-    assert status == 201
     await alice.ok("POST", f"/api/things/{machine['id']}/maintenance", {"title": "Dust it"})
 
     copy = await _duplicate(alice, machine)
 
     assert copy["children_count"] == copy["descendants_count"] == 0
     assert (await alice.ok("GET", f"/api/things/{copy['id']}/maintenance"))["items"] == []
-    assert copy["documents_count"] == 0
     ram = next(
         field
         for block in copy["applied_classes"]
@@ -209,7 +204,6 @@ async def test_a_copy_leaves_what_is_inside_documents_maintenance_and_history(
     # The original keeps its own.
     original = await alice.ok("GET", f"/api/things/{machine['id']}")
     assert original["children_count"] == 1
-    assert original["documents_count"] == 1
     kept = await alice.ok("GET", f"/api/things/{machine['id']}/maintenance")
     assert [entry["title"] for entry in kept["items"]] == ["Dust it"]
     inside = await alice.ok("GET", "/api/things", parent_id=copy["id"])
@@ -279,6 +273,97 @@ async def test_removing_either_things_photo_leaves_the_others_file(
     await alice.ok("DELETE", f"/api/things/{lamp['id']}")
     assert await _photo_bytes(alice, second, second_photo, "original") == red
     assert await _photo_bytes(alice, second, second_photo, "thumbnail") is not None
+
+
+async def _documents(alice: Member, thing: dict) -> list[dict]:
+    return (await alice.ok("GET", f"/api/things/{thing['id']}/documents"))["items"]
+
+
+async def _document_bytes(alice: Member, thing: dict, document: dict) -> bytes | None:
+    status, _headers, body = await alice.download(
+        f"/api/things/{thing['id']}/documents/{document['id']}/file"
+    )
+    return body if status == 200 else None
+
+
+def _described(documents: list[dict]) -> list[tuple]:
+    return [(d["name"], d["kind"], d["content_type"], d["size_bytes"]) for d in documents]
+
+
+# Three documents told apart by their bytes, uploaded in this order.
+_PAPERS = [
+    (PDF + b"%manual\n", "manual.pdf", "manual"),
+    (PDF + b"%receipt from the shop\n", "receipt.pdf", "receipt"),
+    (PDF + b"%no kind given\n", "notes.pdf", None),
+]
+
+
+async def _thing_with_documents(alice: Member) -> dict:
+    lamp = await alice.ok("POST", "/api/things", {"name": "Lamp"})
+    for data, name, kind in _PAPERS:
+        fields = {"kind": kind} if kind else {}
+        status, body = await alice.upload(
+            f"/api/things/{lamp['id']}/documents", data, name, **fields
+        )
+        assert status == 201, body
+    return lamp
+
+
+async def test_a_copy_has_the_documents_in_their_order_each_a_file_of_its_own(
+    api_database, file_store
+) -> None:
+    alice = await member(api_database, "alice")
+    lamp = await _thing_with_documents(alice)
+    documents = await _documents(alice, lamp)
+    assert _described(documents) == [
+        (name, kind, "application/pdf", len(data)) for data, name, kind in _PAPERS
+    ]
+
+    copy = await _duplicate(alice, lamp)
+
+    assert copy["documents_count"] == len(_PAPERS)
+    copies = await _documents(alice, copy)
+    # The same names, kinds and order, under ids of their own.
+    assert _described(copies) == _described(documents)
+    assert not {d["id"] for d in copies} & {d["id"] for d in documents}
+    assert all(d["thing_id"] == copy["id"] for d in copies)
+    assert [await _document_bytes(alice, copy, d) for d in copies] == [p[0] for p in _PAPERS]
+    # Every stored file, the copies' too, is a file of its own: no hard links.
+    stored = [path for path in file_store.root.rglob("*") if path.is_file()]
+    assert len(stored) == 2 * len(_PAPERS)
+    assert [path for path in stored if path.stat().st_nlink != 1] == []
+    # The original is as it was.
+    assert await _documents(alice, lamp) == documents
+
+
+async def test_changing_either_things_document_leaves_the_others(api_database, file_store) -> None:
+    alice = await member(api_database, "alice")
+    lamp = await _thing_with_documents(alice)
+    copy = await _duplicate(alice, lamp)
+    manual, receipt, notes = await _documents(alice, lamp)
+    copied_manual, copied_receipt, _copied_notes = await _documents(alice, copy)
+
+    # The copy's manual deleted and its receipt renamed: the original keeps both as they were.
+    await alice.ok("DELETE", f"/api/things/{copy['id']}/documents/{copied_manual['id']}")
+    await alice.ok(
+        "PATCH",
+        f"/api/things/{copy['id']}/documents/{copied_receipt['id']}",
+        {"name": "Copy's receipt", "kind": "warranty"},
+    )
+    assert await _documents(alice, lamp) == [manual, receipt, notes]
+    assert [await _document_bytes(alice, lamp, d) for d in (manual, receipt, notes)] == [
+        p[0] for p in _PAPERS
+    ]
+    assert (await alice.ok("GET", f"/api/things/{lamp['id']}"))["documents_count"] == 3
+    assert (await alice.ok("GET", f"/api/things/{copy['id']}"))["documents_count"] == 2
+
+    # And the other way round: the original deleted, a copy's documents still read.
+    second = await _duplicate(alice, lamp)
+    await alice.ok("DELETE", f"/api/things/{lamp['id']}/documents/{notes['id']}")
+    await alice.ok("DELETE", f"/api/things/{lamp['id']}")
+    kept = await _documents(alice, second)
+    assert _described(kept) == _described([manual, receipt, notes])
+    assert [await _document_bytes(alice, second, d) for d in kept] == [p[0] for p in _PAPERS]
 
 
 async def test_a_duplicate_whose_commit_fails_removes_the_copies_it_stored(

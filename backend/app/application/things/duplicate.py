@@ -1,12 +1,13 @@
 """A copy of one Thing: what it is and what is recorded about it, not what it holds.
 
 The copy takes every column of the Thing but those below, its tags, classes,
-their values (the built-in classes' custom fields' too), its own slot limits
-and its photos (in their order, the same cover; each a file of its own, see
-``file_copies``, so deleting either Thing's photo leaves the other's). It does
-not take documents, maintenance entries, the Things inside, the slot it fills
-in its parent, nor its history: its history starts with one ``duplicated``
-entry; the original's is left as it was.
+their values (the built-in classes' custom fields' too), its own slot limits,
+its photos (in their order, the same cover) and its documents (their names,
+kinds and order); each photo and document a file of its own, see
+``file_copies``, so deleting or changing either Thing's leaves the other's. It
+does not take maintenance entries, the Things inside, the slot it fills in its
+parent, nor its history: its history starts with one ``duplicated`` entry; the
+original's is left as it was.
 """
 
 from __future__ import annotations
@@ -130,10 +131,6 @@ async def copy_rows(db: AsyncSession, workspace_id: UUID, source_id: UUID, copy_
         )
 
 
-# What a duplicate copies of the files (documents stay with the original).
-PHOTO_ROLES = ("photo",)
-
-
 async def duplicate_thing(
     thing_id: UUID,
     workspace: OperationContext,
@@ -154,10 +151,10 @@ async def duplicate_thing(
     # A fresh session: the request's may be the one whose commit broke.
     check = CommitCheck(lambda: AsyncSession(db.bind), copy_exists)
     try:
-        # The photos' bytes before the tree lock, with no read transaction
-        # open; ``copy_files`` names what is still there.
+        # The photos' and documents' bytes before the tree lock, with no read
+        # transaction open; ``copy_files`` names what is still there.
         await close_clean_read_transaction(db)
-        await copies.stage(db.bind, thing_id, roles=PHOTO_ROLES)
+        await copies.stage(db.bind, thing_id)
         return await _duplicate(thing_id, workspace_id, db, uow_factory, copy_id, copies)
     except BaseException:
         if copies.ids:
@@ -194,7 +191,7 @@ async def _duplicate(
         await db.flush()
         await copy_rows(db, workspace_id, source.id, copy.id)
         # Stored before the lock (``duplicate_thing`` staged them), their rows with the COMMIT.
-        await copy_files(db, workspace_id, source.id, copy.id, copies, roles=PHOTO_ROLES)
+        await copy_files(db, workspace_id, source.id, copy.id, copies)
         db.add(
             event(
                 workspace_id,

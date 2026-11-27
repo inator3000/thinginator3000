@@ -500,8 +500,9 @@ async def duplicate_thing(
     store: FileStore = Depends(get_file_store),
 ):
     """A copy of the Thing beside it, named ``<name> (copy)``: its details, purchase,
-    notes, tags, classes, values and photos (in their order, the same cover, files
-    of its own); not its documents, what is inside, its slot or its history."""
+    notes, tags, classes, values, photos (in their order, the same cover) and
+    documents (their names, kinds and order), each photo and document a file of its
+    own; not its maintenance, what is inside, its slot or its history."""
 
     return await duplicate.duplicate_thing(
         thing_id=thing_id,

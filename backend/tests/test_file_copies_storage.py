@@ -91,8 +91,8 @@ async def test_split_and_duplicate_store_copies_of_their_own_the_launcher_accept
     copy = await alice.ok("POST", f"/api/things/{lamp['id']}/duplicate")
 
     stored = _stored(file_store)
-    # The split copies photos and the document, the duplicate the photos.
-    assert len(stored) > before
+    # The split and the duplicate each copy the photos and the document.
+    assert len(stored) == 3 * before
     assert [path for path in stored if path.stat().st_nlink != 1] == []
     _launcher_accepts(file_store)
     assert await _photo_files(alice, split) == photos
@@ -114,10 +114,13 @@ async def test_copies_outlive_the_thing_they_came_from(api_database, file_store)
 
     assert await _photo_files(alice, split) == photos
     assert await _photo_files(alice, copy) == photos
-    split_base = f"/api/things/{split['id']}"
-    [document] = (await alice.ok("GET", f"{split_base}/documents"))["items"]
-    status, _headers, body = await alice.download(f"{split_base}/documents/{document['id']}/file")
-    assert status == 200 and body == PDF
+    for thing in (split, copy):
+        thing_base = f"/api/things/{thing['id']}"
+        [document] = (await alice.ok("GET", f"{thing_base}/documents"))["items"]
+        status, _headers, body = await alice.download(
+            f"{thing_base}/documents/{document['id']}/file"
+        )
+        assert status == 200 and body == PDF
     _launcher_accepts(file_store)
 
 
