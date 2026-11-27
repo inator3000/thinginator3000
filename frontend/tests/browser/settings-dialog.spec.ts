@@ -208,6 +208,9 @@ describe('Settings on a desktop', () => {
     }
     expect(visited.size).toBeGreaterThan(5)
 
+    // From the dialog's own control (where the Tab round stops depends on how many
+    // controls it has; Escape in a filled search field clears it first).
+    dialog.querySelector<HTMLElement>('.ik-settings-dialog__close')?.focus()
     await userEvent.keyboard('{Escape}')
     await settle()
     expect(router.currentRoute.value.path).toBe('/things')
