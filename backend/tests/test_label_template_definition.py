@@ -176,3 +176,38 @@ def test_a_number_too_big_for_a_float_is_a_problem_at_its_key_not_a_server_error
     assert _where(_template({"qrcode": {"x": 10**400, "y": 0, "size": 12}})) == [
         ("items", 0, "qrcode", "x")
     ]
+
+
+def test_repeat_splits_the_label_along_its_length_into_slots_the_items_fit() -> None:
+    # 3 Things on a 12 x 40 label: each slot is 13.33 mm long, its items placed in it.
+    slot = (
+        {"qrcode": {"x": 2, "y": 0.4, "size": 9}},
+        {"text": "{code}", "x": 1, "y": 9.5, "font": 5},
+    )
+    checked, problems = check_definition({**_template(*slot), "repeat": 3})
+    assert problems == [] and checked is not None
+    assert checked.definition["repeat"] == 3
+    # Without repeat (or repeat 1) nothing changes and nothing extra is kept.
+    checked, problems = check_definition({**_template(*slot), "repeat": 1})
+    assert problems == [] and checked is not None and "repeat" not in checked.definition
+    # An item past its slot is refused at the item, as past a label.
+    assert _where({**_template({"qrcode": {"x": 10, "y": 0, "size": 9}}), "repeat": 3}) == [
+        ("items", 0, "qrcode", "size")
+    ]
+
+
+@pytest.mark.parametrize("repeat", [0, 5, 2.5, "3", True, None])
+def test_repeat_out_of_range_is_refused_with_what_it_takes(repeat) -> None:
+    checked, problems = check_definition(
+        {**_template({"text": "x", "x": 0, "y": 0}), "repeat": repeat}
+    )
+    assert checked is None
+    assert problems == [
+        (
+            ("definition", "repeat"),
+            (
+                "repeat is how many Things one label holds, side by side along it:"
+                " a whole number, 1 to 4"
+            ),
+        )
+    ]

@@ -34,7 +34,7 @@ from db.models import LabelTemplate, LabelTemplateDefault, Workspace, name_key
 
 MAX_TEMPLATES = 100
 # The print dialog's built-in templates (frontend/src/lib/niimbot/builtins.ts).
-BUILTINS = ("qr-code", "qr-name-code", "qr-name-place", "big-code", "name-only")
+BUILTINS = ("qr-code", "qr-name-code", "qr-name-place", "big-code", "name-only", "qr-code-3")
 BUILTIN = "builtin:"
 # A sheet's label stock on Sheets & PDF (frontend/src/lib/labels.ts), as
 # ``sheet:a4-3x8``: it takes a template of any size, scaled to its label.

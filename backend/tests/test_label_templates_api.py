@@ -141,7 +141,11 @@ async def test_names_are_one_per_workspace_whatever_their_case(api_database) -> 
         ({"size": "2x40"}, ("size",), "size is across × along the tape in mm"),
         ({"name": "  "}, ("name",), "name: give the template a name"),
         ({"items": []}, ("items",), "items: what is on the label"),
-        ({"colour": "red"}, ("colour",), "unknown key “colour”: a template has name, size, items"),
+        (
+            {"colour": "red"},
+            ("colour",),
+            "unknown key “colour”: a template has name, size, repeat, items",
+        ),
     ],
 )
 async def test_a_definition_that_does_not_hold_is_refused_with_where(
@@ -243,8 +247,8 @@ async def test_each_size_starts_with_its_default_template(api_database) -> None:
     reply = await alice.ok("PUT", put, {"size": "12 × 40", "template": shelf["id"]})
     assert reply["defaults"] == {"12x30": "builtin:big-code", "12x40": shelf["id"]}
     assert [one["name"] for one in reply["items"]] == ["Shelf label"]
-    reply = await alice.ok("PUT", put, {"size": "12x30", "template": "builtin:name-only"})
-    assert reply["defaults"]["12x30"] == "builtin:name-only", "replaced"
+    reply = await alice.ok("PUT", put, {"size": "12x30", "template": "builtin:qr-code-3"})
+    assert reply["defaults"]["12x30"] == "builtin:qr-code-3", "replaced"
 
     for body, message in (
         ({"size": "12x22", "template": shelf["id"]}, "is drawn for 12x40 labels, not 12x22"),

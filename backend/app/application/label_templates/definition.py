@@ -11,7 +11,10 @@ fields in braces: ``{code}``, ``{name}``, ``{place}`` (the place it is in),
 An item is a mapping with one kind key. A QR code takes its place in the
 key's own mapping or beside the key (``qrcode: {x: 0, y: 0, size: 12}``, or
 ``qrcode:`` with ``x``, ``y`` and ``size`` beside it); text, a line and a
-box take theirs beside it. Every problem comes back at once, each with
+box take theirs beside it. ``repeat`` (1 to 4, 1 when not given) splits the
+label along its length into that many equal slots, one Thing in each: the
+items are then placed in a slot (``x`` along it) and drawn in every one.
+Every problem comes back at once, each with
 where it is in what was given (``("definition", "items", 2, "x")``), worded
 for the person editing it: the editor shows each at its line.
 
@@ -36,6 +39,11 @@ MAX_TEXT = 200
 FONT_PT = (4, 72)
 MAX_LINES = 5
 STROKE_MM = (0.1, 5)
+REPEAT = (1, 4)
+REPEAT_HELP = (
+    "repeat is how many Things one label holds, side by side along it:"
+    f" a whole number, {REPEAT[0]} to {REPEAT[1]}"
+)
 # A text line is 1.2 of its font size high; a point is 1/72 inch.
 LINE_HEIGHT = 1.2
 MM_PER_PT = 25.4 / 72
@@ -329,12 +337,15 @@ class Checked:
     name: str
     size: LabelSize
     items: list
+    repeat: int = 1
 
     @property
     def definition(self) -> dict:
-        """What is kept: the name and size as read (no padding), the items as checked."""
+        """What is kept: the name and size as read (no padding), the repeat
+        where it is more than one, the items as checked."""
 
-        return {"name": self.name, "size": self.size.key, "items": self.items}
+        repeat = {"repeat": self.repeat} if self.repeat > 1 else {}
+        return {"name": self.name, "size": self.size.key, **repeat, "items": self.items}
 
 
 def check_definition(definition: object) -> tuple[Checked | None, list[Problem]]:
@@ -345,9 +356,9 @@ def check_definition(definition: object) -> tuple[Checked | None, list[Problem]]
         return None, [(root, "a template is a mapping of name, size and items")]
     problems: list[Problem] = []
     for key in definition:
-        if key not in ("name", "size", "items"):
+        if key not in ("name", "size", "repeat", "items"):
             problems.append(
-                ((*root, key), f"unknown key “{key}”: a template has name, size, items")
+                ((*root, key), f"unknown key “{key}”: a template has name, size, repeat, items")
             )
     name = definition.get("name")
     if not isinstance(name, str) or not name.strip():
@@ -360,6 +371,16 @@ def check_definition(definition: object) -> tuple[Checked | None, list[Problem]]
     if size is None:
         where = (*root, "size") if "size" in definition else root
         problems.append((where, SIZE_HELP))
+    repeat = definition.get("repeat", 1)
+    if (
+        isinstance(repeat, bool)
+        or not isinstance(repeat, int)
+        or not REPEAT[0] <= repeat <= REPEAT[1]
+    ):
+        problems.append(((*root, "repeat"), REPEAT_HELP))
+        repeat = None
+    # What each Thing's items are placed in: a slot of the label, the whole label for one.
+    slot = None if size is None or repeat is None else LabelSize(size.across, size.along / repeat)
     items = definition.get("items")
     if not isinstance(items, list) or not items:
         where = (*root, "items") if "items" in definition else root
@@ -372,9 +393,9 @@ def check_definition(definition: object) -> tuple[Checked | None, list[Problem]]
             if isinstance(item, tuple):
                 problems.append(item)
                 continue
-            if size is not None:
-                _CHECKS[item.kind](item, size)
+            if slot is not None:
+                _CHECKS[item.kind](item, slot)
             problems.extend(item.problems)
-    if problems or name is None or size is None:
+    if problems or name is None or size is None or repeat is None:
         return None, problems
-    return Checked(name.strip(), size, items), []
+    return Checked(name.strip(), size, items, repeat), []
