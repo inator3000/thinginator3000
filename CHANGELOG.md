@@ -871,7 +871,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   `{field:Serial number}`…), previewed as they print and checked line by
   line. Owners and editors write them and choose each label size's default;
   every member prints with them. API: `/api/label-templates`,
-  `PUT /api/label-template-defaults`.
+  `PUT /api/label-template-defaults`. A template's, a class file's or a
+  dashboard page's YAML writes `y`, `n`, `yes`, `no`, `on`, `off` plain
+  (`y: 0.4`, not `'y': 0.4`); it is YAML 1.2, read back the same here, while
+  a YAML 1.1 reader (PyYAML) takes those words for booleans (UI kit 2.30.2).
 - **Search everything with /.** `/` (outside a field) or Ctrl K / ⌘K opens
   one search over Things, places, lists, classes and the menu's pages, on
   every page, the Things page included; "Search /" sits in the sidebar and a

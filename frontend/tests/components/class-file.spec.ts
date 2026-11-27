@@ -64,7 +64,8 @@ const TRAPS: ClassFile = {
 describe('a classes file as text', () => {
   it('keeps no, on, off, 1.10, 012, a date and ~ as text through YAML and back', () => {
     const text = writeClassFile(codec, TRAPS)
-    expect(text).toContain("name: 'no'")
+    // YAML 1.2 (UI kit 2.30.2): `no` is a word there, written plain; 1.10 a number, quoted.
+    expect(text).toContain('name: no\n')
     expect(text).toContain("default: '1.10'")
     const read = readClassFile(codec, text)
     expect(read).toEqual({ value: TRAPS })

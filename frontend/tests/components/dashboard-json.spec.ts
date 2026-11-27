@@ -800,7 +800,8 @@ describe('As YAML, JSON a switch away', () => {
     api.dashboardDefinition.mockResolvedValue(WORDS)
     await pick('Home: page actions', 'Edit as text')
     const yaml = await shown()
-    expect(yaml).toMatch(/^name: 'no'\ncards:\n/)
+    // YAML 1.2 (UI kit 2.30.2): `no` is a word there, written plain; 1.10 a number, quoted.
+    expect(yaml).toMatch(/^name: no\ncards:\n/)
     expect(yaml).toContain("title: '1.10'")
     expect(text(dialog())).toContain('Comments (#) are not kept')
 
