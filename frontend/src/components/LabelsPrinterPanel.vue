@@ -330,6 +330,10 @@ onBeforeUnmount(() => abort?.abort())
   gap: 10px;
   min-width: 0;
 }
+/* The name gives way (it wraps); Connect and Disconnect keep their whole words. */
+.t-printer__status > :last-child {
+  flex: none;
+}
 .t-printer__line {
   flex: 1 1 auto;
   min-width: 0;

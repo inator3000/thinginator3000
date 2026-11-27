@@ -205,6 +205,19 @@ describe('the Labels page', () => {
     expect(button('Print test label')?.disabled).toBe(true)
   })
 
+  it('shows Disconnect whole beside a long printer name on a 412 phone', async () => {
+    withBluetooth(true)
+    await labels({ tab: 'printer' }, 412)
+    button('Connect')!.click()
+    await vi.waitFor(() => expect(button('Disconnect')).toBeDefined())
+    await flushPromises()
+    const disconnect = button('Disconnect')!
+    for (const one of [disconnect, ...disconnect.querySelectorAll<HTMLElement>('*')]) {
+      expect(one.scrollWidth).toBeLessThanOrEqual(one.clientWidth)
+    }
+    expect(disconnect.getBoundingClientRect().right).toBeLessThanOrEqual(412)
+  })
+
   for (const tab of ['print', 'printer', 'templates']) {
     it(`keeps a 390 phone's ${tab} tab its width`, async () => {
       withBluetooth(true)
