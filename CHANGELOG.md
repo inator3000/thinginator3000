@@ -570,6 +570,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   separately, Maintenance due says it comes on the entry's day at the time
   set under Maintenance, and Scanner sound says it is kept per device
   (UI kit 2.31.0).
+- **Focus after a confirmation.** A confirmation opened over a dialog that
+  was still opening gives focus back to the dialog's first field, not its
+  last (UI kit 2.30.1).
 - **The Classes page.** One search finds classes by name, description and
   field names, the built-in classes' too (any case, accents ignored). The
   built-in classes are a folded group after the custom ones instead of a
