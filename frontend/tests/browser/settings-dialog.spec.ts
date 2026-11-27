@@ -166,17 +166,18 @@ describe('Settings on a desktop', () => {
     const box = dialog.querySelector('.ik-settings-dialog__panel')!.getBoundingClientRect()
     expect(box.width).toBeLessThan(1280)
     expect(box.left).toBeGreaterThan(0)
-    // Account and Workspace, the switcher naming the workspace in use; no Instance for a member.
+    // Account, Security and Workspace, the switcher naming the workspace in use; no Instance for a member.
     expect(
       [...dialog.querySelectorAll('.ik-settings-dialog__group-label')].map((one) =>
         one.textContent?.trim(),
       ),
-    ).toEqual(['Account', 'Workspace'])
+    ).toEqual(['Account', 'Security', 'Workspace'])
     expect(navLabels(dialog)).toEqual([
       'Account',
       'Notifications',
       'API tokens',
       'Invites',
+      'Sessions',
       'General',
       'Members',
       'Member invites',

@@ -150,7 +150,7 @@ describe('Settings → Instance', () => {
     await page.viewport(1280, 800)
     const router = await openAt('/settings/users', { admin: true })
 
-    expect(groupLabels()).toEqual(['Account', 'Workspace', 'Instance'])
+    expect(groupLabels()).toEqual(['Account', 'Security', 'Workspace', 'Instance'])
     expect(navLabels().slice(-2)).toEqual(['Users', 'Registration'])
     const table = dialog()!.querySelector('.ik-settings-users table')
     expect(table?.textContent).toContain('misaka')
