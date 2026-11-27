@@ -154,12 +154,12 @@ async function labelPage(width = 1280) {
 
 const button = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-    (one) => one.textContent?.trim() === text,
+    (one) => one.textContent?.trim() === text || one.getAttribute('aria-label') === text,
   )
 
 const tabNamed = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
-    (one) => one.textContent?.trim() === text,
+    (one) => one.textContent?.trim() === text || one.getAttribute('aria-label') === text,
   )
 
 async function openDialog() {

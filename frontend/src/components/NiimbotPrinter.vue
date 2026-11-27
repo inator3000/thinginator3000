@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Button, InlineNotice, useToast } from '@inator/ui-kit/v2'
+import { Button, Icon, icons, InlineNotice, useToast } from '@inator/ui-kit/v2'
 import {
   bluetoothSupported,
   connectNiimbot,
@@ -29,18 +29,16 @@ const connected = computed(() => niimbot.connection === 'connected')
 const title = computed(() => {
   if (connecting.value) return 'Connecting…'
   if (!connected.value) return 'No printer connected'
-  return niimbot.model || niimbot.deviceName || 'Niimbot'
+  return niimbot.deviceName || niimbot.model || 'Niimbot'
 })
-/** Its own name when the model is the title; then what it says of itself. */
+/** The title is its own name (D11_H-…), so the line under it says what it says of itself. */
 const facts = computed(() => {
   if (!connected.value) return []
   const said: { text: string; warning?: boolean }[] = []
-  if (niimbot.model && niimbot.deviceName && niimbot.deviceName !== niimbot.model)
-    said.push({ text: niimbot.deviceName })
   if (niimbot.battery !== null) said.push({ text: `Battery ${niimbot.battery}%` })
   if (niimbot.paperInserted === false) said.push({ text: 'No labels in it', warning: true })
   else if (niimbot.labelsLeft !== null && niimbot.labelsTotal !== null)
-    said.push({ text: `${niimbot.labelsLeft} of ${niimbot.labelsTotal} labels left` })
+    said.push({ text: `${niimbot.labelsLeft}/${niimbot.labelsTotal} labels` })
   if (niimbot.lidClosed === false) said.push({ text: 'Cover open', warning: true })
   return said
 })
@@ -73,7 +71,7 @@ const factsLine = computed(() => facts.value.map((one) => one.text).join(' · ')
   </InlineNotice>
   <section v-else class="t-printer" aria-label="Printer" data-testid="niimbot-printer">
     <span class="t-printer__dot" :class="{ 't-printer__dot--on': connected }" aria-hidden="true" />
-    <strong class="t-printer__name" role="status">{{ title }}</strong>
+    <strong class="t-printer__name" role="status" :title="title">{{ title }}</strong>
     <div class="t-printer__actions">
       <Button
         v-if="connected"
@@ -84,8 +82,20 @@ const factsLine = computed(() => facts.value.map((one) => one.text).join(' · ')
       >
         Test label
       </Button>
-      <Button v-if="connected" size="small" :disabled="busy" @click="disconnect">
-        Disconnect
+      <Button
+        v-if="connected"
+        variant="ghost"
+        size="small"
+        shape="round"
+        icon-only
+        :disabled="busy"
+        aria-label="Disconnect"
+        title="Disconnect"
+        @click="disconnect"
+      >
+        <template #icon>
+          <Icon :size="14"><icons.power /></Icon>
+        </template>
       </Button>
       <Button
         v-else
@@ -117,9 +127,9 @@ const factsLine = computed(() => facts.value.map((one) => one.text).join(' · ')
 </template>
 
 <style scoped>
-/* One shape in every state: the dot, the name and the buttons on the first
-   line, one line of what it says (or what to do) under them, so the card
-   keeps its height while it connects and once it has. */
+/* One shape in every state: the name and one line under it (what it says,
+   or what to do) on the left, the buttons on the right, centred on both
+   lines, so the card keeps its height while it connects and once it has. */
 .t-printer {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -153,10 +163,12 @@ const factsLine = computed(() => facts.value.map((one) => one.text).join(' · ')
 }
 .t-printer__actions {
   display: flex;
+  grid-column: 3;
+  grid-row: 1 / 3;
   gap: 6px;
 }
 .t-printer__line {
-  grid-column: 2 / 4;
+  grid-column: 2;
   overflow: hidden;
   color: var(--color-text-muted);
   font-size: 12px;

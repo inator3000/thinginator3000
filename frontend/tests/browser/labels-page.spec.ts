@@ -106,11 +106,11 @@ function withBluetooth(on: boolean) {
 }
 const button = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-    (one) => one.textContent?.trim() === text,
+    (one) => one.textContent?.trim() === text || one.getAttribute('aria-label') === text,
   )
 const tabNamed = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
-    (one) => one.textContent?.trim() === text,
+    (one) => one.textContent?.trim() === text || one.getAttribute('aria-label') === text,
   )
 
 async function labels(query: Record<string, string> = {}, width = 1280) {
@@ -183,7 +183,7 @@ async function photo() {
 const printCard = () => document.querySelector<HTMLElement>('aside[aria-label="Print"]')!
 const buttonsIn = (root: ParentNode, text: string) =>
   [...root.querySelectorAll<HTMLButtonElement>('button')].filter(
-    (one) => one.textContent?.trim() === text,
+    (one) => one.textContent?.trim() === text || one.getAttribute('aria-label') === text,
   )
 
 /** A canvas's dots: black where darker than mid-grey. */
@@ -361,7 +361,7 @@ describe('the Labels page', () => {
     expect(status).toContain('D11_H')
     expect(status).toContain('D11_H-G613000000')
     expect(status).toContain('Battery 75%')
-    expect(status).toContain('120 of 155 labels left')
+    expect(status).toContain('120/155 labels')
     expect(buttonsIn(document, 'Disconnect')).toHaveLength(1)
     // The settings are in the same card, once.
     expect(card.querySelectorAll('[aria-label="Density"]')).toHaveLength(1)
