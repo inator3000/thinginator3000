@@ -33,7 +33,7 @@ export const CUT_FORMAT = 'a4-cut'
 export const CUT_LIMITS = { width: { min: 15, max: 190 }, height: { min: 10, max: 280 } } as const
 export const CUT_DEFAULT = { width: 50, height: 25 } as const
 /** The blank round a hand-cut sheet's labels, at least, in mm (a printer prints few to the edge). */
-export const CUT_MARGIN = 8
+const CUT_MARGIN = 8
 
 const within = (value: number, limits: { min: number; max: number }, fallback: number) =>
   Number.isFinite(value) ? Math.min(limits.max, Math.max(limits.min, value)) : fallback
@@ -87,7 +87,6 @@ export const LABEL_FORMATS: readonly LabelFormat[] = [
 ]
 
 export const DEFAULT_FORMAT = 'a4-3x8'
-export const SINGLE_FORMAT = '62x29'
 
 export function labelFormat(id: string | null | undefined): LabelFormat {
   return (

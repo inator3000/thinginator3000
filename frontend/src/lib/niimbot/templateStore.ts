@@ -19,9 +19,9 @@ import { checkTemplate, type LabelMm, type LabelTemplateSpec, sizeKey } from './
 // from device to device. A template is named by a ref: `builtin:<id>` or its id.
 
 export const BUILTIN = 'builtin:'
-export const DEFAULT_REF = `${BUILTIN}${DEFAULT_BUILTIN}`
+const DEFAULT_REF = `${BUILTIN}${DEFAULT_BUILTIN}`
 /** A sheet stock's key among the `defaults`, beside the label sizes': `sheet:a4-3x8`. */
-export const SHEET = 'sheet:'
+const SHEET = 'sheet:'
 export const sheetKey = (stock: string) => `${SHEET}${stock}`
 
 const state = reactive({

@@ -221,11 +221,13 @@ describe('the QR code dialog', () => {
     expect(decodeSvgQr(await downloads[0]!.blob.text())).toBe(url)
   })
 
-  it('Print label opens the label page for this Thing on a label maker’s roll', async () => {
+  it('Print label opens the Labels page for this Thing, printing it the way that page last printed', async () => {
     const router = await open()
     button('Print label').click()
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/labels')
-    expect(router.currentRoute.value.query).toEqual({ ids: ID, format: '62x29' })
+    expect(router.currentRoute.value.query).toEqual({ ids: ID })
+    // No Niimbot dialog of its own: the Labels page prints on the Niimbot.
+    expect(button('Niimbot')).toBeUndefined()
   })
 })

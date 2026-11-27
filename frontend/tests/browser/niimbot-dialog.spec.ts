@@ -155,7 +155,6 @@ import { PrintError } from '@mmote/niimbluelib'
 import { workspaceStore } from '../../src/api/client'
 import { disconnectNiimbot } from '../../src/lib/niimbot/session'
 import LabelsView from '../../src/views/things/LabelsView.vue'
-import NiimbotPrintModal from '../../src/components/NiimbotPrintModal.vue'
 
 const things = Array.from({ length: 3 }, (_, i) => ({
   id: `019f0000-0000-7000-8000-${String(i).padStart(12, '0')}`,
@@ -476,41 +475,6 @@ describe('Print on Niimbot', () => {
     expect(after.defaultPrevented).toBe(false)
     await vi.waitFor(() => expect(button('Print 3 labels')?.disabled).toBe(false))
     expect(button('Clear')?.disabled).toBe(false)
-  })
-
-  it('shows the quick print’s Print in the dialog’s footer, and it prints', async () => {
-    withBluetooth(true)
-    router = createRouter({
-      history: createMemoryHistory(),
-      routes: [{ path: '/:p(.*)*', component: { render: () => null } }],
-    })
-    await router.push('/things/x')
-    wrapper = mount(NiimbotPrintModal, {
-      props: {
-        show: true,
-        items: things,
-        urlOf: (one: { id: string }) => `https://t.test/${one.id}`,
-      },
-      global: { plugins: [router, createPinia()] },
-      attachTo: document.body,
-    })
-    await openDialog()
-    const footer = () =>
-      [...document.querySelectorAll('.ik-modal__footer button')].map((one) =>
-        one.textContent?.trim(),
-      )
-    await vi.waitFor(() => expect(footer()).toEqual(['Close', 'Print 3 labels']))
-    expect(
-      [...document.querySelectorAll('.ik-modal__body button')].map((one) =>
-        one.textContent?.trim(),
-      ),
-    ).not.toContain('Print 3 labels')
-    // Print waits for a printer.
-    expect(button('Print 3 labels')?.disabled).toBe(true)
-    await connectPrinter()
-    button('Print 3 labels')!.click()
-    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
-    expect(printer.state.pages).toHaveLength(3)
   })
 
   it('says which labels did not print when the printer stops part way, through a look at Templates, until the list changes', async () => {

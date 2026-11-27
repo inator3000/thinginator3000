@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref } from 'vue'
+import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { Button, FormStack, Icon, Modal, ModalFooter } from '@inator/ui-kit/v2'
 import { QrCode, qrPng, qrSvg } from '@inator/ui-kit/codes'
@@ -7,17 +7,13 @@ import '@inator/ui-kit/codes.css'
 import { downloadBlob } from '@inator/ui-kit/runtime'
 import type { Thing } from '../api/contracts'
 import { useCodeWorkspace } from '../lib/codeWorkspace'
-import { SINGLE_FORMAT } from '../lib/labels'
-import { bluetoothSupported } from '../lib/niimbot/session'
 import { thingCodeUrl } from '../lib/thingCodes'
 import IncludeWorkspaceField from './IncludeWorkspaceField.vue'
 
 // The Thing's QR code (⋮ → QR / label): its link, the code to download as
-// PNG or SVG, Print label, the label page for this one Thing, and Niimbot,
-// its label straight to a Niimbot label printer (in a browser with
-// Bluetooth). Include workspace decides whether the link names the open
-// workspace.
-const NiimbotPrintModal = defineAsyncComponent(() => import('./NiimbotPrintModal.vue'))
+// PNG or SVG, and Print label: the Labels page for this one Thing, which
+// prints it the way it last printed (on the Niimbot or as sheets). Include
+// workspace decides whether the link names the open workspace.
 const props = defineProps<{ thing: Thing }>()
 const show = defineModel<boolean>('show', { required: true })
 const router = useRouter()
@@ -37,17 +33,7 @@ function svg() {
 }
 function print() {
   show.value = false
-  void router.push({ path: '/labels', query: { ids: props.thing.id, format: SINGLE_FORMAT } })
-}
-const niimbotSupported = bluetoothSupported()
-const niimbotOpened = ref(false)
-const niimbotShown = ref(false)
-const niimbotItems = computed(() => [props.thing])
-const urlOf = () => url.value
-function niimbot() {
-  show.value = false
-  niimbotOpened.value = true
-  niimbotShown.value = true
+  void router.push({ path: '/labels', query: { ids: props.thing.id } })
 }
 </script>
 
@@ -72,17 +58,10 @@ function niimbot() {
           <template #icon><Icon name="download" /></template>
           SVG
         </Button>
-        <Button v-if="niimbotSupported" @click="niimbot">Niimbot</Button>
         <Button variant="primary" @click="print">Print label</Button>
       </ModalFooter>
     </template>
   </Modal>
-  <NiimbotPrintModal
-    v-if="niimbotOpened"
-    v-model:show="niimbotShown"
-    :items="niimbotItems"
-    :url-of="urlOf"
-  />
 </template>
 
 <style scoped>
