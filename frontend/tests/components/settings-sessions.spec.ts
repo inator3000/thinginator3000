@@ -129,6 +129,32 @@ describe('Settings → Security → Sessions', () => {
     expect(sent()).toContain('GET /auth/sessions')
   })
 
+  it('says how each session signed in: the single sign-on provider by name, Password, nothing when unknown', async () => {
+    mocks.fetcher.mockImplementation(async (input: unknown) =>
+      endpoint(input) === '/auth/sessions'
+        ? Response.json([
+            { ...LAPTOP, auth_method: 'sso', auth_provider: 'Authentik' },
+            { ...PHONE, auth_method: 'password', auth_provider: null },
+            // Signed in before the server recorded it.
+            {
+              ...PHONE,
+              id: '019f71aa-0000-7000-8000-00000000cccc',
+              browser: 'Chrome',
+              os: 'Android',
+            },
+          ])
+        : Response.json([]),
+    )
+    ;({ wrapper } = await openAt('/settings/sessions'))
+    await vi.waitFor(() => expect(rows()).toHaveLength(3))
+
+    const row = (device: string) => rows().find((one) => one.textContent?.includes(device))
+    expect(row('Firefox on Linux')?.textContent).toContain('Authentik')
+    expect(row('Safari on iOS')?.textContent).toContain('Password')
+    const older = row('Chrome on Android')?.textContent ?? ''
+    expect(older).not.toMatch(/Password|SSO|Authentik|Unknown/)
+  })
+
   it('signing this device out asks, then signs the app out and goes to the sign-in page', async () => {
     let router: Awaited<ReturnType<typeof openAt>>['router']
     ;({ wrapper, router } = await openAt('/settings/sessions'))
