@@ -79,6 +79,10 @@ it('is a section of Settings, after Account in its Account group', async () => {
 it('has the date format, the clock, the first day of the week and the time zone, then Scan', async () => {
   useAuthStore().applyUser(ME as unknown as User)
   ;({ wrapper } = await openSettings('/settings/preferences'))
+  // The section loads as it opens.
+  await vi.waitFor(() =>
+    expect(rowLabels().some((text) => text.includes('Scanner sound'))).toBe(true),
+  )
   const rows = rowLabels()
   for (const label of [
     'Date format',

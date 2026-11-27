@@ -44,9 +44,10 @@ function switchNamed(words: string, scope: ParentNode): HTMLInputElement | null 
     : null
 }
 
-/** Settings → Preferences, as its nav entry opens it. */
+/** Settings → Preferences, as its nav entry opens it, once its rows are drawn (it loads as it opens). */
 async function openPreferences() {
   const { wrapper } = await openSettings('/settings/preferences')
+  await vi.waitFor(() => expect(groups('Scan')).toHaveLength(1))
   return wrapper
 }
 

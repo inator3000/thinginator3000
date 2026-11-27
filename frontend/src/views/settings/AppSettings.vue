@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, defineAsyncComponent } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   SettingsAccountPage,
   SettingsDialog,
-  SettingsGroup,
   SettingsInvitesPage,
-  SettingsPreferencesPage,
   SettingsRegistrationPage,
   SettingsSessionsPage,
   SettingsTokensPage,
@@ -26,10 +24,12 @@ import { newWorkspaceOpen, switchWorkspace } from '../../lib/workspaces'
 import { useAuthStore } from '../../stores/auth'
 import MemberInvites from './MemberInvites.vue'
 import NotificationSettings from './NotificationSettings.vue'
-import ScannerSoundSetting from './ScannerSoundSetting.vue'
 import WorkspaceGeneral from './WorkspaceGeneral.vue'
 import { GENERAL_ANCHORS } from '../../lib/settingsLinks'
 import WorkspaceMembers from './WorkspaceMembers.vue'
+
+// Preferences loads as it opens (its own chunk, as the page it was), not with the app.
+const PreferencesSettings = defineAsyncComponent(() => import('./PreferencesSettings.vue'))
 
 // Settings as a dialog over the page, each page one flat URL (/settings/<key>)
 // in the kit's groups: Account (Account, Preferences: how dates and times are
@@ -220,11 +220,7 @@ const inviteSettings = () => kit.inviteSettings()
         @password-changed="passwordChanged"
         @avatar-changed="avatarChanged"
       />
-      <SettingsPreferencesPage v-else-if="section === 'preferences'">
-        <SettingsGroup title="Scan">
-          <ScannerSoundSetting />
-        </SettingsGroup>
-      </SettingsPreferencesPage>
+      <PreferencesSettings v-else-if="section === 'preferences'" />
       <NotificationSettings v-else-if="section === 'notifications'" />
       <SettingsTokensPage
         v-else-if="section === 'tokens'"
