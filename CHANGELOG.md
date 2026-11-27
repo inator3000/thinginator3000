@@ -901,7 +901,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   session at once; "Sign out all other sessions" asks first, and signing
   this device out asks too and opens the sign-in page. A session signed in
   before this release shows "Unknown device" until its next refresh (within
-  ten minutes of use). Migration `0047_browser_session_client` adds the
+  ten minutes of use). Migration `0048_browser_session_client` adds the
   browser and address columns to `browser_sessions`; nothing is rewritten.
 - **Account pictures.** Settings → Account uploads a picture (up to
   10 MiB), crops it square (drag the square or a corner, or the arrows and

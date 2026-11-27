@@ -1,4 +1,4 @@
-"""0047: the browser a session was last used from. Existing sessions keep
+"""0048: the browser a session was last used from. Existing sessions keep
 working and show no device until their next refresh; a session holds a
 User-Agent and an address; the downgrade takes both away and keeps every
 session signed in.
@@ -21,7 +21,7 @@ from tests.test_maintenance_records_migration import _alembic
 
 pytestmark = pytest.mark.asyncio
 
-BEFORE = "0046_label_templates"
+BEFORE = "0047_digest_zone_preferences"
 USER = (
     "INSERT INTO users (id, username, password_hash, locale, is_admin)"
     " VALUES (:id, :name, '!', 'en-US', false)"
