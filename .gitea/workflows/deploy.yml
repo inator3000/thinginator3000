@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   deploy:
-    uses: inator3000/ci-kit/.gitea/workflows/app-deploy.yml@87e4215e1660b03034087bde3c4f7f2db95e8345
+    uses: inator3000/ci-kit/.gitea/workflows/app-deploy.yml@ffe9df9095a06e7b654762ce7c5b80d4e49fa7d6
     with:
       commit-sha: ${{ gitea.sha }}
       branch: main
