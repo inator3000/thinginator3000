@@ -78,6 +78,27 @@ async def test_each_sign_in_is_listed_with_its_browser_and_address() -> None:
 
 
 @pytest.mark.asyncio
+async def test_each_sign_in_says_how_it_signed_in() -> None:
+    engine = get_engine()
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.drop_all)
+        await connection.run_sync(Base.metadata.create_all)
+    username = f"method-{uuid4().hex[:12]}"
+    password = "a-browser-password"
+    async with get_session()() as db:
+        db.add(User(username=username, password_hash=hash_password(password)))
+        await db.commit()
+
+    laptop = await _login(username, password, agent=FIREFOX, host="203.0.113.7")
+
+    status, sessions, _cookies = await app_request(
+        "GET", "/api/auth/sessions", headers={"authorization": f"Bearer {laptop}"}
+    )
+    assert status == 200
+    assert [(one["auth_method"], one["auth_provider"]) for one in sessions] == [("password", None)]
+
+
+@pytest.mark.asyncio
 async def test_one_account_cannot_sign_out_anothers_session() -> None:
     """Sessions are the account's, not a workspace's: another account's
     session id is 404 and stays signed in, and "Sign out all other sessions"
