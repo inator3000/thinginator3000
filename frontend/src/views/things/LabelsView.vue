@@ -838,17 +838,11 @@ function print() {
     z-index: 1;
   }
 }
-/* Label stock and Template, one line: halves, both names are long. A
-   picker shows its choice on one line, cut with "…" (the list shows it whole). */
+/* Label stock and Template, one line: halves, both names are long. */
 .t-labels__pair {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
-}
-.t-labels__pair :deep(.ik-select__input) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 /* Scrolled when tall; its scrollbar's room kept, so the sheets' fit to its
    width does not change with it. */
