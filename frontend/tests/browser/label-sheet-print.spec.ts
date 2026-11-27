@@ -51,7 +51,7 @@ async function labels(items: ReturnType<typeof things>, format: string, width = 
   })
   await router.push({
     path: '/labels',
-    query: { ids: items.map((one) => one.id).join(','), format },
+    query: { ids: items.map((one) => one.id).join(','), format, out: 'sheets' },
   })
   wrapper = mount(
     { render: () => h(RouterView) },

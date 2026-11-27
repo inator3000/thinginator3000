@@ -27,6 +27,7 @@ import type {
 import { BULK_MAX, type BulkReport, inTurns, reportText, reportTone } from '../lib/bulk'
 import { bySearch, thingsCount } from '../lib/bulkSearch'
 import { saveCsv } from '../lib/csvExport'
+import { searchQuery } from '../lib/labelPicks'
 import { useInsideCount } from '../lib/statusInside'
 import { STATUS_LABELS } from '../lib/things'
 import BulkEditModal from './BulkEditModal.vue'
@@ -48,8 +49,9 @@ import StatusNoteModal from './StatusNoteModal.vue'
 // (`POST /things:bulk-search`), all together: it finds the search again as
 // it applies them, and when it finds another count now (a Thing added or
 // deleted meanwhile) nothing is changed and the bar asks again with that
-// count; a Thing refused fails it whole. Add to list, the exports and the
-// labels take the Things one by one, so they wait for Things picked so.
+// count; a Thing refused fails it whole. Add to list and the exports take
+// the Things one by one, so they wait for Things picked so; Print labels
+// opens the Labels page with the search itself, less those let go.
 // The exports change nothing: the picked stay picked. While an action runs
 // (`busy`, the page's too) nothing leaves selection: the page must be there
 // to take `finish` and load the list again.
@@ -445,9 +447,13 @@ function openClass() {
   failure.value = ''
   classing.value = true
 }
-// The picked Things' labels, on the label page (nothing changes: they stay picked).
+// The picked Things' labels, on the Labels page (nothing changes: they stay
+// picked); a whole search goes as the search, less those let go.
 function printLabels() {
-  void router.push({ path: '/labels', query: { ids: ids.value.join(',') } })
+  const scope = searchScope.value
+  if (scope && props.search)
+    void router.push({ path: '/labels', query: searchQuery(props.search, scope.excludeIds) })
+  else void router.push({ path: '/labels', query: { ids: ids.value.join(',') } })
 }
 
 // Edit N things applied (all of them, in one go): selection ends, the page toasts it.
@@ -523,12 +529,7 @@ function openMove() {
       >
         <template #icon><Icon name="download" /></template>
       </ActionMenu>
-      <Button
-        size="small"
-        :disabled="!count || busy || !!byIdsOnly"
-        :title="byIdsOnly"
-        @click="printLabels"
-      >
+      <Button size="small" :disabled="!count || busy" @click="printLabels">
         <template #icon><Icon name="scan" /></template>
         Print labels
       </Button>

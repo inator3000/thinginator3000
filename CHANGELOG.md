@@ -888,7 +888,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   (`y: 0.4`, not `'y': 0.4`); it is YAML 1.2, read back the same here, while
   a YAML 1.1 reader (PyYAML) takes those words for booleans (UI kit 2.30.2).
 - **Labels page.** Labels has its own place in the menu (`/labels`), in
-  three tabs: Print (the labels picked, as before), Printer (Connect and
+  three tabs: Print (what to print, with a search to add Things and places,
+  a place with everything in it, and Remove; opened with the Things page's
+  selection, a whole search less those let go, `?q=` for a saved search,
+  or a place's Labels; then the Niimbot, as one batch with its progress and
+  Cancel, saying which labels did not print when it stops part way and
+  printing just those again, or Sheets & PDF as before), Printer (Connect and
   Disconnect, the printer's battery, the labels left on its roll and whether
   its cover is open, this device's labels, density and copies, and a test
   label) and Templates (the templates and their editor, moved here from their

@@ -31,7 +31,12 @@ for a quick print with the same printer and templates.
 
 ## Printing
 
-1. Open the labels, then **Print on Niimbot**.
+1. Open the labels: **Labels → Print**, with the Things picked on the
+   Things page (Print labels; a whole search goes as the search), a place's
+   ⋮ → Labels, or a link with `?q=` (a saved search); add more with its
+   search (a place with **Add all inside**), take one off with ✕. Choose
+   **Niimbot** (the QR / label dialog's **Niimbot** is the same, for one
+   Thing).
 2. **Connect**, pick the printer (`D11_H-…`) in the browser's list. It stays
    connected while the tab is open; the dialog shows its battery and a
    Disconnect.
@@ -41,7 +46,11 @@ for a quick print with the same printer and templates.
 4. Choose the **template**: what the label holds (below). The device keeps
    the one it last printed each label size with.
 5. Check the preview: it is the printer's dots, one for one.
-6. **Print**. A place's labels go out in one print, with progress and a Cancel.
+6. **Print**. The labels go out in one print, with progress and a Cancel.
+   When it stops part way (out of labels, the cover opened, Cancel) it says
+   which labels did not print, and **Print the N not printed** sends just
+   those. A label counts as printed once the printer said all its copies
+   were out; one it did not say may have printed too.
 
 Every QR code is the label page's (the Thing's link, error correction H
 where the modules stay three printer dots or more, M otherwise; never

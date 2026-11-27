@@ -1,10 +1,11 @@
-// Print on Niimbot on the label page, in Chromium with the kit's styles, over
-// a fake printer in place of niimbluelib's Bluetooth client: a browser without
-// Web Bluetooth gets the hint instead of the button; with it, the dialog
-// shows each label's dots as they print (one canvas pixel a printer dot),
-// Print connects first and prints the batch with its progress, the
-// connection stays with its battery and a Disconnect, and a printer error is
-// a toast to act on.
+// Printing on a Niimbot from the Labels page's Print tab, in Chromium with
+// the kit's styles, over a fake printer in place of niimbluelib's Bluetooth
+// client: a browser without Web Bluetooth gets a notice instead of the
+// print; with it, each label's dots show as they print (one canvas pixel a
+// printer dot), Print connects first and prints the batch with its progress,
+// the connection stays with its battery and a Disconnect, a printer error is
+// a toast to act on, and a print that stopped part way (a failure, Cancel)
+// says which labels did not print and prints just those again.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -35,6 +36,9 @@ const printer = vi.hoisted(() => {
     printheadPixels: 142,
     /** waitForFinished never settles: printing until cancelled. */
     hang: false,
+    /** waitForFinished says this many pages are out, then fails with finishError. */
+    failAfter: 0,
+    finishError: null as Error | null,
   }
   type Listener = (event: unknown) => void
   class FakeClient {
@@ -49,6 +53,12 @@ const printer = vi.hoisted(() => {
         },
         waitForPageFinished: async () => {},
         waitForFinished: async () => {
+          if (state.finishError) {
+            for (let page = 1; page <= state.failAfter; page++) this.emit('printprogress', { page })
+            const error = state.finishError
+            state.finishError = null
+            throw error
+          }
           if (state.hang) {
             this.emit('printprogress', { page: 1 })
             return new Promise<void>(() => {})
@@ -128,7 +138,10 @@ async function labelPage(width = 1280) {
       { path: '/:p(.*)*', component: { render: () => null } },
     ],
   })
-  await router.push({ path: '/labels', query: { ids: things.map((one) => one.id).join(',') } })
+  await router.push({
+    path: '/labels',
+    query: { ids: things.map((one) => one.id).join(','), out: 'niimbot' },
+  })
   wrapper = mount(
     { render: () => h(RouterView) },
     { global: { plugins: [router, createPinia()] }, attachTo: document.body },
@@ -143,7 +156,6 @@ const button = (text: string) =>
   )
 
 async function openDialog() {
-  button('Print on Niimbot')!.click()
   await vi.waitFor(() =>
     expect(document.querySelectorAll('canvas.t-niimbot__label')).toHaveLength(3),
   )
@@ -162,29 +174,31 @@ afterEach(async () => {
     dpi: 300,
     printheadPixels: 142,
     hang: false,
+    failAfter: 0,
+    finishError: null,
   })
   document.body.innerHTML = ''
   withBluetooth(false)
 })
 
 describe('Print on Niimbot', () => {
-  it('is a hint, not a button, in a browser without Bluetooth', async () => {
+  it('says what it needs, and prints nothing, in a browser without Bluetooth', async () => {
     withBluetooth(false)
     await labelPage()
-    expect(button('Print on Niimbot')).toBeUndefined()
-    expect(document.querySelector('[data-testid="niimbot-hint"]')?.textContent).toContain(
-      'needs Chrome or Edge with Bluetooth',
+    await vi.waitFor(() =>
+      expect(document.body.textContent).toContain('Needs Chrome or Edge with Bluetooth'),
     )
+    expect(button('Print 3 labels')?.disabled).toBe(true)
   })
 
   for (const bluetooth of [true, false]) {
-    it(`leaves a 390 phone's label page its width ${bluetooth ? 'with the button' : 'with the hint'}`, async () => {
+    it(`leaves a 390 phone's label page its width ${bluetooth ? 'with the print' : 'with the notice'}`, async () => {
       withBluetooth(bluetooth)
       await labelPage(390)
-      expect(!!button('Print on Niimbot')).toBe(bluetooth)
+      await vi.waitFor(() => expect(button('Print 3 labels')).toBeDefined())
+      await flushPromises()
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
-      const header = document.querySelector('.ik-page-header__actions')!
-      for (const one of header.querySelectorAll('button')) {
+      for (const one of document.querySelectorAll('#t-labels-panel button')) {
         expect(one.getBoundingClientRect().right).toBeLessThanOrEqual(390)
       }
     })
@@ -291,6 +305,33 @@ describe('Print on Niimbot', () => {
     button('Cancel')!.click()
     await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printing cancelled.'))
     expect(document.querySelector('[data-testid="niimbot-progress"]')).toBeNull()
+    // The printer said one was out: the other two did not print.
+    const left = document.querySelector('[data-testid="niimbot-unfinished"]')!.textContent
+    expect(left).toContain('2 of 3 labels did not print')
+    expect(left).toContain('Thing 2 (000-002), Thing 3 (000-003)')
+  })
+
+  it('says which labels did not print when the printer stops part way, and prints just those again', async () => {
+    withBluetooth(true)
+    printer.state.finishError = new PrintError('Print error 2: LackPaper', 2)
+    printer.state.failAfter = 1
+    await labelPage()
+    await openDialog()
+    button('Print 3 labels')!.click()
+    const left = await vi.waitFor(() => {
+      const found = document.querySelector('[data-testid="niimbot-unfinished"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(left.textContent).toContain('2 of 3 labels did not print')
+    expect(left.textContent).toContain('out of labels')
+    expect(left.textContent).toContain('Not printed: Thing 2 (000-002), Thing 3 (000-003)')
+    expect(printer.state.pages).toHaveLength(3)
+
+    button('Print the 2 not printed')!.click()
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 2 labels.'))
+    expect(printer.state.pages).toHaveLength(5)
+    expect(document.querySelector('[data-testid="niimbot-unfinished"]')).toBeNull()
   })
 
   it('says a busy printer is held by the NIIMBOT app', async () => {

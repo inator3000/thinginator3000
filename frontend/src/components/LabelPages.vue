@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { type LabelFormat, pageSize, paginate } from '../lib/labels'
 import ThingLabel from './ThingLabel.vue'
 
-export interface LabelItem {
+interface LabelItem {
   id: string
   name: string
   asset_label?: string | null

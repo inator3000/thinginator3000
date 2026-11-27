@@ -277,9 +277,10 @@ describe('selecting Things', () => {
     await flushPromises()
     expect(count()).toBe('8 selected')
     expect(row('box')?.getAttribute('aria-selected')).toBe('false')
-    // Add to list, the exports and the labels go Thing by Thing: not for a whole search.
+    // Add to list and the exports go Thing by Thing: not for a whole search;
+    // the labels take the search itself.
     expect(button('Add to list', bar() ?? document)?.disabled).toBe(true)
-    expect(button('Print labels', bar() ?? document)?.disabled).toBe(true)
+    expect(button('Print labels', bar() ?? document)?.disabled).toBe(false)
     expect(button('Move', bar() ?? document)?.disabled).toBe(false)
     click(button('Select all 9', bar() ?? document))
     await flushPromises()

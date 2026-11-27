@@ -13,7 +13,6 @@ import {
   Button,
   Card,
   CardContent,
-  EmptyState,
   firstQueryValue,
   FormGrid,
   FormStack,
@@ -24,6 +23,7 @@ import {
   PageShell,
   type PageTab,
   PageTabs,
+  SegmentedPicker,
   Select,
   Toggle,
   useDiscardGuard,
@@ -31,8 +31,13 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import IncludeWorkspaceField from '../../components/IncludeWorkspaceField.vue'
-import LabelPages, { type LabelItem } from '../../components/LabelPages.vue'
+import LabelPages from '../../components/LabelPages.vue'
+import LabelsPicker from '../../components/LabelsPicker.vue'
 import LabelsPrinterPanel from '../../components/LabelsPrinterPanel.vue'
+import ThingPath from '../../components/ThingPath.vue'
+import type { ThingListItem, ThingSearch } from '../../api/contracts'
+import { exceptOf, MAX_LABELS, searchOf, withAdded } from '../../lib/labelPicks'
+import type { LabelThing } from '../../lib/niimbot/content'
 import { useCodeWorkspace } from '../../lib/codeWorkspace'
 import { DEFAULT_FORMAT, LABEL_FORMATS, labelFormat, pageSize } from '../../lib/labels'
 import { bluetoothSupported, niimbot } from '../../lib/niimbot/session'
@@ -41,8 +46,8 @@ import { useSettingsStore } from '../../stores/settings'
 
 // Print on Niimbot's dialog, and the printer's library under it, load when it
 // first opens.
-const NiimbotPrintModal = defineAsyncComponent(
-  () => import('../../components/NiimbotPrintModal.vue'),
+const NiimbotPrintPanel = defineAsyncComponent(
+  () => import('../../components/NiimbotPrintPanel.vue'),
 )
 // The templates' editor (and the YAML reader under it) loads with its tab.
 const LabelTemplatesPanel = defineAsyncComponent(
@@ -51,14 +56,16 @@ const LabelTemplatesPanel = defineAsyncComponent(
 
 // The Labels page (`/labels`, the sidebar's Labels), in three tabs (`tab`):
 //
-// - Print: the Things named in `ids` (the Things page's selection, a
-//   Thing's Print label) or a place and everything anywhere in it
-//   (`within`), on the label stock chosen in `format`, the last one chosen
-//   by default, their codes naming the workspace or not (Include
-//   workspace). The page shows them laid out as they print; Print prints
-//   them alone, each sheet or roll label a page of its own size (or to a
-//   PDF), and Print on Niimbot sends them to a Niimbot label printer over
-//   Bluetooth, in a browser that has it (otherwise a hint says which do).
+// - Print: what to print, as the address names it (`ids`, `within`, `q`,
+//   `search`: lib/labelPicks), with a search to add Things and places
+//   (a place with everything in it) and each one's Remove; every change is
+//   written back as `ids`. Then where it goes (`out`, the last choice kept
+//   on the device): Niimbot, the labels sent to the printer over Bluetooth
+//   as one batch with its progress, Cancel and what did not print (a hint
+//   says which browsers can); or Sheets & PDF, on the label stock chosen in
+//   `format`, laid out as they print, Print printing them alone, each
+//   sheet or roll label a page of its own size (or to a PDF). The codes
+//   name the workspace or not (Include workspace).
 // - Printer: the Niimbot this tab is connected to, this device's print
 //   settings and a test label.
 // - Templates: the built-in label templates and the workspace's own, their
@@ -122,42 +129,81 @@ const showPath = computed({
     void router.replace({ query: { ...route.query, path: on ? undefined : '0' } }),
 })
 
-const items = ref<LabelItem[]>([])
+/** A Thing to print, as loaded: what a sheet label and a Niimbot label need, and whether it is a place. */
+type Picked = LabelThing & { is_place?: boolean; path?: ThingListItem['path'] }
+const items = ref<Picked[]>([])
 const state = ref<'loading' | 'ready' | 'failed'>('loading')
 const failure = ref('')
+/** A search found more than {@link MAX_LABELS}: only the first are here. */
+const truncated = ref(false)
 const { include, codeWorkspace } = useCodeWorkspace()
-const urlOf = (item: LabelItem) => thingCodeUrl(item, codeWorkspace.value)
+const urlOf = (item: LabelThing) => thingCodeUrl(item, codeWorkspace.value)
 
 const within = computed(() => firstQueryValue(route.query.within) ?? '')
-// A string, not the list: the stock and path controls rewrite the query, and
+// Strings, not lists: the stock and path controls rewrite the query, and
 // only a different set of Things should load the labels again.
 const idList = computed(() => firstQueryValue(route.query.ids) ?? '')
-/** Whether Things were named to print: the Print tab shows them, else how to pick some. */
-const chosen = computed(() => !!within.value || !!idList.value)
+const searchText = computed(() => {
+  const search = searchOf(route.query)
+  return search ? JSON.stringify([search, [...exceptOf(route.query)]]) : ''
+})
+/** Whether Things were named to print. */
+const chosen = computed(() => !!within.value || !!idList.value || !!searchText.value)
+/** The page was opened for some Things (Back goes back to them); not from the menu. */
+const cameWith = chosen.value
+
+/** Everything anywhere in `place`, a page at a time, the place first. */
+async function placeAndInside(place: string, limit = Number.POSITIVE_INFINITY) {
+  const found: Picked[] = [await api.getThing(place)]
+  let cursor: string | null = null
+  do {
+    const page = await api.listThings({ within: place, limit: 200, cursor })
+    found.push(...page.items)
+    cursor = page.has_more ? (page.next_cursor ?? null) : null
+  } while (cursor && found.length < limit)
+  return found
+}
+/** What `search` finds, less `except`, at most {@link MAX_LABELS}. */
+async function found(search: ThingSearch, except: ReadonlySet<string>) {
+  const kept: Picked[] = []
+  let cursor: string | null = null
+  do {
+    const page = await api.listThings({ ...search, limit: 200, cursor })
+    kept.push(...page.items.filter((one) => !except.has(one.id)))
+    cursor = page.has_more ? (page.next_cursor ?? null) : null
+  } while (cursor && kept.length <= MAX_LABELS)
+  truncated.value = kept.length > MAX_LABELS || !!cursor
+  return kept.slice(0, MAX_LABELS)
+}
+
 let loads = 0
+/** The ids the list holds as loaded or changed here: the address saying them loads nothing again. */
+let ownIds = ''
 async function load() {
   const mine = ++loads
+  // The page's own change, written back as `ids`: nothing to load.
+  if (idList.value && idList.value === ownIds && !within.value && !searchText.value) {
+    state.value = 'ready'
+    return
+  }
   state.value = 'loading'
+  truncated.value = false
   try {
-    const found: LabelItem[] = []
-    if (within.value) {
-      found.push(await api.getThing(within.value))
-      let cursor: string | null = null
-      do {
-        const page = await api.listThings({ within: within.value, limit: 200, cursor })
-        found.push(...page.items)
-        cursor = page.has_more ? (page.next_cursor ?? null) : null
-      } while (cursor)
-    } else {
+    let loaded: Picked[] = []
+    const search = searchOf(route.query)
+    if (within.value) loaded = await placeAndInside(within.value)
+    else if (search) loaded = await found(search, exceptOf(route.query))
+    else {
       // A few at a time, in the order named.
       const ids = idList.value.split(',').filter((id) => id.trim())
       for (let at = 0; at < ids.length; at += 6) {
         const batch = ids.slice(at, at + 6)
-        found.push(...(await Promise.all(batch.map((id) => api.getThing(id)))))
+        loaded.push(...(await Promise.all(batch.map((id) => api.getThing(id)))))
       }
     }
     if (mine !== loads) return
-    items.value = found
+    items.value = loaded
+    ownIds = loaded.map((one) => one.id).join(',')
     state.value = 'ready'
   } catch (error) {
     if (mine !== loads) return
@@ -165,7 +211,81 @@ async function load() {
     state.value = 'failed'
   }
 }
-watch([within, idList], () => void load(), { immediate: true })
+watch([within, idList, searchText], () => void load(), { immediate: true })
+
+// Changes made here: the list kept, and the address saying it as `ids`.
+const pickedIds = computed(() => new Set(items.value.map((one) => one.id)))
+function setPicked(next: Picked[]) {
+  items.value = next
+  ownIds = next.map((one) => one.id).join(',')
+  truncated.value = false
+  void router.replace({
+    query: {
+      ...route.query,
+      ids: ownIds || undefined,
+      within: undefined,
+      q: undefined,
+      search: undefined,
+      except: undefined,
+    },
+  })
+}
+function add(thing: Picked) {
+  setPicked(withAdded(items.value, [thing]))
+}
+const adding = ref(false)
+async function addWithin(place: Picked) {
+  adding.value = true
+  try {
+    setPicked(withAdded(items.value, await placeAndInside(place.id, MAX_LABELS)))
+  } catch (error) {
+    failure.value = requestFailureMessage(error, 'What is inside could not be loaded')
+  } finally {
+    adding.value = false
+  }
+}
+function remove(id: string) {
+  setPicked(items.value.filter((one) => one.id !== id))
+}
+function clearPicked() {
+  setPicked([])
+}
+// A long list shows its first ones until Show all.
+const LIST_SHORT = 12
+const listAll = ref(false)
+const listed = computed(() => (listAll.value ? items.value : items.value.slice(0, LIST_SHORT)))
+
+// Where the labels go: the Niimbot, or sheets and PDF; the last choice kept on the device.
+type Output = 'niimbot' | 'sheets'
+const niimbotSupported = bluetoothSupported()
+const OUTPUT_KEY = 'thinginator.labels.output'
+const keptOutput = (() => {
+  try {
+    return localStorage.getItem(OUTPUT_KEY)
+  } catch {
+    return null
+  }
+})()
+const output = computed<Output>({
+  get: () => {
+    const asked = firstQueryValue(route.query.out) ?? keptOutput
+    if (asked === 'niimbot' || asked === 'sheets') return asked
+    return niimbotSupported ? 'niimbot' : 'sheets'
+  },
+  set: (next: Output) => {
+    try {
+      localStorage.setItem(OUTPUT_KEY, next)
+    } catch {
+      // Kept for this visit only.
+    }
+    void router.replace({ query: { ...route.query, out: next } })
+  },
+})
+const outputOptions = [
+  { value: 'niimbot', label: 'Niimbot' },
+  { value: 'sheets', label: 'Sheets & PDF' },
+]
+const niimbotBusy = ref(false)
 
 const counted = computed(() => {
   const count = items.value.length
@@ -183,8 +303,7 @@ const subtitle = computed(() =>
 const description = computed(() => {
   if (tab.value === 'printer') return 'The Niimbot printer, over Bluetooth from this browser'
   if (tab.value === 'templates') return 'What a Niimbot label holds'
-  if (!chosen.value || state.value !== 'ready') return ''
-  return `${counted.value} · ${subtitle.value}`
+  return 'Pick what to print, then print it on the Niimbot or as sheets'
 })
 
 // The printer's page: A4 for a sheet, the label's own size for a roll, no margins.
@@ -218,13 +337,6 @@ const zoom = computed(() => {
 function print() {
   window.print()
 }
-const niimbotSupported = bluetoothSupported()
-const niimbotOpened = ref(false)
-const niimbotShown = ref(false)
-function printOnNiimbot() {
-  niimbotOpened.value = true
-  niimbotShown.value = true
-}
 function back() {
   if (window.history.state?.back) router.back()
   else void router.push(within.value ? `/things/${within.value}` : '/things')
@@ -234,20 +346,10 @@ function back() {
 <template>
   <PageShell>
     <PageHeader title="Labels" :description="description">
-      <template v-if="tab === 'print' && chosen" #actions>
+      <template v-if="tab === 'print' && cameWith" #actions>
         <Button @click="back">
           <template #icon><Icon name="back" /></template>
           Back
-        </Button>
-        <Button
-          v-if="niimbotSupported"
-          :disabled="state !== 'ready' || !items.length"
-          @click="printOnNiimbot"
-        >
-          Print on Niimbot
-        </Button>
-        <Button variant="primary" :disabled="state !== 'ready' || !items.length" @click="print">
-          Print
         </Button>
       </template>
     </PageHeader>
@@ -260,46 +362,121 @@ function back() {
     />
     <div id="t-labels-panel" class="t-labels" role="tabpanel">
       <template v-if="tab === 'print'">
-        <EmptyState
-          v-if="!chosen"
-          title="Nothing to print yet"
-          description="Pick Things on the Things page and press Print labels, or open a place’s ⋮ → Labels for everything in it."
-        >
-          <template #actions>
-            <Button variant="primary" @click="router.push('/things')">Go to Things</Button>
-          </template>
-        </EmptyState>
-        <template v-else>
-          <Card>
-            <CardContent padding="compact">
-              <FormStack>
-                <div class="t-labels__bar">
-                  <Select v-model="formatId" :options="formatOptions" aria-label="Label stock" />
-                  <label class="t-labels__path">
-                    <Toggle v-model="showPath" aria-label="Where it lives" />
-                    Where it lives
-                  </label>
-                </div>
-                <!-- Half the card, near the stock picker above; the whole width on a phone. -->
-                <FormGrid><IncludeWorkspaceField v-model="include" /></FormGrid>
-                <p
-                  v-if="!niimbotSupported"
-                  class="t-labels__niimbot-hint"
-                  data-testid="niimbot-hint"
+        <Card>
+          <CardContent>
+            <section class="t-labels__picked" aria-labelledby="t-labels-picked">
+              <div class="t-labels__picked-head">
+                <h2 id="t-labels-picked">
+                  {{ state === 'ready' && items.length ? counted : 'What to print' }}
+                </h2>
+                <Button
+                  v-if="state === 'ready' && items.length"
+                  size="small"
+                  variant="quiet"
+                  :disabled="niimbotBusy"
+                  @click="clearPicked"
                 >
-                  Print on Niimbot needs Chrome or Edge with Bluetooth.
+                  Clear
+                </Button>
+              </div>
+              <Loading v-if="state === 'loading'" label="Loading the labels…" />
+              <InlineNotice v-else-if="state === 'failed'" tone="error">
+                {{ failure }}
+                <template #actions><Button size="small" @click="load">Try again</Button></template>
+              </InlineNotice>
+              <template v-else>
+                <p v-if="!items.length" class="t-labels__hint" data-testid="labels-empty">
+                  Nothing to print yet. Search below, or pick Things on the Things page and press
+                  Print labels.
                 </p>
-              </FormStack>
+                <InlineNotice v-if="truncated" tone="warning">
+                  The search finds more: only its first {{ MAX_LABELS }} are here.
+                </InlineNotice>
+                <ul v-if="items.length" class="t-labels__list" aria-label="To print">
+                  <li v-for="one in listed" :key="one.id" class="t-labels__item">
+                    <div class="t-labels__item-copy">
+                      <strong>{{ one.name }}</strong>
+                      <span class="t-labels__item-meta">
+                        <span v-if="one.asset_label">{{ one.asset_label }}</span>
+                        <ThingPath v-if="one.path?.length" :path="one.path" prefix="in" />
+                      </span>
+                    </div>
+                    <Button
+                      v-if="one.is_place"
+                      size="small"
+                      variant="quiet"
+                      :disabled="adding || niimbotBusy"
+                      :aria-label="`Add everything in ${one.name}`"
+                      @click="addWithin(one)"
+                    >
+                      Add all inside
+                    </Button>
+                    <Button
+                      size="small"
+                      variant="quiet"
+                      :disabled="niimbotBusy"
+                      :aria-label="`Remove ${one.name}`"
+                      @click="remove(one.id)"
+                    >
+                      <template #icon><Icon name="close" /></template>
+                    </Button>
+                  </li>
+                </ul>
+                <Button
+                  v-if="items.length > LIST_SHORT && !listAll"
+                  size="small"
+                  variant="quiet"
+                  @click="listAll = true"
+                >
+                  Show all {{ items.length }}
+                </Button>
+              </template>
+              <LabelsPicker
+                :picked="pickedIds"
+                :busy="adding || niimbotBusy"
+                @add="add"
+                @add-within="addWithin"
+              />
+            </section>
+          </CardContent>
+        </Card>
+
+        <template v-if="state === 'ready' && items.length">
+          <SegmentedPicker
+            v-model="output"
+            :options="outputOptions"
+            aria-label="Print on"
+            :disabled="niimbotBusy"
+          />
+          <Card v-if="output === 'niimbot'">
+            <CardContent>
+              <NiimbotPrintPanel v-model:busy="niimbotBusy" :items="items" :url-of="urlOf" />
             </CardContent>
           </Card>
-          <Loading v-if="state === 'loading'" label="Loading the labels…" />
-          <InlineNotice v-else-if="state === 'failed'" tone="error">
-            {{ failure }}
-            <template #actions><Button size="small" @click="load">Try again</Button></template>
-          </InlineNotice>
-          <div v-else ref="preview" class="t-labels__preview" :style="{ '--fit': zoom }">
-            <LabelPages :items="items" :format="format" :show-path="showPath" :url-of="urlOf" />
-          </div>
+          <template v-else>
+            <Card>
+              <CardContent padding="compact">
+                <FormStack>
+                  <div class="t-labels__bar">
+                    <Select v-model="formatId" :options="formatOptions" aria-label="Label stock" />
+                    <label class="t-labels__path">
+                      <Toggle v-model="showPath" aria-label="Where it lives" />
+                      Where it lives
+                    </label>
+                    <Button variant="primary" class="t-labels__print" @click="print">
+                      Print
+                    </Button>
+                  </div>
+                  <!-- Half the card, near the stock picker above; the whole width on a phone. -->
+                  <FormGrid><IncludeWorkspaceField v-model="include" /></FormGrid>
+                  <p class="t-labels__hint">{{ subtitle }}</p>
+                </FormStack>
+              </CardContent>
+            </Card>
+            <div ref="preview" class="t-labels__preview" :style="{ '--fit': zoom }">
+              <LabelPages :items="items" :format="format" :show-path="showPath" :url-of="urlOf" />
+            </div>
+          </template>
         </template>
       </template>
       <LabelsPrinterPanel v-else-if="tab === 'printer'" />
@@ -310,12 +487,6 @@ function back() {
         :printer="niimbot.printer"
       />
     </div>
-    <NiimbotPrintModal
-      v-if="niimbotOpened"
-      v-model:show="niimbotShown"
-      :items="items"
-      :url-of="urlOf"
-    />
     <!-- What Print prints: the pages alone, at their size, on body's top level. -->
     <Teleport to="body">
       <div v-if="tab === 'print' && state === 'ready'" class="t-labels-print">
@@ -351,10 +522,66 @@ function back() {
 .t-labels__preview {
   min-width: 0;
 }
-.t-labels__niimbot-hint {
+.t-labels__hint {
   margin: 0;
   color: var(--color-text-muted);
   font-size: 13px;
+}
+.t-labels__print {
+  margin-left: auto;
+}
+.t-labels__picked {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.t-labels__picked-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.t-labels__picked-head h2 {
+  margin: 0;
+  color: var(--color-text-strong);
+  font-size: 15px;
+}
+.t-labels__list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-labels__item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 4px 0 4px 4px;
+  border-bottom: 1px solid var(--color-border);
+}
+.t-labels__item-copy {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 14px;
+}
+.t-labels__item-copy strong {
+  overflow: hidden;
+  color: var(--color-text-strong);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-labels__item-meta {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  white-space: nowrap;
 }
 .t-labels__preview :deep(.t-label-pages) {
   display: flex;
