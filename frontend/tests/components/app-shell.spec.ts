@@ -21,6 +21,7 @@ import {
   AppScaffold,
   installModalRoutes,
   modalRoute,
+  navIcons,
   type GlobalSearchSource,
 } from '@inator/ui-kit/v2'
 import App from '../../src/App.vue'
@@ -153,6 +154,17 @@ describe('the app frame', () => {
     const drawings = navLinks().map((link) => link.querySelector('svg')?.innerHTML ?? '')
     expect(drawings.every(Boolean)).toBe(true)
     expect(new Set(drawings).size).toBe(drawings.length)
+  })
+
+  // Misaka chose Lucide's shapes for Classes (the kinds of things): the kit's
+  // `classes` glyph, not the tags a money category draws.
+  it("draws Classes as the kit's shapes, not a category's tags", async () => {
+    await openAt('/')
+    const drawn = (link?: Element) => link?.querySelector('svg')?.innerHTML ?? ''
+    const own = (icon: typeof navIcons.classes) => mount(icon).element.innerHTML
+    const classes = drawn(navLinks().find((link) => link.getAttribute('href') === '/classes'))
+    expect(classes).toBe(own(navIcons.classes))
+    expect(classes).not.toBe(own(navIcons.categories))
   })
 
   it("marks the open section, a Thing's page under Things", async () => {

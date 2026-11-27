@@ -44,7 +44,7 @@ const nav = [
   menuItem('Maintenance', '/maintenance', navIcons.tasks, { badge: maintenanceBadge, ...tab }),
   // Printing labels: the Niimbot printer, the templates, a batch to print.
   menuItem('Labels', '/labels', icons.tag),
-  menuItem('Classes', '/classes', navIcons.categories),
+  menuItem('Classes', '/classes', navIcons.classes),
 ]
 const bottomNav = [
   menuItem('Settings', '/settings', navIcons.settings),
