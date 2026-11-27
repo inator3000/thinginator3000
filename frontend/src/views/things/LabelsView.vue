@@ -639,7 +639,7 @@ function print() {
         </Card>
 
         <aside class="t-labels__side" aria-label="Print">
-          <Card>
+          <Card class="t-labels__card">
             <CardHeader title="Print on">
               <template #actions>
                 <SegmentedPicker
@@ -651,7 +651,7 @@ function print() {
                 />
               </template>
             </CardHeader>
-            <CardContent>
+            <CardContent class="t-labels__body">
               <FormStack v-if="output === 'niimbot'">
                 <NiimbotPrinter :busy="niimbotBusy" />
                 <NiimbotPrintPanel
@@ -766,14 +766,25 @@ function print() {
     position: sticky;
     top: 16px;
   }
+  /* As tall as the screen at most, so Print stays on it beside a long queue
+     whatever the stock adds: the settings scroll, the footer does not. */
+  .t-labels__card {
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100dvh - 32px);
+  }
+  .t-labels__body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+  }
+  .t-labels__foot {
+    flex: none;
+  }
 }
 .t-labels__queue,
 .t-labels__side {
   min-width: 0;
-}
-/* The card is narrow: its settings one under another. */
-.t-labels__side :deep(.ik-form-grid) {
-  grid-template-columns: minmax(0, 1fr);
 }
 .t-labels__side :deep(.t-niimbot__preview) {
   max-height: 38vh;

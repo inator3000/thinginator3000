@@ -531,6 +531,37 @@ describe('an A4 sheet cut by hand, labels at a size typed in', () => {
   }
 })
 
+// The print card stands beside a long queue on a desktop: however tall its
+// stock makes it, its one Print stays on the screen while the list scrolls.
+describe('the Print on card beside a long queue', () => {
+  const cases = [
+    ['a4-cut', 1280, 720],
+    ['a4-cut', 1280, 800],
+    ['a4-cut', 1440, 900],
+    ['a4-3x8', 1280, 720],
+  ] as const
+  for (const [format, width, height] of cases) {
+    it(`keeps Print on a ${width} × ${height} screen with ${format}, the list scrolled`, async () => {
+      await labels(things(40), format, width)
+      await page.viewport(width, height)
+      ;[...document.querySelectorAll<HTMLButtonElement>('button')]
+        .find((one) => one.textContent?.trim() === 'Show all 40')
+        ?.click()
+      await flushPromises()
+      const room = document.documentElement.scrollHeight - innerHeight
+      expect(room, 'the list is longer than the screen').toBeGreaterThan(height)
+      for (const share of [0.25, 0.5, 0.75]) {
+        scrollTo(0, room * share)
+        await new Promise(requestAnimationFrame)
+        const button = rect(document.querySelector('[data-testid="labels-print"]')!)
+        expect(button.top, `${share}`).toBeGreaterThanOrEqual(0)
+        expect(button.bottom, `${share}`).toBeLessThanOrEqual(innerHeight)
+      }
+      scrollTo(0, 0)
+    })
+  }
+})
+
 describe('a sheet label’s words: smaller before they are cut', () => {
   // The asset code as the app writes it, 000-001: 7 characters, like TH-0001.
   const coded = things
