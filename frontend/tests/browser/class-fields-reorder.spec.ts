@@ -48,26 +48,42 @@ const row = (index: number) => {
   return node
 }
 
-/** A press on `name`'s handle, moves to `y` in steps, a lift: as a mouse or a finger. */
+// How far the page is scrolled. A pointer near the window's edge scrolls it
+// (the kit's edge scroll, a frame at a time); on a phone the last field's
+// handle starts below the fold, so any frame in the middle of a carry
+// scrolls the page under the pointer.
+const scrolled = () => document.scrollingElement?.scrollTop ?? 0
+
+/**
+ * A press on `name`'s handle, moves to `y` in steps, a lift: as a mouse or a
+ * finger. The pointer follows the page as a finger does: every point is a
+ * place on the page, sent where it is on the screen at that moment, so a
+ * frame that scrolled the page in between does not leave the drop short of
+ * the place meant.
+ */
 async function carry(name: string, y: () => number, pointerType: 'mouse' | 'touch') {
   const box = handle(name).getBoundingClientRect()
   const x = box.left + box.width / 2
-  const start = box.top + box.height / 2
+  const start = box.top + box.height / 2 + scrolled()
   const init = { pointerId: 7, pointerType, isPrimary: true, bubbles: true, button: 0, clientX: x }
-  handle(name).dispatchEvent(new PointerEvent('pointerdown', { ...init, clientY: start }))
+  const at = (onPage: number) => onPage - scrolled()
+  handle(name).dispatchEvent(new PointerEvent('pointerdown', { ...init, clientY: at(start) }))
   await flushPromises()
   // Past the dead zone first: the field is lifted, the others make room.
-  window.dispatchEvent(new PointerEvent('pointermove', { ...init, clientY: start + 8 }))
-  const end = y()
+  window.dispatchEvent(new PointerEvent('pointermove', { ...init, clientY: at(start + 8) }))
+  const end = y() + scrolled()
   for (let step = 1; step <= 8; step += 1) {
-    const at = start + ((end - start) * step) / 8
-    window.dispatchEvent(new PointerEvent('pointermove', { ...init, clientY: at }))
+    window.dispatchEvent(
+      new PointerEvent('pointermove', { ...init, clientY: at(start + ((end - start) * step) / 8) }),
+    )
     await flushPromises()
   }
   // Held: a copy of the field under the pointer, with its name, not the placeholder.
   const lifted = document.querySelector<HTMLElement>('body > .ik-reorder-lifted')
   expect(lifted?.querySelector<HTMLInputElement>('input')?.value).toBe(name)
-  window.dispatchEvent(new PointerEvent('pointerup', { ...init, clientY: end }))
+  // At the end on the page as it is now, and up there: no frame between the two.
+  window.dispatchEvent(new PointerEvent('pointermove', { ...init, clientY: at(end) }))
+  window.dispatchEvent(new PointerEvent('pointerup', { ...init, clientY: at(end) }))
   await flushPromises()
   // The order changes once the drop has settled.
   await expect.poll(() => document.querySelector('body > .ik-reorder-lifted')).toBeNull()
