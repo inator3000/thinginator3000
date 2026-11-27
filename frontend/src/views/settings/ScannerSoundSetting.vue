@@ -16,7 +16,7 @@ function change(next: boolean) {
 <template>
   <SettingsRow
     label="Scanner sound"
-    description="A short beep as Scan reads a code. On this device."
+    description="On this device only; each device keeps its own."
     :control-id="id"
   >
     <Toggle :id="id" :model-value="on" @update:model-value="change" />

@@ -553,8 +553,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   day, month or year under the pointer gets a light tint on the dark theme
   (a dark one on a light theme), so it is clearly visible on the dark popup
   (UI kit 2.16.0, 2.17.1).
-- **Preferences → Date and time** (Settings → Account → Preferences before
-  it was a page of its own). No line under the heading. The Date
+- **Preferences → Date and time** (Settings → Preferences). No line under the heading. The Date
   format and Time zone fields sit at the end of their row, like the other
   rows; on a phone every field goes under its name. While a setting is on
   Auto, its hint says what Auto is in this browser: "Auto: 24h, from
@@ -563,6 +562,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   keeps the hint's space, so switching between Auto and a value no longer
   makes the card grow or shrink (UI kit 2.21.1). Date format keeps "Now: …"
   (UI kit 2.16.1).
+- **Settings hints say what a row's name does not.** Lines that only
+  repeated the name are gone: General's Name has none, Picture says what it
+  takes ("JPEG, PNG, WebP or AVIF up to 10 MB, cropped to a square."), Quiet
+  hours keeps one line on and off, so its row no longer changes height, the
+  device's notifications row says each browser and phone is turned on
+  separately, Maintenance due says it comes on the entry's day at the time
+  set under Maintenance, and Scanner sound says it is kept per device
+  (UI kit 2.31.0).
 - **The Classes page.** One search finds classes by name, description and
   field names, the built-in classes' too (any case, accents ignored). The
   built-in classes are a folded group after the custom ones instead of a
@@ -667,7 +674,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   the time the account picks (09:00 by default) on its Preferences time
   zone's clock (the zone chosen in Preferences, else the one its browser
   last reported, else Kyiv; Settings → Notifications names it, "Times in
-  Europe/Kyiv · change in Preferences", and has no zone of its own), one
+  Europe/Kyiv · change in Preferences", its link a quiet one in the line's
+  colour that opens Settings → Preferences on Time zone
+  (`/settings/preferences#time-zone`), and has no zone of its own), one
   notification per workspace with
   something overdue or due today, "2 overdue, 1 due today", which opens the
   Maintenance page; each day's replaces the one before, and a restart or a
@@ -849,7 +858,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   into it buzzes (on a phone), beeps and lights its row for a moment; one
   already in it plays a lower tone and says so, and the same Thing again
   within 2 seconds stays quiet. The beep is on until Scanner sound
-  (Preferences → Scan, kept on the device) turns it off. Its
+  (Settings → Preferences → Scan, kept on the device) turns it off. Its
   rows show each Thing's cover, small, and open the Thing. Clear, or an
   action on it, ends it; one left alone for 24 hours is over. The camera
   needs HTTPS; the page says when it is refused or missing, and a number can
@@ -955,9 +964,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   selection bar's "Select all 312" read as part of their line again: no frame or fill at rest, a fill under the pointer and while the
   menu is open. Actions in a row or a card keep the quiet frame (UI kit
   2.24.0).
-- **Date and time preferences.** Preferences, a page of its own in the
-  sidebar (`/preferences`; `/settings/preferences` opens it; Settings keeps
-  the account, the workspace, the tokens and the notifications), picks the
+- **Date and time preferences.** Settings → Preferences, a section of the
+  Settings dialog after Account (`/settings/preferences`; the old
+  `/preferences` opens it; not an entry of the sidebar), picks the
   date format (Auto, `24 Oct 2026`, `24.10.2026`, `2026-10-24`), the clock
   (Auto, 24h, 12h), the first day of the week (Auto, Mon, Sun, Sat; the date
   pickers start there) and the time zone (Auto is the browser's). They are

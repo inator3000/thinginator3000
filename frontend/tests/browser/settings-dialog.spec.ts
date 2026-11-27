@@ -368,9 +368,10 @@ describe('Settings on a desktop', () => {
 })
 
 describe('Settings → Notifications → Maintenance', () => {
-  // The zone line's link reads as the line: its colour, no underline until it
-  // is pointed at or focused. It opens Preferences on its Time zone.
-  it('links to Preferences’ Time zone in the line’s own colour, underlined only on hover and focus', async () => {
+  // The zone line's link reads as the line: its colour, a faint underline (a
+  // link still, on a phone too) and the full one when it is pointed at or
+  // focused. It opens Preferences on its Time zone.
+  it('links to Preferences’ Time zone in the line’s own colour, faintly underlined, fully on hover', async () => {
     await page.viewport(1280, 800)
     const router = await openAt('/settings/notifications')
     let link: HTMLAnchorElement | undefined
@@ -382,15 +383,23 @@ describe('Settings → Notifications → Maintenance', () => {
     }
     if (!link) throw new Error('no link to Preferences')
     const line = link.closest<HTMLElement>('.ik-settings-row__description')!
-    const look = () => ({
-      color: getComputedStyle(link!).color,
-      underline: getComputedStyle(link!).textDecorationLine,
+    const look = () => {
+      const style = getComputedStyle(link!)
+      return {
+        color: style.color,
+        underline: style.textDecorationLine,
+        full: style.textDecorationColor === style.color,
+      }
+    }
+    expect(look()).toEqual({
+      color: getComputedStyle(line).color,
+      underline: 'underline',
+      full: false,
     })
-    expect(look()).toEqual({ color: getComputedStyle(line).color, underline: 'none' })
     await userEvent.hover(link)
-    expect(look().underline).toBe('underline')
+    expect(look().full).toBe(true)
     await userEvent.unhover(link)
-    expect(look().underline).toBe('none')
+    expect(look().full).toBe(false)
 
     await userEvent.click(link)
     const zone = () => document.activeElement?.closest<HTMLElement>('[data-settings-anchor]')

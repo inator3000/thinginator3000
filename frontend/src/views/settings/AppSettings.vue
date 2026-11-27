@@ -4,7 +4,9 @@ import { useRouter } from 'vue-router'
 import {
   SettingsAccountPage,
   SettingsDialog,
+  SettingsGroup,
   SettingsInvitesPage,
+  SettingsPreferencesPage,
   SettingsRegistrationPage,
   SettingsSessionsPage,
   SettingsTokensPage,
@@ -24,13 +26,14 @@ import { newWorkspaceOpen, switchWorkspace } from '../../lib/workspaces'
 import { useAuthStore } from '../../stores/auth'
 import MemberInvites from './MemberInvites.vue'
 import NotificationSettings from './NotificationSettings.vue'
+import ScannerSoundSetting from './ScannerSoundSetting.vue'
 import WorkspaceGeneral from './WorkspaceGeneral.vue'
 import { GENERAL_ANCHORS } from '../../lib/settingsLinks'
 import WorkspaceMembers from './WorkspaceMembers.vue'
 
 // Settings as a dialog over the page, each page one flat URL (/settings/<key>)
-// in the kit's groups: Account (Account, Notifications, API tokens, Invites;
-// the date and time preferences are a page of their own, /preferences),
+// in the kit's groups: Account (Account, Preferences: how dates and times are
+// written, and Scan's sound; Notifications, API tokens, Invites),
 // Security (Sessions: where the account is signed in),
 // Workspace for the workspace in use with its switcher (General, Members and,
 // for its owners, Member invites), Instance for an admin (Users, Registration).
@@ -56,6 +59,10 @@ const owner = computed(() => active.value?.role === 'owner')
 // The Instance pages for an admin only; the server refuses their routes to anyone else.
 const sections = computed<SettingsDialogSection[]>(() => [
   settingsSections.account,
+  {
+    ...settingsSections.preferences,
+    keywords: [...settingsSections.preferences.keywords, 'scan', 'sound', 'beep'],
+  },
   {
     ...settingsSections.notifications,
     keywords: [
@@ -213,6 +220,11 @@ const inviteSettings = () => kit.inviteSettings()
         @password-changed="passwordChanged"
         @avatar-changed="avatarChanged"
       />
+      <SettingsPreferencesPage v-else-if="section === 'preferences'">
+        <SettingsGroup title="Scan">
+          <ScannerSoundSetting />
+        </SettingsGroup>
+      </SettingsPreferencesPage>
       <NotificationSettings v-else-if="section === 'notifications'" />
       <SettingsTokensPage
         v-else-if="section === 'tokens'"

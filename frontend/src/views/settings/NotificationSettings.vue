@@ -13,6 +13,7 @@ import {
   SettingsHeadParts,
   SettingsRow,
   requestFailureMessage,
+  settingsLink,
   usePushNotifications,
   useToast,
 } from '@inator/ui-kit/v2'
@@ -24,7 +25,9 @@ import { digestTimes } from '../../lib/maintenanceDigest'
 // channel per event (the kit's NotificationPreferences; the digest's Push box
 // is the old digest switch), its quiet hours, and when the day's maintenance
 // notices come. They come on the account's Preferences zone (the server says
-// which, `time_zone`); it changes in Preferences, linked from here.
+// which, `time_zone`); it changes in Settings → Preferences, its Time zone
+// linked from here (a quiet link: the kit draws a link in a row's hint as the
+// hint).
 const toast = useToast()
 const digest = ref<MaintenanceDigest | null>(null)
 const failed = ref(false)
@@ -32,6 +35,7 @@ const saving = ref(false)
 const push = shallowRef<ReturnType<typeof usePushNotifications> | null>(null)
 
 const times = digestTimes()
+const zoneLink = settingsLink('preferences', 'time-zone')
 const zone = computed(() => digest.value?.time_zone?.replaceAll('_', ' ') ?? '')
 const sendAt = computed(() => digest.value?.send_at.slice(0, 5) ?? '09:00')
 
@@ -110,7 +114,7 @@ function pickTime(value: string | null) {
           Due and overdue entries, and the digest, come at this time.
           <span class="notification-settings__zone">
             Times in {{ zone }} ·
-            <RouterLink to="/preferences">change in Preferences</RouterLink>
+            <RouterLink :to="zoneLink">change in Preferences</RouterLink>
           </span>
         </template>
         <Select

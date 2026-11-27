@@ -18,7 +18,7 @@ EVENTS = EventRegistry(
         NotificationEvent(
             MAINTENANCE_DUE,
             "Maintenance due",
-            "An entry's day has come.",
+            "On an entry's day, at the time set under Maintenance.",
             defaults={Channel.INBOX: True, Channel.PUSH: False},
         ),
         NotificationEvent(

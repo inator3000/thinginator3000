@@ -117,14 +117,9 @@ export const router = createRouter({
       component: () => import('./views/classes/ClassEditorView.vue'),
       meta: { title: 'Class', requiresAuth: true },
     },
-    // How dates and times are written: a page of its own, beside Settings.
-    {
-      path: '/preferences',
-      component: () => import('./views/PreferencesView.vue'),
-      meta: { title: 'Preferences', requiresAuth: true },
-    },
-    // Before Settings' dialog route, which would take any /settings/... address.
-    { path: '/settings/preferences', redirect: '/preferences' },
+    // Preferences were a page of their own: the old address opens their
+    // section of Settings.
+    { path: '/preferences', redirect: '/settings/preferences' },
     // Settings is a dialog over the page the user is on (App.vue's AppSettings);
     // opened from no page (a link, a reload, the old /settings) it stands over
     // the Dashboard.
