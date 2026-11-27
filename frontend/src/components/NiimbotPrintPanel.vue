@@ -27,6 +27,7 @@ import {
   labelContent,
   type LabelThing,
   readFieldValues,
+  type UnfinishedPrint,
 } from '../lib/niimbot/content'
 import {
   startingTemplate,
@@ -219,16 +220,10 @@ const progressText = computed(() => {
 })
 
 /**
- * How the last print that did not finish ended: what stopped it, and the
- * labels that did not print (all of a label's copies came out, or it counts
- * as not printed: printing it again is the safe side).
+ * How the last print that did not finish ended ({@link UnfinishedPrint}).
+ * A model: the Labels page keeps it while another tab is open.
  */
-const unfinished = shallowRef<{
-  reason: string
-  printed: number
-  total: number
-  missing: readonly LabelThing[]
-} | null>(null)
+const unfinished = defineModel<UnfinishedPrint | null>('unfinished', { default: null })
 const missingNames = computed(() => {
   const missing = unfinished.value?.missing ?? []
   const named = missing

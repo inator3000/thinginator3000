@@ -154,11 +154,9 @@ describe('changing what to print', () => {
 
   it('adds at most 500 of a big place, and says it holds more', async () => {
     const hall = thing(10, { name: 'Hall', is_place: true })
-    api.getThing.mockImplementation(async (id: string) =>
-      [thing(1), hall].find((one) => one.id === id),
-    )
-    await labels({ ids: thing(1).id })
-    await vi.waitFor(() => expect(listed()).toEqual(['Thing 1']))
+    api.getThing.mockImplementation(async (id: string) => [hall].find((one) => one.id === id))
+    // Nothing picked yet: the place alone passes the 500.
+    await labels({})
     api.listThings.mockResolvedValueOnce(page([hall]))
     await search('hall')
     // A place of 1000, 200 to a page: the third page passes the 500.

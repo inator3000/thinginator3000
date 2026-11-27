@@ -396,6 +396,17 @@ describe('Print on Niimbot', () => {
     expect(left.textContent).toContain('out of labels')
     expect(left.textContent).toContain('Not printed: Thing 2 (000-002), Thing 3 (000-003)')
     expect(printer.state.pages).toHaveLength(3)
+    // A look at the printer (its labels left) and back: no print running, no
+    // question, and the report is still there.
+    tabNamed('Printer')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('printer'))
+    expect(document.body.textContent).not.toContain('Stop printing?')
+    tabNamed('Print')!.click()
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="niimbot-unfinished"]')?.textContent).toContain(
+        'Not printed: Thing 2 (000-002), Thing 3 (000-003)',
+      ),
+    )
 
     button('Print the 2 not printed')!.click()
     await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 2 labels.'))

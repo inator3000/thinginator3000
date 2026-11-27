@@ -4,6 +4,7 @@ import {
   defineAsyncComponent,
   onBeforeUnmount,
   ref,
+  shallowRef,
   useTemplateRef,
   watch,
   watchEffect,
@@ -40,7 +41,7 @@ import LabelsPrinterPanel from '../../components/LabelsPrinterPanel.vue'
 import ThingPath from '../../components/ThingPath.vue'
 import type { ThingListItem, ThingSearch } from '../../api/contracts'
 import { exceptOf, MAX_LABELS, searchOf, withAdded } from '../../lib/labelPicks'
-import type { LabelThing } from '../../lib/niimbot/content'
+import type { LabelThing, UnfinishedPrint } from '../../lib/niimbot/content'
 import { useCodeWorkspace } from '../../lib/codeWorkspace'
 import { DEFAULT_FORMAT, LABEL_FORMATS, labelFormat, pageSize } from '../../lib/labels'
 import { bluetoothSupported, niimbot } from '../../lib/niimbot/session'
@@ -98,6 +99,9 @@ const templateGuard = useDiscardGuard({
 // or a reload ask first (the print stops with the Print tab, and with it what
 // it would say did not print).
 const niimbotBusy = ref(false)
+// What the last Niimbot print did not print, kept here while another tab is
+// open (the panel goes with the Print tab).
+const niimbotUnfinished = shallowRef<UnfinishedPrint | null>(null)
 const printGuard = useDiscardGuard({
   dirty: niimbotBusy,
   route: true,
@@ -473,7 +477,12 @@ function back() {
           />
           <Card v-if="output === 'niimbot'">
             <CardContent>
-              <NiimbotPrintPanel v-model:busy="niimbotBusy" :items="items" :url-of="urlOf" />
+              <NiimbotPrintPanel
+                v-model:busy="niimbotBusy"
+                v-model:unfinished="niimbotUnfinished"
+                :items="items"
+                :url-of="urlOf"
+              />
             </CardContent>
           </Card>
           <template v-else>

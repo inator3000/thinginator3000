@@ -74,3 +74,15 @@ export async function readFieldValues(
   }
   return found
 }
+
+/**
+ * How a print that did not finish ended: what stopped it, and the labels
+ * that did not print (all of a label's copies came out, or it counts as not
+ * printed: printing it again is the safe side).
+ */
+export interface UnfinishedPrint {
+  reason: string
+  printed: number
+  total: number
+  missing: readonly LabelThing[]
+}
