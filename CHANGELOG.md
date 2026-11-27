@@ -541,7 +541,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   day, month or year under the pointer gets a light tint on the dark theme
   (a dark one on a light theme), so it is clearly visible on the dark popup
   (UI kit 2.16.0, 2.17.1).
-- **Settings → Account → Preferences.** No line under the heading. The Date
+- **Preferences → Date and time** (Settings → Account → Preferences before
+  it was a page of its own). No line under the heading. The Date
   format and Time zone fields sit at the end of their row, like the other
   rows; on a phone every field goes under its name. While a setting is on
   Auto, its hint says what Auto is in this browser: "Auto: 24h, from
@@ -658,7 +659,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   notification per workspace with
   something overdue or due today, "2 overdue, 1 due today", which opens the
   Maintenance page; each day's replaces the one before, and a restart or a
-  second replica never sends a day's twice. Settings → Account also turns
+  second replica never sends a day's twice. Settings → Notifications also turns
   notifications on for the device (backend-kit's `/push` routes). Web Push
   is always on: the API's first start creates the installation's key,
   `/app/data-secrets/web-push-vapid.key` on the `data-encryption-keys`
