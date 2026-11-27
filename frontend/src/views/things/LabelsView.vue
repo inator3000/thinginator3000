@@ -21,6 +21,7 @@ import {
   firstQueryValue,
   FormStack,
   Icon,
+  icons,
   InlineNotice,
   Loading,
   PageHeader,
@@ -339,9 +340,7 @@ const subtitle = computed(() =>
     : `${pageCount.value} on the roll`,
 )
 const description = computed(() =>
-  tab.value === 'templates'
-    ? 'What a Niimbot label holds'
-    : 'Pick what to print, then print it on the Niimbot or as sheets',
+  tab.value === 'templates' ? 'What a Niimbot label holds' : undefined,
 )
 
 // The printer's page: A4 for a sheet, the label's own size for a roll, no margins.
@@ -483,15 +482,19 @@ function print() {
                     Add all inside
                   </Button>
                   <Button
+                    variant="ghost"
+                    tone="danger"
                     size="small"
-                    variant="quiet"
                     shape="round"
+                    icon-only
                     :disabled="niimbotBusy"
                     :aria-label="`Remove ${one.name}`"
                     :title="`Remove ${one.name}`"
                     @click="remove(one.id)"
                   >
-                    <template #icon><Icon name="close" /></template>
+                    <template #icon>
+                      <Icon :size="14"><icons.delete /></Icon>
+                    </template>
                   </Button>
                 </template>
               </Row>
