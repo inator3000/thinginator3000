@@ -99,7 +99,7 @@ function pickTime(value: string | null) {
   <Loading v-else-if="!digest" label="Loading the notification settings" />
   <template v-else>
     <SettingsGroup title="This device">
-      <PushNotificationsRow v-if="push" :push="push" test />
+      <PushNotificationsRow v-if="push" :push="push" />
       <SettingsRow
         v-else
         label="Push notifications"

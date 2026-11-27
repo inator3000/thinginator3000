@@ -719,10 +719,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   next window starts (`quiet_hours.next_start`).
   Migration `0036_notifications` adds the four notification tables; an
   account whose digest was on keeps it as the digest's push preference.
-- **Push devices.** Send a test reaches the browser it was pressed in, not
-  every device of the account. Settings → Notifications lists the account's
+- **Push devices.** Settings → Notifications lists the account's
   devices (`GET /api/push/devices`): This device first, each with when it was
-  added and last sent to, Send a test to that device alone, Rename and Remove
+  added and last sent to, Send test to that device alone (this browser's
+  too: "Notifications on this device" has no test of its own; UI kit
+  2.33.0), Rename and Remove
   (`PATCH`/`DELETE /api/push/devices/{id}`, `POST .../{id}/test`; all behind
   the sign-in, 401 without it). A removed device stays off until it is turned
   on there again. backend-kit 2.9.0; the device list is @inator/ui-kit's
