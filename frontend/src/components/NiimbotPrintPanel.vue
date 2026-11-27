@@ -213,11 +213,9 @@ watch(progress, (now) => {
 })
 const copiesOf = () => Math.max(1, settings.copies)
 const labelCount = computed(() => props.items.length * copiesOf())
-// Without a printer Print connects first (the browser's Bluetooth picker), so it says so.
-const printLabel = computed(() => {
-  const what = labelCount.value === 1 ? '1 label' : `${labelCount.value} labels`
-  return connected.value || !supported ? `Print ${what}` : `Connect and print ${what}`
-})
+const printLabel = computed(() =>
+  labelCount.value === 1 ? 'Print 1 label' : `Print ${labelCount.value} labels`,
+)
 const progressText = computed(() => {
   const now = progress.value
   if (!now) return ''
@@ -315,9 +313,15 @@ onBeforeUnmount(() => {
   abort?.abort()
   busy.value = false
 })
+// Print waits for a printer: Connect is in the printer card.
 const canPrint = computed(
   () =>
-    supported && !busy.value && !connecting.value && !renderFailure.value && !!props.items.length,
+    supported &&
+    connected.value &&
+    !busy.value &&
+    !connecting.value &&
+    !renderFailure.value &&
+    !!props.items.length,
 )
 defineExpose({ print, canPrint, printLabel })
 </script>
