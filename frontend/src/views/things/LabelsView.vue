@@ -72,7 +72,7 @@ import {
   startingSheetTemplate,
   useLabelTemplates,
 } from '../../lib/niimbot/templateStore'
-import { namedFields } from '../../lib/niimbot/templates'
+import { namedFields, repeatOf } from '../../lib/niimbot/templates'
 import { thingCodeUrl } from '../../lib/thingCodes'
 import { useSettingsStore } from '../../stores/settings'
 
@@ -462,9 +462,11 @@ const counted = computed(() => {
   const count = items.value.length
   return `${count} ${count === 1 ? 'label' : 'labels'}`
 })
+// A template of several Things a label fills a sheet's label with as many.
 const pageCount = computed(() => {
   const sheet = format.value.sheet
-  return sheet ? Math.ceil(items.value.length / (sheet.cols * sheet.rows)) : items.value.length
+  const labels = Math.ceil(items.value.length / repeatOf(sheetTemplate.value))
+  return sheet ? Math.ceil(labels / (sheet.cols * sheet.rows)) : labels
 })
 const subtitle = computed(() =>
   format.value.sheet

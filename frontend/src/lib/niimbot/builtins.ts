@@ -12,7 +12,8 @@ import {
 // prints across, so they fit every roll and a size typed in. On a long label
 // the QR code sits at the left end with the text beside it, on a squarish
 // one on top with the text under it. Text shrinks (down to half) before it
-// is cut with "…".
+// is cut with "…". "3 per label" splits the label into three slots along
+// it, a Thing in each: its QR code as large as leaves a line of code under it.
 //
 // The server knows them by id only (BUILTINS in the backend's
 // label_templates commands), to name a size's default.
@@ -23,12 +24,21 @@ export const BUILTIN_TEMPLATES = [
   { id: 'qr-name-place', name: 'QR + name + place' },
   { id: 'big-code', name: 'Big code' },
   { id: 'name-only', name: 'Name only' },
+  { id: 'qr-code-3', name: '3 per label · QR + code' },
 ] as const
 export type BuiltinId = (typeof BUILTIN_TEMPLATES)[number]['id']
 export const DEFAULT_BUILTIN: BuiltinId = 'qr-code'
 
 export const isBuiltinId = (id: string): id is BuiltinId =>
   BUILTIN_TEMPLATES.some((one) => one.id === id)
+
+/** "3 per label"'s Things a label, and the shortest slot it is offered for (a QR code of three-dot modules). */
+const THREE = 3
+const SLOT_LEAST = 10
+
+/** Whether the built-in template `id` is offered for a Niimbot label of `size`: "3 per label" on one 30 mm or longer. */
+export const builtinFits = (id: BuiltinId, size: LabelMm) =>
+  id !== 'qr-code-3' || size.along / THREE >= SLOT_LEAST - 1e-9
 
 // A millimetre at each end, where a label's gap may fall a little off; less
 // at the tape's edges; a millimetre between the code and its text.
@@ -106,6 +116,29 @@ function stack(box: Box, rows: Row[], align: TextItem['align']): TextItem[] {
 
 const code = (em: number): Row => ({ text: '{code}', em, mono: true, bold: true })
 
+/** A slot's blank at either end, where the label is cut between two Things. */
+const SLOT_END = 0.5
+/** A line of 5 pt, the smallest the code under a slot's QR code is written at. */
+const CODE_LINE = 5 * MM_PER_PT * LINE_HEIGHT
+/** Bold mono's glyphs are ~0.6 em: an 8-character code's width, in em. */
+const CODE_EMS = 8 * 0.6
+
+/**
+ * One slot of "3 per label", `along` × `across` mm: the QR code on top in
+ * its middle, as large as leaves a 5 pt line under it (and the slot's ends
+ * blank), the code under it, as large as an 8-character code fits.
+ */
+function slotItems(along: number, across: number): TemplateItem[] {
+  const tall = across - 2 * EDGE
+  const size = down(Math.min(along - 2 * SLOT_END, tall - CODE_LINE))
+  const box = { x: SLOT_END, y: EDGE + size, w: along - 2 * SLOT_END, h: tall - size }
+  const em = Math.min(box.h / LINE_HEIGHT, box.w / CODE_EMS)
+  return [
+    { kind: 'qrcode', x: near((along - size) / 2), y: EDGE, size },
+    ...stack(box, [code(em)], 'center'),
+  ]
+}
+
 /** How many times longer than tall a tape's label is before its code goes beside the text. */
 const SIDE_FROM = 2.2
 /**
@@ -158,6 +191,13 @@ export function builtinTemplate(
   const across = Math.min(size.across, printable)
   const along = size.along
   const items: TemplateItem[] = []
+  if (id === 'qr-code-3')
+    return {
+      name,
+      size: { across: size.across, along },
+      repeat: THREE,
+      items: slotItems(along / THREE, across),
+    }
   if (id === 'big-code' || id === 'name-only') {
     const box = { x: END, y: EDGE, w: along - 2 * END, h: across - 2 * EDGE }
     const row: Row =

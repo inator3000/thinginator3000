@@ -5,6 +5,7 @@ import type { LabelTemplate, LabelTemplates } from '../../api/contracts'
 import {
   BUILTIN_TEMPLATES,
   type BuiltinId,
+  builtinFits,
   builtinTemplate,
   DEFAULT_BUILTIN,
   isBuiltinId,
@@ -127,11 +128,14 @@ export interface TemplateChoice {
   builtin: boolean
 }
 
-/** What a label of `size` may be printed with: the built-in ones, then the workspace's for that size. */
+/**
+ * What a label of `size` may be printed with: the built-in ones that fit it
+ * ("3 per label" on a long enough one), then the workspace's for that size.
+ */
 export function templateChoices(size: LabelMm, templates = state.items): TemplateChoice[] {
   const key = sizeKey(size)
   return [
-    ...BUILTIN_TEMPLATES.map((one) => ({
+    ...BUILTIN_TEMPLATES.filter((one) => builtinFits(one.id, size)).map((one) => ({
       ref: `${BUILTIN}${one.id}`,
       name: one.name,
       builtin: true,
@@ -170,7 +174,7 @@ export function templateSpec(
   size: LabelMm,
   printable: number,
   templates = state.items,
-): Pick<LabelTemplateSpec, 'size' | 'items'> & { name: string } {
+): Pick<LabelTemplateSpec, 'size' | 'items' | 'repeat'> & { name: string } {
   const builtin = builtinOf(ref)
   if (!builtin) {
     const kept = templates.find((one) => one.id === ref)
@@ -228,7 +232,7 @@ export function sheetTemplateSpec(
   ref: string,
   area: LabelMm,
   templates = state.items,
-): Pick<LabelTemplateSpec, 'size' | 'items'> & { name: string } {
+): Pick<LabelTemplateSpec, 'size' | 'items' | 'repeat'> & { name: string } {
   const builtin = builtinOf(ref)
   if (!builtin) {
     const kept = templates.find((one) => one.id === ref)

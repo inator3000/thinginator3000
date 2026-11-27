@@ -2,7 +2,9 @@
 // label's top left as it reads (`x` along the tape, `y` across it). Its items
 // are QR codes (the Thing's link), text with the Thing's fields in braces
 // ({code}, {name}, {place}, {path}, {class}, {bought}, {field:Field name}),
-// lines and boxes. A workspace keeps its own as JSON (written as YAML in the
+// lines and boxes. `repeat` (1 to 4) splits the label along its length into
+// that many equal slots, a Thing in each: the items are then placed in a slot
+// and drawn in every one (`slotSize`). A workspace keeps its own as JSON (written as YAML in the
 // editor); the built-in ones are drawn for each label size (builtins.ts).
 //
 // `checkTemplate` reads a definition as the server checks it before keeping
@@ -67,6 +69,8 @@ export interface LabelMm {
 export interface LabelTemplateSpec {
   name: string
   size: LabelMm
+  /** The Things one label holds, side by side along it, each in a slot of its own; 1 when not given. */
+  repeat?: number
   items: TemplateItem[]
   /** Where each item was given in the definition (`['items', 2]`). */
   where: Location[]
@@ -80,6 +84,16 @@ const MAX_TEXT = 200
 const FONT_PT = [4, 72] as const
 const MAX_LINES = 5
 const STROKE_MM = [0.1, 5] as const
+const REPEAT = [1, 4] as const
+const REPEAT_HELP = `repeat is how many Things one label holds, side by side along it: a whole number, ${REPEAT[0]} to ${REPEAT[1]}`
+
+/** The Things a label of `spec` holds. */
+export const repeatOf = (spec: Pick<LabelTemplateSpec, 'repeat'>) => spec.repeat ?? 1
+/** One Thing's part of a label of `spec`, in mm: its slot, the label itself for one. */
+export const slotSize = (spec: Pick<LabelTemplateSpec, 'size' | 'repeat'>): LabelMm => ({
+  across: spec.size.across,
+  along: spec.size.along / repeatOf(spec),
+})
 /** A text line is 1.2 of its font size high; a point is 1/72 inch. */
 export const LINE_HEIGHT = 1.2
 export const MM_PER_PT = 25.4 / 72
@@ -104,7 +118,7 @@ const KEYS: Record<Kind, readonly string[]> = {
  */
 export function inWrittenOrder(definition: unknown): unknown {
   if (!isPlainObject(definition)) return definition
-  const top = ordered(definition, ['name', 'size', 'items'])
+  const top = ordered(definition, ['name', 'size', 'repeat', 'items'])
   if (Array.isArray(top.items)) top.items = top.items.map(itemInWrittenOrder)
   return top
 }
@@ -487,10 +501,10 @@ export function checkTemplate(definition: unknown): Checked {
     }
   const problems: TemplateProblem[] = []
   for (const key of Object.keys(definition))
-    if (!['name', 'size', 'items'].includes(key))
+    if (!['name', 'size', 'repeat', 'items'].includes(key))
       problems.push({
         at: [key],
-        message: `unknown key “${key}”: a template has name, size, items`,
+        message: `unknown key “${key}”: a template has name, size, repeat, items`,
       })
   const has = (key: string) => key in definition
   const name = definition.name
@@ -502,6 +516,16 @@ export function checkTemplate(definition: unknown): Checked {
   else named = name.trim()
   const size = parseSize(definition.size)
   if (!size) problems.push({ at: has('size') ? ['size'] : [], message: SIZE_HELP })
+  let repeat: number | null = 1
+  if (has('repeat')) {
+    const raw = definition.repeat
+    if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < REPEAT[0] || raw > REPEAT[1]) {
+      problems.push({ at: ['repeat'], message: REPEAT_HELP })
+      repeat = null
+    } else repeat = raw
+  }
+  // What each Thing's items are placed in: a slot of the label, the whole label for one.
+  const slot = size && repeat ? slotSize({ size, repeat }) : null
   const items: TemplateItem[] = []
   const where: Location[] = []
   const raw = definition.items
@@ -519,14 +543,14 @@ export function checkTemplate(definition: unknown): Checked {
         problems.push(item)
         return
       }
-      if (size) {
-        items.push(CHECKS[item.kind](item, size))
+      if (slot) {
+        items.push(CHECKS[item.kind](item, slot))
         where.push(item.at)
       }
       problems.push(...item.problems)
     })
-  if (problems.length || named === null || !size) return { ok: false, problems }
-  return { ok: true, spec: { name: named, size, items, where } }
+  if (problems.length || named === null || !size || !repeat) return { ok: false, problems }
+  return { ok: true, spec: { name: named, size, ...(repeat > 1 ? { repeat } : {}), items, where } }
 }
 
 const tenth = (value: number) => Math.round(value * 10) / 10
@@ -536,6 +560,7 @@ export function templateDefinition(spec: Omit<LabelTemplateSpec, 'where'>) {
   return {
     name: spec.name,
     size: sizeKey(spec.size),
+    ...(repeatOf(spec) > 1 ? { repeat: repeatOf(spec) } : {}),
     items: spec.items.map((item) => {
       switch (item.kind) {
         case 'qrcode':

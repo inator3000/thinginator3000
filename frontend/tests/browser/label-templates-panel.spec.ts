@@ -7,7 +7,9 @@
 // the size in use, its y plain; each row shows its label drawn (the same
 // renderer), a saved change redrawn; what a print starts with is not chosen
 // here; a template's changes are not lost to Back without asking, and Back
-// from one not typed in does not ask; a viewer changes nothing.
+// from one not typed in does not ask; a viewer changes nothing. "3 per
+// label" shows three slots in its row and its editor, and a repeat out of
+// range is named at its line.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -19,6 +21,7 @@ import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { defineComponent, h } from 'vue'
+import jsQR from 'jsqr'
 
 const api = vi.hoisted(() => ({
   labelTemplates: vi.fn(),
@@ -124,6 +127,7 @@ describe('the label templates', () => {
       'QR + name + place',
       'Big code',
       'Name only',
+      '3 per label · QR + code',
       'Shelf label',
     ])
   })
@@ -288,7 +292,7 @@ describe('the label templates', () => {
   it('shows each row’s label drawn, and a saved change drawn anew', async () => {
     await openDialog()
     await vi.waitFor(() => expect(rowLabels().every((one) => one.dark > 0)).toBe(true))
-    expect(rowLabels().map((one) => one.name)).toHaveLength(6)
+    expect(rowLabels().map((one) => one.name)).toHaveLength(7)
     for (const { canvas } of rowLabels()) {
       // A thumbnail, its sides as the label's.
       const box = canvas!.getBoundingClientRect()
@@ -322,9 +326,47 @@ describe('the label templates', () => {
     expect(button('New template')).toBeUndefined()
     expect(buttons('Duplicate')).toEqual([])
     expect(buttons('Delete')).toEqual([])
-    buttons('View')[5]!.click()
+    buttons('View').at(-1)!.click()
     await vi.waitFor(() => expect(status()).toBe('fits · 12 × 40 mm'))
     expect(button('Save')).toBeUndefined()
+  })
+
+  it('shows “3 per label” as three slots, in its row and in its editor, each the made-up Thing’s code', async () => {
+    await openDialog()
+    /** The QR codes read back from a canvas's thirds along the label. */
+    const thirds = (canvas: HTMLCanvasElement) =>
+      [0, 1, 2].map((at) => {
+        const from = Math.round((at * canvas.width) / 3)
+        const to = Math.round(((at + 1) * canvas.width) / 3)
+        const { data } = canvas.getContext('2d')!.getImageData(from, 0, to - from, canvas.height)
+        return jsQR(data, to - from, canvas.height)?.data ?? null
+      })
+    const link = `${window.location.origin}/A/000-244`.toUpperCase()
+    await vi.waitFor(() => expect(rowLabels().every((one) => one.dark > 0)).toBe(true))
+    const row = rowLabels().find((one) => one.name === '3 per label · QR + code')!
+    expect([row.canvas!.width, row.canvas!.height]).toEqual([472, 142])
+    expect(thirds(row.canvas!)).toEqual([link, link, link])
+
+    buttons('Duplicate')[5]!.click()
+    await vi.waitFor(() => expect(status()).toBe('fits · 12 × 40 mm · 3 per label'))
+    expect(await editorText()).toMatch(/^repeat: 3$/m)
+    const canvas = document.querySelector<HTMLCanvasElement>('.t-template-edit__preview canvas')!
+    expect(thirds(canvas)).toEqual([link, link, link])
+  })
+
+  it('names a repeat out of range at its line, and saves nothing', async () => {
+    await openDialog()
+    button('New template')!.click()
+    await vi.waitFor(() => expect(status()).toBe('fits · 12 × 40 mm'))
+    const yaml =
+      'name: Tiny\nsize: 12x40\nrepeat: 5\nitems:\n  - text: "{code}"\n    x: 1\n    y: 1\n'
+    await type(yaml)
+    expect(status()).toBe(
+      'Line 3: repeat is how many Things one label holds, side by side along it: a whole number, 1 to 4',
+    )
+    expect(button('Save')!.disabled).toBe(true)
+    await type(yaml.replace('repeat: 5', 'repeat: 4'))
+    expect(status()).toBe('fits · 12 × 40 mm · 4 per label')
   })
 
   it('keeps a 390 phone’s templates their width, the label under the text', async () => {

@@ -281,6 +281,36 @@ describe('a sheet’s labels drawn with a template', () => {
     await flushPromises()
   }
 
+  it('fills each label with three Things for “3 per label”, a slot each, the last label’s spare slots blank', async () => {
+    await labels(things(7), 'a4-3x8')
+    await choose('3 per label · QR + code')
+    await vi.waitFor(() => expect(cells()).toHaveLength(3))
+    const slots = cells().map((cell) =>
+      [...cell.querySelectorAll('[data-testid="label-slot"]')].map(
+        (slot) => slot.querySelector('svg[role="img"]')?.getAttribute('aria-label') ?? null,
+      ),
+    )
+    expect(slots).toEqual([
+      ['QR code of Thing 1', 'QR code of Thing 2', 'QR code of Thing 3'],
+      ['QR code of Thing 4', 'QR code of Thing 5', 'QR code of Thing 6'],
+      ['QR code of Thing 7', null, null],
+    ])
+    // Each code whole under its QR code; a dashed cut after each Thing.
+    expect(cells().map(words)).toEqual([
+      '000-001 000-002 000-003',
+      '000-004 000-005 000-006',
+      '000-007',
+    ])
+    expect(cells().map((cell) => cell.querySelectorAll('[data-testid="slot-cut"]').length)).toEqual(
+      [2, 2, 1],
+    )
+    expect(document.querySelector('.t-labels__sum')?.textContent?.trim()).toBe('1 sheet of A4')
+    await print()
+    const printed = [...pages()[0]!.querySelectorAll<HTMLElement>('.t-label')]
+    expect(printed).toHaveLength(3)
+    for (const cell of printed) expectInside(cell)
+  })
+
   it('draws every label with the template chosen, its field per Thing; another template redraws them all', async () => {
     withTemplates([SERIAL])
     localStorage.setItem(

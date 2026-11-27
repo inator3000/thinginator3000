@@ -87,3 +87,28 @@ export interface UnfinishedPrint {
   total: number
   missing: readonly LabelThing[]
 }
+
+/**
+ * The labels a print comes out as, for a template that holds `repeat`
+ * Things a label: each Thing `copies` times in a slot of its own, in order,
+ * `repeat` slots a label, the last label's slots past the end blank (null).
+ */
+export function slotsOnLabels<T>(
+  items: readonly T[],
+  copies: number,
+  repeat: number,
+): (T | null)[][] {
+  const slots = items.flatMap((item) => Array.from({ length: Math.max(1, copies) }, () => item))
+  const labels: (T | null)[][] = []
+  for (let at = 0; at < slots.length; at += repeat)
+    labels.push(Array.from({ length: repeat }, (_, slot) => slots[at + slot] ?? null))
+  return labels
+}
+
+/**
+ * The Things printed whole, in order, once `slotsOut` slots came out (a label
+ * out is `repeat` of them): a Thing counts once its last copy is out, else
+ * it is not printed (printing it again is the safe side).
+ */
+export const thingsPrinted = (slotsOut: number, total: number, copies: number) =>
+  Math.min(total, Math.floor(slotsOut / Math.max(1, copies)))

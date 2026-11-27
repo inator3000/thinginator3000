@@ -4,7 +4,10 @@
 // very dots that print, every dot inside what its items say they take (the
 // code's square, each text's box: nothing past the label or over another),
 // the text shrunk or cut to its box; a workspace's own template (the YAML
-// example) as written, its lines and boxes where it puts them.
+// example) as written, its lines and boxes where it puts them. "3 per
+// label" holds three Things a label, each slot's code reading as its own
+// Thing's and its label number written whole under it, a dashed cut after
+// each Thing, a slot with none blank.
 import jsQR from 'jsqr'
 import { describe, expect, it } from 'vitest'
 import { BUILTIN_TEMPLATES, builtinTemplate } from '../../src/lib/niimbot/builtins'
@@ -12,15 +15,18 @@ import {
   type Bitmap,
   bitmapPixels,
   D11_H,
+  fitText,
   type LabelContent,
   LabelTooSmallError,
   loadLabelFonts,
   printableMm,
   renderTemplate,
+  slotEdges,
 } from '../../src/lib/niimbot/label'
 import {
   checkTemplate,
   LINE_HEIGHT,
+  type TextItem,
   type TemplateItem,
   templateDefinition,
 } from '../../src/lib/niimbot/templates'
@@ -86,7 +92,8 @@ const SIZES = [
 const WITH_QR = new Set(['qr-code', 'qr-name-code', 'qr-name-place'])
 
 describe('the built-in templates', () => {
-  for (const template of BUILTIN_TEMPLATES) {
+  // "3 per label" draws a Thing a slot: below.
+  for (const template of BUILTIN_TEMPLATES.filter((one) => one.id !== 'qr-code-3')) {
     for (const size of SIZES) {
       it(`${template.name} fits ${size.across} × ${size.along} mm, every dot where an item may draw`, async () => {
         await loadLabelFonts()
@@ -230,5 +237,96 @@ describe('a workspace’s own template', () => {
     expect(shrunk.outside).toBe(0)
     expect(cut.outside).toBe(0)
     expect(shrunk.lowest).toBeLessThan(cut.lowest)
+  })
+})
+
+/** Columns `from` to `to` of a bitmap, the first `skip` of them left white. */
+function columns(bitmap: Bitmap, from: number, to: number, skip = 0): Bitmap {
+  const width = to - from
+  const data = new Uint8Array(width * bitmap.height)
+  for (let y = 0; y < bitmap.height; y++)
+    for (let x = skip; x < width; x++)
+      data[y * width + x] = bitmap.data[y * bitmap.width + from + x]!
+  return { width, height: bitmap.height, data }
+}
+
+describe('3 per label · QR + code', () => {
+  const slotContent = (at: number): LabelContent => ({
+    ...content(`HTTPS://THINGS.EXAMPLE.NET/A/000-00${at + 1}`),
+    code: `TH-000${at + 1}`,
+  })
+  const rolls = [
+    { across: 12, along: 40 },
+    { across: 12, along: 30 },
+    { across: 15, along: 30 },
+  ]
+  for (const size of rolls) {
+    it(`holds three Things on ${size.across} × ${size.along} mm: each slot’s code its own Thing’s, its label number whole under it`, async () => {
+      await loadLabelFonts()
+      const spec = builtinTemplate('qr-code-3', size, printableMm(D11_H))
+      // As its duplicate's YAML would be: a template that holds, three a label.
+      const checked = checkTemplate(templateDefinition(spec))
+      expect(checked.ok ? checked.spec.repeat : checked.problems).toBe(3)
+      const qr = spec.items.find((one) => one.kind === 'qrcode')!
+      expect(qr.size).toBeGreaterThanOrEqual(9)
+      const rendered = renderTemplate(spec, [0, 1, 2].map(slotContent))
+      expect(rendered.moduleDots).toBeGreaterThanOrEqual(3)
+      const { bitmap } = rendered
+      const edges = slotEdges(bitmap.width, 3)
+      const slot = size.along / 3
+      for (let at = 0; at < 3; at++) {
+        // The slot past its first column, where the cut after the Thing before it runs.
+        const part = columns(bitmap, edges[at]!, edges[at + 1]!, at ? 1 : 0)
+        expect(decode(part)).toBe(slotContent(at).url)
+        const ink = inkBy(part, areas(spec.items, slot))
+        expect(ink.outside).toBe(0)
+        expect(ink.inside.every((dots) => dots > 0)).toBe(true)
+      }
+      // The label number fits its box whole, at 5 pt or more: never cut with "…".
+      const text = spec.items.find((one): one is TextItem => one.kind === 'text')!
+      const fitted = fitText(
+        document.createElement('canvas').getContext('2d')!,
+        text,
+        'TH-0001',
+        DOTS(text.width!),
+        (text.font * 300) / 72,
+      )
+      expect(fitted.lines).toEqual(['TH-0001'])
+      expect(fitted.size).toBeGreaterThanOrEqual((5 * 300) / 72)
+    })
+  }
+
+  it('still reads a link that names its workspace', async () => {
+    await loadLabelFonts()
+    const spec = builtinTemplate('qr-code-3', rolls[0]!, printableMm(D11_H))
+    const { bitmap } = renderTemplate(spec, [content(URL_LONG), null, null])
+    expect(decode(columns(bitmap, 0, slotEdges(bitmap.width, 3)[1]!))).toBe(URL_LONG)
+  })
+
+  it('leaves a slot with no Thing blank, a dashed cut of one dot after each Thing, off what it holds', async () => {
+    await loadLabelFonts()
+    const spec = builtinTemplate('qr-code-3', rolls[0]!, printableMm(D11_H))
+    const { bitmap } = renderTemplate(spec, [slotContent(0), null, null])
+    const edges = slotEdges(bitmap.width, 3)
+    const ink = (from: number, to: number) => {
+      let dots = 0
+      for (let y = 0; y < bitmap.height; y++)
+        for (let x = from; x < to; x++) dots += bitmap.data[y * bitmap.width + x]!
+      return dots
+    }
+    // The cut after the one Thing: dashed (black and white along it), and
+    // nothing beside it; none after the blank slot.
+    const cut = ink(edges[1]!, edges[1]! + 1)
+    expect(cut).toBeGreaterThan(bitmap.height / 4)
+    expect(cut).toBeLessThan(bitmap.height * 0.75)
+    expect(ink(edges[1]! - 2, edges[1]!) + ink(edges[1]! + 1, edges[1]! + 3)).toBe(0)
+    expect(ink(edges[1]! + 1, bitmap.width)).toBe(0)
+    // A full label: a cut after the first and second Thing.
+    const full = renderTemplate(spec, [0, 1, 2].map(slotContent)).bitmap
+    for (const edge of edges.slice(1, 3)) {
+      let dots = 0
+      for (let y = 0; y < full.height; y++) dots += full.data[y * full.width + edge]!
+      expect(dots).toBeGreaterThan(full.height / 4)
+    }
   })
 })

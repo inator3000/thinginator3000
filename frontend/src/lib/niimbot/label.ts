@@ -9,6 +9,8 @@ import {
   type LineItem,
   type QrItem,
   type RectItem,
+  repeatOf,
+  slotSize,
   type TextItem,
 } from './templates'
 
@@ -24,6 +26,8 @@ import {
 // make them smaller, with one light module round it. What else the label
 // holds and where is its template's (templates.ts, builtins.ts): text in
 // its box, lines and boxes, all in mm and drawn here at the printer's dots.
+// A template that repeats draws a Thing in each slot along the label, with a
+// dashed cut line of one dot after each Thing, kept off what the slots hold.
 
 /** A label stock: `across` the tape (the printhead's side) and `along` it, in mm. */
 export interface NiimbotLabelSize {
@@ -344,28 +348,59 @@ export function drawLabel(
   return threshold(context, width, height)
 }
 
-/** Draws `content` with `template`: its dots as the label reads. */
+/** Where each slot of a label `width` dots long starts, and the end: `repeat + 1` columns. */
+export function slotEdges(width: number, repeat: number): number[] {
+  return Array.from({ length: repeat + 1 }, (_, at) => Math.round((at * width) / repeat))
+}
+
+/** A cut line's dashes, in dots: this many black, as many white. */
+const DASH = 4
+/** The dots either side of a cut line kept clear of what the slots hold, or the dash there is left out. */
+const CUT_CLEAR = 2
+
+/**
+ * Draws `content` with `template`: its dots as the label reads. A template
+ * that repeats takes a Thing a slot (`content` as a list, null for a slot
+ * left blank), or the one Thing in every slot.
+ */
 export function renderTemplate(
-  template: Pick<LabelTemplateSpec, 'size' | 'items'>,
-  content: LabelContent,
+  template: Pick<LabelTemplateSpec, 'size' | 'items' | 'repeat'>,
+  content: LabelContent | readonly (LabelContent | null)[],
   printer: PrinterGeometry = D11_H,
 ): RenderedLabel {
   let first: { moduleDots: number; correction: 'H' | 'M' } | null = null
+  const repeat = repeatOf(template)
+  const slot = slotSize(template)
+  const slots = Array.from({ length: repeat }, (_, at) =>
+    Array.isArray(content) ? (content[at] ?? null) : (content as LabelContent),
+  )
+  let edges: number[] = []
   const bitmap = drawLabel(
     template.size,
-    (context) => {
-      template.items.forEach((item, index) => {
-        if (item.kind === 'qrcode') {
-          const qr = drawQr(context, item, index, content.url, printer.dpi)
-          first ??= qr
-        } else if (item.kind === 'text')
-          drawText(context, item, content, template.size, printer.dpi)
-        else if (item.kind === 'line') drawLine(context, item, printer.dpi)
-        else drawRect(context, item, printer.dpi)
+    (context, width, height) => {
+      edges = slotEdges(width, repeat)
+      slots.forEach((one, at) => {
+        if (!one) return
+        context.save()
+        context.translate(edges[at]!, 0)
+        context.beginPath()
+        context.rect(0, 0, edges[at + 1]! - edges[at]!, height)
+        context.clip()
+        template.items.forEach((item, index) => {
+          if (item.kind === 'qrcode') {
+            const qr = drawQr(context, item, index, one.url, printer.dpi)
+            first ??= qr
+          } else if (item.kind === 'text') drawText(context, item, one, slot, printer.dpi)
+          else if (item.kind === 'line') drawLine(context, item, printer.dpi)
+          else drawRect(context, item, printer.dpi)
+        })
+        context.restore()
       })
     },
     printer,
   )
+  // A cut after each Thing: what follows it is another Thing, or blank to cut away.
+  for (let at = 1; at < repeat; at++) if (slots[at - 1]) drawCut(bitmap, edges[at]!)
   const qr = first as { moduleDots: number; correction: 'H' | 'M' } | null
   return {
     bitmap,
@@ -382,6 +417,20 @@ export function renderLabel(
   template: BuiltinId = DEFAULT_BUILTIN,
 ): RenderedLabel {
   return renderTemplate(builtinTemplate(template, size, printableMm(printer)), content, printer)
+}
+
+/** A dashed line of one dot down column `x`, a dash left out where the slots' dots come near it. */
+function drawCut(bitmap: Bitmap, x: number) {
+  const { width, height, data } = bitmap
+  const clear = (y: number) => {
+    for (let dx = -CUT_CLEAR; dx <= CUT_CLEAR; dx++) {
+      const column = x + dx
+      if (column >= 0 && column < width && data[y * width + column]) return false
+    }
+    return true
+  }
+  const keep = Array.from({ length: height }, (_, y) => clear(y))
+  for (let y = 0; y < height; y++) if (y % (2 * DASH) < DASH && keep[y]) data[y * width + x] = 1
 }
 
 /** The canvas's pixels as dots: black where darker than mid-grey. */

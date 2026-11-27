@@ -8,6 +8,8 @@ import {
   LINE_HEIGHT,
   type LabelTemplateSpec,
   MM_PER_PT,
+  repeatOf,
+  slotSize,
   type TemplateItem,
 } from '../lib/niimbot/templates'
 import { useLabelFonts } from '../lib/niimbot/labelFonts'
@@ -21,15 +23,18 @@ import { useLabelFonts } from '../lib/niimbot/labelFonts'
 // fitText: wrapped, smaller where it may shrink, then cut with "…"), but
 // down to {@link SMALLEST_PT} as printed rather than to half: paper is read
 // close, and a code cut short is no code. Each item is clipped to its own
-// box, so nothing reaches past it.
+// box, so nothing reaches past it. A template of several Things a label
+// draws each in its slot (null: left blank), a thin dashed cut line after
+// each Thing.
 const props = defineProps<{
-  content: LabelContent
-  template: Pick<LabelTemplateSpec, 'size' | 'items'>
+  slots: readonly (LabelContent | null)[]
+  template: Pick<LabelTemplateSpec, 'size' | 'items' | 'repeat'>
   format: LabelFormat
 }>()
 
 interface QrPart {
   kind: 'qr'
+  name: string
   x: number
   y: number
   size: number
@@ -98,22 +103,41 @@ function measurer(): TextMeasure {
 }
 
 const fontsReady = useLabelFonts()
-const parts = computed<Part[]>(() => {
+// How much larger the template prints than it is drawn (scaled to the label inside its blank edge).
+const scale = computed(() => {
+  const { size } = props.template
+  const area = labelArea(props.format)
+  return Math.min(area.along / size.along, area.across / size.across)
+})
+const slot = computed(() => slotSize(props.template))
+/** Each slot's drawing, where it starts along the label (in the drawing's units), and whether a cut follows it. */
+const slotParts = computed(() => {
   // Fitted again once the labels' fonts are there.
   void fontsReady.value
-  const { size, items } = props.template
-  // How much larger the template prints than it is drawn (scaled to the label inside its blank edge).
-  const area = labelArea(props.format)
-  const scale = Math.min(area.along / size.along, area.across / size.across)
-  const smallest = (SMALLEST_PT * MM_PER_PT * U) / scale
+  const repeat = repeatOf(props.template)
+  return Array.from({ length: repeat }, (_, at) => {
+    const content = props.slots[at] ?? null
+    return {
+      x: at * slot.value.along * U,
+      parts: content ? partsOf(content) : [],
+      cut: at < repeat - 1 && !!content,
+    }
+  })
+})
+
+function partsOf(content: LabelContent): Part[] {
+  const { items } = props.template
+  const size = slot.value
+  const smallest = (SMALLEST_PT * MM_PER_PT * U) / scale.value
   const out: Part[] = []
   for (const item of scaled(items)) {
     if (item.kind === 'qrcode') {
-      if (!props.content.url || item.size <= 0) continue
-      const code = qrMatrix(props.content.url)
+      if (!content.url || item.size <= 0) continue
+      const code = qrMatrix(content.url)
       // One light module round it, as on a Niimbot label.
       out.push({
         kind: 'qr',
+        name: content.name,
         x: item.x,
         y: item.y,
         size: item.size,
@@ -121,7 +145,7 @@ const parts = computed<Part[]>(() => {
         path: qrPath(code, 1),
       })
     } else if (item.kind === 'text') {
-      const text = fillFields(item.text, props.content).trim()
+      const text = fillFields(item.text, content).trim()
       if (!text) continue
       const w = item.width ?? size.along * U - item.x
       const em = item.font * MM_PER_PT * U
@@ -181,7 +205,13 @@ const parts = computed<Part[]>(() => {
     }
   }
   return out
-})
+}
+
+/** A cut line's width and dashes, as printed: a hairline, 1 mm dashes; in the drawing's units. */
+const cutLine = computed(() => ({
+  width: (0.1 * U) / scale.value,
+  dash: `${U / scale.value} ${U / scale.value}`,
+}))
 
 /** The items in the drawing's units. */
 function scaled(items: readonly TemplateItem[]): TemplateItem[] {
@@ -236,60 +266,83 @@ const style = computed(() => ({
       preserveAspectRatio="xMidYMid meet"
       xmlns="http://www.w3.org/2000/svg"
     >
-      <template v-for="(part, index) in parts" :key="index">
-        <svg
-          v-if="part.kind === 'qr'"
-          :x="part.x"
-          :y="part.y"
-          :width="part.size"
-          :height="part.size"
-          :viewBox="`0 0 ${part.side} ${part.side}`"
-          role="img"
-          :aria-label="`QR code of ${content.name}`"
-          shape-rendering="crispEdges"
-        >
-          <rect :width="part.side" :height="part.side" fill="#fff" />
-          <path :d="part.path" fill="#000" />
-        </svg>
-        <svg
-          v-else-if="part.kind === 'text'"
-          class="t-label__text"
-          :x="part.x"
-          :y="part.y"
-          :width="part.w"
-          :height="part.h"
-          overflow="hidden"
-        >
-          <text
-            :font-size="part.size"
-            :font-weight="part.weight"
-            :font-family="part.family"
-            :text-anchor="part.anchor"
-            dominant-baseline="central"
-            text-rendering="geometricPrecision"
-            fill="#000"
+      <svg
+        v-for="(one, at) in slotParts"
+        :key="at"
+        :x="one.x"
+        :width="slot.along * U"
+        :height="slot.across * U"
+        overflow="hidden"
+        data-testid="label-slot"
+      >
+        <template v-for="(part, index) in one.parts" :key="index">
+          <svg
+            v-if="part.kind === 'qr'"
+            :x="part.x"
+            :y="part.y"
+            :width="part.size"
+            :height="part.size"
+            :viewBox="`0 0 ${part.side} ${part.side}`"
+            role="img"
+            :aria-label="`QR code of ${part.name}`"
+            shape-rendering="crispEdges"
           >
-            <tspan v-for="(one, at) in part.lines" :key="at" :x="part.at" :y="one.y">{{
-              one.text
-            }}</tspan>
-          </text>
-        </svg>
-        <rect
-          v-else-if="part.kind === 'box'"
-          :x="part.x"
-          :y="part.y"
-          :width="part.w"
-          :height="part.h"
-          fill="#000"
-        />
+            <rect :width="part.side" :height="part.side" fill="#fff" />
+            <path :d="part.path" fill="#000" />
+          </svg>
+          <svg
+            v-else-if="part.kind === 'text'"
+            class="t-label__text"
+            :x="part.x"
+            :y="part.y"
+            :width="part.w"
+            :height="part.h"
+            overflow="hidden"
+          >
+            <text
+              :font-size="part.size"
+              :font-weight="part.weight"
+              :font-family="part.family"
+              :text-anchor="part.anchor"
+              dominant-baseline="central"
+              text-rendering="geometricPrecision"
+              fill="#000"
+            >
+              <tspan v-for="(one, at) in part.lines" :key="at" :x="part.at" :y="one.y">{{
+                one.text
+              }}</tspan>
+            </text>
+          </svg>
+          <rect
+            v-else-if="part.kind === 'box'"
+            :x="part.x"
+            :y="part.y"
+            :width="part.w"
+            :height="part.h"
+            fill="#000"
+          />
+          <line
+            v-else
+            :x1="part.x1"
+            :y1="part.y1"
+            :x2="part.x2"
+            :y2="part.y2"
+            :stroke-width="part.width"
+            stroke="#000"
+          />
+        </template>
+      </svg>
+      <template v-for="(one, at) in slotParts" :key="`cut-${at}`">
         <line
-          v-else
-          :x1="part.x1"
-          :y1="part.y1"
-          :x2="part.x2"
-          :y2="part.y2"
-          :stroke-width="part.width"
-          stroke="#000"
+          v-if="one.cut"
+          :x1="one.x + slot.along * U"
+          :y1="0"
+          :x2="one.x + slot.along * U"
+          :y2="slot.across * U"
+          :stroke-width="cutLine.width"
+          :stroke-dasharray="cutLine.dash"
+          stroke="#b4b4b4"
+          data-testid="slot-cut"
         />
       </template>
     </svg>

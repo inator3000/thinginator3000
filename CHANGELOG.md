@@ -885,11 +885,15 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   out of labels, busy because the NIIMBOT app holds it) said in words. See
   [`docs/niimbot.md`](docs/niimbot.md).
 - **Label templates.** Print on Niimbot draws its labels from a template:
-  five built-in ones (QR + code, QR + name + code, QR + name + place, Big
-  code, Name only) that fit every label size, and the workspace's own,
+  built-in ones (QR + code, QR + name + code, QR + name + place, Big
+  code, Name only) that fit every label size, "3 per label · QR + code"
+  (three Things a label, on rolls 30 mm and longer), and the workspace's own,
   written in YAML in mm with the Thing's fields (`{name}`, `{place}`,
   `{field:Serial number}`…), previewed as they print and checked line by
-  line. Owners and editors write them and choose each label size's default;
+  line. `repeat: N` (1–4) splits a label along its length into N slots, a
+  Thing in each with a dashed cut line between: N Things print on
+  ceil(N/repeat) labels, every copy a slot of its own (Print 7 labels on 3),
+  and a sheet's label holds as many. Owners and editors write them and choose each label size's default;
   every member prints with them. API: `/api/label-templates`,
   `PUT /api/label-template-defaults`. A template's, a class file's or a
   dashboard page's YAML writes `y`, `n`, `yes`, `no`, `on`, `off` plain

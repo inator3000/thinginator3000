@@ -7,7 +7,9 @@
 // a toast to act on, and a print that stopped part way (a failure, Cancel)
 // says which labels did not print and prints just those again. A label
 // size starts with the template last picked for it in the workspace (kept
-// by the server), a viewer's pick kept for the visit only.
+// by the server), a viewer's pick kept for the visit only. "3 per label"
+// prints three Things a label, each copy in a slot of its own, the last
+// label's spare slots blank, and says what did not print by Thing.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -18,6 +20,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+import jsQR from 'jsqr'
 
 // The server's label templates' `defaults`, by workspace.
 const server = vi.hoisted(() => ({
@@ -47,6 +50,10 @@ vi.mock('../../src/api/client', async (original) => {
 const printer = vi.hoisted(() => {
   const state = {
     pages: [] as { rows: number; cols: number }[],
+    /** How many of each page the printer was asked for. */
+    quantities: [] as number[],
+    /** Each page's dots as sent: a row a dot along the label, `cols` dots across it. */
+    dots: [] as { rows: number; cols: number; data: Uint8Array }[],
     initError: null as Error | null,
     /** The printer's head, as the connected printer reports it. */
     dpi: 300,
@@ -65,8 +72,28 @@ const printer = vi.hoisted(() => {
         printInit: async () => {
           if (state.initError) throw state.initError
         },
-        printPage: async (image: { rows: number; cols: number }) => {
+        printPage: async (
+          image: {
+            rows: number
+            cols: number
+            rowsData: { dataType: string; repeat: number; rowDataBlack?: Uint8Array }[]
+          },
+          quantity: number,
+        ) => {
           state.pages.push({ rows: image.rows, cols: image.cols })
+          state.quantities.push(quantity)
+          // The encoder's rows back to dots: a blank or a packed row, repeated.
+          const data = new Uint8Array(image.rows * image.cols)
+          let row = 0
+          for (const one of image.rowsData) {
+            if (one.dataType === 'check') continue
+            for (let again = 0; again < one.repeat; again++, row++) {
+              if (one.dataType !== 'pixels') continue
+              for (let col = 0; col < image.cols; col++)
+                data[row * image.cols + col] = (one.rowDataBlack![col >> 3]! >> (7 - (col & 7))) & 1
+            }
+          }
+          state.dots.push({ rows: image.rows, cols: image.cols, data })
         },
         waitForPageFinished: async () => {},
         waitForFinished: async () => {
@@ -136,6 +163,8 @@ const things = Array.from({ length: 3 }, (_, i) => ({
   asset_label: `000-${String(i + 1).padStart(3, '0')}`,
   path: [],
 }))
+/** The Things on the page: the three, or as many as a test lists. */
+let listed = things
 let wrapper: ReturnType<typeof mount> | undefined
 let router: ReturnType<typeof createRouter>
 
@@ -150,7 +179,7 @@ async function labelPage(width = 1280, { workspace = '7', role = 'owner' } = {})
     workspaces: [{ id: workspace, name: 'Home', kind: 'personal', role }],
     default_workspace_id: workspace,
   } as never)
-  api.getThing.mockImplementation(async (id: string) => things.find((one) => one.id === id))
+  api.getThing.mockImplementation(async (id: string) => listed.find((one) => one.id === id))
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -160,7 +189,7 @@ async function labelPage(width = 1280, { workspace = '7', role = 'owner' } = {})
   })
   await router.push({
     path: '/labels',
-    query: { ids: things.map((one) => one.id).join(','), out: 'niimbot' },
+    query: { ids: listed.map((one) => one.id).join(','), out: 'niimbot' },
   })
   wrapper = mount(
     { render: () => [h(RouterView), h(ConfirmHost)] },
@@ -209,8 +238,11 @@ afterEach(async () => {
   workspaceStore.clear()
   localStorage.clear()
   clearToasts()
+  listed = things
   Object.assign(printer.state, {
     pages: [],
+    quantities: [],
+    dots: [],
     initError: null,
     dpi: 300,
     printheadPixels: 142,
@@ -554,5 +586,152 @@ describe('Print on Niimbot', () => {
       expect(toasts.map((one) => one.text).join(' ')).toContain('Close the NIIMBOT app'),
     )
     expect(toasts.find((one) => one.text.includes('NIIMBOT'))?.tone).toBe('error')
+  })
+})
+
+// Seven Things, each label number's link its QR code (the page's own).
+const seven = Array.from({ length: 7 }, (_, i) => ({
+  id: `019f0000-0000-7000-8001-${String(i).padStart(12, '0')}`,
+  name: `Box ${i + 1}`,
+  asset_label: `000-${String(i + 1).padStart(3, '0')}`,
+  path: [],
+}))
+const linkOf = (label: string) => `${window.location.origin}/A/${label}`.toUpperCase()
+
+/** A printed page's three slots along the label: each one's QR code read back (null: none), and its dark dots. */
+function slotsOf(page: { rows: number; cols: number; data: Uint8Array }, repeat = 3) {
+  return Array.from({ length: repeat }, (_, at) => {
+    const from = Math.round((at * page.rows) / repeat)
+    const to = Math.round(((at + 1) * page.rows) / repeat)
+    const data = page.data.slice(from * page.cols, to * page.cols)
+    const pixels = new Uint8ClampedArray(data.length * 4).fill(255)
+    data.forEach((dot, i) => {
+      if (dot) pixels[i * 4] = pixels[i * 4 + 1] = pixels[i * 4 + 2] = 0
+    })
+    // Past the slot's first rows, where the dashed cut after the Thing before it runs.
+    const ink = data.slice(3 * page.cols).reduce((sum, dot) => sum + dot, 0)
+    const read = jsQR(pixels, page.cols, to - from, { inversionAttempts: 'dontInvert' })
+    return { link: read?.data ?? null, ink }
+  })
+}
+
+/** Connect, once the page shows it. */
+async function connectOnce() {
+  const connect = await vi.waitFor(() => {
+    const found = button('Connect')
+    expect(found).toBeDefined()
+    return found!
+  })
+  connect.click()
+}
+
+async function setCopies(value: number) {
+  const field = [...document.querySelectorAll<HTMLElement>('.ik-field')].find((one) =>
+    one.textContent?.trim().startsWith('Copies of each'),
+  )!
+  const input = field.querySelector('input')!
+  input.value = String(value)
+  input.dispatchEvent(new Event('input'))
+  input.dispatchEvent(new Event('change'))
+  input.dispatchEvent(new Event('blur'))
+  await flushPromises()
+}
+
+describe('3 per label', () => {
+  it('prints 7 Things on 3 labels, each slot its Thing in order, the last label’s 2 spare slots blank', async () => {
+    withBluetooth(true)
+    listed = seven
+    await labelPage()
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('canvas.t-niimbot__label')).toHaveLength(7),
+    )
+    await chooseTemplate('3 per label · QR + code')
+    // The preview: the labels as they come out, three Things on each.
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('canvas.t-niimbot__label')).toHaveLength(3),
+    )
+    const shown = [...document.querySelectorAll<HTMLCanvasElement>('canvas.t-niimbot__label')]
+    expect(shown.map((one) => [one.width, one.height])).toEqual([
+      [472, 142],
+      [472, 142],
+      [472, 142],
+    ])
+    expect(shown.map((one) => one.getAttribute('aria-label'))).toEqual([
+      'Label of Box 1, Box 2, Box 3',
+      'Label of Box 4, Box 5, Box 6',
+      'Label of Box 7',
+    ])
+    await connectOnce()
+    await vi.waitFor(() => expect(button('Print 7 labels on 3')?.disabled).toBe(false))
+    button('Print 7 labels on 3')!.click()
+    await vi.waitFor(() =>
+      expect(toasts.map((one) => one.text)).toContain('Printed 7 labels on 3.'),
+    )
+    // Three pages, each printed once: 40 mm along, the 142-dot head across.
+    expect(printer.state.pages).toEqual([
+      { rows: 472, cols: 144 },
+      { rows: 472, cols: 144 },
+      { rows: 472, cols: 144 },
+    ])
+    expect(printer.state.quantities).toEqual([1, 1, 1])
+    const slots = printer.state.dots.map((one) => slotsOf(one))
+    expect(slots.flat().map((one) => one.link)).toEqual([
+      ...seven.map((one) => linkOf(one.asset_label)),
+      null,
+      null,
+    ])
+    expect(slots[2]!.map((one) => one.ink > 0)).toEqual([true, false, false])
+  })
+
+  it('gives each copy a slot of its own: 2 Things, 2 copies each, on 2 labels', async () => {
+    withBluetooth(true)
+    listed = seven.slice(0, 2)
+    await labelPage()
+    await chooseTemplate('3 per label · QR + code')
+    await setCopies(2)
+    await connectOnce()
+    await vi.waitFor(() => expect(button('Print 4 labels on 2')?.disabled).toBe(false))
+    button('Print 4 labels on 2')!.click()
+    await vi.waitFor(() =>
+      expect(toasts.map((one) => one.text)).toContain('Printed 4 labels on 2.'),
+    )
+    // Two labels, each once: the copies are in the slots, not the printer's.
+    expect(printer.state.quantities).toEqual([1, 1])
+    const [a, b] = seven.map((one) => linkOf(one.asset_label))
+    expect(printer.state.dots.flatMap((one) => slotsOf(one).map((slot) => slot.link))).toEqual([
+      a,
+      a,
+      b,
+      b,
+      null,
+      null,
+    ])
+  })
+
+  it('says by Thing what a stopped print did not print, and prints just those again', async () => {
+    withBluetooth(true)
+    listed = seven
+    printer.state.finishError = new PrintError('Print error 2: LackPaper', 2)
+    printer.state.failAfter = 1
+    await labelPage()
+    await chooseTemplate('3 per label · QR + code')
+    await connectOnce()
+    await vi.waitFor(() => expect(button('Print 7 labels on 3')?.disabled).toBe(false))
+    button('Print 7 labels on 3')!.click()
+    const left = await vi.waitFor(() => {
+      const found = document.querySelector('[data-testid="niimbot-unfinished"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    // One label out: its three Things printed, the other four not.
+    expect(left.textContent).toContain('4 of 7 labels did not print')
+    expect(left.textContent).toContain('Not printed: Box 4 (000-004), Box 5 (000-005)')
+    button('Print the 4 not printed')!.click()
+    await vi.waitFor(() =>
+      expect(toasts.map((one) => one.text)).toContain('Printed 4 labels on 2.'),
+    )
+    expect(
+      printer.state.dots.slice(3).flatMap((one) => slotsOf(one).map((slot) => slot.link)),
+    ).toEqual([...seven.slice(3).map((one) => linkOf(one.asset_label)), null, null])
   })
 })

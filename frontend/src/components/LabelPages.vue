@@ -1,36 +1,35 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { type LabelFormat, pageSize, paginate } from '../lib/labels'
-import { fieldValuesOf, type LabelThing, labelContent } from '../lib/niimbot/content'
-import type { LabelTemplateSpec } from '../lib/niimbot/templates'
+import { fieldValuesOf, type LabelThing, labelContent, slotsOnLabels } from '../lib/niimbot/content'
+import { type LabelTemplateSpec, repeatOf } from '../lib/niimbot/templates'
 import ThingLabel from './ThingLabel.vue'
 
 // The labels laid out as they print: an A4 sheet's labels in its rows and
 // columns from its margins, or a roll's labels each a page of its own size,
 // each drawn with the template chosen. In millimetres, so the label page
-// shows it and prints it alike.
+// shows it and prints it alike. A template of several Things a label
+// ("3 per label") puts as many in each label, a slot each.
 const props = defineProps<{
   items: readonly LabelThing[]
   format: LabelFormat
-  template: Pick<LabelTemplateSpec, 'size' | 'items'>
+  template: Pick<LabelTemplateSpec, 'size' | 'items' | 'repeat'>
   urlOf: (item: LabelThing) => string
   /** The class fields of Things whose rows came without them, read for a template that names fields. */
   fields?: ReadonlyMap<string, Record<string, string>>
 }>()
 
-const pages = computed(() =>
-  paginate(
-    props.items.map((item) => ({
-      id: item.id,
-      content: labelContent(
-        item,
-        props.urlOf(item),
-        props.fields?.get(item.id) ?? fieldValuesOf(item),
-      ),
-    })),
-    props.format,
-  ),
-)
+const pages = computed(() => {
+  const contents = props.items.map((item) =>
+    labelContent(item, props.urlOf(item), props.fields?.get(item.id) ?? fieldValuesOf(item)),
+  )
+  const labels = slotsOnLabels(contents, 1, repeatOf(props.template)).map((slots, at) => ({
+    // A Thing's own key for one a label; several a label, its place.
+    id: slots.length === 1 ? props.items[at]!.id : `label-${at}`,
+    slots,
+  }))
+  return paginate(labels, props.format)
+})
 const pageStyle = computed(() => {
   const size = pageSize(props.format)
   const sheet = props.format.sheet
@@ -91,9 +90,9 @@ function guidesOf(count: number) {
       :style="pageStyle"
     >
       <ThingLabel
-        v-for="item in onPage"
-        :key="item.id"
-        :content="item.content"
+        v-for="label in onPage"
+        :key="label.id"
+        :slots="label.slots"
         :template="template"
         :format="format"
       />

@@ -42,6 +42,7 @@ import { firstProblem, lineOf, pastThePrinter, readTemplateText } from '../lib/n
 import {
   checkTemplate,
   inWrittenOrder,
+  repeatOf,
   type LabelMm,
   type LabelTemplateSpec,
   sizeKey,
@@ -189,7 +190,9 @@ const status = computed<Status>(() => {
       line: lineOf(text.value, past.at, codec.value, now.definition),
       text: past.message,
     }
-  return { tone: 'ok', line: null, text: `fits · ${sizeName(now.spec.size)}` }
+  const repeat = repeatOf(now.spec)
+  const per = repeat > 1 ? ` · ${repeat} per label` : ''
+  return { tone: 'ok', line: null, text: `fits · ${sizeName(now.spec.size)}${per}` }
 })
 function lined(problem: { line: number | null; problem: string; more: number }) {
   const more = problem.more ? ` (and ${problem.more} more)` : ''
@@ -321,7 +324,7 @@ async function remove(template: LabelTemplate) {
 // Each row's label, drawn once for its template and the size (a built-in
 // one for the size in use, one of the workspace's for its own), again when
 // the template is saved changed or the made-up Thing or printer is another.
-type RowSpec = Pick<LabelTemplateSpec, 'size' | 'items'>
+type RowSpec = Pick<LabelTemplateSpec, 'size' | 'items' | 'repeat'>
 const drawn = new Map<string, Bitmap | null>()
 let drawnFor: readonly unknown[] = []
 function drawnOnce(key: string, spec: () => RowSpec | null): Bitmap | null {

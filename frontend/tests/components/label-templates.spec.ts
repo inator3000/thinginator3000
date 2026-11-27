@@ -212,8 +212,19 @@ describe('the template a print starts with', () => {
       'QR + name + place',
       'Big code',
       'Name only',
+      '3 per label · QR + code',
       'Shelf',
     ])
+  })
+
+  it('offers “3 per label” on a roll whose third is 10 mm or more, not on a shorter one', () => {
+    const offered = (along: number) =>
+      templateChoices({ across: 12, along }, []).some((one) => one.ref === 'builtin:qr-code-3')
+    expect([40, 30, 22].map(offered)).toEqual([true, true, false])
+    // Picked on a 12 × 40 roll, a 12 × 22 one starts with QR + code.
+    expect(
+      startingTemplate({ across: 12, along: 22 }, {}, { '12x22': 'builtin:qr-code-3' }, []),
+    ).toBe('builtin:qr-code')
   })
 
   it('is the one last picked in the workspace, else what the device kept before, else QR + code', () => {
@@ -272,6 +283,15 @@ describe('the template a print starts with', () => {
     const yaml = stringifyData(templateDefinition(spec), 'yaml')
     const read = readTemplateText(yaml, codec)
     expect(read.state).toBe('ok')
+    if (read.state === 'ok') expect(read.spec.items).toEqual(spec.items)
+  })
+
+  it('duplicates “3 per label” as YAML that keeps its repeat, its items each in a slot', () => {
+    const spec = builtinTemplate('qr-code-3', size, 12.02)
+    const yaml = stringifyData(inWrittenOrder(templateDefinition(spec)), 'yaml')
+    expect(yaml).toMatch(/^size: 12x40\nrepeat: 3\nitems:/m)
+    const read = readTemplateText(yaml, codec)
+    expect(read.state === 'ok' && read.spec.repeat).toBe(3)
     if (read.state === 'ok') expect(read.spec.items).toEqual(spec.items)
   })
 })

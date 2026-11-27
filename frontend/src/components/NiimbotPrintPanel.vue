@@ -28,6 +28,8 @@ import {
   labelContent,
   type LabelThing,
   readFieldValues,
+  slotsOnLabels,
+  thingsPrinted,
   type UnfinishedPrint,
 } from '../lib/niimbot/content'
 import {
@@ -37,7 +39,7 @@ import {
   templateSpec,
   useLabelTemplates,
 } from '../lib/niimbot/templateStore'
-import { namedFields, sizeKey } from '../lib/niimbot/templates'
+import { namedFields, repeatOf, sizeKey } from '../lib/niimbot/templates'
 import { api } from '../api/client'
 import {
   bluetoothSupported,
@@ -59,6 +61,9 @@ import { useSettingsStore } from '../stores/settings'
 // (a built-in one or the workspace's, for the label size) says what each
 // label holds, and the preview shows each label's dots exactly as they
 // print; Print sends them all in one go, with its progress and a Cancel.
+// A template that holds several Things a label ("3 per label") takes the
+// Things a slot each, every copy a slot of its own: 7 Things print on 3
+// labels, the last one's spare slots blank.
 // A print that stops part way (a failure, or Cancel) says which labels did
 // not print, with a Print of just those. Templates… goes to the Labels
 // page's Templates, where they are written. The print dialog (a Thing's
@@ -131,13 +136,15 @@ const templateOptions = computed(() =>
 const spec = computed(() =>
   templateSpec(templateRef.value, size.value, printableMm(niimbot.printer), templates.items),
 )
+/** The Things a label holds: 1, or the template's slots. */
+const repeat = computed(() => repeatOf(spec.value))
 const across = number('customAcross')
 const along = number('customAlong')
 const copies = number('copies')
 
 // The preview: the first labels drawn, the rest when they print.
 const PREVIEW_MAX = 24
-const previews = shallowRef<{ id: string; bitmap: Bitmap }[]>([])
+const previews = shallowRef<{ id: string; names: string; bitmap: Bitmap }[]>([])
 const renderFailure = ref('')
 let fontsReady: Promise<void> | null = null
 // The class fields of the Things whose rows came without them, read once
@@ -149,12 +156,28 @@ async function withFields(items: readonly LabelThing[]) {
   const read = await readFieldValues(missing, (id) => api.getThing(id))
   for (const [id, values] of read) fieldValues.set(id, values)
 }
+const contentOf = (item: LabelThing) =>
+  labelContent(item, props.urlOf(item), fieldValues.get(item.id) ?? fieldValuesOf(item))
+/**
+ * The labels as they come out of the printer: a Thing each (its copies the
+ * printer's), or a template's slots each, every copy in a slot.
+ */
 function render(items: readonly LabelThing[]) {
-  return items.map((item) => ({
-    id: item.id,
+  if (repeat.value === 1)
+    return items.map((item) => ({
+      id: item.id,
+      names: item.name,
+      bitmap: renderTemplate(spec.value, contentOf(item), niimbot.printer).bitmap,
+    }))
+  return slotsOnLabels(items, copiesOf(), repeat.value).map((slots, at) => ({
+    id: `${at}`,
+    names: slots
+      .filter((one) => one !== null)
+      .map((one) => one.name)
+      .join(', '),
     bitmap: renderTemplate(
       spec.value,
-      labelContent(item, props.urlOf(item), fieldValues.get(item.id) ?? fieldValuesOf(item)),
+      slots.map((one) => (one ? contentOf(one) : null)),
       niimbot.printer,
     ).bitmap,
   }))
@@ -163,9 +186,10 @@ async function drawPreviews() {
   fontsReady ??= loadLabelFonts()
   await fontsReady
   try {
-    const shown = props.items.slice(0, PREVIEW_MAX)
+    // The Things on the first labels.
+    const shown = props.items.slice(0, Math.ceil((PREVIEW_MAX * repeat.value) / copiesOf()))
     await withFields(shown)
-    previews.value = render(shown)
+    previews.value = render(shown).slice(0, PREVIEW_MAX)
     renderFailure.value = ''
   } catch (error) {
     previews.value = []
@@ -176,7 +200,7 @@ async function drawPreviews() {
   }
 }
 watch(
-  () => [props.items, spec.value, niimbot.printer, props.urlOf] as const,
+  () => [props.items, spec.value, niimbot.printer, props.urlOf, settings.copies] as const,
   () => void drawPreviews(),
   { immediate: true },
 )
@@ -223,10 +247,14 @@ watch(progress, (now) => {
   busy.value = now !== null
 })
 const copiesOf = () => Math.max(1, settings.copies)
+/** A Thing's labels, every copy one; and the labels they come out on, several to one for a template that repeats. */
 const labelCount = computed(() => props.items.length * copiesOf())
-const printLabel = computed(() =>
-  labelCount.value === 1 ? 'Print 1 label' : `Print ${labelCount.value} labels`,
-)
+const sheetCount = computed(() => Math.ceil(labelCount.value / repeat.value))
+const countText = (labels: number, on: number) => {
+  const words = labels === 1 ? '1 label' : `${labels} labels`
+  return on === labels ? words : `${words} on ${on}`
+}
+const printLabel = computed(() => `Print ${countText(labelCount.value, sheetCount.value)}`)
 const progressText = computed(() => {
   const now = progress.value
   if (!now) return ''
@@ -256,7 +284,11 @@ async function printThese(items: readonly LabelThing[]) {
   abort = controller
   unfinished.value = null
   const copies = copiesOf()
-  const total = items.length * copies
+  const slots = repeat.value
+  // Several Things a label: each copy drawn in a slot of its own, every label printed once.
+  const printerCopies = slots === 1 ? copies : 1
+  const total = Math.ceil((items.length * copies) / slots)
+  const done = countText(items.length * copies, total)
   progress.value = { phase: 'sending', done: 0, total }
   // The pages the printer said were out: on a Cancel, the labels printed.
   let pagesOut = 0
@@ -267,7 +299,7 @@ async function printThese(items: readonly LabelThing[]) {
     await withFields(items)
     const labels = render(items).map((one) => one.bitmap)
     const result = await printOnNiimbot(
-      { labels, copies, density: settings.density },
+      { labels, copies: printerCopies, density: settings.density },
       {
         signal: controller.signal,
         onProgress: (next) => {
@@ -277,7 +309,7 @@ async function printThese(items: readonly LabelThing[]) {
       },
     )
     if (result === 'cancelled') {
-      const printed = Math.min(items.length, Math.floor(pagesOut / copies))
+      const printed = thingsPrinted(pagesOut * slots, items.length, copies)
       unfinished.value = {
         reason: 'Printing was cancelled.',
         printed,
@@ -285,16 +317,19 @@ async function printThese(items: readonly LabelThing[]) {
         missing: items.slice(printed),
       }
       toast.info('Printing cancelled.')
-    } else toast.success(total === 1 ? 'Printed 1 label.' : `Printed ${total} labels.`)
+    } else toast.success(`Printed ${done}.`)
   } catch (error) {
     const reason = niimbotErrorMessage(error)
     if (reason) toast.error(reason)
     if (error instanceof NiimbotPrintError) {
+      // Its labels printed whole: a Thing each, or `slots` Things' copies each.
+      const printed =
+        slots === 1 ? error.printed : thingsPrinted(error.printed * slots, items.length, copies)
       unfinished.value = {
         reason: reason ?? 'Printing stopped.',
-        printed: error.printed,
+        printed,
         total: items.length,
-        missing: items.slice(error.printed),
+        missing: items.slice(printed),
       }
     }
   } finally {
@@ -334,6 +369,8 @@ const canPrint = computed(
     !renderFailure.value &&
     !!props.items.length,
 )
+/** The labels the preview would show all of: a Thing each, or each label of several. */
+const previewTotal = computed(() => (repeat.value === 1 ? props.items.length : sheetCount.value))
 defineExpose({ print, canPrint, printLabel })
 </script>
 
@@ -445,10 +482,10 @@ defineExpose({ print, canPrint, printLabel })
             class="t-niimbot__label"
             :style="{ '--dots': one.bitmap.width }"
             role="img"
-            :aria-label="`Label of ${items.find((item) => item.id === one.id)?.name ?? ''}`"
+            :aria-label="`Label of ${one.names}`"
           />
-          <p v-if="items.length > previews.length" class="t-niimbot__more">
-            and {{ items.length - previews.length }} more
+          <p v-if="previewTotal > previews.length" class="t-niimbot__more">
+            and {{ previewTotal - previews.length }} more
           </p>
         </template>
       </section>

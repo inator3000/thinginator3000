@@ -92,6 +92,9 @@ long label, on top of a squarish one; text shrinks, then is cut with "…"):
 - **QR + name + place**: the name and the place it is in.
 - **Big code**: the label number alone, as large as it fits.
 - **Name only**: the name, for boxes and drawers.
+- **3 per label · QR + code**: three Things on one label, each a third of
+  it: its QR code (about 9 mm on 12 × 40) with the label number under it.
+  Offered for labels 30 mm long or more.
 
 **Labels → Templates** (the print dialog's **Templates…** and Settings →
 Workspace → Labels open it) lists them with the workspace's own. Owners and editors write their own in YAML,
@@ -119,6 +122,16 @@ items:
 
 Places are in mm from the label's top left as it reads: `x` along the tape,
 `y` across it.
+
+`repeat: N` (1–4, 1 when left out) prints N Things on one label: the label
+is split along its length into N equal slots and the items are placed in a
+slot (`x` from the slot's start, `width` to its end), drawn for the next
+Thing in each. A dashed line of one dot marks the cut after each Thing,
+left out where it would touch what a slot holds. Seven Things print on 3
+labels with `repeat: 3` (**Print 7 labels on 3**); **Copies of each** gives
+each copy a slot of its own; the last label's spare slots stay blank. What
+did not print is still said by Thing. On **Sheets & PDF** each sheet label
+holds N Things the same way.
 
 - `qrcode`: `x`, `y`, `size` (the square it is drawn in the middle of).
 - `text`: `x`, `y`, and `width` (mm, to the label's end by default), `font`
