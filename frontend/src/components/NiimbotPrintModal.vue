@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import {
   Button,
   Field,
@@ -86,10 +86,14 @@ const number = (key: 'customAcross' | 'customAlong' | 'copies') =>
     },
   })
 const templates = useLabelTemplates()
+const route = useRoute()
 const router = useRouter()
+// On the Labels page its own Templates tab, the labels being printed kept in
+// the address; from elsewhere (a Thing's quick print) the Labels page's.
 function openTemplates() {
   show.value = false
-  void router.push({ path: '/labels', query: { tab: 'templates' } })
+  if (route.path === '/labels') void router.replace({ query: { ...route.query, tab: 'templates' } })
+  else void router.push({ path: '/labels', query: { tab: 'templates' } })
 }
 // The template this device last printed the size with, else the workspace's
 // default for it; a pick is kept for the size.

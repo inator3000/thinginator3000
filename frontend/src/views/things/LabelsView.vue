@@ -8,7 +8,7 @@ import {
   watch,
   watchEffect,
 } from 'vue'
-import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import {
   Button,
   Card,
@@ -26,6 +26,7 @@ import {
   PageTabs,
   Select,
   Toggle,
+  useDiscardGuard,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -71,21 +72,27 @@ const TABS: PageTab<Tab>[] = [
   { id: 'printer', label: 'Printer' },
   { id: 'templates', label: 'Templates' },
 ]
-const templatesPanel = useTemplateRef<{ confirmLeave(): Promise<boolean> }>('templatesPanel')
-const tab = computed<Tab>(() => {
-  const asked = firstQueryValue(route.query.tab)
+const templatesPanel = useTemplateRef<{ dirty: boolean }>('templatesPanel')
+const tabOf = (query: typeof route.query): Tab => {
+  const asked = firstQueryValue(query.tab)
   return TABS.some((one) => one.id === asked) ? (asked as Tab) : 'print'
+}
+const tab = computed<Tab>(() => tabOf(route.query))
+// A template's changes not saved: another tab (by the tabs, the menu's
+// Labels, the browser's Back), another page, a reload ask first.
+const templateGuard = useDiscardGuard({
+  dirty: () => tab.value === 'templates' && !!templatesPanel.value?.dirty,
+  route: true,
 })
-async function openTab(next: Tab) {
+onBeforeRouteUpdate((to) => {
+  if (tab.value === 'templates' && tabOf(to.query) !== 'templates')
+    return templateGuard.confirmDiscard()
+  return true
+})
+function openTab(next: Tab) {
   if (next === tab.value) return
-  if (tab.value === 'templates' && !(await (templatesPanel.value?.confirmLeave() ?? true))) return
   void router.replace({ query: { ...route.query, tab: next === 'print' ? undefined : next } })
 }
-// Another page, with a template's changes not saved: asked first.
-onBeforeRouteLeave(async () => {
-  if (tab.value !== 'templates') return true
-  return (await templatesPanel.value?.confirmLeave()) ?? true
-})
 const canEdit = useSettingsStore().canEdit()
 
 const FORMAT_KEY = 'thinginator.labels.format'
@@ -296,15 +303,12 @@ function back() {
         </template>
       </template>
       <LabelsPrinterPanel v-else-if="tab === 'printer'" />
-      <Card v-else>
-        <CardContent>
-          <LabelTemplatesPanel
-            ref="templatesPanel"
-            :can-edit="canEdit"
-            :printer="niimbot.printer"
-          />
-        </CardContent>
-      </Card>
+      <LabelTemplatesPanel
+        v-else
+        ref="templatesPanel"
+        :can-edit="canEdit"
+        :printer="niimbot.printer"
+      />
     </div>
     <NiimbotPrintModal
       v-if="niimbotOpened"

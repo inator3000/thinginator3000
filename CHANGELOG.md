@@ -881,8 +881,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   its cover is open, this device's labels, density and copies, and a test
   label) and Templates (the templates and their editor, moved here from their
   dialog; Settings → Workspace → Labels and the print dialog's Templates…
-  open it). A browser without Web Bluetooth says so on Printer; templates
-  and PDF labels work there as everywhere.
+  open it, keeping the labels being printed; a template saved there is no
+  longer picked for that print by itself: choose it in Template). Leaving a
+  template with changes not saved (Back, another tab, the menu, another
+  page, a reload) asks first. A browser without Web Bluetooth says so on
+  Printer; templates and PDF labels work there as everywhere.
 - **Search everything with /.** `/` (outside a field) or Ctrl K / ⌘K opens
   one search over Things, places, lists, classes and the menu's pages, on
   every page, the Things page included; "Search /" sits in the sidebar and a

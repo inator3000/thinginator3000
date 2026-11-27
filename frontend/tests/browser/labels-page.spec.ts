@@ -8,7 +8,7 @@
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
-import { clearToasts, toasts } from '@inator/ui-kit/v2'
+import { clearToasts, ConfirmHost, toasts } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -90,6 +90,7 @@ vi.mock('@mmote/niimbluelib', async (original) => ({
   NiimbotBluetoothClient: printer.FakeClient,
 }))
 
+import { CodeEditor } from '@inator/ui-kit/code-editor'
 import { workspaceStore } from '../../src/api/client'
 import { disconnectNiimbot } from '../../src/lib/niimbot/session'
 import LabelsView from '../../src/views/things/LabelsView.vue'
@@ -124,7 +125,7 @@ async function labels(query: Record<string, string> = {}, width = 1280) {
   })
   await router.push({ path: '/labels', query })
   wrapper = mount(
-    { render: () => h(RouterView) },
+    { render: () => [h(RouterView), h(ConfirmHost)] },
     { global: { plugins: [router, createPinia()] }, attachTo: document.body },
   )
   await flushPromises()
@@ -153,7 +154,7 @@ describe('the Labels page', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('printer'))
     await vi.waitFor(() =>
       expect(document.querySelector('[data-testid="niimbot-printer"]')?.textContent).toContain(
-        'No printer connected',
+        'Not connected',
       ),
     )
     tabNamed('Templates')!.click()
@@ -168,7 +169,8 @@ describe('the Labels page', () => {
     await labels({ tab: 'printer' })
     button('Connect')!.click()
     const status = () => document.querySelector('[data-testid="niimbot-printer"]')?.textContent
-    await vi.waitFor(() => expect(status()).toContain('Connected to D11_H-G613000000'))
+    await vi.waitFor(() => expect(status()).toContain('Connected'))
+    expect(status()).toContain('D11_H-G613000000')
     const facts = document.querySelector('dl[aria-label="The printer"]')!.textContent
     expect(facts).toContain('75%')
     expect(facts).toContain('120 of 155 left')
@@ -203,6 +205,61 @@ describe('the Labels page', () => {
       expect(document.querySelector('canvas[aria-label="The test label"]')).not.toBeNull(),
     )
     expect(button('Print test label')?.disabled).toBe(true)
+  })
+
+  it('asks before another tab, or Labels in the menu, drops a template’s changes not saved', async () => {
+    withBluetooth(true)
+    await labels({ tab: 'templates' })
+    const newTemplate = await vi.waitFor(() => {
+      const found = button('New template')
+      expect(found).toBeDefined()
+      return found!
+    })
+    newTemplate.click()
+    const editor = await vi.waitFor(() => {
+      const found = wrapper!.findComponent(CodeEditor)
+      expect(found.exists()).toBe(true)
+      return found
+    })
+    editor.vm.$emit('update:modelValue', 'name: Box\nsize: 12x40\nitems: []\n')
+    await flushPromises()
+    // The menu's Labels: the same page, the query alone changes.
+    void router.push('/labels')
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Discard changes?'))
+    button('Keep editing')!.click()
+    await vi.waitFor(() => expect(button('Keep editing')).toBeUndefined())
+    expect(router.currentRoute.value.query.tab).toBe('templates')
+    expect(wrapper!.findComponent(CodeEditor).props('modelValue')).toContain('name: Box')
+    tabNamed('Printer')!.click()
+    await vi.waitFor(() => expect(button('Discard')).toBeDefined())
+    button('Discard')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('printer'))
+  })
+
+  it('keeps the labels being printed when the print dialog’s Templates… opens the Templates tab', async () => {
+    withBluetooth(true)
+    api.getThing.mockImplementation(async (id: string) => ({
+      id,
+      name: 'Drill',
+      asset_label: '000-001',
+      path: [],
+    }))
+    const id = '019f0000-0000-7000-8000-000000000001'
+    await labels({ ids: id, format: 'a4-3x8' })
+    const open = await vi.waitFor(() => {
+      const found = button('Print on Niimbot')
+      expect(found?.disabled).toBe(false)
+      return found!
+    })
+    open.click()
+    const templates = await vi.waitFor(() => {
+      const found = button('Templates…')
+      expect(found).toBeDefined()
+      return found!
+    })
+    templates.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('templates'))
+    expect(router.currentRoute.value.query).toMatchObject({ ids: id, format: 'a4-3x8' })
   })
 
   it('shows Disconnect whole beside a long printer name on a 412 phone', async () => {

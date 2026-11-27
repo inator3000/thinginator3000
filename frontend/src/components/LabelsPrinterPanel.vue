@@ -4,6 +4,7 @@ import {
   Button,
   Card,
   CardContent,
+  CardHeader,
   Field,
   FormGrid,
   InlineNotice,
@@ -11,6 +12,7 @@ import {
   Progress,
   SegmentedPicker,
   Select,
+  ToneChip,
   useToast,
 } from '@inator/ui-kit/v2'
 import { labelContent, type LabelThing } from '../lib/niimbot/content'
@@ -79,11 +81,9 @@ const copies = number('copies')
 // The printer as it says it is.
 const connecting = computed(() => niimbot.connection === 'connecting')
 const connected = computed(() => niimbot.connection === 'connected')
-const statusLine = computed(() => {
-  if (connecting.value) return 'Connecting…'
-  if (!connected.value) return 'No printer connected'
-  return `Connected to ${niimbot.deviceName || niimbot.model}`
-})
+const statusWord = computed(() =>
+  connecting.value ? 'Connecting…' : connected.value ? 'Connected' : 'Not connected',
+)
 const facts = computed(() => {
   if (!connected.value) return []
   const rows: { label: string; value: string; tone?: 'warning' }[] = []
@@ -193,6 +193,14 @@ onBeforeUnmount(() => abort?.abort())
 <template>
   <div class="t-printer">
     <Card>
+      <CardHeader title="Printer">
+        <template v-if="supported" #actions>
+          <Button v-if="connected" variant="quiet" :disabled="!!progress" @click="disconnect">
+            Disconnect
+          </Button>
+          <Button v-else variant="primary" :disabled="connecting" @click="connect">Connect</Button>
+        </template>
+      </CardHeader>
       <CardContent>
         <div class="t-printer__body">
           <InlineNotice
@@ -206,19 +214,11 @@ onBeforeUnmount(() => abort?.abort())
             PDF labels work here as everywhere.
           </InlineNotice>
           <template v-else>
-            <div class="t-printer__status" data-testid="niimbot-printer">
-              <span
-                class="t-printer__dot"
-                :class="{ 't-printer__dot--on': connected }"
-                aria-hidden="true"
-              />
-              <span class="t-printer__line" role="status">{{ statusLine }}</span>
-              <Button v-if="connected" variant="quiet" :disabled="!!progress" @click="disconnect">
-                Disconnect
-              </Button>
-              <Button v-else variant="primary" :disabled="connecting" @click="connect">
-                Connect
-              </Button>
+            <div class="t-printer__status" data-testid="niimbot-printer" role="status">
+              <ToneChip dot :tone="connected ? 'success' : 'neutral'">{{ statusWord }}</ToneChip>
+              <span v-if="connected" class="t-printer__name">{{
+                niimbot.deviceName || niimbot.model
+              }}</span>
             </div>
             <dl v-if="facts.length" class="t-printer__facts" aria-label="The printer">
               <div
@@ -241,64 +241,67 @@ onBeforeUnmount(() => abort?.abort())
     </Card>
 
     <Card>
+      <CardHeader
+        title="Print settings"
+        description="Kept on this device: every print here starts with them, the Print labels dialog too."
+      />
       <CardContent>
-        <div class="t-printer__body">
-          <h2 class="t-printer__heading">Print settings</h2>
-          <p class="t-printer__hint">
-            Kept on this device: every print here starts with them, the Print labels dialog too.
-          </p>
-          <FormGrid>
-            <Field label="Labels">
-              <Select v-model="sizeId" :options="sizeOptions" aria-label="Labels" />
+        <FormGrid>
+          <Field label="Labels">
+            <Select v-model="sizeId" :options="sizeOptions" aria-label="Labels" />
+          </Field>
+          <Field label="Copies of each">
+            <NumberInput v-model="copies" :min="1" :max="99" :precision="0" stepper />
+          </Field>
+          <template v-if="settings.sizeId === CUSTOM_SIZE">
+            <Field label="Across the tape">
+              <NumberInput v-model="across" :min="5" :max="50" suffix="mm" />
             </Field>
-            <Field label="Copies of each">
-              <NumberInput v-model="copies" :min="1" :max="99" :precision="0" stepper />
+            <Field label="Along the tape">
+              <NumberInput v-model="along" :min="10" :max="200" suffix="mm" />
             </Field>
-            <template v-if="settings.sizeId === CUSTOM_SIZE">
-              <Field label="Across the tape">
-                <NumberInput v-model="across" :min="5" :max="50" suffix="mm" />
-              </Field>
-              <Field label="Along the tape">
-                <NumberInput v-model="along" :min="10" :max="200" suffix="mm" />
-              </Field>
-            </template>
-            <Field label="Density">
-              <SegmentedPicker
-                v-model="settings.density"
-                :options="densityOptions"
-                aria-label="Density"
-                fit="equal"
-              />
-            </Field>
-          </FormGrid>
-        </div>
+          </template>
+          <Field label="Density">
+            <SegmentedPicker
+              v-model="settings.density"
+              :options="densityOptions"
+              aria-label="Density"
+              fit="equal"
+            />
+          </Field>
+        </FormGrid>
       </CardContent>
     </Card>
 
     <Card>
+      <CardHeader
+        title="Test label"
+        :description="`${size.name} · ${templateName} · density ${settings.density}`"
+      >
+        <template #actions>
+          <Button
+            :disabled="!supported || !!progress || connecting || !testLabel"
+            :loading="!!progress"
+            @click="printTest"
+          >
+            Print test label
+          </Button>
+        </template>
+      </CardHeader>
       <CardContent>
         <div class="t-printer__body">
-          <h2 class="t-printer__heading">Test label</h2>
-          <p class="t-printer__hint">
-            {{ size.name }}
-            · {{ templateName }} · density {{ settings.density }}
-          </p>
           <InlineNotice v-if="drawFailure" tone="error">{{ drawFailure }}</InlineNotice>
           <div v-else-if="testLabel" class="t-printer__preview">
             <LabelTemplatePreview :bitmap="testLabel" label="The test label" />
           </div>
-          <div v-if="progress" class="t-printer__progress" data-testid="niimbot-progress">
-            <Progress :value="progress.done" :max="progress.total" active label="Printing" />
-          </div>
-          <div class="t-printer__actions">
-            <Button
-              :disabled="!supported || !!progress || connecting || !testLabel"
-              :loading="!!progress"
-              @click="printTest"
-            >
-              Print test label
-            </Button>
-          </div>
+          <Progress
+            v-if="progress"
+            :value="progress.done"
+            :max="progress.total"
+            active
+            label="Printing"
+            data-testid="niimbot-progress"
+          />
         </div>
       </CardContent>
     </Card>
@@ -316,42 +319,18 @@ onBeforeUnmount(() => abort?.abort())
   gap: 12px;
   min-width: 0;
 }
-.t-printer__heading {
-  margin: 0;
-  color: var(--color-text-strong);
-  font-size: 15px;
-}
-.t-printer__heading + .t-printer__hint {
-  margin-top: -8px;
-}
 .t-printer__status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 6px 10px;
   min-width: 0;
 }
-/* The name gives way (it wraps); Connect and Disconnect keep their whole words. */
-.t-printer__status > :last-child {
-  flex: none;
-}
-.t-printer__line {
-  flex: 1 1 auto;
+.t-printer__name {
   min-width: 0;
   color: var(--color-text-strong);
   font-size: 14px;
   overflow-wrap: anywhere;
-}
-.t-printer__dot {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--color-text-muted);
-  opacity: 0.5;
-}
-.t-printer__dot--on {
-  background: var(--color-success, var(--ik-tone-success-fallback));
-  opacity: 1;
 }
 .t-printer__facts {
   display: grid;
@@ -382,9 +361,5 @@ onBeforeUnmount(() => abort?.abort())
   padding: 16px 12px;
   border-radius: 10px;
   background: var(--color-surface-inset);
-}
-.t-printer__actions {
-  display: flex;
-  justify-content: flex-end;
 }
 </style>

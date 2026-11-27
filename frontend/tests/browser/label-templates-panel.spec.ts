@@ -229,8 +229,8 @@ describe('the label templates', () => {
     await vi.waitFor(() => expect(status()).toBe('fits · 12 × 40 mm'))
     await type('name: Box\nsize: 12x40\nitems:\n  - qrcode: {x: 0, y: 0, size: 12}\n')
     button('Back')!.click()
-    await vi.waitFor(() => expect(document.body.textContent).toContain('Discard the changes?'))
-    button('Cancel')!.click()
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Discard changes?'))
+    button('Keep editing')!.click()
     // The question gone (its leave too): the text is still there.
     await vi.waitFor(() => expect(button('Discard')).toBeUndefined())
     expect(await editorText()).toContain('name: Box')

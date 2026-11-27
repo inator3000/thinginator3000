@@ -2,6 +2,9 @@
 import { computed, defineAsyncComponent, ref, shallowRef, watch } from 'vue'
 import {
   Button,
+  Card,
+  CardContent,
+  CardHeader,
   CardRows,
   Field,
   FormGrid,
@@ -14,6 +17,7 @@ import {
   ToneChip,
   requestFailureMessage,
   useConfirmAction,
+  useDiscardGuard,
   useToast,
 } from '@inator/ui-kit/v2'
 import { isApiError } from '@inator/ui-kit/api'
@@ -53,8 +57,9 @@ import LabelTemplatePreview from './LabelTemplatePreview.vue'
 // with the label drawn beside it as it prints (the print's own renderer) and
 // a line saying whether it fits or where it does not. Each label size's
 // default (what a print starts with) is chosen here too. Viewers see it all
-// and print with it, and change nothing. Leaving a template with changes not
-// saved (Back, another tab, another page) asks first: `confirmLeave`.
+// and print with it, and change nothing. Back from a template with changes
+// not saved asks first (the kit's "Discard changes?"); `dirty` is there for
+// the page, which asks the same before another tab or page.
 const props = withDefaults(
   defineProps<{
     canEdit: boolean
@@ -243,25 +248,13 @@ function create() {
   edit(null, STARTER, 'New template')
 }
 
+const discardGuard = useDiscardGuard({ dirty, warnOnUnload: false })
 async function back() {
-  if (!(await confirmLeave())) return
+  if (!(await discardGuard.confirmDiscard())) return
   view.value = 'list'
   failure.value = ''
 }
-
-/** Whether to leave the template being edited: yes when nothing would be lost, else as answered. */
-async function confirmLeave(): Promise<boolean> {
-  if (!dirty.value) return true
-  const yes = await confirmAction({
-    title: 'Discard the changes?',
-    content: `The changes to “${editing.value.title}” are not saved.`,
-    confirmLabel: 'Discard',
-    tone: 'danger',
-  })
-  if (yes) startText.value = text.value
-  return yes
-}
-defineExpose({ confirmLeave })
+defineExpose({ dirty })
 
 async function save() {
   const now = read.value
@@ -362,16 +355,12 @@ const subtitle = computed(() => {
 </script>
 
 <template>
-  <section class="t-templates-panel" aria-labelledby="t-templates-title">
-    <header class="t-templates-panel__head">
-      <div class="t-templates-panel__title">
-        <h2 id="t-templates-title">{{ title }}</h2>
-        <p>{{ subtitle }}</p>
-      </div>
-      <div v-if="view === 'list'" class="t-templates-panel__actions">
+  <Card class="t-templates-panel">
+    <CardHeader :title="title" :description="subtitle">
+      <template v-if="view === 'list'" #actions>
         <Button v-if="canEdit && !loading" variant="primary" @click="create">New template</Button>
-      </div>
-      <div v-else class="t-templates-panel__actions">
+      </template>
+      <template v-else #actions>
         <Button :disabled="saving" @click="back">
           <template #icon><Icon name="back" /></template>
           Back
@@ -385,158 +374,133 @@ const subtitle = computed(() => {
         >
           Save
         </Button>
-      </div>
-    </header>
-    <Loading v-if="loading" label="Loading…" />
-    <div v-else-if="view === 'list'" class="t-templates">
-      <InlineNotice v-if="templates.status === 'failed'" tone="warning">
-        The workspace’s own templates could not be read; the built-in ones are here.
-      </InlineNotice>
-      <CardRows :keys="false" aria-label="Templates">
-        <Row v-for="one in builtinRows" :key="one.ref">
-          <template #leading>
-            <RowTile><Icon name="tag" /></RowTile>
-          </template>
-          <div class="t-templates__row">
-            <div class="t-templates__copy">
-              <strong>{{ one.name }}</strong>
-              <ToneChip compact tone="neutral">Built-in</ToneChip>
-            </div>
-            <div class="t-templates__actions">
-              <Button size="small" variant="quiet" @click="viewBuiltin(one.id)">View</Button>
-              <Button v-if="canEdit" size="small" variant="soft" @click="duplicateBuiltin(one.id)">
-                Duplicate
-              </Button>
-            </div>
-          </div>
-        </Row>
-        <Row v-for="one in templates.items" :key="one.id">
-          <template #leading>
-            <RowTile><Icon name="tag" /></RowTile>
-          </template>
-          <div class="t-templates__row">
-            <div class="t-templates__copy">
-              <strong>{{ one.name }}</strong>
-              <ToneChip compact tone="info">{{ one.size.replace('x', ' × ') }} mm</ToneChip>
-            </div>
-            <div class="t-templates__actions">
-              <Button size="small" variant="quiet" @click="open1(one)">
-                {{ canEdit ? 'Edit' : 'View' }}
-              </Button>
-              <template v-if="canEdit">
-                <Button size="small" variant="quiet" @click="duplicate(one)">Duplicate</Button>
+      </template>
+    </CardHeader>
+    <CardContent>
+      <Loading v-if="loading" label="Loading…" />
+      <div v-else-if="view === 'list'" class="t-templates">
+        <InlineNotice v-if="templates.status === 'failed'" tone="warning">
+          The workspace’s own templates could not be read; the built-in ones are here.
+        </InlineNotice>
+        <CardRows :keys="false" aria-label="Templates">
+          <Row v-for="one in builtinRows" :key="one.ref">
+            <template #leading>
+              <RowTile><Icon name="tag" /></RowTile>
+            </template>
+            <div class="t-templates__row">
+              <div class="t-templates__copy">
+                <strong>{{ one.name }}</strong>
+                <ToneChip compact tone="neutral">Built-in</ToneChip>
+              </div>
+              <div class="t-templates__actions">
+                <Button size="small" variant="quiet" @click="viewBuiltin(one.id)">View</Button>
                 <Button
+                  v-if="canEdit"
                   size="small"
-                  variant="quiet"
-                  tone="danger"
-                  :aria-label="`Delete ${one.name}`"
-                  @click="remove(one)"
-                  >Delete</Button
+                  variant="soft"
+                  @click="duplicateBuiltin(one.id)"
                 >
-              </template>
+                  Duplicate
+                </Button>
+              </div>
             </div>
-          </div>
-        </Row>
-      </CardRows>
-      <section class="t-templates__defaults" aria-labelledby="t-templates-defaults">
-        <h3 id="t-templates-defaults">The print starts with</h3>
-        <p>
-          For each label size, for everyone in this workspace. A device that printed a size before
-          starts with what it printed last.
-        </p>
-        <FormGrid>
-          <Field v-for="size in defaultSizes" :key="sizeKey(size)" :label="sizeName(size)">
-            <Select
-              :model-value="defaultOf(size)"
-              :options="choicesFor(size)"
-              :disabled="!canEdit || settingDefault === sizeKey(size)"
-              :aria-label="`Default template for ${sizeName(size)}`"
-              @update:model-value="setDefault(size, $event)"
-            />
-          </Field>
-        </FormGrid>
-      </section>
-      <InlineNotice v-if="failure" tone="error" role="alert" :message="failure" />
-    </div>
-    <div v-else class="t-template-edit">
-      <div class="t-template-edit__editor">
-        <CodeEditor
-          v-model="text"
-          label="Template as YAML"
-          language="yaml"
-          :readonly="editing.readonly"
-        />
-      </div>
-      <div class="t-template-edit__side">
-        <section class="t-template-edit__preview" aria-label="Preview">
-          <LabelTemplatePreview
-            v-if="preview?.bitmap"
-            :bitmap="preview.bitmap"
-            :label="`Label of ${sample.name}`"
-          />
-          <p v-else class="t-template-edit__empty">The label shows here once the text reads.</p>
+          </Row>
+          <Row v-for="one in templates.items" :key="one.id">
+            <template #leading>
+              <RowTile><Icon name="tag" /></RowTile>
+            </template>
+            <div class="t-templates__row">
+              <div class="t-templates__copy">
+                <strong>{{ one.name }}</strong>
+                <ToneChip compact tone="info">{{ one.size.replace('x', ' × ') }} mm</ToneChip>
+              </div>
+              <div class="t-templates__actions">
+                <Button size="small" variant="quiet" @click="open1(one)">
+                  {{ canEdit ? 'Edit' : 'View' }}
+                </Button>
+                <template v-if="canEdit">
+                  <Button size="small" variant="quiet" @click="duplicate(one)">Duplicate</Button>
+                  <Button
+                    size="small"
+                    variant="quiet"
+                    tone="danger"
+                    :aria-label="`Delete ${one.name}`"
+                    @click="remove(one)"
+                    >Delete</Button
+                  >
+                </template>
+              </div>
+            </div>
+          </Row>
+        </CardRows>
+        <section class="t-templates__defaults" aria-labelledby="t-templates-defaults">
+          <h3 id="t-templates-defaults">The print starts with</h3>
+          <p>
+            For each label size, for everyone in this workspace. A device that printed a size before
+            starts with what it printed last.
+          </p>
+          <FormGrid>
+            <Field v-for="size in defaultSizes" :key="sizeKey(size)" :label="sizeName(size)">
+              <Select
+                :model-value="defaultOf(size)"
+                :options="choicesFor(size)"
+                :disabled="!canEdit || settingDefault === sizeKey(size)"
+                :aria-label="`Default template for ${sizeName(size)}`"
+                @update:model-value="setDefault(size, $event)"
+              />
+            </Field>
+          </FormGrid>
         </section>
-        <p
-          class="t-template-edit__status"
-          :class="`t-template-edit__status--${status.tone}`"
-          role="status"
-          data-testid="template-status"
-        >
-          <Icon
-            v-if="status.tone !== 'idle'"
-            :name="status.tone === 'ok' ? 'done' : 'warning'"
-            :size="14"
-          />
-          <span>
-            <template v-if="status.line">Line {{ status.line }}: </template>{{ status.text }}
-          </span>
-        </p>
-        <p class="t-template-edit__help">
-          Items: <code>qrcode</code> (x, y, size), <code>text</code> (x, y, width, font, lines,
-          align, valign, bold, mono, shrink), <code>line</code>, <code>rect</code>. Fields:
-          <template v-for="(one, at) in HELP_FIELDS" :key="one"
-            >{{ at ? ' ' : '' }}<code>{{ one }}</code></template
-          >. Comments (#) are not kept.
-        </p>
         <InlineNotice v-if="failure" tone="error" role="alert" :message="failure" />
       </div>
-    </div>
-  </section>
+      <div v-else class="t-template-edit">
+        <div class="t-template-edit__editor">
+          <CodeEditor
+            v-model="text"
+            label="Template as YAML"
+            language="yaml"
+            :readonly="editing.readonly"
+          />
+        </div>
+        <div class="t-template-edit__side">
+          <section class="t-template-edit__preview" aria-label="Preview">
+            <LabelTemplatePreview
+              v-if="preview?.bitmap"
+              :bitmap="preview.bitmap"
+              :label="`Label of ${sample.name}`"
+            />
+            <p v-else class="t-template-edit__empty">The label shows here once the text reads.</p>
+          </section>
+          <p
+            class="t-template-edit__status"
+            :class="`t-template-edit__status--${status.tone}`"
+            role="status"
+            data-testid="template-status"
+          >
+            <Icon
+              v-if="status.tone !== 'idle'"
+              :name="status.tone === 'ok' ? 'done' : 'warning'"
+              :size="14"
+            />
+            <span>
+              <template v-if="status.line">Line {{ status.line }}: </template>{{ status.text }}
+            </span>
+          </p>
+          <p class="t-template-edit__help">
+            Items: <code>qrcode</code> (x, y, size), <code>text</code> (x, y, width, font, lines,
+            align, valign, bold, mono, shrink), <code>line</code>, <code>rect</code>. Fields:
+            <template v-for="(one, at) in HELP_FIELDS" :key="one"
+              >{{ at ? ' ' : '' }}<code>{{ one }}</code></template
+            >. Comments (#) are not kept.
+          </p>
+          <InlineNotice v-if="failure" tone="error" role="alert" :message="failure" />
+        </div>
+      </div>
+    </CardContent>
+  </Card>
 </template>
 
 <style scoped>
-.t-templates-panel {
-  display: grid;
-  gap: 16px;
-  min-width: 0;
-}
-.t-templates-panel__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px 16px;
-}
-.t-templates-panel__title {
-  min-width: 0;
-}
-.t-templates-panel__title h2 {
-  margin: 0;
-  color: var(--color-text-strong);
-  font-size: 16px;
-  overflow-wrap: anywhere;
-}
-.t-templates-panel__title p {
-  margin: 2px 0 0;
-  color: var(--color-text-muted);
-  font-size: 13px;
-}
-.t-templates-panel__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-left: auto;
-}
 .t-templates,
 .t-template-edit {
   display: grid;
