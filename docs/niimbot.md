@@ -13,9 +13,9 @@ on** card with **Niimbot** or **Sheets & PDF**. For the Niimbot the card
 holds everything: the printer (Connect, Disconnect, which printer it is,
 its battery, the labels left on its roll and whether its cover is open, and
 **Test label…**), this device's print settings, the template, the preview
-and the one **Print N labels**. **Templates** is below. The QR / label
-dialog has **Niimbot** for a quick print with the same printer and
-templates.
+and the one **Print N labels**. **Templates** is below. **Print label** in
+a Thing's QR / label dialog opens this page for that Thing, printing the
+way it last did.
 
 ## Requirements
 
@@ -38,16 +38,18 @@ templates.
    Things page (Print labels; a whole search goes as the search), a place's
    ⋮ → Labels, or a link with `?q=` (a saved search); add more with its
    search (a place with **Add all inside**), take one off with ✕. Choose
-   **Niimbot** (the QR / label dialog's **Niimbot** is the same, for one
-   Thing).
+   **Niimbot**.
 2. **Connect**, pick the printer (`D11_H-…`) in the browser's list. It stays
    connected while the tab is open; the card shows its model and name, its
    battery and the labels left, and a Disconnect.
-3. Choose the labels (12 × 40 mm with gaps, T12×40, is the default; other
-   12 mm rolls or a custom size), the density (1–5, 3 by default) and copies
-   of each. These are kept on the device.
-4. Choose the **template**: what the label holds (below). The device keeps
-   the one it last printed each label size with.
+3. **Printer settings** (once a printer is connected) holds the labels
+   (12 × 40 mm with gaps, T12×40, is the default; other 12 mm rolls or a
+   custom size), the density (1–5, 3 by default) and Include workspace; the
+   card holds the copies of each. These are kept on the device.
+4. Choose the **template**: what the label holds (below). The template
+   last picked for a label size is kept for the workspace: the next print of
+   that size starts with it, for every member on any device (a viewer's pick
+   lasts for the visit only).
 5. Check the preview: it is the printer's dots, one for one.
 6. **Print**. The labels go out in one print, with progress and a Cancel.
    When it stops part way (out of labels, the cover opened, Cancel) it says
@@ -101,8 +103,9 @@ Workspace → Labels open it) lists them with the workspace's own. Owners and ed
 with the label drawn beside it as it prints and a line saying whether it
 fits or which line does not; **Duplicate** turns any template into one to
 edit. A workspace template is drawn for one label size and is offered for
-labels of that size. Each label size has a default for the workspace (the
-dialog starts with it on a device that has not printed that size yet).
+labels of that size. The template last picked for a label size, or for a
+sheet stock, is kept for the workspace, and the next print starts with it
+(a viewer's pick lasts for the visit only).
 
 ```yaml
 name: Shelf label
@@ -153,7 +156,8 @@ where it is) and `PUT /api/label-template-defaults`.
 built-in ones drawn for the sheet's label (the code beside the text), a
 workspace's at its own size scaled to the label, in the label's middle. They
 are drawn, not printed dot by dot: sharp on any printer. Each label stock
-keeps its own template on the device; QR + name + code until one is chosen.
+starts with the template last picked for it, kept for the workspace
+(`sheet:<stock>`); QR + name + code until one is chosen.
 Whether a label shows where its Thing lives is its template's (`{place}` or
 `{path}` in its text): QR + name + place shows the place.
 

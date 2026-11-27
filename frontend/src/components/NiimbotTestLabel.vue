@@ -135,7 +135,10 @@ onBeforeUnmount(() => abort?.abort())
           <strong>Checker</strong>: even grey at the right density, blotted when too dark, white
           streaks when too light (or a printhead dot that no longer prints).
         </li>
-        <li><strong>Text</strong> at 4 to 16 pt: the smallest that still reads.</li>
+        <li
+          ><strong>Text</strong>
+          from 4 pt up, each sample naming its size: the smallest that still reads.</li
+        >
       </ul>
       <Progress
         v-if="progress"

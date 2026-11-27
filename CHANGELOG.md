@@ -852,7 +852,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   hand, at a width and height typed in, 15–190 × 10–280 mm, as many as fit
   inside an 8 mm margin, light grey cut guides on every cut), each label
   drawn with any label template, built-in or the workspace's (QR + name +
-  code until another is chosen; each stock keeps its own on the device). A
+  code until another is chosen; each stock starts with the template last
+  picked for it, kept for the workspace). A
   label's words get smaller, down to 5 pt, before they are cut with "…".
   Whether
   a label shows where its Thing lives is its template's: `{place}` (the
@@ -874,8 +875,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   action on it, ends it; one left alone for 24 hours is over. The camera
   needs HTTPS; the page says when it is refused or missing, and a number can
   be typed instead.
-- **Print on Niimbot.** The label page and the QR / label dialog print
-  straight to a Niimbot D11_H label printer over Web Bluetooth (Chrome or
+- **Print on Niimbot.** The label page (a Thing's QR / label dialog opens
+  it with Print label) prints straight to a Niimbot D11_H label printer over Web Bluetooth (Chrome or
   Edge on a computer or Android, over HTTPS; not iOS, Firefox or Safari),
   with no server in between: 12 × 40 mm labels with gaps by default (other
   12 mm rolls or a size typed in), the QR code at one end and the label
@@ -893,8 +894,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   line. `repeat: N` (1–4) splits a label along its length into N slots, a
   Thing in each with a dashed cut line between: N Things print on
   ceil(N/repeat) labels, every copy a slot of its own (Print 7 labels on 3),
-  and a sheet's label holds as many. Owners and editors write them and choose each label size's default;
-  every member prints with them. API: `/api/label-templates`,
+  and a sheet's label holds as many. Owners and editors write them; the template last
+  picked for a label size or a sheet stock is kept for the workspace and the
+  next print starts with it (a viewer's pick lasts for the visit); every
+  member prints with them. API: `/api/label-templates`,
   `PUT /api/label-template-defaults`. A template's, a class file's or a
   dashboard page's YAML writes `y`, `n`, `yes`, `no`, `on`, `off` plain
   (`y: 0.4`, not `'y': 0.4`); it is YAML 1.2, read back the same here, while
