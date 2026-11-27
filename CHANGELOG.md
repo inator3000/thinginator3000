@@ -966,7 +966,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   2.24.0).
 - **Date and time preferences.** Settings → Preferences, a section of the
   Settings dialog after Account (`/settings/preferences`; the old
-  `/preferences` opens it; not an entry of the sidebar), picks the
+  `/preferences` opens it; not an entry of the sidebar, "/" still finds it),
+  picks the
   date format (Auto, `24 Oct 2026`, `24.10.2026`, `2026-10-24`), the clock
   (Auto, 24h, 12h), the first day of the week (Auto, Mon, Sun, Sat; the date
   pickers start there) and the time zone (Auto is the browser's). They are
