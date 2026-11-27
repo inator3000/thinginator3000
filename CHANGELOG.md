@@ -937,11 +937,15 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   before this release shows "Unknown device" until its next refresh (within
   ten minutes of use). Migration `0049_browser_session_client` adds the
   browser and address columns to `browser_sessions`; nothing is rewritten.
-  A chip by each session's device says how it signed in: "Password", or
+  A chip under each session's device says how it signed in: "Password", or
   for single sign-on the provider's name ("Authentik"; "SSO" without one;
   `auth_method` / `auth_provider` on `GET /api/auth/sessions`). A session
   signed in before migration `0050_browser_session_sign_in` (two nullable
-  columns, nothing rewritten) has no chip for as long as it lasts.
+  columns, nothing rewritten) has no chip for as long as it lasts. Every
+  session row has the same shape on a phone and on a computer: the device's
+  name on one line (cut short when long), its chips ("This device" first,
+  then the sign-in method), "address · last active", then "Signed in
+  <date>", with Sign out at the row's end.
 - **Account pictures.** Settings → Account uploads a picture (up to
   10 MiB), crops it square (drag the square or a corner, or the arrows and
   + / −) and removes it (after asking "Remove your avatar?"); it is kept as a 256 px WebP without the file's
