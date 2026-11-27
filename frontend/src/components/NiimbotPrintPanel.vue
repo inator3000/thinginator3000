@@ -469,10 +469,10 @@ defineExpose({ print, canPrint, printLabel })
 </template>
 
 <style scoped>
-/* Copies and Template, one line on the page: two equal columns. */
+/* Copies and Template, one line on the page: copies a third (it holds a digit or two). */
 .t-niimbot__pair {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   gap: 12px;
 }
 .t-niimbot__actions {
