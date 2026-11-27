@@ -247,7 +247,7 @@ describe('the Labels page', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('printer'))
   })
 
-  it('keeps the labels being printed when the print dialog’s Templates… opens the Templates tab', async () => {
+  it('keeps the labels being printed when the Niimbot print’s Templates… opens the Templates tab', async () => {
     withBluetooth(true)
     api.getThing.mockImplementation(async (id: string) => ({
       id,
@@ -256,13 +256,7 @@ describe('the Labels page', () => {
       path: [],
     }))
     const id = '019f0000-0000-7000-8000-000000000001'
-    await labels({ ids: id, format: 'a4-3x8' })
-    const open = await vi.waitFor(() => {
-      const found = button('Print on Niimbot')
-      expect(found?.disabled).toBe(false)
-      return found!
-    })
-    open.click()
+    await labels({ ids: id, format: 'a4-3x8', out: 'niimbot' })
     const templates = await vi.waitFor(() => {
       const found = button('Templates…')
       expect(found).toBeDefined()
