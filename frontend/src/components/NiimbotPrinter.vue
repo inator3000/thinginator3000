@@ -75,27 +75,21 @@ const factsLine = computed(() => facts.value.map((one) => one.text).join(' · ')
     <div class="t-printer__actions">
       <Button
         v-if="connected"
-        size="small"
-        variant="quiet"
-        :disabled="busy"
-        @click="testing = true"
-      >
-        Test label
-      </Button>
-      <Button
-        v-if="connected"
         variant="ghost"
         size="small"
         shape="round"
         icon-only
         :disabled="busy"
-        aria-label="Disconnect"
-        title="Disconnect"
-        @click="disconnect"
+        aria-label="Test label"
+        title="Test label"
+        @click="testing = true"
       >
         <template #icon>
-          <Icon :size="14"><icons.power /></Icon>
+          <Icon :size="14"><icons.tag /></Icon>
         </template>
+      </Button>
+      <Button v-if="connected" size="small" :disabled="busy" @click="disconnect">
+        Disconnect
       </Button>
       <Button
         v-else
