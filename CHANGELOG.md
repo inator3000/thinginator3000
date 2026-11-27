@@ -848,7 +848,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   into it buzzes (on a phone), beeps and lights its row for a moment; one
   already in it plays a lower tone and says so, and the same Thing again
   within 2 seconds stays quiet. The beep is on until Scanner sound
-  (Settings → Account → Preferences, kept on the device) turns it off. Its
+  (Preferences → Scan, kept on the device) turns it off. Its
   rows show each Thing's cover, small, and open the Thing. Clear, or an
   action on it, ends it; one left alone for 24 hours is over. The camera
   needs HTTPS; the page says when it is refused or missing, and a number can

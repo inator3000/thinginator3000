@@ -3,8 +3,8 @@ import { ref, useId } from 'vue'
 import { SettingsRow, Toggle } from '@inator/ui-kit/v2'
 import { scannerSoundOn, setScannerSound } from '../../lib/scannerSound'
 
-// Settings → Account → Preferences: Scanner sound, whether Scan beeps as it
-// reads a code (lib/scannerSound.ts). On this device; on at first.
+// Preferences → Scan: Scanner sound, whether Scan beeps as it reads a code
+// (lib/scannerSound.ts). On this device; on at first.
 const id = useId()
 const on = ref(scannerSoundOn())
 function change(next: boolean) {
