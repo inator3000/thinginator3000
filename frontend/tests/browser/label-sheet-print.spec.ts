@@ -4,8 +4,9 @@
 // maker's label a page of its own size; and every label's code and words
 // inside its label, however long the name. Each label is drawn with the
 // template chosen for the stock: any built-in or workspace one, its fields
-// filled per Thing, the place on it only where the template names it. On
-// screen the sheets fit a phone.
+// filled per Thing, the place on it only where the template names it; a
+// stock starts with the template last picked for it in the workspace (kept
+// by the server). On screen the sheets fit a phone.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -16,10 +17,22 @@ import { cdp, page } from 'vitest/browser'
 import { h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
+// The server's label templates' `defaults`, by workspace.
+const server = vi.hoisted(() => ({
+  workspace: '7',
+  defaults: new Map<string, Record<string, string>>(),
+}))
 const api = vi.hoisted(() => ({
   getThing: vi.fn(),
   listThings: vi.fn(),
   labelTemplates: vi.fn(async () => ({ items: [] as unknown[], defaults: {} })),
+  setLabelTemplateDefault: vi.fn(async (key: string, ref: string | null) => {
+    const defaults = { ...server.defaults.get(server.workspace) }
+    if (ref) defaults[key] = ref
+    else delete defaults[key]
+    server.defaults.set(server.workspace, defaults)
+    return { items: [], defaults }
+  }),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -44,11 +57,17 @@ const things = (count: number, name = (i: number) => `Thing ${i + 1}`) =>
     path: PATH,
   }))
 
-async function labels(items: ReturnType<typeof things>, format: string, width = 1280) {
+async function labels(
+  items: ReturnType<typeof things>,
+  format: string,
+  width = 1280,
+  workspace = '7',
+) {
   await page.viewport(width, 900)
+  server.workspace = workspace
   workspaceStore.sync({
-    workspaces: [{ id: '7', name: 'Home', kind: 'personal', role: 'owner' }],
-    default_workspace_id: '7',
+    workspaces: [{ id: workspace, name: 'Home', kind: 'personal', role: 'owner' }],
+    default_workspace_id: workspace,
   } as never)
   api.getThing.mockImplementation(async (id: string) => items.find((one) => one.id === id))
   const router = createRouter({
@@ -71,7 +90,10 @@ async function labels(items: ReturnType<typeof things>, format: string, width = 
 }
 /** The workspace's templates, as the server lists them. */
 function withTemplates(items: unknown[]) {
-  api.labelTemplates.mockResolvedValue({ items, defaults: {} })
+  api.labelTemplates.mockImplementation(async () => ({
+    items,
+    defaults: { ...server.defaults.get(server.workspace) },
+  }))
   applyLabelTemplates({ items, defaults: {} } as never)
 }
 const print = () => cdp().send('Emulation.setEmulatedMedia', { media: 'print' })
@@ -82,6 +104,8 @@ afterEach(async () => {
   wrapper = undefined
   workspaceStore.clear()
   localStorage.clear()
+  server.defaults.clear()
+  api.setLabelTemplateDefault.mockClear()
   withTemplates([])
   document.body.innerHTML = ''
 })
@@ -243,6 +267,10 @@ describe('a sheet’s labels drawn with a template', () => {
   const cells = () => [...document.querySelectorAll<HTMLElement>('#t-labels-panel .t-label')]
   const words = (cell: Element) =>
     [...cell.querySelectorAll('tspan')].map((one) => one.textContent).join(' ')
+  const chosen = () =>
+    document
+      .querySelector<HTMLSelectElement>('aside[aria-label="Print"] select[aria-label="Template"]')
+      ?.selectedOptions[0]?.textContent?.trim()
   async function choose(label: string) {
     const select = document.querySelector<HTMLSelectElement>(
       'aside[aria-label="Print"] select[aria-label="Template"]',
@@ -270,13 +298,39 @@ describe('a sheet’s labels drawn with a template', () => {
 
     await choose('QR + name + code')
     expect(cells().map(words)).toEqual([1, 2, 3, 4, 5].map((n) => `Thing ${n} 000-00${n}`))
-    // Printed as shown, and kept for this stock.
+    // Printed as shown, and kept for this stock in the workspace.
     expect([...document.querySelectorAll('.t-labels-print .t-label')].map(words)).toEqual(
       cells().map(words),
     )
-    expect(JSON.parse(localStorage.getItem('thinginator.labels.sheetTemplates')!)).toEqual({
-      'a4-3x8': 'builtin:qr-name-code',
-    })
+    await vi.waitFor(() =>
+      expect(api.setLabelTemplateDefault).toHaveBeenCalledWith(
+        'sheet:a4-3x8',
+        'builtin:qr-name-code',
+      ),
+    )
+  })
+
+  it('starts a stock with the template last picked for it in the workspace, on any device', async () => {
+    withTemplates([SERIAL])
+    await labels(withSerials(2), 'a4-cut', 1280, '81')
+    expect(chosen()).toBe('QR + name + code')
+    await choose('Big code')
+    await vi.waitFor(() =>
+      expect(api.setLabelTemplateDefault).toHaveBeenCalledWith('sheet:a4-cut', 'builtin:big-code'),
+    )
+
+    // Another workspace starts with its own; this one, read anew on a device
+    // that kept nothing, with the pick, for that stock only.
+    wrapper!.unmount()
+    localStorage.clear()
+    await labels(withSerials(2), 'a4-cut', 1280, '82')
+    expect(chosen()).toBe('QR + name + code')
+    wrapper!.unmount()
+    await labels(withSerials(2), 'a4-cut', 1280, '81')
+    await vi.waitFor(() => expect(chosen()).toBe('Big code'))
+    wrapper!.unmount()
+    await labels(withSerials(2), 'a4-3x8', 1280, '81')
+    expect(chosen()).toBe('QR + name + code')
   })
 
   it('has no "Where it lives": the place is on a label only where its template names it', async () => {

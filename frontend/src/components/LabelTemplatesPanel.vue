@@ -6,14 +6,10 @@ import {
   CardContent,
   CardHeader,
   CardRows,
-  Field,
-  FormGrid,
   Icon,
   InlineNotice,
   Loading,
   Row,
-  RowTile,
-  Select,
   ToneChip,
   requestFailureMessage,
   useConfirmAction,
@@ -27,26 +23,30 @@ import { loadDataFormat } from '../lib/dataFormat'
 import { BUILTIN_TEMPLATES, type BuiltinId, builtinTemplate } from '../lib/niimbot/builtins'
 import { labelContent, type LabelThing } from '../lib/niimbot/content'
 import {
+  type Bitmap,
   D11_H,
   type LabelContent,
   LabelTooSmallError,
   loadLabelFonts,
-  NIIMBOT_LABEL_SIZES,
   type PrinterGeometry,
   printableMm,
   renderTemplate,
 } from '../lib/niimbot/label'
 import {
-  applyLabelTemplates,
   BUILTIN,
-  DEFAULT_REF,
   dropLabelTemplate,
   keepLabelTemplate,
-  templateChoices,
   useLabelTemplates,
 } from '../lib/niimbot/templateStore'
 import { firstProblem, lineOf, pastThePrinter, readTemplateText } from '../lib/niimbot/templateText'
-import { inWrittenOrder, type LabelMm, sizeKey, templateDefinition } from '../lib/niimbot/templates'
+import {
+  checkTemplate,
+  inWrittenOrder,
+  type LabelMm,
+  type LabelTemplateSpec,
+  sizeKey,
+  templateDefinition,
+} from '../lib/niimbot/templates'
 import { useNiimbotSettings } from '../lib/niimbot/settings'
 import { thingCodeUrl } from '../lib/thingCodes'
 import LabelTemplatePreview from './LabelTemplatePreview.vue'
@@ -55,11 +55,13 @@ import LabelTemplatePreview from './LabelTemplatePreview.vue'
 // Duplicate makes one of the workspace's from one, drawn for the label size
 // in use) and the workspace's own, which owners and editors write as YAML,
 // with the label drawn beside it as it prints (the print's own renderer) and
-// a line saying whether it fits or where it does not. Each label size's
-// default (what a print starts with) is chosen here too. Viewers see it all
-// and print with it, and change nothing. Back from a template with changes
-// not saved asks first (the kit's "Discard changes?"); `dirty` is there for
-// the page, which asks the same before another tab or page.
+// a line saying whether it fits or where it does not. Each row shows its
+// label, drawn by the same renderer for the same made-up Thing. What a print
+// starts with is not chosen here: it is the template last picked for the
+// size (templateStore's rememberTemplate). Viewers see it all and print with
+// it, and change nothing. Back from a template with changes not saved asks
+// first (the kit's "Discard changes?"); `dirty` is there for the page, which
+// asks the same before another tab or page.
 const props = withDefaults(
   defineProps<{
     canEdit: boolean
@@ -207,7 +209,8 @@ const canSave = computed(
 function edit(id: string | null, yaml: string, title: string, readonly = false) {
   editing.value = { id, readonly, title }
   text.value = yaml
-  startText.value = id ? yaml : ''
+  // Nothing typed yet is nothing to lose, a new template's starting text too.
+  startText.value = yaml
   refused.value = null
   failure.value = ''
   view.value = 'edit'
@@ -301,7 +304,7 @@ async function remove(template: LabelTemplate) {
   const yes = await confirmAction({
     title: `Delete “${template.name}”?`,
     content:
-      'The template goes for everyone in this workspace. A label size it was the default of starts with “QR + code” again.',
+      'The template goes for everyone in this workspace. Where it was the last one picked, a print starts with a built-in one again.',
     confirmLabel: 'Delete',
     tone: 'danger',
   })
@@ -315,34 +318,50 @@ async function remove(template: LabelTemplate) {
   }
 }
 
-// Each label size's default.
-const defaultSizes = computed<LabelMm[]>(() => {
-  const rolls = NIIMBOT_LABEL_SIZES.map((one) => ({ across: one.across, along: one.along }))
-  const key = sizeKey(size.value)
-  return rolls.some((one) => sizeKey(one) === key) ? rolls : [...rolls, size.value]
-})
-const settingDefault = ref('')
-function defaultOf(size: LabelMm) {
-  const ref = templates.defaults[sizeKey(size)]
-  return ref && templateChoices(size).some((one) => one.ref === ref) ? ref : DEFAULT_REF
-}
-function choicesFor(size: LabelMm) {
-  return templateChoices(size).map((one) => ({ value: one.ref, label: one.name }))
-}
-async function setDefault(size: LabelMm, value: string | number | null) {
-  if (typeof value !== 'string' || value === defaultOf(size)) return
-  const key = sizeKey(size)
-  settingDefault.value = key
-  try {
-    applyLabelTemplates(
-      await api.setLabelTemplateDefault(key, value === DEFAULT_REF ? null : value),
-    )
-  } catch (error) {
-    toast.error(requestFailureMessage(error, 'The default could not be changed'))
-  } finally {
-    settingDefault.value = ''
+// Each row's label, drawn once for its template and the size (a built-in
+// one for the size in use, one of the workspace's for its own), again when
+// the template is saved changed or the made-up Thing or printer is another.
+type RowSpec = Pick<LabelTemplateSpec, 'size' | 'items'>
+const drawn = new Map<string, Bitmap | null>()
+let drawnFor: readonly unknown[] = []
+function drawnOnce(key: string, spec: () => RowSpec | null): Bitmap | null {
+  if (!drawn.has(key)) {
+    let bitmap: Bitmap | null = null
+    try {
+      const one = spec()
+      if (one) bitmap = renderTemplate(one, sample.value, props.printer).bitmap
+    } catch {
+      // Too small for its QR code: the row shows no label, its editor says why.
+    }
+    drawn.set(key, bitmap)
   }
+  return drawn.get(key) ?? null
 }
+const rowLabels = computed(() => {
+  const labels = new Map<string, Bitmap | null>()
+  if (!fontsReady.value) return labels
+  if (drawnFor[0] !== sample.value || drawnFor[1] !== props.printer) {
+    drawn.clear()
+    drawnFor = [sample.value, props.printer]
+  }
+  const key = sizeKey(size.value)
+  for (const one of BUILTIN_TEMPLATES)
+    labels.set(
+      `${BUILTIN}${one.id}`,
+      drawnOnce(`${BUILTIN}${one.id}@${key}`, () =>
+        builtinTemplate(one.id, size.value, printable.value),
+      ),
+    )
+  for (const one of templates.items)
+    labels.set(
+      one.id,
+      drawnOnce(`${one.id}@${JSON.stringify(one.definition)}`, () => {
+        const checked = checkTemplate(one.definition)
+        return checked.ok ? checked.spec : null
+      }),
+    )
+  return labels
+})
 
 const builtinRows = BUILTIN_TEMPLATES.map((one) => ({ ...one, ref: `${BUILTIN}${one.id}` }))
 const title = computed(() => (view.value === 'list' ? 'Label templates' : editing.value.title))
@@ -384,13 +403,18 @@ const subtitle = computed(() => {
         </InlineNotice>
         <CardRows :keys="false" aria-label="Templates">
           <Row v-for="one in builtinRows" :key="one.ref">
-            <template #leading>
-              <RowTile><Icon name="tag" /></RowTile>
-            </template>
             <div class="t-templates__row">
               <div class="t-templates__copy">
-                <strong>{{ one.name }}</strong>
-                <ToneChip compact tone="neutral">Built-in</ToneChip>
+                <div class="t-templates__name">
+                  <strong>{{ one.name }}</strong>
+                  <ToneChip compact tone="neutral">Built-in</ToneChip>
+                </div>
+                <LabelTemplatePreview
+                  v-if="rowLabels.get(one.ref)"
+                  compact
+                  :bitmap="rowLabels.get(one.ref)!"
+                  :label="`${one.name}, label of ${sample.name}`"
+                />
               </div>
               <div class="t-templates__actions">
                 <Button size="small" variant="quiet" @click="viewBuiltin(one.id)">View</Button>
@@ -406,13 +430,18 @@ const subtitle = computed(() => {
             </div>
           </Row>
           <Row v-for="one in templates.items" :key="one.id">
-            <template #leading>
-              <RowTile><Icon name="tag" /></RowTile>
-            </template>
             <div class="t-templates__row">
               <div class="t-templates__copy">
-                <strong>{{ one.name }}</strong>
-                <ToneChip compact tone="info">{{ one.size.replace('x', ' × ') }} mm</ToneChip>
+                <div class="t-templates__name">
+                  <strong>{{ one.name }}</strong>
+                  <ToneChip compact tone="info">{{ one.size.replace('x', ' × ') }} mm</ToneChip>
+                </div>
+                <LabelTemplatePreview
+                  v-if="rowLabels.get(one.id)"
+                  compact
+                  :bitmap="rowLabels.get(one.id)!"
+                  :label="`${one.name}, label of ${sample.name}`"
+                />
               </div>
               <div class="t-templates__actions">
                 <Button size="small" variant="quiet" @click="open1(one)">
@@ -433,24 +462,6 @@ const subtitle = computed(() => {
             </div>
           </Row>
         </CardRows>
-        <section class="t-templates__defaults" aria-labelledby="t-templates-defaults">
-          <h3 id="t-templates-defaults">The print starts with</h3>
-          <p>
-            For each label size, for everyone in this workspace. A device that printed a size before
-            starts with what it printed last.
-          </p>
-          <FormGrid>
-            <Field v-for="size in defaultSizes" :key="sizeKey(size)" :label="sizeName(size)">
-              <Select
-                :model-value="defaultOf(size)"
-                :options="choicesFor(size)"
-                :disabled="!canEdit || settingDefault === sizeKey(size)"
-                :aria-label="`Default template for ${sizeName(size)}`"
-                @update:model-value="setDefault(size, $event)"
-              />
-            </Field>
-          </FormGrid>
-        </section>
         <InlineNotice v-if="failure" tone="error" role="alert" :message="failure" />
       </div>
       <div v-else class="t-template-edit">
@@ -517,6 +528,13 @@ const subtitle = computed(() => {
   min-width: 0;
 }
 .t-templates__copy {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.t-templates__name {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -531,16 +549,6 @@ const subtitle = computed(() => {
   flex-wrap: wrap;
   gap: 4px;
   margin-left: auto;
-}
-.t-templates__defaults h3 {
-  margin: 0;
-  color: var(--color-text-strong);
-  font-size: 14px;
-}
-.t-templates__defaults p {
-  margin: 2px 0 10px;
-  color: var(--color-text-muted);
-  font-size: 13px;
 }
 /* The text and the label side by side on a wide screen, one under the other
    on a phone. */

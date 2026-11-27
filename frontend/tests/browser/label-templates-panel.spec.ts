@@ -4,15 +4,16 @@
 // canvas pixel each) with the line under it saying it fits, or the line of
 // the first problem as it is typed, or of the server's refusal on Save; a
 // template saved joins the list; Duplicate of a built-in one is its YAML for
-// the size in use, its y plain; each size's default is chosen here; a
-// template's changes are not lost to Back without asking; a viewer changes
-// nothing.
+// the size in use, its y plain; each row shows its label drawn (the same
+// renderer), a saved change redrawn; what a print starts with is not chosen
+// here; a template's changes are not lost to Back without asking, and Back
+// from one not typed in does not ask; a viewer changes nothing.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { ApiError } from '@inator/ui-kit/api'
 import { CodeEditor } from '@inator/ui-kit/code-editor'
-import { clearToasts, ConfirmHost, Select } from '@inator/ui-kit/v2'
+import { clearToasts, ConfirmHost } from '@inator/ui-kit/v2'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -74,6 +75,19 @@ const buttons = (label: string) =>
     (one) => one.textContent?.trim() === label,
   )
 const button = (label: string) => buttons(label)[0]
+
+/** Each row's name and the dark dots of the label drawn in it (0: none drawn). */
+function rowLabels() {
+  return [...document.querySelectorAll('.t-templates__copy')].map((row) => {
+    const canvas = row.querySelector('canvas')
+    let dark = 0
+    if (canvas) {
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+      for (let at = 0; at < data.length; at += 4) if (data[at]! < 128) dark++
+    }
+    return { name: row.querySelector('strong')!.textContent, dark, canvas }
+  })
+}
 
 /** What the editor holds, as typing it would leave it. */
 async function type(yaml: string) {
@@ -248,18 +262,59 @@ describe('the label templates', () => {
     await vi.waitFor(() => expect(text('.t-templates')).toContain('Shelf label'))
   })
 
-  it('sets a size’s default', async () => {
+  it('leaves a new template or a built-in one’s duplicate not typed in without asking', async () => {
     await openDialog()
-    api.setLabelTemplateDefault.mockResolvedValue({
-      items: [SHELF],
-      defaults: { '12x40': SHELF.id },
-    })
-    const select = wrapper!
-      .findAllComponents(Select)
-      .find((one) => one.vm.$attrs['aria-label'] === 'Default template for 12 × 40 mm')!
-    select.vm.$emit('update:modelValue', SHELF.id)
-    await flushPromises()
-    expect(api.setLabelTemplateDefault).toHaveBeenCalledWith('12x40', SHELF.id)
+    for (const start of [() => button('New template')!, () => buttons('Duplicate')[3]!]) {
+      start().click()
+      await vi.waitFor(() => expect(status()).toBe('fits · 12 × 40 mm'))
+      button('Back')!.click()
+      await vi.waitFor(() => expect(button('New template')).toBeDefined())
+      expect(document.body.textContent).not.toContain('Discard changes?')
+    }
+
+    buttons('Duplicate')[3]!.click()
+    await vi.waitFor(() => expect(status()).toBe('fits · 12 × 40 mm'))
+    await type((await editorText()).replace('name: Big code copy', 'name: Bin code'))
+    button('Back')!.click()
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Discard changes?'))
+  })
+
+  it('does not choose what a print starts with: that is the template last picked', async () => {
+    await openDialog()
+    expect(document.body.textContent).not.toContain('The print starts with')
+    expect(document.querySelector('[aria-label^="Default template"]')).toBeNull()
+  })
+
+  it('shows each row’s label drawn, and a saved change drawn anew', async () => {
+    await openDialog()
+    await vi.waitFor(() => expect(rowLabels().every((one) => one.dark > 0)).toBe(true))
+    expect(rowLabels().map((one) => one.name)).toHaveLength(6)
+    for (const { canvas } of rowLabels()) {
+      // A thumbnail, its sides as the label's.
+      const box = canvas!.getBoundingClientRect()
+      expect(box.height).toBeGreaterThanOrEqual(30)
+      expect(box.height).toBeLessThanOrEqual(56)
+      expect(box.width / box.height).toBeCloseTo(canvas!.width / canvas!.height, 1)
+    }
+    const before = rowLabels().at(-1)!.dark
+
+    api.updateLabelTemplate.mockImplementationOnce(async (id: string, definition: object) => ({
+      ...SHELF,
+      id,
+      definition,
+      updated_at: '2026-11-27T18:00:00Z',
+    }))
+    buttons('Edit').at(-1)!.click()
+    await editorText()
+    await type(
+      'name: Shelf label\nsize: 12x40\nitems:\n  - text: "{name}"\n    x: 1\n    y: 1\n    font: 9\n',
+    )
+    await vi.waitFor(() => expect(status()).toBe('fits · 12 × 40 mm'))
+    button('Save')!.click()
+    await vi.waitFor(() => expect(button('New template')).toBeDefined())
+    await vi.waitFor(() => expect(rowLabels().at(-1)!.dark).toBeGreaterThan(0))
+    // Its QR code gone, far fewer dark dots: the name alone.
+    expect(rowLabels().at(-1)!.dark).toBeLessThan(before / 2)
   })
 
   it('lets a viewer look and change nothing', async () => {
@@ -274,7 +329,10 @@ describe('the label templates', () => {
 
   it('keeps a 390 phone’s templates their width, the label under the text', async () => {
     await openDialog({ width: 390 })
+    await vi.waitFor(() => expect(rowLabels().every((one) => one.dark > 0)).toBe(true))
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
+    for (const { canvas } of rowLabels())
+      expect(canvas!.getBoundingClientRect().right).toBeLessThanOrEqual(390)
     button('New template')!.click()
     await vi.waitFor(() => expect(status()).toBe('fits · 12 × 40 mm'))
     const canvas = document

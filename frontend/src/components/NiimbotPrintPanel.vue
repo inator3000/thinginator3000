@@ -11,6 +11,7 @@ import {
   Progress,
   SegmentedPicker,
   Select,
+  requestFailureMessage,
   useToast,
 } from '@inator/ui-kit/v2'
 import {
@@ -30,6 +31,7 @@ import {
   type UnfinishedPrint,
 } from '../lib/niimbot/content'
 import {
+  rememberTemplate,
   startingTemplate,
   templateChoices,
   templateSpec,
@@ -49,6 +51,7 @@ import {
   printOnNiimbot,
 } from '../lib/niimbot/session'
 import { CUSTOM_SIZE, useNiimbotSettings } from '../lib/niimbot/settings'
+import { useSettingsStore } from '../stores/settings'
 
 // Printing to a Niimbot: the labels straight to a Niimbot label printer over
 // Bluetooth (the D11_H, 12 mm labels), from Chrome or Edge on a computer or
@@ -106,12 +109,20 @@ function openTemplates() {
   if (route.path === '/labels') void router.replace({ query: { ...route.query, tab: 'templates' } })
   else void router.push({ path: '/labels', query: { tab: 'templates' } })
 }
-// The template this device last printed the size with, else the workspace's
-// default for it; a pick is kept for the size.
+// The template last picked for the size in the workspace (the one this
+// device kept before the server did, else "QR + code"); a pick is kept for
+// the size, the server's for everyone in the workspace, or a viewer's for
+// this visit only.
+const workspaceSettings = useSettingsStore()
 const templateRef = computed({
   get: () => startingTemplate(size.value, settings.templates),
   set: (value: string | null) => {
-    if (value) settings.templates = { ...settings.templates, [sizeKey(size.value)]: value }
+    if (!value) return
+    rememberTemplate(sizeKey(size.value), value, {
+      save: workspaceSettings.canEdit(),
+      failed: (error) =>
+        toast.error(requestFailureMessage(error, 'The template could not be kept for next time')),
+    })
   },
 })
 const templateOptions = computed(() =>

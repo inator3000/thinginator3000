@@ -1,10 +1,18 @@
 // A label template as the editor reads it: its YAML read and checked as the
 // server checks it, the first problem named by its line; the Thing's fields
-// put into its text; and the template a print starts with for a label size.
+// put into its text; and the template a print starts with for a label size
+// or a sheet stock.
 import { parseData, locateKey, lineAt, stringifyData } from '@inator/ui-kit/data-format'
 import { describe, expect, it } from 'vitest'
 import { builtinTemplate } from '../../src/lib/niimbot/builtins'
-import { startingTemplate, templateChoices } from '../../src/lib/niimbot/templateStore'
+import {
+  applyLabelTemplates,
+  dropLabelTemplate,
+  keepLabelTemplate,
+  startingSheetTemplate,
+  startingTemplate,
+  templateChoices,
+} from '../../src/lib/niimbot/templateStore'
 import { pastThePrinter, readTemplateText } from '../../src/lib/niimbot/templateText'
 import {
   checkTemplate,
@@ -208,14 +216,39 @@ describe('the template a print starts with', () => {
     ])
   })
 
-  it('is what the device printed last, else the size’s default, else QR + code', () => {
-    const defaults = { '12x40': 'builtin:big-code' }
-    expect(startingTemplate(size, { '12x40': 'own-40' }, defaults, own)).toBe('own-40')
-    expect(startingTemplate(size, {}, defaults, own)).toBe('builtin:big-code')
+  it('is the one last picked in the workspace, else what the device kept before, else QR + code', () => {
+    const picked = { '12x40': 'builtin:big-code' }
+    expect(startingTemplate(size, { '12x40': 'own-40' }, picked, own)).toBe('builtin:big-code')
+    expect(startingTemplate(size, { '12x40': 'own-40' }, {}, own)).toBe('own-40')
     expect(startingTemplate(size, {}, {}, own)).toBe('builtin:qr-code')
     // One gone, or drawn for another size, is passed over.
     expect(startingTemplate(size, { '12x40': 'own-30' }, { '12x40': 'gone' }, own)).toBe(
       'builtin:qr-code',
+    )
+  })
+
+  it('starts a size or a stock with its built-in one again once the template picked is deleted', () => {
+    const shelf = {
+      id: 'own-40',
+      name: 'Shelf',
+      size: '12x40',
+      definition: { name: 'Shelf', size: '12x40', items: [{ text: '{name}', x: 1, y: 1 }] },
+    } as never
+    applyLabelTemplates({
+      items: [shelf],
+      defaults: { '12x40': 'own-40', 'sheet:a4-3x8': 'own-40' },
+    })
+    expect(startingTemplate(size)).toBe('own-40')
+    expect(startingSheetTemplate('a4-3x8')).toBe('own-40')
+    // Redrawn for another size, the sheet stock (which scales it) keeps it.
+    keepLabelTemplate({ ...(shelf as object), size: '15x40' } as never)
+    expect(startingTemplate(size)).toBe('builtin:qr-code')
+    expect(startingSheetTemplate('a4-3x8')).toBe('own-40')
+
+    dropLabelTemplate('own-40')
+    expect(startingSheetTemplate('a4-3x8')).toBe('builtin:qr-name-code')
+    expect(startingSheetTemplate('a4-3x8', { 'a4-3x8': 'builtin:big-code' })).toBe(
+      'builtin:big-code',
     )
   })
 

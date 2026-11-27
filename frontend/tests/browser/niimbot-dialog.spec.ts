@@ -5,7 +5,9 @@
 // printer dot), Print connects first and prints the batch with its progress,
 // the connection stays with its battery and a Disconnect, a printer error is
 // a toast to act on, and a print that stopped part way (a failure, Cancel)
-// says which labels did not print and prints just those again.
+// says which labels did not print and prints just those again. A label
+// size starts with the template last picked for it in the workspace (kept
+// by the server), a viewer's pick kept for the visit only.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -17,10 +19,25 @@ import { page } from 'vitest/browser'
 import { h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
+// The server's label templates' `defaults`, by workspace.
+const server = vi.hoisted(() => ({
+  workspace: '7',
+  defaults: new Map<string, Record<string, string>>(),
+}))
 const api = vi.hoisted(() => ({
   getThing: vi.fn(),
   listThings: vi.fn(),
-  labelTemplates: vi.fn(async () => ({ items: [], defaults: {} })),
+  labelTemplates: vi.fn(async () => ({
+    items: [],
+    defaults: { ...server.defaults.get(server.workspace) },
+  })),
+  setLabelTemplateDefault: vi.fn(async (key: string, ref: string | null) => {
+    const defaults = { ...server.defaults.get(server.workspace) }
+    if (ref) defaults[key] = ref
+    else delete defaults[key]
+    server.defaults.set(server.workspace, defaults)
+    return { items: [], defaults }
+  }),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -126,11 +143,12 @@ function withBluetooth(on: boolean) {
   Object.defineProperty(navigator, 'bluetooth', { value: on ? {} : undefined, configurable: true })
 }
 
-async function labelPage(width = 1280) {
+async function labelPage(width = 1280, { workspace = '7', role = 'owner' } = {}) {
   await page.viewport(width, 900)
+  server.workspace = workspace
   workspaceStore.sync({
-    workspaces: [{ id: '7', name: 'Home', kind: 'personal', role: 'owner' }],
-    default_workspace_id: '7',
+    workspaces: [{ id: workspace, name: 'Home', kind: 'personal', role }],
+    default_workspace_id: workspace,
   } as never)
   api.getThing.mockImplementation(async (id: string) => things.find((one) => one.id === id))
   router = createRouter({
@@ -168,6 +186,16 @@ async function connectPrinter() {
   await vi.waitFor(() => expect(button('Print 3 labels')?.disabled).toBe(false))
 }
 
+const templateSelect = () =>
+  document.querySelector<HTMLSelectElement>('#t-labels-panel select[aria-label="Template"]')!
+const templateChosen = () => templateSelect()?.selectedOptions[0]?.textContent?.trim()
+async function chooseTemplate(label: string) {
+  const select = templateSelect()
+  select.value = [...select.options].find((one) => one.textContent?.trim() === label)!.value
+  select.dispatchEvent(new Event('change'))
+  await flushPromises()
+}
+
 async function openDialog() {
   await vi.waitFor(() =>
     expect(document.querySelectorAll('canvas.t-niimbot__label')).toHaveLength(3),
@@ -192,6 +220,8 @@ afterEach(async () => {
   })
   document.body.innerHTML = ''
   withBluetooth(false)
+  server.defaults.clear()
+  api.setLabelTemplateDefault.mockClear()
 })
 
 describe('Print on Niimbot', () => {
@@ -218,6 +248,41 @@ describe('Print on Niimbot', () => {
       }
     })
   }
+
+  it('starts a label size with the template last picked for it in the workspace, on any device', async () => {
+    withBluetooth(true)
+    await labelPage(1280, { workspace: '71' })
+    await openDialog()
+    expect(templateChosen()).toBe('QR + code')
+    await chooseTemplate('Big code')
+    expect(templateChosen()).toBe('Big code')
+    await vi.waitFor(() =>
+      expect(api.setLabelTemplateDefault).toHaveBeenCalledWith('12x40', 'builtin:big-code'),
+    )
+
+    // Another workspace starts with its own; this one, read anew on a device
+    // that kept nothing, with the pick.
+    wrapper!.unmount()
+    localStorage.clear()
+    await labelPage(1280, { workspace: '72' })
+    await openDialog()
+    expect(templateChosen()).toBe('QR + code')
+    wrapper!.unmount()
+    await labelPage(1280, { workspace: '71' })
+    await openDialog()
+    await vi.waitFor(() => expect(templateChosen()).toBe('Big code'))
+    expect(api.setLabelTemplateDefault).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a viewer’s pick for the visit, not for the workspace', async () => {
+    withBluetooth(true)
+    await labelPage(1280, { workspace: '73', role: 'viewer' })
+    await openDialog()
+    await chooseTemplate('Big code')
+    await new Promise((done) => setTimeout(done, 800))
+    expect(templateChosen()).toBe('Big code')
+    expect(api.setLabelTemplateDefault).not.toHaveBeenCalled()
+  })
 
   it('puts Copies of each and Template side by side on a wide screen', async () => {
     withBluetooth(true)

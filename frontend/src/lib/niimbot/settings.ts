@@ -13,6 +13,7 @@ export interface NiimbotSettings {
   customAlong: number
   density: number
   copies: number
+  /** The template last printed each size with, as this device kept it before the server did: read, no longer written. */
   templates: Record<string, string>
 }
 

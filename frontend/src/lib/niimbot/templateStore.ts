@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import { isApiError } from '@inator/ui-kit/api'
 import { api, workspaceStore } from '../../api/client'
 import type { LabelTemplate, LabelTemplates } from '../../api/contracts'
 import {
@@ -12,10 +13,15 @@ import { checkTemplate, type LabelMm, type LabelTemplateSpec, sizeKey } from './
 
 // The workspace's label templates, read once a visit where a print dialog
 // or the templates' editor first needs them, and the template each label
-// size starts with. A template is named by a ref: `builtin:<id>` or its id.
+// size or sheet stock starts with: the one last picked for it, kept by the
+// server for the whole workspace (`defaults`), so it follows its members
+// from device to device. A template is named by a ref: `builtin:<id>` or its id.
 
 export const BUILTIN = 'builtin:'
 export const DEFAULT_REF = `${BUILTIN}${DEFAULT_BUILTIN}`
+/** A sheet stock's key among the `defaults`, beside the label sizes': `sheet:a4-3x8`. */
+export const SHEET = 'sheet:'
+export const sheetKey = (stock: string) => `${SHEET}${stock}`
 
 const state = reactive({
   items: [] as LabelTemplate[],
@@ -69,15 +75,50 @@ export function keepLabelTemplate(template: LabelTemplate) {
   state.items = [...others, template].sort((a, b) =>
     a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }),
   )
-  // Redrawn for another size, it is no longer the default of its old one.
-  for (const [size, ref] of Object.entries(state.defaults))
-    if (ref === template.id && size !== template.size) delete state.defaults[size]
+  // Redrawn for another size, it is no longer what its old size starts
+  // with; a sheet stock scales it, and keeps it.
+  for (const [key, ref] of Object.entries(state.defaults))
+    if (ref === template.id && key !== template.size && !key.startsWith(SHEET))
+      delete state.defaults[key]
 }
 
 export function dropLabelTemplate(id: string) {
   state.items = state.items.filter((one) => one.id !== id)
   for (const [size, ref] of Object.entries(state.defaults))
     if (ref === id) delete state.defaults[size]
+}
+
+// A pick is the workspace's at once on this page, and the server's a moment
+// later (the last of quick picks for a key); one who may not change the
+// workspace's templates (a viewer) keeps theirs for this visit only.
+const SAVE_AFTER_MS = 400
+const saving = new Map<string, ReturnType<typeof setTimeout>>()
+
+/**
+ * Remember `ref` as what `key` (a label size, `12x40`, or `sheetKey(stock)`)
+ * starts with. `failed` hears of a save that did not go through: not of a
+ * template deleted meanwhile, which the next read passes over anyway.
+ */
+export function rememberTemplate(
+  key: string,
+  ref: string,
+  { save, failed }: { save: boolean; failed?: (error: unknown) => void },
+) {
+  if (state.defaults[key] === ref) return
+  state.defaults = { ...state.defaults, [key]: ref }
+  if (!save) return
+  const workspace = readIn
+  clearTimeout(saving.get(key))
+  saving.set(
+    key,
+    setTimeout(() => {
+      saving.delete(key)
+      if (workspace !== readIn) return
+      api.setLabelTemplateDefault(key, ref).catch((error: unknown) => {
+        if (workspace === readIn && !(isApiError(error) && error.status === 404)) failed?.(error)
+      })
+    }, SAVE_AFTER_MS),
+  )
 }
 
 export interface TemplateChoice {
@@ -102,19 +143,19 @@ export function templateChoices(size: LabelMm, templates = state.items): Templat
 }
 
 /**
- * The template a print starts with for `size`: the one this device last
- * printed it with, else the workspace's default for the size, else "QR + code";
- * one no longer there is passed over.
+ * The template a print starts with for `size`: the one last picked for it
+ * in the workspace, else the one this device kept before the server did
+ * (`onDevice`), else "QR + code"; one no longer there is passed over.
  */
 export function startingTemplate(
   size: LabelMm,
-  remembered: Readonly<Record<string, string>>,
+  onDevice: Readonly<Record<string, string>> = {},
   defaults = state.defaults,
   templates = state.items,
 ): string {
   const key = sizeKey(size)
   const there = new Set(templateChoices(size, templates).map((one) => one.ref))
-  for (const ref of [remembered[key], defaults[key]]) if (ref && there.has(ref)) return ref
+  for (const ref of [defaults[key], onDevice[key]]) if (ref && there.has(ref)) return ref
   return DEFAULT_REF
 }
 
@@ -142,7 +183,8 @@ export function templateSpec(
 // A sheet's labels (Sheets & PDF on the Labels page) take any template: a
 // built-in one drawn for the sheet's label, the code beside the text once
 // the label is half again as long as it is high; a workspace's at its own
-// size, scaled to the label. Each label stock keeps its own on the device;
+// size, scaled to the label. Each label stock starts with the one last
+// picked for it, kept in the workspace's `defaults` as `sheet:<stock>`;
 // "QR + name + code" until one is chosen, as the sheets' labels were.
 
 const SHEET_DEFAULT_REF = `${BUILTIN}qr-name-code`
@@ -164,14 +206,20 @@ export function sheetTemplateChoices(templates = state.items): TemplateChoice[] 
   ]
 }
 
-/** The template a label stock's sheets start with: the one last chosen for it, else "QR + name + code". */
+/**
+ * The template a label stock's sheets start with: the one last picked for it
+ * in the workspace, else the one this device kept before the server did
+ * (`onDevice`, by stock), else "QR + name + code".
+ */
 export function startingSheetTemplate(
   stock: string,
-  remembered: Readonly<Record<string, string>>,
+  onDevice: Readonly<Record<string, string>> = {},
+  defaults = state.defaults,
   templates = state.items,
 ): string {
-  const ref = remembered[stock]
-  if (ref && sheetTemplateChoices(templates).some((one) => one.ref === ref)) return ref
+  const there = new Set(sheetTemplateChoices(templates).map((one) => one.ref))
+  for (const ref of [defaults[sheetKey(stock)], onDevice[stock]])
+    if (ref && there.has(ref)) return ref
   return SHEET_DEFAULT_REF
 }
 

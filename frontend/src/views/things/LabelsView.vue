@@ -64,6 +64,8 @@ import {
 } from '../../lib/labels'
 import { bluetoothSupported, niimbot } from '../../lib/niimbot/session'
 import {
+  rememberTemplate,
+  sheetKey,
   sheetTemplateChoices,
   sheetTemplateSize,
   sheetTemplateSpec,
@@ -177,31 +179,36 @@ const formatId = computed({
 })
 const formatOptions = LABEL_FORMATS.map((one) => ({ value: one.id, label: one.name }))
 
-// The template a sheet's labels are drawn with, kept on the device for each
-// label stock (templateStore's startingSheetTemplate).
+// The template a sheet's labels are drawn with: the one last picked for the
+// label stock in the workspace (templateStore's startingSheetTemplate), kept
+// by the server for everyone in it, a viewer's pick for this visit only. What
+// this device kept before the server did is read, never written again.
 const SHEET_TEMPLATES_KEY = 'thinginator.labels.sheetTemplates'
 const templates = useLabelTemplates()
-const sheetTemplates = ref<Record<string, string>>(
-  (() => {
-    try {
-      const kept: unknown = JSON.parse(localStorage.getItem(SHEET_TEMPLATES_KEY) ?? '{}')
-      return kept && typeof kept === 'object' && !Array.isArray(kept)
-        ? (kept as Record<string, string>)
-        : {}
-    } catch {
-      return {}
-    }
-  })(),
-)
+const sheetTemplatesOnDevice: Record<string, string> = (() => {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(SHEET_TEMPLATES_KEY) ?? '{}')
+    return kept && typeof kept === 'object' && !Array.isArray(kept)
+      ? (kept as Record<string, string>)
+      : {}
+  } catch {
+    return {}
+  }
+})()
 const sheetTemplateRef = computed({
-  get: () => startingSheetTemplate(formatId.value, sheetTemplates.value, templates.items),
+  get: () =>
+    startingSheetTemplate(
+      formatId.value,
+      sheetTemplatesOnDevice,
+      templates.defaults,
+      templates.items,
+    ),
   set: (ref: string) => {
-    sheetTemplates.value = { ...sheetTemplates.value, [formatId.value]: ref }
-    try {
-      localStorage.setItem(SHEET_TEMPLATES_KEY, JSON.stringify(sheetTemplates.value))
-    } catch {
-      // Kept for this visit only.
-    }
+    rememberTemplate(sheetKey(formatId.value), ref, {
+      save: canEdit,
+      failed: (error) =>
+        toast.error(requestFailureMessage(error, 'The template could not be kept for next time')),
+    })
     // Hand-cut labels take a workspace template's own size once it is picked.
     const own = formatId.value === CUT_FORMAT ? sheetTemplateSize(ref, templates.items) : null
     if (own) keepCutSize(withinCut(own))
@@ -464,7 +471,6 @@ const subtitle = computed(() =>
     ? `${pageCount.value} ${pageCount.value === 1 ? 'sheet' : 'sheets'} of A4`
     : `${pageCount.value} on the roll`,
 )
-const description = computed(() => (tab.value === 'templates' ? 'What a label holds' : undefined))
 
 // The printer's page: A4 for a sheet, the label's own size for a roll, no margins.
 const pageRule = document.createElement('style')
@@ -518,7 +524,7 @@ function print() {
 
 <template>
   <PageShell>
-    <PageHeader title="Labels" :description="description" />
+    <PageHeader title="Labels" />
     <PageTabs
       :model-value="tab"
       :tabs="TABS"
