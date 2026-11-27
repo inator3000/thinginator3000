@@ -73,7 +73,8 @@ export interface RenderedLabel {
   correction: 'H' | 'M' | null
 }
 
-const mmToDots = (mm: number, dpi: number) => Math.round((mm * dpi) / 25.4)
+/** Millimetres as whole printer dots. */
+export const mmToDots = (mm: number, dpi: number) => Math.round((mm * dpi) / 25.4)
 
 /** How far across the tape a printer prints, in mm: its printhead's width. */
 export const printableMm = (printer: PrinterGeometry = D11_H) =>
@@ -122,7 +123,8 @@ function fitQr(text: string, room: number, item: number, dpi: number) {
 
 const MONO = '"JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace'
 const SANS = 'Inter, system-ui, "DejaVu Sans", Arial, sans-serif'
-const fontOf = (item: Pick<TextItem, 'mono' | 'bold'>, px: number) =>
+/** The labels' font at `px` (mono or not, bold or not), as a canvas names it. */
+export const fontOf = (item: Pick<TextItem, 'mono' | 'bold'>, px: number) =>
   `${item.mono ? (item.bold ? 700 : 500) : item.bold ? 800 : 600} ${px}px ${item.mono ? MONO : SANS}`
 
 /** The fonts the labels are written in, loaded before a canvas draws with them. */
@@ -294,30 +296,50 @@ function drawRect(context: CanvasRenderingContext2D, item: RectItem, dpi: number
   context.fillRect(x! + w! - stroke, y!, stroke, h!)
 }
 
+/**
+ * A label of `size` drawn by `draw` on a white canvas in black, as the
+ * printer's dots: the same canvas and threshold as a template's.
+ */
+export function drawLabel(
+  size: LabelMm,
+  draw: (context: CanvasRenderingContext2D, width: number, height: number) => void,
+  printer: PrinterGeometry = D11_H,
+): Bitmap {
+  const { width, height } = labelDots(size, printer)
+  const { context } = newCanvas(width, height)
+  context.fillStyle = '#fff'
+  context.fillRect(0, 0, width, height)
+  context.fillStyle = '#000'
+  context.strokeStyle = '#000'
+  draw(context, width, height)
+  return threshold(context, width, height)
+}
+
 /** Draws `content` with `template`: its dots as the label reads. */
 export function renderTemplate(
   template: Pick<LabelTemplateSpec, 'size' | 'items'>,
   content: LabelContent,
   printer: PrinterGeometry = D11_H,
 ): RenderedLabel {
-  const { width, height } = labelDots(template.size, printer)
-  const { context } = newCanvas(width, height)
-  context.fillStyle = '#fff'
-  context.fillRect(0, 0, width, height)
-  context.fillStyle = '#000'
-  context.strokeStyle = '#000'
   let first: { moduleDots: number; correction: 'H' | 'M' } | null = null
-  template.items.forEach((item, index) => {
-    if (item.kind === 'qrcode') {
-      const qr = drawQr(context, item, index, content.url, printer.dpi)
-      first ??= qr
-    } else if (item.kind === 'text') drawText(context, item, content, template.size, printer.dpi)
-    else if (item.kind === 'line') drawLine(context, item, printer.dpi)
-    else drawRect(context, item, printer.dpi)
-  })
+  const bitmap = drawLabel(
+    template.size,
+    (context) => {
+      template.items.forEach((item, index) => {
+        if (item.kind === 'qrcode') {
+          const qr = drawQr(context, item, index, content.url, printer.dpi)
+          first ??= qr
+        } else if (item.kind === 'text')
+          drawText(context, item, content, template.size, printer.dpi)
+        else if (item.kind === 'line') drawLine(context, item, printer.dpi)
+        else drawRect(context, item, printer.dpi)
+      })
+    },
+    printer,
+  )
   const qr = first as { moduleDots: number; correction: 'H' | 'M' } | null
   return {
-    bitmap: threshold(context, width, height),
+    bitmap,
     moduleDots: qr?.moduleDots ?? null,
     correction: qr?.correction ?? null,
   }

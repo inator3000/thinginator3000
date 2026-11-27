@@ -5,14 +5,17 @@ the browser, over Bluetooth. Nothing goes through the server or Home
 Assistant: the page draws each label and sends it to the printer itself
 (with [niimbluelib](https://github.com/MultiMote/niimbluelib), MIT).
 
-Where: **Labels** in the menu (`/labels`) has three tabs. **Print** is the
+Where: **Labels** in the menu (`/labels`) has two tabs. **Print** is the
 label page (a Thing's ⋮ → QR / label → Print label, a place's ⋮ → Labels
 for everything inside, or the Things selection bar's Print labels open it
-with their Things), with **Print on Niimbot** next to Print; **Printer**
-connects the printer, shows its battery, the labels left on its roll and
-whether its cover is open, keeps this device's print settings and prints a
-test label; **Templates** is below. The QR / label dialog has **Niimbot**
-for a quick print with the same printer and templates.
+with their Things): what to print on the left, and beside it one **Print
+on** card with **Niimbot** or **Sheets & PDF**. For the Niimbot the card
+holds everything: the printer (Connect, Disconnect, which printer it is,
+its battery, the labels left on its roll and whether its cover is open, and
+**Test label…**), this device's print settings, the template, the preview
+and the one **Print N labels**. **Templates** is below. The QR / label
+dialog has **Niimbot** for a quick print with the same printer and
+templates.
 
 ## Requirements
 
@@ -38,8 +41,8 @@ for a quick print with the same printer and templates.
    **Niimbot** (the QR / label dialog's **Niimbot** is the same, for one
    Thing).
 2. **Connect**, pick the printer (`D11_H-…`) in the browser's list. It stays
-   connected while the tab is open; the dialog shows its battery and a
-   Disconnect.
+   connected while the tab is open; the card shows its model and name, its
+   battery and the labels left, and a Disconnect.
 3. Choose the labels (12 × 40 mm with gaps, T12×40, is the default; other
    12 mm rolls or a custom size), the density (1–5, 3 by default) and copies
    of each. These are kept on the device.
@@ -51,6 +54,29 @@ for a quick print with the same printer and templates.
    which labels did not print, and **Print the N not printed** sends just
    those. A label counts as printed once the printer said all its copies
    were out; one it did not say may have printed too.
+
+## Test label
+
+**Test label…** in the printer's row shows a calibration label for the
+label size chosen, drawn at the printer's own dots (300 dpi on the D11_H)
+the same way as the labels, enlarged and at about its real size, and
+**Print test label** prints one with the density chosen. It borrows the idea
+of printers' own self-test pages; each part answers one question:
+
+- a one-dot **frame** at the label's very edge: the print starts and ends on
+  the label (a side missing: the label sits off the printhead, or the feed
+  is short);
+- a filled **square in each corner**, all four the same distance in: unequal
+  gaps on the print say how far it is off, and which way;
+- a millimetre **ruler** along the top, every fifth tick longer: the label's
+  length as it printed;
+- **lines** 1, 2, 3 and 4 dots wide, down the label and across it: the
+  thinnest line a print keeps;
+- a **checker** of single dots over one of two-dot squares: the density
+  (even grey at the right one, blotted when too dark, white streaks when too
+  light or when a printhead dot no longer prints);
+- **text** at 4 pt and up, each saying its size: the smallest that reads;
+- the size, resolution and density along the bottom.
 
 Every QR code is the label page's (the Thing's link, error correction H
 where the modules stay three printer dots or more, M otherwise; never

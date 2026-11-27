@@ -191,7 +191,7 @@ describe('labels on a label maker’s roll, printed', () => {
 describe('the label page on screen', () => {
   it('on a phone the A4 sheets are shrunk to the column, and the print copy is not shown', async () => {
     await labels(things(30), 'a4-3x8', 390)
-    const sheet = document.querySelector<HTMLElement>('.t-labels__preview .t-label-page')!
+    const sheet = document.querySelector<HTMLElement>('#t-labels-panel .t-label-page')!
     expect(rect(sheet).right).toBeLessThanOrEqual(390)
     expect(rect(sheet).width).toBeGreaterThan(250)
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)

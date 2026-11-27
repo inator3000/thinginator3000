@@ -193,7 +193,9 @@ describe('Print on Niimbot', () => {
     withBluetooth(false)
     await labelPage()
     await vi.waitFor(() =>
-      expect(document.body.textContent).toContain('Needs Chrome or Edge with Bluetooth'),
+      expect(document.querySelector('[data-testid="niimbot-unsupported"]')?.textContent).toContain(
+        'Web Bluetooth',
+      ),
     )
     expect(button('Print 3 labels')?.disabled).toBe(true)
   })
@@ -252,7 +254,8 @@ describe('Print on Niimbot', () => {
     await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
     expect(printer.state.pages).toHaveLength(3)
     const status = document.querySelector('[data-testid="niimbot-printer"]')!
-    expect(status.textContent).toContain('Connected to D11_H · battery 75%')
+    expect(status.textContent).toContain('D11_H')
+    expect(status.textContent).toContain('Battery 75%')
     button('Disconnect')!.click()
     await vi.waitFor(() => expect(status.textContent).toContain('No printer connected'))
   })
@@ -329,7 +332,7 @@ describe('Print on Niimbot', () => {
         'Printing 1 of 3',
       ),
     )
-    tabNamed('Printer')!.click()
+    tabNamed('Templates')!.click()
     await vi.waitFor(() => expect(document.body.textContent).toContain('Stop printing?'))
     button('Keep printing')!.click()
     await vi.waitFor(() => expect(button('Keep printing')).toBeUndefined())
@@ -341,10 +344,10 @@ describe('Print on Niimbot', () => {
     const unload = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(unload)
     expect(unload.defaultPrevented).toBe(true)
-    tabNamed('Printer')!.click()
+    tabNamed('Templates')!.click()
     await vi.waitFor(() => expect(button('Stop printing')).toBeDefined())
     button('Stop printing')!.click()
-    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('printer'))
+    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('templates'))
     await vi.waitFor(() => expect(button('Stop printing')).toBeUndefined())
     await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printing cancelled.'))
     // Stopped: back on Print nothing asks, nothing warns, and it prints again.
@@ -390,7 +393,7 @@ describe('Print on Niimbot', () => {
     expect(printer.state.pages).toHaveLength(3)
   })
 
-  it('says which labels did not print when the printer stops part way, through a look at the printer, until the list changes', async () => {
+  it('says which labels did not print when the printer stops part way, through a look at Templates, until the list changes', async () => {
     withBluetooth(true)
     printer.state.finishError = new PrintError('Print error 2: LackPaper', 2)
     printer.state.failAfter = 1
@@ -406,10 +409,10 @@ describe('Print on Niimbot', () => {
     expect(left.textContent).toContain('out of labels')
     expect(left.textContent).toContain('Not printed: Thing 2 (000-002), Thing 3 (000-003)')
     expect(printer.state.pages).toHaveLength(3)
-    // A look at the printer (its labels left) and back: no print running, no
+    // A look at Templates and back: no print running, no
     // question, and the report is still there.
-    tabNamed('Printer')!.click()
-    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('printer'))
+    tabNamed('Templates')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('templates'))
     expect(document.body.textContent).not.toContain('Stop printing?')
     tabNamed('Print')!.click()
     await vi.waitFor(() =>

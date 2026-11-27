@@ -1,10 +1,12 @@
 // The Labels page in Chromium with the kit's styles, over a fake API and a
-// fake Niimbot in place of niimbluelib's Bluetooth client: it has its own
-// place in the app's menu and three tabs (Print, Printer, Templates), the tab
-// in the address; Printer connects, says what the printer says of its
-// battery and roll, keeps this device's print settings and prints a test
-// label with them; a browser without Web Bluetooth says so there, the rest of
-// the page still works; a 390 phone keeps every tab its width.
+// fake Niimbot in place of niimbluelib's Bluetooth client: two tabs (Print,
+// Templates), the tab in the address, and no Back. Print is a workspace: what
+// to print (each Thing with its cover photo, else its icon) and one "Print
+// on" card holding where it goes, the printer (Connect, what it says of its
+// battery and roll, Disconnect), the settings and the one Print with the
+// count. Test label previews and prints a calibration label for the size; a
+// browser without Web Bluetooth says so in the card; a 390 phone and a 1280
+// screen keep the page their width, nothing in it cut at the edge.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -91,7 +93,8 @@ vi.mock('@mmote/niimbluelib', async (original) => ({
 }))
 
 import { CodeEditor } from '@inator/ui-kit/code-editor'
-import { workspaceStore } from '../../src/api/client'
+import { transport, workspaceStore } from '../../src/api/client'
+import { clearImageCache } from '../../src/lib/files'
 import { disconnectNiimbot } from '../../src/lib/niimbot/session'
 import LabelsView from '../../src/views/things/LabelsView.vue'
 
@@ -132,6 +135,9 @@ async function labels(query: Record<string, string> = {}, width = 1280) {
 }
 
 afterEach(async () => {
+  vi.restoreAllMocks()
+  clearImageCache()
+  api.getThing.mockReset()
   await disconnectNiimbot()
   wrapper?.unmount()
   wrapper = undefined
@@ -144,19 +150,116 @@ afterEach(async () => {
   withBluetooth(false)
 })
 
+const things = ['Makita DHP482 cordless drill with a long name', 'Hex keys', 'Toolbox'].map(
+  (name, at) => ({
+    id: `019f0000-0000-7000-8000-00000000000${at + 1}`,
+    name,
+    asset_label: `000-00${at + 1}`,
+    path: [{ id: '019f0000-0000-7000-8000-000000000100', name: 'Garage' }],
+    is_place: at === 2,
+    // The first has a photo.
+    cover:
+      at === 0
+        ? {
+            id: 'p1',
+            thumbnail_url: `/api/things/019f0000-0000-7000-8000-00000000000${at + 1}/photos/p1/thumbnail`,
+            width: 40,
+            height: 40,
+          }
+        : null,
+  }),
+)
+const ids = things.map((one) => one.id).join(',')
+function withThings() {
+  api.getThing.mockImplementation(async (id: string) => things.find((one) => one.id === id))
+}
+async function photo() {
+  const canvas = new OffscreenCanvas(40, 40)
+  const context = canvas.getContext('2d')!
+  context.fillStyle = '#c33'
+  context.fillRect(0, 0, 40, 40)
+  return canvas.convertToBlob({ type: 'image/png' })
+}
+const printCard = () => document.querySelector<HTMLElement>('aside[aria-label="Print"]')!
+const buttonsIn = (root: ParentNode, text: string) =>
+  [...root.querySelectorAll<HTMLButtonElement>('button')].filter(
+    (one) => one.textContent?.trim() === text,
+  )
+
+/** A canvas's dots: black where darker than mid-grey. */
+function dotsOf(canvas: HTMLCanvasElement) {
+  const { width, height } = canvas
+  const pixels = canvas.getContext('2d')!.getImageData(0, 0, width, height).data
+  const black = (x: number, y: number) => pixels[(y * width + x) * 4]! < 128
+  return { width, height, black }
+}
+/**
+ * Each corner's square: how far in from the side edge and from the top or
+ * bottom edge, and its side, read from the dots inward from that corner.
+ */
+function cornerSquares({ width, height, black }: ReturnType<typeof dotsOf>) {
+  return (
+    [
+      [false, false],
+      [true, false],
+      [false, true],
+      [true, true],
+    ] as const
+  ).map(([right, bottom]) => {
+    const at = (x: number, y: number) =>
+      black(right ? width - 1 - x : x, bottom ? height - 1 - y : y)
+    let diagonal = 2
+    while (diagonal < 60 && !at(diagonal, diagonal)) diagonal++
+    let x = 2
+    while (x < 60 && !at(x, diagonal + 1)) x++
+    let y = 2
+    while (y < 60 && !at(diagonal + 1, y)) y++
+    let side = 0
+    while (at(x + side, diagonal + 1)) side++
+    return { x, y, side }
+  })
+}
+/** The lengths of the black runs along row `y`, inside the frame. */
+function runsAlong({ width, black }: ReturnType<typeof dotsOf>, y: number) {
+  const runs: number[] = []
+  let run = 0
+  for (let x = 1; x < width - 1; x++) {
+    if (black(x, y)) run++
+    else if (run) {
+      runs.push(run)
+      run = 0
+    }
+  }
+  return runs
+}
+async function testLabel(width: number) {
+  return vi.waitFor(() => {
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas[data-testid="test-label"]')
+    expect(canvas?.width).toBe(width)
+    return canvas!
+  })
+}
+/** What inside the page reaches past the screen's sides (cut, or the page scrolled sideways). */
+function pastTheEdge(width: number) {
+  const past: string[] = []
+  for (const one of document.querySelectorAll<HTMLElement>('main *, #t-labels-panel *')) {
+    const box = one.getBoundingClientRect()
+    if (!box.width || !box.height) continue
+    if (box.right > width + 0.5 || box.left < -0.5)
+      past.push(`${one.tagName.toLowerCase()}.${one.className} ${Math.round(box.right)}`)
+  }
+  return past
+}
+
 describe('the Labels page', () => {
-  it('opens on Print, saying how to pick Things when none were named, the tab in the address', async () => {
+  it('opens on Print, its tabs Print and Templates, saying how to pick Things when none were named', async () => {
     withBluetooth(true)
     await labels()
+    expect(
+      [...document.querySelectorAll('[role="tab"]')].map((one) => one.textContent?.trim()),
+    ).toEqual(['Print', 'Templates'])
     expect(tabNamed('Print')?.getAttribute('aria-selected')).toBe('true')
     expect(document.body.textContent).toContain('Nothing to print yet')
-    tabNamed('Printer')!.click()
-    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('printer'))
-    await vi.waitFor(() =>
-      expect(document.querySelector('[data-testid="niimbot-printer"]')?.textContent).toContain(
-        'Not connected',
-      ),
-    )
     tabNamed('Templates')!.click()
     await vi.waitFor(() => expect(document.body.textContent).toContain('Label templates'))
     expect(router.currentRoute.value.query.tab).toBe('templates')
@@ -164,24 +267,146 @@ describe('the Labels page', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBeUndefined())
   })
 
-  it('Printer connects, says its battery and the labels left, and prints a test label with the settings', async () => {
+  it('has no Back, opened for some Things or from the menu', async () => {
+    withBluetooth(true)
+    withThings()
+    await labels({ ids, out: 'niimbot' })
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Hex keys'))
+    expect(button('Back')).toBeUndefined()
+    expect(document.querySelector('[aria-label="Back"]')).toBeNull()
+  })
+
+  it('an old link to the Printer tab opens Print, the printer in its card', async () => {
     withBluetooth(true)
     await labels({ tab: 'printer' })
-    button('Connect')!.click()
-    const status = () => document.querySelector('[data-testid="niimbot-printer"]')?.textContent
-    await vi.waitFor(() => expect(status()).toContain('Connected'))
-    expect(status()).toContain('D11_H-G613000000')
-    const facts = document.querySelector('dl[aria-label="The printer"]')!.textContent
-    expect(facts).toContain('75%')
-    expect(facts).toContain('120 of 155 left')
+    expect(tabNamed('Print')?.getAttribute('aria-selected')).toBe('true')
+    await vi.waitFor(() => expect(buttonsIn(printCard(), 'Connect')).toHaveLength(1))
+  })
 
-    const density = document.querySelector('[aria-label="Density"]')!
-    const five = [...density.querySelectorAll<HTMLElement>('button, [role="radio"]')].find(
-      (one) => one.textContent?.trim() === '5',
+  it('shows each Thing to print with its cover photo, and its icon without one', async () => {
+    withBluetooth(true)
+    withThings()
+    vi.spyOn(transport, 'request').mockResolvedValue((await photo()) as never)
+    await labels({ ids, out: 'niimbot' })
+    const rowsNow = () => [
+      ...document.querySelectorAll<HTMLElement>('[aria-label="To print"] [role="listitem"]'),
+    ]
+    await vi.waitFor(
+      () => {
+        expect(rowsNow()).toHaveLength(3)
+        const img = rowsNow()[0]!.querySelector('img')
+        expect(img?.getAttribute('src')).toMatch(/^blob:/)
+        expect(img?.naturalWidth).toBe(40)
+      },
+      { timeout: 3000 },
+    )
+    const rows = rowsNow()
+    expect(transport.request).toHaveBeenCalled()
+    // No photo: the icon, a Thing's or a place's.
+    for (const row of rows.slice(1)) {
+      expect(row.querySelector('img')).toBeNull()
+      expect(row.querySelector('svg')).not.toBeNull()
+    }
+  })
+
+  it('has one Print, the count in it alone, for the Niimbot and for sheets', async () => {
+    withBluetooth(true)
+    withThings()
+    const browserPrint = vi.spyOn(window, 'print').mockImplementation(() => {})
+    await labels({ ids, out: 'niimbot' })
+    await vi.waitFor(() => expect(button('Print 3 labels')?.disabled).toBe(false))
+    const prints = () =>
+      [...document.querySelectorAll<HTMLButtonElement>('#t-labels-panel button')].filter(
+        (one) => one.checkVisibility() && /^Print\b/.test(one.textContent?.trim() ?? ''),
+      )
+    expect(prints()).toHaveLength(1)
+    // The count is said once: in the button.
+    const saying = (text: RegExp) =>
+      [...document.querySelectorAll<HTMLElement>('#t-labels-panel *')].filter(
+        (one) => !one.children.length && one.checkVisibility() && text.test(one.textContent ?? ''),
+      )
+    expect(saying(/\b3 labels\b/)).toHaveLength(1)
+
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
+    expect(printer.state.pages).toHaveLength(3)
+
+    const sheets = [...printCard().querySelectorAll<HTMLElement>('button, [role="radio"]')].find(
+      (one) => one.textContent?.trim() === 'Sheets & PDF',
     )!
-    five.click()
+    sheets.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.out).toBe('sheets'))
     await flushPromises()
-    await vi.waitFor(() => expect(button('Print test label')?.disabled).toBe(false))
+    expect(prints().map((one) => one.textContent?.trim())).toEqual(['Print 3 labels'])
+    expect(saying(/\b3 labels\b/)).toHaveLength(1)
+    button('Print 3 labels')!.click()
+    expect(browserPrint).toHaveBeenCalledOnce()
+  })
+
+  it('connects the printer in the Print on card, says which it is, its battery and labels left, and disconnects', async () => {
+    withBluetooth(true)
+    withThings()
+    await labels({ ids, out: 'niimbot' })
+    const card = printCard()
+    await vi.waitFor(() => expect(buttonsIn(card, 'Connect')).toHaveLength(1))
+    // Connect is in the card alone.
+    expect(buttonsIn(document, 'Connect')).toHaveLength(1)
+    expect(card.textContent).toContain('Print on')
+    expect(card.querySelector('[data-testid="niimbot-printer"]')?.textContent).toContain(
+      'No printer connected',
+    )
+    buttonsIn(card, 'Connect')[0]!.click()
+    await vi.waitFor(() => expect(buttonsIn(card, 'Disconnect')).toHaveLength(1))
+    const status = card.querySelector('[data-testid="niimbot-printer"]')!.textContent
+    expect(status).toContain('D11_H')
+    expect(status).toContain('D11_H-G613000000')
+    expect(status).toContain('Battery 75%')
+    expect(status).toContain('120 of 155 labels left')
+    expect(buttonsIn(document, 'Disconnect')).toHaveLength(1)
+    // The settings are in the same card, once.
+    expect(card.querySelectorAll('[aria-label="Density"]')).toHaveLength(1)
+    expect(document.querySelectorAll('[aria-label="Density"]')).toHaveLength(1)
+    buttonsIn(card, 'Disconnect')[0]!.click()
+    await vi.waitFor(() =>
+      expect(card.querySelector('[data-testid="niimbot-printer"]')?.textContent).toContain(
+        'No printer connected',
+      ),
+    )
+  })
+
+  it('Test label shows the calibration label for the size before it prints it with the density', async () => {
+    withBluetooth(true)
+    await labels({ out: 'niimbot' })
+    const density = await vi.waitFor(() => {
+      const found = document.querySelector('[aria-label="Density"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    ;[...density.querySelectorAll<HTMLElement>('button, [role="radio"]')]
+      .find((one) => one.textContent?.trim() === '5')!
+      .click()
+    await flushPromises()
+    button('Test label…')!.click()
+    // 40 × 12 mm at 300 dpi: 472 × 142 dots.
+    const canvas = await testLabel(472)
+    expect(canvas.height).toBe(142)
+    const dots = dotsOf(canvas)
+    // A frame at the very edge, all round.
+    expect([
+      dots.black(0, 71),
+      dots.black(471, 71),
+      dots.black(236, 0),
+      dots.black(236, 141),
+    ]).toEqual([true, true, true, true])
+    // A square in each corner, the same size and the same distance in from both edges at all four.
+    const corners = cornerSquares(dots)
+    const first = corners[0]!
+    expect(first.x).toBeGreaterThan(2)
+    expect(first.side).toBeGreaterThanOrEqual(8)
+    for (const one of corners) expect(one).toEqual({ x: first.x, y: first.x, side: first.side })
+    // Down the middle, lines 1, 2, 3 and 4 dots wide first.
+    expect(runsAlong(dots, 71).slice(0, 4)).toEqual([1, 2, 3, 4])
+
     button('Print test label')!.click()
     await vi.waitFor(() =>
       expect(toasts.map((one) => one.text)).toContain('Printed the test label.'),
@@ -189,22 +414,32 @@ describe('the Labels page', () => {
     expect(printer.state.tasks).toEqual([{ density: 5, totalPages: 1 }])
     // One 40 mm label: 472 rows of dots.
     expect(printer.state.pages.map((one) => one.rows)).toEqual([472])
-    // Kept on the device for the next print.
-    expect(JSON.parse(localStorage.getItem('thinginator.niimbot.settings')!).density).toBe(5)
   })
 
-  it('Printer, in a browser without Web Bluetooth, says so and still keeps the settings and the test label', async () => {
+  it('draws the test label for the label size chosen', async () => {
+    withBluetooth(true)
+    localStorage.setItem('thinginator.niimbot.settings', JSON.stringify({ sizeId: '12x22' }))
+    await labels({ out: 'niimbot' })
+    await vi.waitFor(() => expect(button('Test label…')).toBeDefined())
+    button('Test label…')!.click()
+    // 22 mm at 300 dpi: 260 dots.
+    const dots = dotsOf(await testLabel(260))
+    const corners = cornerSquares(dots)
+    for (const one of corners) expect(one).toEqual(corners[0])
+    expect(document.body.textContent).toContain('22 × 12 mm')
+  })
+
+  it('in a browser without Web Bluetooth, the Print on card says so for the Niimbot; sheets still print', async () => {
     withBluetooth(false)
-    await labels({ tab: 'printer' })
-    expect(document.querySelector('[data-testid="niimbot-unsupported"]')?.textContent).toContain(
-      'Web Bluetooth',
+    withThings()
+    await labels({ ids, out: 'niimbot' })
+    await vi.waitFor(() =>
+      expect(
+        printCard().querySelector('[data-testid="niimbot-unsupported"]')?.textContent,
+      ).toContain('Web Bluetooth'),
     )
     expect(button('Connect')).toBeUndefined()
-    expect(document.querySelector('[aria-label="Density"]')).not.toBeNull()
-    await vi.waitFor(() =>
-      expect(document.querySelector('canvas[aria-label="The test label"]')).not.toBeNull(),
-    )
-    expect(button('Print test label')?.disabled).toBe(true)
+    expect(button('Print 3 labels')?.disabled).toBe(true)
   })
 
   it('asks before another tab, Labels in the menu, another page or a reload drops a template’s changes not saved', async () => {
@@ -241,10 +476,10 @@ describe('the Labels page', () => {
     await vi.waitFor(() => expect(button('Keep editing')).toBeUndefined())
     expect(router.currentRoute.value.path).toBe('/labels')
     expect(wrapper!.findComponent(CodeEditor).props('modelValue')).toContain('name: Box')
-    tabNamed('Printer')!.click()
+    tabNamed('Print')!.click()
     await vi.waitFor(() => expect(button('Discard')).toBeDefined())
     button('Discard')!.click()
-    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('printer'))
+    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBeUndefined())
   })
 
   it('keeps the labels being printed when the Niimbot print’s Templates… opens the Templates tab', async () => {
@@ -267,31 +502,36 @@ describe('the Labels page', () => {
     expect(router.currentRoute.value.query).toMatchObject({ ids: id, format: 'a4-3x8' })
   })
 
-  it('shows Disconnect whole beside a long printer name on a 412 phone', async () => {
-    withBluetooth(true)
-    await labels({ tab: 'printer' }, 412)
-    button('Connect')!.click()
-    await vi.waitFor(() => expect(button('Disconnect')).toBeDefined())
-    await flushPromises()
-    const disconnect = button('Disconnect')!
-    for (const one of [disconnect, ...disconnect.querySelectorAll<HTMLElement>('*')]) {
-      expect(one.scrollWidth).toBeLessThanOrEqual(one.clientWidth)
+  for (const width of [390, 1280]) {
+    for (const [state, query] of [
+      ['Niimbot, the printer connected', { ids, out: 'niimbot' }],
+      ['nothing to print yet', { out: 'niimbot' }],
+      ['Sheets & PDF', { ids, out: 'sheets' }],
+      ['Templates', { tab: 'templates' }],
+    ] as const) {
+      it(`keeps a ${width} screen's page its width, nothing cut at its side: ${state}`, async () => {
+        withBluetooth(true)
+        withThings()
+        await labels({ ...query }, width)
+        await vi.waitFor(() =>
+          expect(document.querySelector('#t-labels-panel')?.textContent?.length).toBeGreaterThan(
+            40,
+          ),
+        )
+        if (state.startsWith('Niimbot')) {
+          await vi.waitFor(() => expect(button('Connect')).toBeDefined())
+          button('Connect')!.click()
+          await vi.waitFor(() => expect(button('Disconnect')).toBeDefined())
+          await vi.waitFor(() =>
+            expect(document.querySelectorAll('canvas.t-niimbot__label')).toHaveLength(3),
+          )
+        }
+        await flushPromises()
+        // The sheets' preview fits itself to the card once the card is measured.
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+        expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width)
+        expect(pastTheEdge(width)).toEqual([])
+      })
     }
-    expect(disconnect.getBoundingClientRect().right).toBeLessThanOrEqual(412)
-  })
-
-  for (const tab of ['print', 'printer', 'templates']) {
-    it(`keeps a 390 phone's ${tab} tab its width`, async () => {
-      withBluetooth(true)
-      await labels({ tab }, 390)
-      await vi.waitFor(() =>
-        expect(document.querySelector('#t-labels-panel')?.textContent?.length).toBeGreaterThan(40),
-      )
-      await flushPromises()
-      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
-      for (const one of document.querySelectorAll<HTMLElement>('#t-labels-panel button')) {
-        expect(one.getBoundingClientRect().right).toBeLessThanOrEqual(390)
-      }
-    })
   }
 })

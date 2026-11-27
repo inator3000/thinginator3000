@@ -65,6 +65,10 @@ const props = defineProps<{
   urlOf: (item: LabelThing) => string
   /** The dialog holding it shows Print in its own footer (the exposed `print`, `canPrint`, `printLabel`). */
   hideActions?: boolean
+  /** The page shows the printer (its connection, Test label) itself. */
+  hidePrinter?: boolean
+  /** The preview's labels side by side, smaller, rather than one under another. */
+  previewGrid?: boolean
 }>()
 /** Printing: the dialog holding it stays open meanwhile. */
 const busy = defineModel<boolean>('busy', { default: false })
@@ -319,11 +323,15 @@ defineExpose({ print, canPrint, printLabel })
 <template>
   <div class="t-niimbot">
     <FormStack>
-      <InlineNotice v-if="!supported" tone="warning" title="Needs Chrome or Edge with Bluetooth">
+      <InlineNotice
+        v-if="!supported && !hidePrinter"
+        tone="warning"
+        title="Needs Chrome or Edge with Bluetooth"
+      >
         Printing to a Niimbot works in Chrome or Edge on a computer or an Android phone, over https.
         Not on an iPhone or iPad, nor in Firefox or Safari: print the PDF instead.
       </InlineNotice>
-      <div v-else class="t-niimbot__printer" data-testid="niimbot-printer">
+      <div v-else-if="!hidePrinter" class="t-niimbot__printer" data-testid="niimbot-printer">
         <span
           class="t-niimbot__dot"
           :class="{ 't-niimbot__dot--on': connected }"
@@ -383,8 +391,15 @@ defineExpose({ print, canPrint, printLabel })
         </div>
       </Field>
 
-      <section class="t-niimbot__preview" aria-label="Preview">
-        <InlineNotice v-if="renderFailure" tone="error">{{ renderFailure }}</InlineNotice>
+      <section
+        class="t-niimbot__preview"
+        :class="{ 't-niimbot__preview--grid': previewGrid }"
+        aria-label="Preview"
+      >
+        <p v-if="!items.length" class="t-niimbot__more">
+          The labels show here as they print, once there are some to print.
+        </p>
+        <InlineNotice v-else-if="renderFailure" tone="error">{{ renderFailure }}</InlineNotice>
         <template v-else>
           <canvas
             v-for="one in previews"
@@ -501,6 +516,13 @@ defineExpose({ print, canPrint, printLabel })
     0 0 0 1px rgb(0 0 0 / 0.1),
     0 1px 4px rgb(0 0 0 / 0.12);
   image-rendering: pixelated;
+}
+.t-niimbot__preview--grid {
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  align-items: start;
+}
+.t-niimbot__preview--grid .t-niimbot__more {
+  grid-column: 1 / -1;
 }
 .t-niimbot__more {
   margin: 0;

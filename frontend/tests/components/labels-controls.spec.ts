@@ -62,7 +62,10 @@ it('keeps the labels when the stock or the path changes', async () => {
   await flushPromises()
   expect(router.currentRoute.value.query.format).toBe(other.value)
 
-  document.querySelector<HTMLElement>('[aria-label="Where it lives"]')!.click()
+  const pathLabel = [...document.querySelectorAll('label')].find(
+    (one) => one.textContent?.trim() === 'Where it lives',
+  )!
+  document.getElementById(pathLabel.htmlFor)!.click()
   await flushPromises()
   expect(router.currentRoute.value.query.path).toBe('0')
 

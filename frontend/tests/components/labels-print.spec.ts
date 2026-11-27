@@ -71,7 +71,9 @@ async function labels(query: Record<string, string>) {
   await flushPromises()
 }
 const listed = () =>
-  [...document.querySelectorAll('[aria-label="To print"] li strong')].map((one) => one.textContent)
+  [...document.querySelectorAll('[aria-label="To print"] [role="listitem"] strong')].map(
+    (one) => one.textContent,
+  )
 const buttonNamed = (label: string) =>
   document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)
 async function search(text: string) {

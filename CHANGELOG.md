@@ -889,23 +889,30 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   (`y: 0.4`, not `'y': 0.4`); it is YAML 1.2, read back the same here, while
   a YAML 1.1 reader (PyYAML) takes those words for booleans (UI kit 2.30.2).
 - **Labels page.** Labels has its own place in the menu (`/labels`), in
-  three tabs: Print (what to print, with a search to add Things and places,
+  two tabs: Print, a print workspace (on the left what to print, each with
+  its cover photo, with a search to add Things and places,
   a place with everything in it, and Remove; opened with the Things page's
   selection, a whole search less those let go, `?q=` for a saved search,
   or a place's Labels; then the Niimbot, as one batch with its progress and
   Cancel, saying which labels did not print when it stops part way and
   printing just those again; while it prints, another tab, another page or
   a reload asks "Stop printing?" first; or Sheets & PDF as before; a search
-  or a place added holds at most 500 labels and says when there are more),
-  Printer (Connect and Disconnect, the printer's battery, the labels left on
-  its roll and whether its cover is open, this device's labels, density and copies, and a test
-  label) and Templates (the templates and their editor, moved here from their
+  or a place added holds at most 500 labels and says when there are more;
+  beside it one Print on card with everything about where they go: for the
+  Niimbot its printer, Connect and Disconnect, which printer it is, its
+  battery, the labels left on its roll and whether its cover is open, this
+  device's labels, density and copies, the template, the preview and the
+  one Print with the count; Test label… shows and prints a calibration
+  label for the size: a frame, corner squares at an equal inset, a
+  millimetre ruler, lines 1–4 dots wide, a checker and text sizes, see
+  `docs/niimbot.md`; an old link to `?tab=printer` opens Print) and
+  Templates (the templates and their editor, moved here from their
   dialog; Settings → Workspace → Labels and the print dialog's Templates…
   open it, keeping the labels being printed; a template saved there is no
   longer picked for that print by itself: choose it in Template). Leaving a
   template with changes not saved (Back, another tab, the menu, another
-  page, a reload) asks first. A browser without Web Bluetooth says so on
-  Printer; templates and PDF labels work there as everywhere.
+  page, a reload) asks first. A browser without Web Bluetooth says so in
+  the Print on card; templates and PDF labels work there as everywhere.
 - **Search everything with /.** `/` (outside a field) or Ctrl K / ⌘K opens
   one search over Things, places, lists, classes and the menu's pages, on
   every page, the Things page included; "Search /" sits in the sidebar and a
