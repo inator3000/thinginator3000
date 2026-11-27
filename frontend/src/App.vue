@@ -50,8 +50,13 @@ const bottomNav = [
   menuItem('Settings', '/settings', navIcons.settings),
   menuItem('Sign out', '__logout', navIcons.logout),
 ]
-// "/" or Ctrl K on any page, the magnifier in the phone bar.
-const search = searchSources([...nav, bottomNav[0]!])
+// "/" or Ctrl K on any page, the magnifier in the phone bar: the sidebar's
+// pages, Preferences (a section of Settings, not of the sidebar) and Settings.
+const search = searchSources([
+  ...nav,
+  menuItem('Preferences', '/settings/preferences', navIcons.preferences),
+  bottomNav[0]!,
+])
 // The account block at the sidebar's foot: the user, and the workspaces to switch between.
 const account = computed(() =>
   auth.user ? { name: auth.user.username, avatar: auth.user.avatar } : undefined,
