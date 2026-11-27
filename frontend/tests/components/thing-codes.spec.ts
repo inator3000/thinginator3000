@@ -188,27 +188,27 @@ describe('the QR code dialog', () => {
     expect(document.body.textContent).toContain(url)
   })
 
-  it('names the workspace by default only for an account in more than one', async () => {
+  it('names no workspace by default, also for an account in more than one', async () => {
     await open([HOME])
     expect(includeWorkspace().getAttribute('aria-checked')).toBe('false')
     expect(read()).toMatchObject({ assetId: 42, workspace: null })
     expect(document.body.textContent).toContain('current workspace')
 
     await open([HOME, GARAGE])
-    expect(includeWorkspace().getAttribute('aria-checked')).toBe('true')
-    expect(read()).toMatchObject({ assetId: 42, workspace: WS })
+    expect(includeWorkspace().getAttribute('aria-checked')).toBe('false')
+    expect(read()).toMatchObject({ assetId: 42, workspace: null })
   })
 
   it('remembers Include workspace for each workspace', async () => {
     await open([HOME, GARAGE])
     includeWorkspace().click()
     await flushPromises()
-    expect(read()).toMatchObject({ assetId: 42, workspace: null })
+    expect(read()).toMatchObject({ assetId: 42, workspace: WS })
 
     await open([HOME, GARAGE])
-    expect(read()).toMatchObject({ workspace: null })
+    expect(read()).toMatchObject({ workspace: WS })
     await open([HOME, GARAGE], GARAGE.id)
-    expect(read()).toMatchObject({ workspace: GARAGE.id })
+    expect(read()).toMatchObject({ workspace: null })
   })
 
   it('downloads the code as an SVG that reads as the link, and as a PNG', async () => {

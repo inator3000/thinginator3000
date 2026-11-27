@@ -375,6 +375,11 @@ describe('the Labels page', () => {
       expect(document.querySelectorAll('[aria-label="Density"]')).toHaveLength(1),
     )
     expect(document.querySelectorAll('select[aria-label="Labels"]')).toHaveLength(1)
+    // Include workspace too, off by default: the smaller code.
+    const include = [...document.querySelectorAll('label')].find(
+      (one) => one.textContent?.trim() === 'Include workspace',
+    )!
+    expect(document.getElementById(include.htmlFor)!.getAttribute('aria-checked')).toBe('false')
     button('Done')!.click()
     buttonsIn(card, 'Disconnect')[0]!.click()
     await vi.waitFor(() =>

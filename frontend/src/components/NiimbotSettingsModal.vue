@@ -11,13 +11,18 @@ import {
   Select,
 } from '@inator/ui-kit/v2'
 import { NIIMBOT_LABEL_SIZES } from '../lib/niimbot/label'
+import { useCodeWorkspace } from '../lib/codeWorkspace'
 import { CUSTOM_SIZE, useNiimbotSettings } from '../lib/niimbot/settings'
+import IncludeWorkspaceField from './IncludeWorkspaceField.vue'
 
 // What rarely changes about the printer, out of the way of printing: the
-// labels in it (a size, or a custom one) and the density it prints at. Kept
+// labels in it (a size, or a custom one), the density it prints at, and
+// Include workspace for the codes on them. Kept
 // on this device as the print card's other settings are; changes apply at once.
 const show = defineModel<boolean>('show', { required: true })
 const { settings } = useNiimbotSettings()
+// The same switch as on Sheets & PDF: off, a smaller code with coarser squares.
+const { include } = useCodeWorkspace()
 
 const sizeOptions = [
   ...NIIMBOT_LABEL_SIZES.map((one) => ({ value: one.id, label: one.name })),
@@ -63,6 +68,7 @@ const along = number('customAlong')
           fit="equal"
         />
       </Field>
+      <IncludeWorkspaceField v-model="include" />
     </FormStack>
     <template #footer>
       <ModalFooter>

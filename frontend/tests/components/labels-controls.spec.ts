@@ -78,7 +78,7 @@ it('keeps the labels when the stock or the template changes', async () => {
   expect(document.body.textContent).toContain('3 labels')
 })
 
-it("prints the workspace in the labels' codes only while Include workspace is on", async () => {
+it("prints the workspace in the labels' codes only while Include workspace is on (off by default)", async () => {
   localStorage.clear()
   const home = '019f0000-0000-7000-8000-0000000000a1'
   workspaceStore.sync({
@@ -115,8 +115,8 @@ it("prints the workspace in the labels' codes only while Include workspace is on
       readScannedCode(decodeSvgQr(svg.outerHTML)!),
     )
   expect(codes()).toEqual([
-    expect.objectContaining({ assetId: 42, workspace: home }),
-    expect.objectContaining({ assetId: 42, workspace: home }),
+    expect.objectContaining({ assetId: 42, workspace: null }),
+    expect.objectContaining({ assetId: 42, workspace: null }),
   ])
 
   const label = [...document.querySelectorAll('label')].find(
@@ -125,8 +125,8 @@ it("prints the workspace in the labels' codes only while Include workspace is on
   document.getElementById(label.htmlFor)!.click()
   await flushPromises()
   expect(codes()).toEqual([
-    expect.objectContaining({ assetId: 42, workspace: null }),
-    expect.objectContaining({ assetId: 42, workspace: null }),
+    expect.objectContaining({ assetId: 42, workspace: home }),
+    expect.objectContaining({ assetId: 42, workspace: home }),
   ])
   expect(api.getThing).toHaveBeenCalledTimes(1)
 })
