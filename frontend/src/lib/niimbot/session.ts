@@ -32,6 +32,12 @@ const state = reactive({
   deviceName: '',
   model: '',
   battery: null as number | null,
+  /** What the printer says of its roll and cover, where its model says it (null: not said). */
+  paperInserted: null as boolean | null,
+  lidClosed: null as boolean | null,
+  /** The labels left on the roll and its whole count, from the roll's RFID tag. */
+  labelsLeft: null as number | null,
+  labelsTotal: null as number | null,
   printer: D11_H_PRINTER as NiimbotPrinter,
   printing: false,
 })
@@ -50,7 +56,31 @@ function forget() {
   state.deviceName = ''
   state.model = ''
   state.battery = null
+  state.paperInserted = null
+  state.lidClosed = null
+  state.labelsLeft = null
+  state.labelsTotal = null
   state.printing = false
+}
+
+type Heartbeat = { batteryPercents?: number; paperInserted?: boolean; lidClosed?: boolean }
+function heard(data: Heartbeat | undefined) {
+  if (!data) return
+  state.battery = battery(data.batteryPercents) ?? state.battery
+  if (typeof data.paperInserted === 'boolean') state.paperInserted = data.paperInserted
+  if (typeof data.lidClosed === 'boolean') state.lidClosed = data.lidClosed
+}
+type Rfid = { labelRfidInfo?: { tagPresent?: boolean; allPaper?: number; usedPaper?: number } }
+function rollRead(info: Rfid | undefined) {
+  const tag = info?.labelRfidInfo
+  const total = tag?.allPaper
+  if (!tag?.tagPresent || typeof total !== 'number' || total <= 0) {
+    state.labelsLeft = null
+    state.labelsTotal = null
+    return
+  }
+  state.labelsTotal = total
+  state.labelsLeft = Math.max(0, total - Math.max(0, tag.usedPaper ?? 0))
 }
 
 function battery(value: number | undefined) {
@@ -76,7 +106,10 @@ export async function connectNiimbot(): Promise<void> {
       if (client === next) forget()
     })
     next.on('heartbeat', (event) => {
-      if (client === next) state.battery = battery(event.data.batteryPercents) ?? state.battery
+      if (client === next) heard(event.data)
+    })
+    next.on('rfidinfofetched', (event) => {
+      if (client === next) rollRead(event.info)
     })
     const info = await next.connect()
     client = next
@@ -84,6 +117,8 @@ export async function connectNiimbot(): Promise<void> {
     state.model = meta?.model ?? ''
     state.deviceName = info.deviceName || meta?.model || 'Niimbot'
     state.battery = battery(next.getPrinterInfo().batteryPercents)
+    heard(next.getHeartbeatData?.())
+    rollRead(next.getRfidInfo?.())
     state.printer = meta
       ? {
           dpi: meta.dpi,
@@ -121,8 +156,26 @@ export interface PrintRequest {
 }
 
 /**
+ * A print that failed part way: `printed` of its labels (each with all its
+ * copies) came out first, the rest did not; `cause` is what the printer or
+ * the connection said.
+ */
+export class NiimbotPrintError extends Error {
+  override readonly cause: unknown
+  readonly printed: number
+  constructor(cause: unknown, printed: number) {
+    super(cause instanceof Error ? cause.message : String(cause))
+    this.name = 'NiimbotPrintError'
+    this.cause = cause
+    this.printed = printed
+  }
+}
+
+/**
  * Prints the labels, `copies` of each, in one print task. Resolves `done`, or
- * `cancelled` once `signal` aborts (the labels already sent may still come out).
+ * `cancelled` once `signal` aborts (the labels already sent may still come
+ * out). A failure part way rejects with a {@link NiimbotPrintError} saying how
+ * many of the labels printed before it.
  */
 export async function printOnNiimbot(
   request: PrintRequest,
@@ -147,8 +200,15 @@ export async function printOnNiimbot(
     statusPollIntervalMs: 250,
     statusTimeoutMs: 10_000,
   })
-  const progress = (event: { page: number; pagesTotal: number }) =>
+  // The pages the printer says it printed (its status, polled once every
+  // label is sent): a label printed once its last copy is out. Nothing is
+  // said while the labels are being sent, so a failure then printed none.
+  let pagesOut = 0
+  const printed = () => Math.floor(pagesOut / copies)
+  const progress = (event: { page: number; pagesTotal: number }) => {
+    pagesOut = Math.max(pagesOut, Math.min(event.page, total))
     onProgress?.({ phase: 'printing', done: Math.min(event.page, total), total })
+  }
   const aborted = new Promise<'cancelled'>((resolve) => {
     if (signal?.aborted) resolve('cancelled')
     signal?.addEventListener('abort', () => resolve('cancelled'), { once: true })
@@ -165,13 +225,15 @@ export async function printOnNiimbot(
       await task.printPage(image, copies)
       await task.waitForPageFinished()
     }
-    onProgress?.({ phase: 'printing', done: 0, total })
+    onProgress?.({ phase: 'printing', done: pagesOut, total })
     const finished = await Promise.race([
       task.waitForFinished().then(() => 'done' as const),
       aborted,
     ])
     if (finished === 'done') onProgress?.({ phase: 'printing', done: total, total })
     return finished
+  } catch (error) {
+    throw new NiimbotPrintError(error, Math.min(request.labels.length, printed()))
   } finally {
     printer.off('printprogress', progress)
     await task.printEnd().catch(() => undefined)
@@ -220,6 +282,7 @@ const PRINTER_ERRORS: Record<number, string> = {
  * (the picker closed without a printer chosen).
  */
 export function niimbotErrorMessage(error: unknown): string | null {
+  if (error instanceof NiimbotPrintError) return niimbotErrorMessage(error.cause)
   const name = error instanceof Error ? error.name : ''
   const message = error instanceof Error ? error.message : String(error)
   const reason = (error as { reasonId?: unknown } | null)?.reasonId

@@ -3,6 +3,7 @@ import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   AppScaffold,
+  icons,
   InlineNotice,
   menuItem,
   navIcons,
@@ -40,6 +41,8 @@ const nav = [
   menuItem('Lists', '/lists', navIcons.lists, tab),
   // Its badge: how many entries are overdue.
   menuItem('Maintenance', '/maintenance', navIcons.tasks, { badge: maintenanceBadge, ...tab }),
+  // Printing labels: the Niimbot printer, the templates, a batch to print.
+  menuItem('Labels', '/labels', icons.tag),
   menuItem('Classes', '/classes', navIcons.categories),
   // How dates and times are written; the account and the workspace are in Settings.
   menuItem('Preferences', '/preferences', navIcons.preferences),

@@ -1,22 +1,23 @@
-// The label templates' dialog in Chromium with the kit's styles, over a fake
+// The label templates (the Labels page's Templates) in Chromium with the kit's styles, over a fake
 // API: the built-in templates and the workspace's own listed; New template's
 // text drawn beside it as it prints (the print's own renderer, its dots one
 // canvas pixel each) with the line under it saying it fits, or the line of
 // the first problem as it is typed, or of the server's refusal on Save; a
 // template saved joins the list; Duplicate of a built-in one is its YAML for
-// the size in use; each size's default is chosen here; a viewer changes
+// the size in use, its y plain; each size's default is chosen here; a
+// template's changes are not lost to Back without asking; a viewer changes
 // nothing.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { ApiError } from '@inator/ui-kit/api'
 import { CodeEditor } from '@inator/ui-kit/code-editor'
-import { clearToasts, Select } from '@inator/ui-kit/v2'
+import { clearToasts, ConfirmHost, Select } from '@inator/ui-kit/v2'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h } from 'vue'
 
 const api = vi.hoisted(() => ({
   labelTemplates: vi.fn(),
@@ -31,7 +32,7 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import { workspaceStore } from '../../src/api/client'
-import LabelTemplatesDialog from '../../src/components/LabelTemplatesDialog.vue'
+import LabelTemplatesPanel from '../../src/components/LabelTemplatesPanel.vue'
 import { fieldProblem } from '../../src/lib/niimbot/templates'
 
 const SHELF = {
@@ -58,16 +59,10 @@ async function openDialog({ canEdit = true, width = 1440 } = {}) {
     default_workspace_id: String(workspace),
   } as never)
   api.labelTemplates.mockResolvedValue({ items: [SHELF], defaults: {} })
-  const Host = defineComponent(() => {
-    const show = ref(true)
-    return () =>
-      h(LabelTemplatesDialog, {
-        show: show.value,
-        'onUpdate:show': (value: boolean) => (show.value = value),
-        canEdit,
-        size: { across: 12, along: 40 },
-      })
-  })
+  const Host = defineComponent(() => () => [
+    h(LabelTemplatesPanel, { canEdit, size: { across: 12, along: 40 } }),
+    h(ConfirmHost),
+  ])
   wrapper = mount(Host, { global: { plugins: [createPinia()] }, attachTo: document.body })
   await vi.waitFor(() => expect(text('.t-templates')).toContain('Shelf label'))
 }
@@ -223,6 +218,26 @@ describe('the label templates', () => {
     expect(yaml).toContain('name: Big code copy')
     expect(yaml).toContain('size: 12x40')
     expect(yaml).toContain("text: '{code}'")
+    // y is a key like x, not YAML 1.1's "yes", and is written as plainly.
+    expect(yaml).toMatch(/^ {4}y: [\d.]+$/m)
+    expect(yaml).not.toContain("'y'")
+  })
+
+  it('asks before Back leaves a template with changes not saved', async () => {
+    await openDialog()
+    button('New template')!.click()
+    await vi.waitFor(() => expect(status()).toBe('fits · 12 × 40 mm'))
+    await type('name: Box\nsize: 12x40\nitems:\n  - qrcode: {x: 0, y: 0, size: 12}\n')
+    button('Back')!.click()
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Discard the changes?'))
+    button('Cancel')!.click()
+    // The question gone (its leave too): the text is still there.
+    await vi.waitFor(() => expect(button('Discard')).toBeUndefined())
+    expect(await editorText()).toContain('name: Box')
+    button('Back')!.click()
+    await vi.waitFor(() => expect(button('Discard')).toBeDefined())
+    button('Discard')!.click()
+    await vi.waitFor(() => expect(text('.t-templates')).toContain('Shelf label'))
   })
 
   it('sets a size’s default', async () => {
@@ -249,7 +264,7 @@ describe('the label templates', () => {
     expect(button('Save')).toBeUndefined()
   })
 
-  it('keeps a 390 phone’s dialog its width, the label under the text', async () => {
+  it('keeps a 390 phone’s templates their width, the label under the text', async () => {
     await openDialog({ width: 390 })
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
     button('New template')!.click()

@@ -875,6 +875,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   dashboard page's YAML writes `y`, `n`, `yes`, `no`, `on`, `off` plain
   (`y: 0.4`, not `'y': 0.4`); it is YAML 1.2, read back the same here, while
   a YAML 1.1 reader (PyYAML) takes those words for booleans (UI kit 2.30.2).
+- **Labels page.** Labels has its own place in the menu (`/labels`), in
+  three tabs: Print (the labels picked, as before), Printer (Connect and
+  Disconnect, the printer's battery, the labels left on its roll and whether
+  its cover is open, this device's labels, density and copies, and a test
+  label) and Templates (the templates and their editor, moved here from their
+  dialog; Settings → Workspace → Labels and the print dialog's Templates…
+  open it). A browser without Web Bluetooth says so on Printer; templates
+  and PDF labels work there as everywhere.
 - **Search everything with /.** `/` (outside a field) or Ctrl K / ⌘K opens
   one search over Things, places, lists, classes and the menu's pages, on
   every page, the Things page included; "Search /" sits in the sidebar and a

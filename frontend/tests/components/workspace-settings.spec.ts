@@ -174,6 +174,7 @@ function router() {
     routes: [
       { path: '/', component: { template: '<p>home</p>' } },
       { path: '/settings/:rest(.*)*', component: { template: '<p>settings</p>' } },
+      { path: '/labels', component: { template: '<p>labels</p>' } },
     ],
   })
   return memory
@@ -714,6 +715,16 @@ describe('a workspace’s General page', () => {
     // A viewer exports and imports nothing.
     expect(document.body.textContent).not.toContain('Export')
     expect(row('In this workspace').textContent).not.toContain('Import')
+  })
+
+  it('opens the label templates on the Labels page’s Templates, where they are written', async () => {
+    useAuthStore().setActiveWorkspace(office.id)
+    const memory = await open(detail())
+    expect(button('Open in Labels').disabled).toBe(false)
+    button('Open in Labels').click()
+    await flushPromises()
+    expect(memory.currentRoute.value.path).toBe('/labels')
+    expect(memory.currentRoute.value.query.tab).toBe('templates')
   })
 
   it('frames its settings under their own headings: the workspace’s, Warranties, Search, New things, Labels, Contents, then the danger zone', async () => {

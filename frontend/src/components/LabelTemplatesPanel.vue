@@ -8,8 +8,6 @@ import {
   Icon,
   InlineNotice,
   Loading,
-  Modal,
-  ModalFooter,
   Row,
   RowTile,
   Select,
@@ -49,13 +47,14 @@ import { useNiimbotSettings } from '../lib/niimbot/settings'
 import { thingCodeUrl } from '../lib/thingCodes'
 import LabelTemplatePreview from './LabelTemplatePreview.vue'
 
-// Label templates: the built-in ones (read-only, Duplicate makes one of the
-// workspace's from one, drawn for the label size in use) and the
-// workspace's own, which owners and editors write as YAML, with the label
-// drawn beside it as it prints (the print's own renderer) and a line saying
-// whether it fits or where it does not. Each label size's default (what
-// the print dialog starts with) is chosen here too. Viewers see it all and
-// print with it, and change nothing.
+// Label templates, the Labels page's Templates: the built-in ones (read-only,
+// Duplicate makes one of the workspace's from one, drawn for the label size
+// in use) and the workspace's own, which owners and editors write as YAML,
+// with the label drawn beside it as it prints (the print's own renderer) and
+// a line saying whether it fits or where it does not. Each label size's
+// default (what a print starts with) is chosen here too. Viewers see it all
+// and print with it, and change nothing. Leaving a template with changes not
+// saved (Back, another tab, another page) asks first: `confirmLeave`.
 const props = withDefaults(
   defineProps<{
     canEdit: boolean
@@ -67,7 +66,6 @@ const props = withDefaults(
   }>(),
   { size: null, printer: () => D11_H, sample: null },
 )
-const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{ saved: [template: LabelTemplate] }>()
 const toast = useToast()
 const confirmAction = useConfirmAction()
@@ -126,7 +124,7 @@ const saving = ref(false)
 const failure = ref('')
 const refused = ref<{ line: number | null; problem: string; more: number } | null>(null)
 
-watch(show, (shown) => void (shown && open()), { immediate: true })
+void open()
 
 async function open() {
   view.value = 'list'
@@ -245,10 +243,25 @@ function create() {
   edit(null, STARTER, 'New template')
 }
 
-function back() {
+async function back() {
+  if (!(await confirmLeave())) return
   view.value = 'list'
   failure.value = ''
 }
+
+/** Whether to leave the template being edited: yes when nothing would be lost, else as answered. */
+async function confirmLeave(): Promise<boolean> {
+  if (!dirty.value) return true
+  const yes = await confirmAction({
+    title: 'Discard the changes?',
+    content: `The changes to “${editing.value.title}” are not saved.`,
+    confirmLabel: 'Discard',
+    tone: 'danger',
+  })
+  if (yes) startText.value = text.value
+  return yes
+}
+defineExpose({ confirmLeave })
 
 async function save() {
   const now = read.value
@@ -349,14 +362,31 @@ const subtitle = computed(() => {
 </script>
 
 <template>
-  <Modal
-    v-model:show="show"
-    :title="title"
-    :subtitle="subtitle"
-    size="wide"
-    :busy="saving"
-    :dirty="dirty"
-  >
+  <section class="t-templates-panel" aria-labelledby="t-templates-title">
+    <header class="t-templates-panel__head">
+      <div class="t-templates-panel__title">
+        <h2 id="t-templates-title">{{ title }}</h2>
+        <p>{{ subtitle }}</p>
+      </div>
+      <div v-if="view === 'list'" class="t-templates-panel__actions">
+        <Button v-if="canEdit && !loading" variant="primary" @click="create">New template</Button>
+      </div>
+      <div v-else class="t-templates-panel__actions">
+        <Button :disabled="saving" @click="back">
+          <template #icon><Icon name="back" /></template>
+          Back
+        </Button>
+        <Button
+          v-if="canEdit && !editing.readonly"
+          variant="primary"
+          :disabled="!canSave"
+          :loading="saving"
+          @click="save"
+        >
+          Save
+        </Button>
+      </div>
+    </header>
     <Loading v-if="loading" label="Loading…" />
     <div v-else-if="view === 'list'" class="t-templates">
       <InlineNotice v-if="templates.status === 'failed'" tone="warning">
@@ -471,28 +501,42 @@ const subtitle = computed(() => {
         <InlineNotice v-if="failure" tone="error" role="alert" :message="failure" />
       </div>
     </div>
-    <template #footer="{ requestClose }">
-      <ModalFooter v-if="view === 'list'">
-        <Button @click="requestClose">Close</Button>
-        <Button v-if="canEdit" variant="primary" @click="create">New template</Button>
-      </ModalFooter>
-      <ModalFooter v-else>
-        <Button :disabled="saving" @click="back">Back</Button>
-        <Button
-          v-if="canEdit && !editing.readonly"
-          variant="primary"
-          :disabled="!canSave"
-          :loading="saving"
-          @click="save"
-        >
-          Save
-        </Button>
-      </ModalFooter>
-    </template>
-  </Modal>
+  </section>
 </template>
 
 <style scoped>
+.t-templates-panel {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.t-templates-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+.t-templates-panel__title {
+  min-width: 0;
+}
+.t-templates-panel__title h2 {
+  margin: 0;
+  color: var(--color-text-strong);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.t-templates-panel__title p {
+  margin: 2px 0 0;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+.t-templates-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
 .t-templates,
 .t-template-edit {
   display: grid;

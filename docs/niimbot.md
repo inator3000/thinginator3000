@@ -5,9 +5,14 @@ the browser, over Bluetooth. Nothing goes through the server or Home
 Assistant: the page draws each label and sends it to the printer itself
 (with [niimbluelib](https://github.com/MultiMote/niimbluelib), MIT).
 
-Where: the label page (a Thing's ⋮ → QR / label → Print label, a place's ⋮ →
-Labels for everything inside, or the Things selection bar's Print labels) has
-**Print on Niimbot** next to Print; the QR / label dialog has **Niimbot**.
+Where: **Labels** in the menu (`/labels`) has three tabs. **Print** is the
+label page (a Thing's ⋮ → QR / label → Print label, a place's ⋮ → Labels
+for everything inside, or the Things selection bar's Print labels open it
+with their Things), with **Print on Niimbot** next to Print; **Printer**
+connects the printer, shows its battery, the labels left on its roll and
+whether its cover is open, keeps this device's print settings and prints a
+test label; **Templates** is below. The QR / label dialog has **Niimbot**
+for a quick print with the same printer and templates.
 
 ## Requirements
 
@@ -53,8 +58,8 @@ long label, on top of a squarish one; text shrinks, then is cut with "…"):
 - **Big code**: the label number alone, as large as it fits.
 - **Name only**: the name, for boxes and drawers.
 
-**Templates…** (in the print dialog, or Settings → Workspace → Labels) lists
-them with the workspace's own. Owners and editors write their own in YAML,
+**Labels → Templates** (the print dialog's **Templates…** and Settings →
+Workspace → Labels open it) lists them with the workspace's own. Owners and editors write their own in YAML,
 with the label drawn beside it as it prints and a line saying whether it
 fits or which line does not; **Duplicate** turns any template into one to
 edit. A workspace template is drawn for one label size and is offered for

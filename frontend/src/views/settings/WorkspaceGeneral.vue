@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Button,
@@ -49,12 +49,10 @@ const toast = useToast()
 const phone = useMediaQuery('(max-width: 767px)')
 const wideLayout = computed(() => (phone.value ? 'stacked' : 'inline'))
 
-// Label templates (Print on Niimbot's): the open workspace's, in their dialog,
-// loaded when it first opens.
-const LabelTemplatesDialog = defineAsyncComponent(
-  () => import('../../components/LabelTemplatesDialog.vue'),
-)
-const editingTemplates = ref(false)
+// Label templates (Print on Niimbot's): the open workspace's, on the Labels page's Templates.
+function openTemplates() {
+  void router.push({ path: '/labels', query: { tab: 'templates' } })
+}
 const isOpenWorkspace = computed(() => String(workspaceStore.activeWorkspaceId ?? '') === props.id)
 
 const detail = ref<WorkspaceDetail | null>(null)
@@ -560,12 +558,8 @@ function openDelete() {
                 : 'Open this workspace to see its label templates.'
             "
           >
-            <Button
-              size="small"
-              variant="soft"
-              :disabled="!isOpenWorkspace"
-              @click="editingTemplates = true"
-              >Templates…</Button
+            <Button size="small" variant="soft" :disabled="!isOpenWorkspace" @click="openTemplates"
+              >Open in Labels</Button
             >
           </SettingsRow>
         </SettingsGroup>
@@ -600,11 +594,6 @@ function openDelete() {
     </SettingsGeneralPage>
 
     <ImportModal v-if="owner" v-model:show="importing" @imported="load" />
-    <LabelTemplatesDialog
-      v-if="editingTemplates"
-      v-model:show="editingTemplates"
-      :can-edit="canSearchEdit"
-    />
     <ExportModal v-if="canExport" v-model:show="exporting" :workspace="id" />
     <DeleteWorkspaceModal
       v-if="!detail.delete_blocked"

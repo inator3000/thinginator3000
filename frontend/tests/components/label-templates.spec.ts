@@ -10,6 +10,7 @@ import {
   checkTemplate,
   fieldProblem,
   fillFields,
+  inWrittenOrder,
   namedFields,
   templateDefinition,
 } from '../../src/lib/niimbot/templates'
@@ -216,6 +217,21 @@ describe('the template a print starts with', () => {
     expect(startingTemplate(size, { '12x40': 'own-30' }, { '12x40': 'gone' }, own)).toBe(
       'builtin:qr-code',
     )
+  })
+
+  it('writes y as plainly as x, and reads, writes and reads a template back the same', () => {
+    const text =
+      'name: Shelf\nsize: 12x40\nitems:\n  - qrcode: {x: 0, y: 0, size: 12}\n  - text: "{name}"\n    x: 13\n    y: 0.4\n'
+    const first = readTemplateText(text, codec)
+    expect(first.state).toBe('ok')
+    if (first.state !== 'ok') return
+    expect(first.spec.items[1]).toMatchObject({ kind: 'text', x: 13, y: 0.4 })
+    const written = stringifyData(inWrittenOrder(first.definition), 'yaml')
+    expect(written).toMatch(/^ {4}x: 13\n {4}y: 0\.4$/m)
+    expect(written).not.toContain("'y'")
+    const again = readTemplateText(written, codec)
+    expect(again.state === 'ok' && again.definition).toEqual(first.definition)
+    expect(stringifyData(inWrittenOrder(first.definition), 'yaml')).toBe(written)
   })
 
   it('duplicates a built-in one as YAML that reads back as the same template', () => {

@@ -30,6 +30,14 @@ const fake = vi.hoisted(() => {
     connectError: null as Error | null,
     initError: null as Error | null,
     finishError: null as Error | null,
+    /** waitForFinished fails after the printer said this many pages were out. */
+    finishErrorAfter: 0,
+    /** printPage fails on this page (1-based); 0 never. */
+    pageErrorOn: 0,
+    pageError: null as Error | null,
+    /** The roll's RFID tag and the heartbeat, as the printer reports them on connecting. */
+    rfid: undefined as unknown,
+    heartbeat: undefined as unknown,
     /** waitForFinished never settles: a print that goes on until cancelled. */
     hang: false,
     /** waitForFinished fails once the task is ended: its status poll timing out. */
@@ -50,6 +58,11 @@ const fake = vi.hoisted(() => {
     }
     async printPage(image: Sent['image'], quantity: number) {
       state.sent.push({ kind: 'page', image, quantity })
+      if (
+        state.pageErrorOn &&
+        state.sent.filter((one) => one.kind === 'page').length === state.pageErrorOn
+      )
+        throw state.pageError
       state.afterPage?.()
     }
     async waitForPageFinished() {}
@@ -61,6 +74,11 @@ const fake = vi.hoisted(() => {
       }
       if (state.hang) return new Promise<void>(() => {})
       const total = this.options.totalPages as number
+      if (state.finishError && state.finishErrorAfter) {
+        for (let page = 1; page <= state.finishErrorAfter; page++)
+          this.client.emit('printprogress', { page, pagesTotal: total })
+        throw state.finishError
+      }
       for (let page = 1; page <= total; page++) {
         this.client.emit('printprogress', { page, pagesTotal: total })
       }
@@ -116,6 +134,12 @@ const fake = vi.hoisted(() => {
     getPrintTaskType() {
       return 'D110M_V4'
     }
+    getRfidInfo() {
+      return state.rfid
+    }
+    getHeartbeatData() {
+      return state.heartbeat
+    }
   }
   return { state, FakeClient }
 })
@@ -127,15 +151,17 @@ vi.mock('@mmote/niimbluelib', async (original) => ({
 
 import { LabelType, PrintError } from '@mmote/niimbluelib'
 import type { Bitmap } from '../../src/lib/niimbot/label'
+import { effectScope } from 'vue'
 import {
   connectNiimbot,
   disconnectNiimbot,
   niimbot,
   niimbotErrorMessage,
+  NiimbotPrintError,
   type PrintProgress,
   printOnNiimbot,
 } from '../../src/lib/niimbot/session'
-import { readSettings } from '../../src/lib/niimbot/settings'
+import { readSettings, useNiimbotSettings } from '../../src/lib/niimbot/settings'
 
 /** A 12 × 40 label's dots, blank but for the dots named. */
 function label(...dots: [number, number][]): Bitmap {
@@ -152,6 +178,11 @@ beforeEach(() => {
     connectError: null,
     initError: null,
     finishError: null,
+    finishErrorAfter: 0,
+    pageErrorOn: 0,
+    pageError: null,
+    rfid: undefined,
+    heartbeat: undefined,
     hang: false,
     failAfterEnd: false,
     rejectWait: null,
@@ -172,6 +203,36 @@ describe('connecting', () => {
     expect(niimbot.battery).toBe(75)
     fake.state.client!.emit('heartbeat', { data: { batteryPercents: 50 } })
     expect(niimbot.battery).toBe(50)
+  })
+
+  it('says how many labels are left on the roll, and whether a roll is in and the cover shut', async () => {
+    fake.state.rfid = { labelRfidInfo: { tagPresent: true, allPaper: 155, usedPaper: 35 } }
+    fake.state.heartbeat = { paperInserted: true, lidClosed: true }
+    await connectNiimbot()
+    expect([niimbot.labelsLeft, niimbot.labelsTotal]).toEqual([120, 155])
+    expect([niimbot.paperInserted, niimbot.lidClosed]).toEqual([true, true])
+    fake.state.client!.emit('heartbeat', { data: { lidClosed: false, paperInserted: false } })
+    expect([niimbot.paperInserted, niimbot.lidClosed]).toEqual([false, false])
+    fake.state.client!.emit('rfidinfofetched', {
+      info: { labelRfidInfo: { tagPresent: true, allPaper: 155, usedPaper: 40 } },
+    })
+    expect(niimbot.labelsLeft).toBe(115)
+    await disconnectNiimbot()
+    expect([niimbot.labelsLeft, niimbot.paperInserted, niimbot.lidClosed]).toEqual([
+      null,
+      null,
+      null,
+    ])
+  })
+
+  it('says nothing of the roll a printer does not report', async () => {
+    fake.state.rfid = { labelRfidInfo: { tagPresent: false, allPaper: 0, usedPaper: 0 } }
+    await connectNiimbot()
+    expect([niimbot.labelsLeft, niimbot.paperInserted, niimbot.lidClosed]).toEqual([
+      null,
+      null,
+      null,
+    ])
   })
 
   it('connects once: a second Connect while connected asks for no other printer', async () => {
@@ -313,6 +374,35 @@ describe('printing', () => {
     expect(niimbot.connection).toBe('connected')
   })
 
+  it('says how many labels printed before it ran out: those whose every copy came out', async () => {
+    // 3 labels × 2 copies; the printer said 3 pages were out, then ran out of labels.
+    fake.state.finishError = new PrintError('Print error 2: LackPaper', 2)
+    fake.state.finishErrorAfter = 3
+    const failure = await printOnNiimbot({
+      labels: [label(), label(), label()],
+      copies: 2,
+      density: 3,
+    }).catch((error) => error)
+    expect(failure).toBeInstanceOf(NiimbotPrintError)
+    expect(failure.printed).toBe(1)
+    expect(niimbotErrorMessage(failure)).toBe('The printer is out of labels. Put in a new roll.')
+    expect(kinds().at(-1)).toBe('end')
+  })
+
+  it('counts none printed when sending a label fails, before the printer says any is out', async () => {
+    fake.state.pageErrorOn = 2
+    fake.state.pageError = new Error('Timeout waiting response (waited for 0x85)')
+    const failure = await printOnNiimbot({
+      labels: [label(), label(), label()],
+      copies: 1,
+      density: 3,
+    }).catch((error) => error)
+    expect(failure).toBeInstanceOf(NiimbotPrintError)
+    expect(failure.printed).toBe(0)
+    expect(niimbotErrorMessage(failure)).toMatch(/does not answer/)
+    expect(niimbot.printing).toBe(false)
+  })
+
   it('reports running out of labels part way', async () => {
     fake.state.finishError = new PrintError('Print error 2: LackPaper', 2)
     const failure = await printOnNiimbot({
@@ -351,6 +441,32 @@ describe('the printer’s errors in words', () => {
 })
 
 describe('the print settings kept on the device', () => {
+  it('are one set for everything open: a density set on the Printer tab is the print dialog’s', () => {
+    localStorage.clear()
+    const page = effectScope()
+    const dialog = effectScope()
+    const onPage = page.run(() => useNiimbotSettings())!
+    const inDialog = dialog.run(() => useNiimbotSettings())!
+    onPage.settings.density = 5
+    onPage.settings.sizeId = '12x30'
+    expect(inDialog.settings.density).toBe(5)
+    expect(inDialog.size.value.id).toBe('12x30')
+    page.stop()
+    dialog.stop()
+  })
+
+  it('are read again from the device when the next print opens after all closed', async () => {
+    localStorage.clear()
+    const first = effectScope()
+    first.run(() => useNiimbotSettings())!.settings.density = 4
+    await Promise.resolve()
+    first.stop()
+    localStorage.setItem('thinginator.niimbot.settings', JSON.stringify({ density: 2 }))
+    const next = effectScope()
+    expect(next.run(() => useNiimbotSettings())!.settings.density).toBe(2)
+    next.stop()
+  })
+
   it('start at 12 × 40 mm labels, density 3, one copy', () => {
     expect(readSettings(null)).toMatchObject({ sizeId: '12x40', density: 3, copies: 1 })
   })

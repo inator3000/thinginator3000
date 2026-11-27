@@ -1,4 +1,4 @@
-import { computed, reactive, watch } from 'vue'
+import { computed, effectScope, getCurrentScope, onScopeDispose, reactive, watch } from 'vue'
 import { DEFAULT_LABEL_SIZE, NIIMBOT_LABEL_SIZES, type NiimbotLabelSize } from './label'
 
 // The Niimbot print's settings, kept on this device: the label stock (one of
@@ -61,27 +61,53 @@ export function readSettings(raw: string | null): NiimbotSettings {
   }
 }
 
-export function useNiimbotSettings() {
+function settingsKept() {
   let raw: string | null = null
   try {
     raw = localStorage.getItem(KEY)
   } catch {
     // No storage: the defaults, for this visit.
   }
-  const settings = reactive(readSettings(raw))
-  watch(settings, () => {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(settings))
-    } catch {
-      // Kept for this visit only.
-    }
-  })
-  const size = computed<NiimbotLabelSize>(() => {
-    const roll = NIIMBOT_LABEL_SIZES.find((one) => one.id === settings.sizeId)
-    if (roll) return roll
-    const across = clamp(settings.customAcross, 5, 50, DEFAULTS.customAcross)
-    const along = clamp(settings.customAlong, 10, 200, DEFAULTS.customAlong)
-    return { id: CUSTOM_SIZE, name: `${across} × ${along} mm`, across, along }
-  })
-  return { settings, size }
+  const scope = effectScope(true)
+  const kept = scope.run(() => {
+    const settings = reactive(readSettings(raw))
+    watch(settings, () => {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(settings))
+      } catch {
+        // Kept for this visit only.
+      }
+    })
+    const size = computed<NiimbotLabelSize>(() => {
+      const roll = NIIMBOT_LABEL_SIZES.find((one) => one.id === settings.sizeId)
+      if (roll) return roll
+      const across = clamp(settings.customAcross, 5, 50, DEFAULTS.customAcross)
+      const along = clamp(settings.customAlong, 10, 200, DEFAULTS.customAlong)
+      return { id: CUSTOM_SIZE, name: `${across} × ${along} mm`, across, along }
+    })
+    return { settings, size }
+  })!
+  return { ...kept, stop: () => scope.stop() }
+}
+
+// One set for every user at once (the Labels page's Printer and a print
+// dialog over it change the same settings); read again from storage when
+// the first user of a while comes.
+let shared: ReturnType<typeof settingsKept> | null = null
+let users = 0
+
+/** The device's print settings, shared by everything open that prints. */
+export function useNiimbotSettings() {
+  if (!users || !shared) {
+    shared?.stop()
+    shared = settingsKept()
+  }
+  const kept = shared
+  if (getCurrentScope()) {
+    users++
+    onScopeDispose(() => {
+      users--
+    })
+  }
+  return { settings: kept.settings, size: kept.size }
 }

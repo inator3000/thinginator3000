@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import {
   Button,
   Field,
@@ -37,8 +38,6 @@ import {
 } from '../lib/niimbot/templateStore'
 import { namedFields, sizeKey } from '../lib/niimbot/templates'
 import { api } from '../api/client'
-import type { LabelTemplate } from '../api/contracts'
-import { useSettingsStore } from '../stores/settings'
 import {
   bluetoothSupported,
   connectNiimbot,
@@ -57,8 +56,7 @@ import { CUSTOM_SIZE, useNiimbotSettings } from '../lib/niimbot/settings'
 // (a built-in one or the workspace's, for the label size) says what each
 // label holds, and the preview shows each label's dots exactly as they
 // print; Print sends them all in one go, with its progress and a Cancel.
-// Templates… opens the templates (and their editor) over it.
-const LabelTemplatesDialog = defineAsyncComponent(() => import('./LabelTemplatesDialog.vue'))
+// Templates… goes to the Labels page's Templates, where they are written.
 const props = defineProps<{
   items: readonly LabelThing[]
   urlOf: (item: LabelThing) => string
@@ -88,8 +86,11 @@ const number = (key: 'customAcross' | 'customAlong' | 'copies') =>
     },
   })
 const templates = useLabelTemplates()
-const canEdit = useSettingsStore().canEdit()
-const editingTemplates = ref(false)
+const router = useRouter()
+function openTemplates() {
+  show.value = false
+  void router.push({ path: '/labels', query: { tab: 'templates' } })
+}
 // The template this device last printed the size with, else the workspace's
 // default for it; a pick is kept for the size.
 const templateRef = computed({
@@ -104,9 +105,6 @@ const templateOptions = computed(() =>
 const spec = computed(() =>
   templateSpec(templateRef.value, size.value, printableMm(niimbot.printer), templates.items),
 )
-function adoptSaved(template: LabelTemplate) {
-  if (template.size === sizeKey(size.value)) templateRef.value = template.id
-}
 const across = number('customAcross')
 const along = number('customAlong')
 const copies = number('copies')
@@ -135,10 +133,6 @@ function render(items: readonly LabelThing[]) {
     ).bitmap,
   }))
 }
-const sample = computed(() => {
-  const first = props.items[0]
-  return first ? labelContent(first, props.urlOf(first)) : null
-})
 async function drawPreviews() {
   fontsReady ??= loadLabelFonts()
   await fontsReady
@@ -319,7 +313,7 @@ onBeforeUnmount(() => abort?.abort())
             :disabled="busy"
             aria-label="Template"
           />
-          <Button size="small" variant="soft" :disabled="busy" @click="editingTemplates = true">
+          <Button size="small" variant="soft" :disabled="busy" @click="openTemplates">
             Templates…
           </Button>
         </div>
@@ -364,15 +358,6 @@ onBeforeUnmount(() => abort?.abort())
       </ModalFooter>
     </template>
   </Modal>
-  <LabelTemplatesDialog
-    v-if="editingTemplates"
-    v-model:show="editingTemplates"
-    :can-edit="canEdit"
-    :size="size"
-    :printer="niimbot.printer"
-    :sample="sample"
-    @saved="adoptSaved"
-  />
 </template>
 
 <style scoped>

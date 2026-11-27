@@ -8,11 +8,12 @@ import {
   watch,
   watchEffect,
 } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import {
   Button,
   Card,
   CardContent,
+  EmptyState,
   firstQueryValue,
   FormGrid,
   FormStack,
@@ -21,6 +22,8 @@ import {
   Loading,
   PageHeader,
   PageShell,
+  type PageTab,
+  PageTabs,
   Select,
   Toggle,
 } from '@inator/ui-kit/v2'
@@ -28,27 +31,62 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import IncludeWorkspaceField from '../../components/IncludeWorkspaceField.vue'
 import LabelPages, { type LabelItem } from '../../components/LabelPages.vue'
+import LabelsPrinterPanel from '../../components/LabelsPrinterPanel.vue'
 import { useCodeWorkspace } from '../../lib/codeWorkspace'
 import { DEFAULT_FORMAT, LABEL_FORMATS, labelFormat, pageSize } from '../../lib/labels'
-import { bluetoothSupported } from '../../lib/niimbot/session'
+import { bluetoothSupported, niimbot } from '../../lib/niimbot/session'
 import { thingCodeUrl } from '../../lib/thingCodes'
+import { useSettingsStore } from '../../stores/settings'
 
 // Print on Niimbot's dialog, and the printer's library under it, load when it
 // first opens.
 const NiimbotPrintModal = defineAsyncComponent(
   () => import('../../components/NiimbotPrintModal.vue'),
 )
+// The templates' editor (and the YAML reader under it) loads with its tab.
+const LabelTemplatesPanel = defineAsyncComponent(
+  () => import('../../components/LabelTemplatesPanel.vue'),
+)
 
-// Labels to print (`/labels`): the Things named in `ids` (the Things page's
-// selection, a Thing's Print label) or a place and everything anywhere in it
-// (`within`), on the label stock chosen in `format`, the last one chosen by
-// default, their codes naming the workspace or not (Include workspace). The
-// page shows them laid out as they print; Print prints them
-// alone, each sheet or roll label a page of its own size (or to a PDF), and
-// Print on Niimbot sends them to a Niimbot label printer over Bluetooth, in a
-// browser that has it (otherwise a hint says which do).
+// The Labels page (`/labels`, the sidebar's Labels), in three tabs (`tab`):
+//
+// - Print: the Things named in `ids` (the Things page's selection, a
+//   Thing's Print label) or a place and everything anywhere in it
+//   (`within`), on the label stock chosen in `format`, the last one chosen
+//   by default, their codes naming the workspace or not (Include
+//   workspace). The page shows them laid out as they print; Print prints
+//   them alone, each sheet or roll label a page of its own size (or to a
+//   PDF), and Print on Niimbot sends them to a Niimbot label printer over
+//   Bluetooth, in a browser that has it (otherwise a hint says which do).
+// - Printer: the Niimbot this tab is connected to, this device's print
+//   settings and a test label.
+// - Templates: the built-in label templates and the workspace's own, their
+//   YAML editor, and each label size's default.
 const route = useRoute()
 const router = useRouter()
+
+type Tab = 'print' | 'printer' | 'templates'
+const TABS: PageTab<Tab>[] = [
+  { id: 'print', label: 'Print' },
+  { id: 'printer', label: 'Printer' },
+  { id: 'templates', label: 'Templates' },
+]
+const templatesPanel = useTemplateRef<{ confirmLeave(): Promise<boolean> }>('templatesPanel')
+const tab = computed<Tab>(() => {
+  const asked = firstQueryValue(route.query.tab)
+  return TABS.some((one) => one.id === asked) ? (asked as Tab) : 'print'
+})
+async function openTab(next: Tab) {
+  if (next === tab.value) return
+  if (tab.value === 'templates' && !(await (templatesPanel.value?.confirmLeave() ?? true))) return
+  void router.replace({ query: { ...route.query, tab: next === 'print' ? undefined : next } })
+}
+// Another page, with a template's changes not saved: asked first.
+onBeforeRouteLeave(async () => {
+  if (tab.value !== 'templates') return true
+  return (await templatesPanel.value?.confirmLeave()) ?? true
+})
+const canEdit = useSettingsStore().canEdit()
 
 const FORMAT_KEY = 'thinginator.labels.format'
 const remembered = (() => {
@@ -87,6 +125,8 @@ const within = computed(() => firstQueryValue(route.query.within) ?? '')
 // A string, not the list: the stock and path controls rewrite the query, and
 // only a different set of Things should load the labels again.
 const idList = computed(() => firstQueryValue(route.query.ids) ?? '')
+/** Whether Things were named to print: the Print tab shows them, else how to pick some. */
+const chosen = computed(() => !!within.value || !!idList.value)
 let loads = 0
 async function load() {
   const mine = ++loads
@@ -120,9 +160,8 @@ async function load() {
 }
 watch([within, idList], () => void load(), { immediate: true })
 
-const title = computed(() => {
+const counted = computed(() => {
   const count = items.value.length
-  if (state.value !== 'ready') return 'Labels'
   return `${count} ${count === 1 ? 'label' : 'labels'}`
 })
 const pageCount = computed(() => {
@@ -134,6 +173,12 @@ const subtitle = computed(() =>
     ? `${pageCount.value} ${pageCount.value === 1 ? 'sheet' : 'sheets'} of A4`
     : `${pageCount.value} on the roll`,
 )
+const description = computed(() => {
+  if (tab.value === 'printer') return 'The Niimbot printer, over Bluetooth from this browser'
+  if (tab.value === 'templates') return 'What a Niimbot label holds'
+  if (!chosen.value || state.value !== 'ready') return ''
+  return `${counted.value} · ${subtitle.value}`
+})
 
 // The printer's page: A4 for a sheet, the label's own size for a roll, no margins.
 const pageRule = document.createElement('style')
@@ -181,8 +226,8 @@ function back() {
 
 <template>
   <PageShell>
-    <PageHeader :title="title" :description="state === 'ready' ? subtitle : ''">
-      <template #actions>
+    <PageHeader title="Labels" :description="description">
+      <template v-if="tab === 'print' && chosen" #actions>
         <Button @click="back">
           <template #icon><Icon name="back" /></template>
           Back
@@ -199,33 +244,67 @@ function back() {
         </Button>
       </template>
     </PageHeader>
-    <div class="t-labels">
-      <Card>
-        <CardContent padding="compact">
-          <FormStack>
-            <div class="t-labels__bar">
-              <Select v-model="formatId" :options="formatOptions" aria-label="Label stock" />
-              <label class="t-labels__path">
-                <Toggle v-model="showPath" aria-label="Where it lives" />
-                Where it lives
-              </label>
-            </div>
-            <!-- Half the card, near the stock picker above; the whole width on a phone. -->
-            <FormGrid><IncludeWorkspaceField v-model="include" /></FormGrid>
-            <p v-if="!niimbotSupported" class="t-labels__niimbot-hint" data-testid="niimbot-hint">
-              Print on Niimbot needs Chrome or Edge with Bluetooth.
-            </p>
-          </FormStack>
+    <PageTabs
+      :model-value="tab"
+      :tabs="TABS"
+      aria-label="Labels"
+      panel-id="t-labels-panel"
+      @update:model-value="openTab"
+    />
+    <div id="t-labels-panel" class="t-labels" role="tabpanel">
+      <template v-if="tab === 'print'">
+        <EmptyState
+          v-if="!chosen"
+          title="Nothing to print yet"
+          description="Pick Things on the Things page and press Print labels, or open a place’s ⋮ → Labels for everything in it."
+        >
+          <template #actions>
+            <Button variant="primary" @click="router.push('/things')">Go to Things</Button>
+          </template>
+        </EmptyState>
+        <template v-else>
+          <Card>
+            <CardContent padding="compact">
+              <FormStack>
+                <div class="t-labels__bar">
+                  <Select v-model="formatId" :options="formatOptions" aria-label="Label stock" />
+                  <label class="t-labels__path">
+                    <Toggle v-model="showPath" aria-label="Where it lives" />
+                    Where it lives
+                  </label>
+                </div>
+                <!-- Half the card, near the stock picker above; the whole width on a phone. -->
+                <FormGrid><IncludeWorkspaceField v-model="include" /></FormGrid>
+                <p
+                  v-if="!niimbotSupported"
+                  class="t-labels__niimbot-hint"
+                  data-testid="niimbot-hint"
+                >
+                  Print on Niimbot needs Chrome or Edge with Bluetooth.
+                </p>
+              </FormStack>
+            </CardContent>
+          </Card>
+          <Loading v-if="state === 'loading'" label="Loading the labels…" />
+          <InlineNotice v-else-if="state === 'failed'" tone="error">
+            {{ failure }}
+            <template #actions><Button size="small" @click="load">Try again</Button></template>
+          </InlineNotice>
+          <div v-else ref="preview" class="t-labels__preview" :style="{ '--fit': zoom }">
+            <LabelPages :items="items" :format="format" :show-path="showPath" :url-of="urlOf" />
+          </div>
+        </template>
+      </template>
+      <LabelsPrinterPanel v-else-if="tab === 'printer'" />
+      <Card v-else>
+        <CardContent>
+          <LabelTemplatesPanel
+            ref="templatesPanel"
+            :can-edit="canEdit"
+            :printer="niimbot.printer"
+          />
         </CardContent>
       </Card>
-      <Loading v-if="state === 'loading'" label="Loading the labels…" />
-      <InlineNotice v-else-if="state === 'failed'" tone="error">
-        {{ failure }}
-        <template #actions><Button size="small" @click="load">Try again</Button></template>
-      </InlineNotice>
-      <div v-else ref="preview" class="t-labels__preview" :style="{ '--fit': zoom }">
-        <LabelPages :items="items" :format="format" :show-path="showPath" :url-of="urlOf" />
-      </div>
     </div>
     <NiimbotPrintModal
       v-if="niimbotOpened"
@@ -235,7 +314,7 @@ function back() {
     />
     <!-- What Print prints: the pages alone, at their size, on body's top level. -->
     <Teleport to="body">
-      <div v-if="state === 'ready'" class="t-labels-print">
+      <div v-if="tab === 'print' && state === 'ready'" class="t-labels-print">
         <LabelPages :items="items" :format="format" :show-path="showPath" :url-of="urlOf" />
       </div>
     </Teleport>
