@@ -207,7 +207,7 @@ describe('the Labels page', () => {
     expect(button('Print test label')?.disabled).toBe(true)
   })
 
-  it('asks before another tab, or Labels in the menu, drops a template’s changes not saved', async () => {
+  it('asks before another tab, Labels in the menu, another page or a reload drops a template’s changes not saved', async () => {
     withBluetooth(true)
     await labels({ tab: 'templates' })
     const newTemplate = await vi.waitFor(() => {
@@ -229,6 +229,17 @@ describe('the Labels page', () => {
     button('Keep editing')!.click()
     await vi.waitFor(() => expect(button('Keep editing')).toBeUndefined())
     expect(router.currentRoute.value.query.tab).toBe('templates')
+    expect(wrapper!.findComponent(CodeEditor).props('modelValue')).toContain('name: Box')
+    // A reload or closing the tab: the browser asks.
+    const unload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(unload)
+    expect(unload.defaultPrevented).toBe(true)
+    // Another page.
+    void router.push('/things')
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Discard changes?'))
+    button('Keep editing')!.click()
+    await vi.waitFor(() => expect(button('Keep editing')).toBeUndefined())
+    expect(router.currentRoute.value.path).toBe('/labels')
     expect(wrapper!.findComponent(CodeEditor).props('modelValue')).toContain('name: Box')
     tabNamed('Printer')!.click()
     await vi.waitFor(() => expect(button('Discard')).toBeDefined())
