@@ -44152,7 +44152,7 @@
     },
     "/api/label-template-defaults": {
       "put": {
-        "description": "The template the print dialog starts with for one label size: a\nbuilt-in one (``builtin:big-code``), one of the workspace's drawn for that\nsize (its id), or null for the built-in \"QR + code\".",
+        "description": "The template a print starts with, the one last picked: for a label\nsize (``12x40``) a built-in one (``builtin:big-code``), one of the\nworkspace's drawn for that size (its id), or null for the built-in\n\"QR + code\"; for a sheet's label stock (``sheet:a4-3x8``) any of them.",
         "operationId": "set_label_template_default_api_label_template_defaults_put",
         "parameters": [
           {

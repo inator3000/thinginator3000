@@ -29,17 +29,18 @@ class LabelTemplateOut(StrictResponseModel):
 class LabelTemplatesOut(StrictResponseModel):
     # By name.
     items: list[LabelTemplateOut]
-    # What the print dialog starts with for each label size it names
-    # (``12x40``): ``builtin:<id>`` (``builtin:qr-code``) or a template's id.
-    # A size not named starts with ``builtin:qr-code``.
+    # What a print starts with, the template last picked for it: for each
+    # label size it names (``12x40``) or sheet stock (``sheet:a4-3x8``),
+    # ``builtin:<id>`` (``builtin:qr-code``) or a template's id. A size not
+    # named starts with ``builtin:qr-code``, a stock with ``builtin:qr-name-code``.
     defaults: dict[str, str]
 
 
 class LabelTemplateDefaultIn(StrictRequestModel):
-    # ``12x40``.
+    # ``12x40``, or a sheet's label stock as ``sheet:a4-3x8``.
     size: str = Field(max_length=16)
-    # ``builtin:<id>``, a template's id (one drawn for this size), or null for
-    # ``builtin:qr-code``.
+    # ``builtin:<id>``, a template's id (for a label size, one drawn for it),
+    # or null for the built-in one it starts with.
     template: str | None = Field(default=None, max_length=64)
 
 

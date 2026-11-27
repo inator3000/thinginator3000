@@ -1,7 +1,10 @@
 """A workspace's label templates and the one each label size starts with.
 
 Every member reads them and prints with them; owners and editors add,
-change and delete them and choose the defaults (the routes' policy). A
+change and delete them and choose the defaults (the routes' policy): the
+template last picked for a Niimbot label size (``12x40``) or for a sheet's
+label stock on Sheets & PDF (``sheet:a4-3x8``), so it follows the workspace
+from device to device. A
 definition is checked whole before anything is written
 (``definition.check_definition``): one that does not hold is
 ``LabelTemplateInvalid`` with every problem and where it is.
@@ -9,6 +12,7 @@ definition is checked whole before anything is written
 
 from __future__ import annotations
 
+import re
 from uuid import UUID
 
 from inator_backend_kit import workspace_owned_row_or_error
@@ -32,6 +36,10 @@ MAX_TEMPLATES = 100
 # The print dialog's built-in templates (frontend/src/lib/niimbot/builtins.ts).
 BUILTINS = ("qr-code", "qr-name-code", "qr-name-place", "big-code", "name-only")
 BUILTIN = "builtin:"
+# A sheet's label stock on Sheets & PDF (frontend/src/lib/labels.ts), as
+# ``sheet:a4-3x8``: it takes a template of any size, scaled to its label.
+SHEET = "sheet:"
+_SHEET_STOCK = re.compile(r"[a-z0-9][a-z0-9-]{0,9}")
 
 
 def _out(row: LabelTemplate) -> LabelTemplateOut:
@@ -161,9 +169,12 @@ async def update_template(
         row.name = checked.name
         if row.size != checked.size.key:
             # A size's default is a template drawn for that size: one redrawn
-            # for another is no longer it.
+            # for another is no longer it. A sheet stock's scales it, and keeps it.
             await db.execute(
-                delete(LabelTemplateDefault).where(LabelTemplateDefault.template_id == row.id)
+                delete(LabelTemplateDefault).where(
+                    LabelTemplateDefault.template_id == row.id,
+                    LabelTemplateDefault.size.not_like(f"{SHEET}%"),
+                )
             )
         row.size = checked.size.key
         row.definition = checked.definition
@@ -192,15 +203,28 @@ async def delete_template(
         await uow.commit()
 
 
+def _default_key(value: str) -> str:
+    """A label size as ``12x40``, or a sheet stock as ``sheet:a4-3x8``."""
+
+    if value.startswith(SHEET):
+        if _SHEET_STOCK.fullmatch(value[len(SHEET) :]):
+            return value
+        raise errors.label_template_default_invalid(
+            "a sheet's stock is sheet:<stock>, as sheet:a4-3x8"
+        )
+    size = parse_size(value)
+    if size is None:
+        raise errors.label_template_default_invalid("size is across × along in mm, as 12x40")
+    return size.key
+
+
 async def set_default(
     payload: LabelTemplateDefaultIn,
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
 ) -> LabelTemplatesOut:
-    size = parse_size(payload.size)
-    if size is None:
-        raise errors.label_template_default_invalid("size is across × along in mm, as 12x40")
+    key = _default_key(payload.size)
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
         # One change of a workspace's defaults at a time: two at once for one
@@ -223,21 +247,21 @@ async def set_default(
                     "template is builtin:<id> or a template's id"
                 ) from None
             row = await _owned(db, workspace_id, template_id)
-            if row.size != size.key:
+            if not key.startswith(SHEET) and row.size != key:
                 raise errors.label_template_default_invalid(
-                    f"“{row.name}” is drawn for {row.size} labels, not {size.key}"
+                    f"“{row.name}” is drawn for {row.size} labels, not {key}"
                 )
         await db.execute(
             delete(LabelTemplateDefault).where(
                 LabelTemplateDefault.workspace_id == workspace_id,
-                LabelTemplateDefault.size == size.key,
+                LabelTemplateDefault.size == key,
             )
         )
         if ref is not None:
             db.add(
                 LabelTemplateDefault(
                     workspace_id=workspace_id,
-                    size=size.key,
+                    size=key,
                     builtin=builtin,
                     template_id=template_id,
                 )

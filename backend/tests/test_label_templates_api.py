@@ -271,6 +271,39 @@ async def test_each_size_starts_with_its_default_template(api_database) -> None:
     assert (await alice.ok("GET", "/api/label-templates"))["defaults"] == {}
 
 
+async def test_a_sheet_stock_starts_with_any_template_last_chosen_for_it(api_database) -> None:
+    # Sheets & PDF scales a template to the sheet's label, so a stock
+    # (``sheet:a4-3x8``) takes one of any size, and keeps it when it is
+    # redrawn for another; deleted, the stock starts with its built-in again.
+    alice = await member(api_database, "alice")
+    shelf = await alice.ok("POST", "/api/label-templates", {"definition": SHELF})
+    put = "/api/label-template-defaults"
+
+    reply = await alice.ok("PUT", put, {"size": "sheet:a4-3x8", "template": shelf["id"]})
+    assert reply["defaults"] == {"sheet:a4-3x8": shelf["id"]}
+    await alice.ok("PUT", put, {"size": "sheet:a4-cut", "template": "builtin:qr-code"})
+    await alice.ok("PUT", put, {"size": "12x40", "template": shelf["id"]})
+
+    await alice.ok(
+        "PUT",
+        f"/api/label-templates/{shelf['id']}",
+        {"definition": _named("Shelf label", size="15x40")},
+    )
+    assert (await alice.ok("GET", "/api/label-templates"))["defaults"] == {
+        "sheet:a4-3x8": shelf["id"],
+        "sheet:a4-cut": "builtin:qr-code",
+    }, "the label size's default goes with the old size, the sheet's stays"
+
+    for size in ("sheet:", "sheet:A4 3×8", "sheet:a4-3x8-and-more", "roll:12x40"):
+        status, reply, _ = await alice.call("PUT", put, {"size": size, "template": None})
+        assert status == 422, (size, reply)
+
+    await alice.call("DELETE", f"/api/label-templates/{shelf['id']}")
+    assert (await alice.ok("GET", "/api/label-templates"))["defaults"] == {
+        "sheet:a4-cut": "builtin:qr-code"
+    }
+
+
 async def test_a_template_is_kept_as_checked_not_as_padded(api_database) -> None:
     # Spaces round a name and zeros before a size's numbers read as the same
     # name and size; what is kept (and listed to every print dialog) is the

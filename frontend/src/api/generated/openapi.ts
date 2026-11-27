@@ -1410,9 +1410,10 @@ export interface paths {
         get?: never;
         /**
          * Set Label Template Default
-         * @description The template the print dialog starts with for one label size: a
-         *     built-in one (``builtin:big-code``), one of the workspace's drawn for that
-         *     size (its id), or null for the built-in "QR + code".
+         * @description The template a print starts with, the one last picked: for a label
+         *     size (``12x40``) a built-in one (``builtin:big-code``), one of the
+         *     workspace's drawn for that size (its id), or null for the built-in
+         *     "QR + code"; for a sheet's label stock (``sheet:a4-3x8``) any of them.
          */
         put: operations["set_label_template_default_api_label_template_defaults_put"];
         post?: never;
