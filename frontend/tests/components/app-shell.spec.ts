@@ -17,7 +17,12 @@ const network = vi.hoisted(() => {
   return state
 })
 import { createMemoryHistory, createRouter, onBeforeRouteLeave } from 'vue-router'
-import { installModalRoutes, modalRoute } from '@inator/ui-kit/v2'
+import {
+  AppScaffold,
+  installModalRoutes,
+  modalRoute,
+  type GlobalSearchSource,
+} from '@inator/ui-kit/v2'
 import App from '../../src/App.vue'
 import { api, type User } from '../../src/api/client'
 import { useAuthStore } from '../../src/stores/auth'
@@ -106,6 +111,24 @@ describe('the app frame', () => {
       Labels: '/labels',
       Classes: '/classes',
     })
+  })
+
+  // "/" finds the app's pages by name: the sidebar's, Settings, and
+  // Preferences, a section of Settings rather than of the sidebar.
+  it('lets "/" find Preferences, opening its section of Settings', async () => {
+    await openAt('/')
+    const sources = wrapper!.findComponent(AppScaffold).props('search') as GlobalSearchSource[]
+    const signal = new AbortController().signal
+    // The server's providers are not answered here; the pages need no request.
+    const hits = (
+      await Promise.allSettled(
+        sources.map((source) => source.search('pref', { signal, scope: null })),
+      )
+    ).flatMap((one) => (one.status === 'fulfilled' ? one.value.flatMap((group) => group.hits) : []))
+    expect(hits.map((hit) => [hit.title, hit.url])).toContainEqual([
+      'Preferences',
+      '/settings/preferences',
+    ])
   })
 
   it("shows how much maintenance is overdue on its section's badge", async () => {
