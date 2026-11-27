@@ -894,6 +894,15 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   `WI-` codes still redeem) and are stored only as hashes: a code is shown
   once, when it is made. Shared workspaces, password change, and API
   tokens for scripts.
+- **Where you are signed in.** Settings → Security → Sessions lists every
+  browser signed in to the account: this device first with its badge, then
+  each other one's browser and system ("Firefox on Linux"), address, when
+  it was last active and the day it signed in. Sign out on a row ends that
+  session at once; "Sign out all other sessions" asks first, and signing
+  this device out asks too and opens the sign-in page. A session signed in
+  before this release shows "Unknown device" until its next refresh (within
+  ten minutes of use). Migration `0047_browser_session_client` adds the
+  browser and address columns to `browser_sessions`; nothing is rewritten.
 - **Account pictures.** Settings → Account uploads a picture (up to
   10 MiB), crops it square (drag the square or a corner, or the arrows and
   + / −) and removes it (after asking "Remove your avatar?"); it is kept as a 256 px WebP without the file's
@@ -1249,7 +1258,10 @@ token alone with its account (`username`), `via`, `token_name`,
   is open answers 409 `maintenance.series_open_exists`.
 - Exports: `/export`, `/things/{id}/export` (`?contents=false`: alone).
 - Accounts: `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me`
-  (with `is_admin`), `/auth/password`, `/auth/logout`, `/auth/revoke-all`;
+  (with `is_admin`), `/auth/password`, `/auth/logout`, `/auth/revoke-all`,
+  `GET /auth/sessions` (the account's live browser sessions),
+  `DELETE /auth/sessions/{id}` (404 `session_not_found` for one that is not
+  the caller's) and `POST /auth/sessions/revoke-others`;
   public `GET /auth/registration` (`{mode: invite|open|closed|bootstrap,
   invite_code_prefix}`) and `POST /auth/password-reset {code, new_password}`.
 - Admin (admins only, else 403 `admin_required`): `GET /admin/users`,
