@@ -89,12 +89,12 @@ const factsLine = computed(() => facts.value.map((one) => one.text).join(' · ')
         shape="round"
         icon-only
         :disabled="busy"
-        aria-label="Printer settings"
-        :title="settingsTitle"
-        @click="setting = true"
+        aria-label="Test label"
+        title="Test label"
+        @click="testing = true"
       >
         <template #icon>
-          <Icon :size="14"><icons.settings /></Icon>
+          <Icon :size="14"><icons.tag /></Icon>
         </template>
       </Button>
       <Button
@@ -104,12 +104,12 @@ const factsLine = computed(() => facts.value.map((one) => one.text).join(' · ')
         shape="round"
         icon-only
         :disabled="busy"
-        aria-label="Test label"
-        title="Test label"
-        @click="testing = true"
+        aria-label="Printer settings"
+        :title="settingsTitle"
+        @click="setting = true"
       >
         <template #icon>
-          <Icon :size="14"><icons.tag /></Icon>
+          <Icon :size="14"><icons.settings /></Icon>
         </template>
       </Button>
       <Button
