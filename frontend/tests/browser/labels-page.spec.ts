@@ -31,7 +31,11 @@ vi.mock('../../src/api/client', async (original) => {
 const printer = vi.hoisted(() => {
   const state = {
     tasks: [] as { density: number; totalPages: number }[],
-    pages: [] as { rows: number; cols: number }[],
+    pages: [] as {
+      rows: number
+      cols: number
+      rowsData: { rowNumber: number; rowDataBlack?: Uint8Array }[]
+    }[],
   }
   type Listener = (event: unknown) => void
   class FakeClient {
@@ -41,8 +45,8 @@ const printer = vi.hoisted(() => {
         state.tasks.push({ density: options.density, totalPages: options.totalPages })
         return {
           printInit: async () => {},
-          printPage: async (image: { rows: number; cols: number }) => {
-            state.pages.push({ rows: image.rows, cols: image.cols })
+          printPage: async (image: (typeof state.pages)[number]) => {
+            state.pages.push({ rows: image.rows, cols: image.cols, rowsData: image.rowsData })
           },
           waitForPageFinished: async () => {},
           waitForFinished: async () => {
@@ -438,6 +442,79 @@ describe('the Labels page', () => {
     expect(printer.state.tasks).toEqual([{ density: 5, totalPages: 1 }])
     // One 40 mm label: 472 rows of dots.
     expect(printer.state.pages.map((one) => one.rows)).toEqual([472])
+  })
+
+  it('Print offset in Printer settings moves the test label, as previewed and as printed, and is kept', async () => {
+    withBluetooth(true)
+    await labels({ out: 'niimbot' })
+    await vi.waitFor(() => expect(button('Connect')).toBeDefined())
+    button('Connect')!.click()
+    await vi.waitFor(() => expect(button('Disconnect')).toBeDefined())
+    button('Printer settings')!.click()
+    const across = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLInputElement>('input[aria-label="Across"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(across.value).toBe('0')
+    expect(document.body.textContent).toContain('Frame cut off at the top? Increase Across.')
+    across.value = '2'
+    across.dispatchEvent(new Event('input', { bubbles: true }))
+    across.dispatchEvent(new Event('change', { bubbles: true }))
+    await flushPromises()
+    button('Done')!.click()
+    await flushPromises()
+    button('Test label')!.click()
+    const dots = dotsOf(await testLabel(472))
+    // The frame's top line two dots down, the rows above it blank; its
+    // bottom line moved off the label.
+    expect([dots.black(236, 0), dots.black(236, 1), dots.black(236, 2)]).toEqual([
+      false,
+      false,
+      true,
+    ])
+    expect(dots.black(236, 141)).toBe(false)
+    expect([dots.black(0, 71), dots.black(471, 71)]).toEqual([true, true])
+    // The corner squares two dots further from the top edge than from the
+    // side, and two nearer the bottom: the first run of 8 dots or more each way.
+    const square = (cells: boolean[]) => {
+      let at = 0
+      while (at < cells.length) {
+        let run = 0
+        while (cells[at + run]) run++
+        if (run >= 8) return at
+        at += run + 1
+      }
+      return -1
+    }
+    const column = (x: number) => Array.from({ length: 142 }, (_, y) => dots.black(x, y))
+    const inset = square(Array.from({ length: 60 }, (_, x) => dots.black(x, 30)))
+    expect(inset).toBeGreaterThan(2)
+    expect(square(column(inset + 2))).toBe(inset + 2)
+    expect(square(column(inset + 2).reverse())).toBe(inset - 2)
+
+    button('Print test label')!.click()
+    await vi.waitFor(() =>
+      expect(toasts.map((one) => one.text)).toContain('Printed the test label.'),
+    )
+    // As printed: the label turned for the printhead, a row of it each 40 mm
+    // dot; the frame's top line at printhead dot 139 (two in from 141), none at 141.
+    const row = printer.state.pages[0]!.rowsData.find((one) => one.rowNumber === 236)!
+    const dot = (at: number) => !!(row.rowDataBlack![at >> 3]! & (0x80 >> (at & 7)))
+    expect([dot(141), dot(140), dot(139)]).toEqual([false, false, true])
+
+    // Kept on the device: the next visit opens with it.
+    wrapper!.unmount()
+    wrapper = undefined
+    document.body.innerHTML = ''
+    await labels({ out: 'niimbot' })
+    await vi.waitFor(() => expect(button('Printer settings')).toBeDefined())
+    button('Printer settings')!.click()
+    await vi.waitFor(() =>
+      expect(document.querySelector<HTMLInputElement>('input[aria-label="Across"]')?.value).toBe(
+        '2',
+      ),
+    )
   })
 
   it('draws the test label for the label size chosen', async () => {

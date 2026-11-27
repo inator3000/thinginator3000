@@ -299,7 +299,7 @@ async function printThese(items: readonly LabelThing[]) {
     await withFields(items)
     const labels = render(items).map((one) => one.bitmap)
     const result = await printOnNiimbot(
-      { labels, copies: printerCopies, density: settings.density },
+      { labels, copies: printerCopies, density: settings.density, offset: { ...settings.offset } },
       {
         signal: controller.signal,
         onProgress: (next) => {

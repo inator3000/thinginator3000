@@ -306,6 +306,34 @@ describe('printing', () => {
     expect(black[0]!.rowDataBlack![17]).toBe(0b0000_0100)
   })
 
+  it('moves each label by the offset as it reads before turning it: Across + down the label, Along + to its right', async () => {
+    // The label's top-left dot, two dots down and three to the right, turned:
+    // row 3 of the feed, dot 139 of the printhead (two in from dot 141).
+    await printOnNiimbot({
+      labels: [label([0, 0], [471, 141])],
+      copies: 1,
+      density: 3,
+      offset: { across: 2, along: 3 },
+    })
+    const black = pages()[0]!.image!.rowsData.filter((row) => row.blackPixelsCount > 0)
+    // The bottom-right dot is moved off the label: cut off, nothing printed for it.
+    expect(black.map((row) => row.rowNumber)).toEqual([3])
+    // Dot 139: byte 17, bit 3 from the left.
+    expect(black[0]!.rowDataBlack![17]).toBe(0b0001_0000)
+    fake.state.sent = []
+    // The other way: up and to the left.
+    await printOnNiimbot({
+      labels: [label([5, 5])],
+      copies: 1,
+      density: 3,
+      offset: { across: -2, along: -1 },
+    })
+    const back = pages()[0]!.image!.rowsData.filter((row) => row.blackPixelsCount > 0)
+    expect(back.map((row) => row.rowNumber)).toEqual([4])
+    // Label row 3: dot 138, byte 17, bit 2 from the left.
+    expect(back[0]!.rowDataBlack![17]).toBe(0b0010_0000)
+  })
+
   it('prints no darker than the printer allows', async () => {
     await disconnectNiimbot()
     fake.state.densityMax = 3
@@ -467,8 +495,29 @@ describe('the print settings kept on the device', () => {
     next.stop()
   })
 
-  it('start at 12 × 40 mm labels, density 3, one copy', () => {
-    expect(readSettings(null)).toMatchObject({ sizeId: '12x40', density: 3, copies: 1 })
+  it('start at 12 × 40 mm labels, density 3, no offset, one copy', () => {
+    expect(readSettings(null)).toMatchObject({
+      sizeId: '12x40',
+      density: 3,
+      offset: { across: 0, along: 0 },
+      copies: 1,
+    })
+  })
+
+  it('keep the print offset in whole dots, ten at the most either way', async () => {
+    localStorage.clear()
+    const first = effectScope()
+    first.run(() => useNiimbotSettings())!.settings.offset.across = -3
+    await Promise.resolve()
+    first.stop()
+    const next = effectScope()
+    expect(next.run(() => useNiimbotSettings())!.settings.offset).toEqual({ across: -3, along: 0 })
+    next.stop()
+    expect(readSettings('{"offset":{"across":25,"along":-2.6}}').offset).toEqual({
+      across: 10,
+      along: -3,
+    })
+    expect(readSettings('{"offset":"x"}').offset).toEqual({ across: 0, along: 0 })
   })
 
   it('read back what was kept, anything unreadable or out of range at its default or bound', () => {

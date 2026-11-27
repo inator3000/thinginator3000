@@ -445,6 +445,35 @@ function threshold(context: CanvasRenderingContext2D, width: number, height: num
 }
 
 /**
+ * How far a print is moved on its label, in printer dots, to make up for a
+ * printer that prints off the middle: `across` down the label as it reads
+ * (along the printhead), `along` to its right (along the feed). 0 and 0: as drawn.
+ */
+export interface PrintOffset {
+  across: number
+  along: number
+}
+export const NO_OFFSET: PrintOffset = { across: 0, along: 0 }
+
+/**
+ * The label's dots moved by `offset`, the label itself staying put: what
+ * leaves it is cut off, what it uncovers blank.
+ */
+export function offsetLabel(bitmap: Bitmap, { across, along }: PrintOffset): Bitmap {
+  const dy = Math.round(across)
+  const dx = Math.round(along)
+  if (!dx && !dy) return bitmap
+  const { width, height } = bitmap
+  const data = new Uint8Array(width * height)
+  for (let y = Math.max(0, dy); y < Math.min(height, height + dy); y++) {
+    const from = (y - dy) * width
+    for (let x = Math.max(0, dx); x < Math.min(width, width + dx); x++)
+      data[y * width + x] = bitmap.data[from + x - dx]!
+  }
+  return { width, height, data }
+}
+
+/**
  * The label turned for a printer that prints "left": a quarter turn clockwise,
  * so its rows run across the printhead (`height` dots wide) and the label's
  * length feeds out row by row. "top" keeps it as it is.

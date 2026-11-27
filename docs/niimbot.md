@@ -44,8 +44,9 @@ way it last did.
    battery and the labels left, and a Disconnect.
 3. **Printer settings** (once a printer is connected) holds the labels
    (12 × 40 mm with gaps, T12×40, is the default; other 12 mm rolls or a
-   custom size), the density (1–5, 3 by default) and Include workspace; the
-   card holds the copies of each. These are kept on the device.
+   custom size), the density (1–5, 3 by default), the **print offset**
+   (below, under Test label) and Include workspace; the card holds the
+   copies of each. These are kept on the device.
 4. Choose the **template**: what the label holds (below). The template
    last picked for a label size is kept for the workspace: the next print of
    that size starts with it, for every member on any device (a viewer's pick
@@ -67,7 +68,7 @@ of printers' own self-test pages; each part answers one question:
 
 - a one-dot **frame** at the label's very edge: the print starts and ends on
   the label (a side missing: the label sits off the printhead, or the feed
-  is short);
+  is short; see the print offset below);
 - a filled **square in each corner**, all four the same distance in: unequal
   gaps on the print say how far it is off, and which way;
 - a millimetre **ruler** along the top, every fifth tick longer: the label's
@@ -79,6 +80,30 @@ of printers' own self-test pages; each part answers one question:
   light or when a printhead dot no longer prints);
 - **text** at 4 pt and up, each saying its size: the smallest that reads;
 - the size, resolution and density along the bottom.
+
+### Calibrating the print offset
+
+A printer may print a few dots off the middle of the label: the frame
+misses a side and the corner squares sit nearer one edge than the
+opposite one. **Printer settings → Print offset** moves every print (the
+labels and the test label, and the test label's preview with them) by
+whole printer dots, up to 10 either way (a dot is about 0.085 mm at
+300 dpi). What it moves off the label is cut off; what it uncovers stays
+blank. The directions are as the test label reads, the ruler at the top:
+
+- **Across** (along the printhead, the 12 mm side): `+` moves the print
+  down, `−` up. Frame cut off at the top, or the top squares nearer the top
+  edge than the bottom squares are to the bottom edge? Increase it. The
+  bottom line missing, or the bottom squares nearer their edge? Decrease it.
+- **Along** (along the feed, the label's length): `+` moves the print to
+  the right, `−` to the left, the same way by the left and right sides.
+
+To calibrate: print the test label, compare a corner square's gap to the
+top edge with the gap to the bottom edge; set Across to half the
+difference, in dots (about 12 to a millimetre at 300 dpi; bottom gap less
+top gap: a negative number when the print sits low), print again, and repeat until all four squares sit the
+same distance in and the frame shows on every side. Along the same with
+the left and right gaps. 0 and 0 print as drawn.
 
 Every QR code is the label page's (the Thing's link, error correction H
 where the modules stay three printer dots or more, M otherwise; never

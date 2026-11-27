@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import {
   Button,
   Field,
+  FormGrid,
   FormStack,
   Modal,
   ModalFooter,
@@ -12,12 +13,15 @@ import {
 } from '@inator/ui-kit/v2'
 import { NIIMBOT_LABEL_SIZES } from '../lib/niimbot/label'
 import { useCodeWorkspace } from '../lib/codeWorkspace'
-import { CUSTOM_SIZE, useNiimbotSettings } from '../lib/niimbot/settings'
+import { niimbot } from '../lib/niimbot/session'
+import { CUSTOM_SIZE, MAX_OFFSET, offsetDots, useNiimbotSettings } from '../lib/niimbot/settings'
 import IncludeWorkspaceField from './IncludeWorkspaceField.vue'
 
 // What rarely changes about the printer, out of the way of printing: the
-// labels in it (a size, or a custom one), the density it prints at, and
-// Include workspace for the codes on them. Kept
+// labels in it (a size, or a custom one), the density it prints at, the
+// offset that moves every print (and the test label's preview) to make up
+// for a printer printing off the middle, and Include workspace for the
+// codes on them. Kept
 // on this device as the print card's other settings are; changes apply at once.
 const show = defineModel<boolean>('show', { required: true })
 const { settings } = useNiimbotSettings()
@@ -44,6 +48,20 @@ const number = (key: 'customAcross' | 'customAlong') =>
   })
 const across = number('customAcross')
 const along = number('customAlong')
+// Whole dots, as the test label reads: Across + moves the print down, Along + to the right.
+const shift = (key: 'across' | 'along') =>
+  computed({
+    get: () => settings.offset[key],
+    set: (value: number | null) => {
+      if (value !== null) settings.offset[key] = offsetDots(value)
+    },
+  })
+const offsetAcross = shift('across')
+const offsetAlong = shift('along')
+const offsetHint = computed(() => {
+  const mm = (25.4 / niimbot.printer.dpi).toFixed(2).replace(/0$/, '')
+  return `Dots (1 ≈ ${mm} mm); + moves the print down and right on the test label. Frame cut off at the top? Increase Across.`
+})
 </script>
 
 <template>
@@ -67,6 +85,30 @@ const along = number('customAlong')
           aria-label="Density"
           fit="equal"
         />
+      </Field>
+      <Field label="Print offset" group :hint="offsetHint">
+        <FormGrid :columns="2">
+          <Field label="Across">
+            <NumberInput
+              v-model="offsetAcross"
+              :min="-MAX_OFFSET"
+              :max="MAX_OFFSET"
+              :precision="0"
+              suffix="dots"
+              aria-label="Across"
+            />
+          </Field>
+          <Field label="Along">
+            <NumberInput
+              v-model="offsetAlong"
+              :min="-MAX_OFFSET"
+              :max="MAX_OFFSET"
+              :precision="0"
+              suffix="dots"
+              aria-label="Along"
+            />
+          </Field>
+        </FormGrid>
       </Field>
       <IncludeWorkspaceField v-model="include" />
     </FormStack>

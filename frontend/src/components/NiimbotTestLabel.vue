@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, useTemplateRef, watchEffect } from 'vue'
 import { Button, Modal, ModalFooter, Progress, useToast } from '@inator/ui-kit/v2'
 import { renderCalibration } from '../lib/niimbot/calibration'
-import { bitmapPixels, loadLabelFonts } from '../lib/niimbot/label'
+import { bitmapPixels, loadLabelFonts, offsetLabel } from '../lib/niimbot/label'
 import {
   connectNiimbot,
   niimbot,
@@ -15,7 +15,8 @@ import { useNiimbotSettings } from '../lib/niimbot/settings'
 // The test label in a dialog: the calibration label (lib/niimbot/calibration)
 // for the size and density chosen and the printer connected, shown at its
 // size and larger, with what to look for on the print; Print test label
-// connects first if need be and prints one.
+// connects first if need be and prints one. The preview is moved by the
+// printer's offset as the print is (Printer settings), so it shows what lands.
 const show = defineModel<boolean>('show', { required: true })
 const toast = useToast()
 const { settings, size } = useNiimbotSettings()
@@ -27,7 +28,8 @@ void loadLabelFonts().then(() => {
 const bitmap = computed(() => {
   // Drawn again once the fonts are in, as the labels are.
   void fontsReady.value
-  return renderCalibration({ size: size.value, density: settings.density }, niimbot.printer)
+  const label = renderCalibration({ size: size.value, density: settings.density }, niimbot.printer)
+  return offsetLabel(label, settings.offset)
 })
 const description = computed(
   () =>
@@ -75,7 +77,7 @@ async function print() {
       niimbot.printer,
     )
     const result = await printOnNiimbot(
-      { labels: [label], copies: 1, density: settings.density },
+      { labels: [label], copies: 1, density: settings.density, offset: { ...settings.offset } },
       { signal: controller.signal, onProgress: (next) => (progress.value = next) },
     )
     if (result === 'cancelled') toast.info('Printing cancelled.')
@@ -121,7 +123,12 @@ onBeforeUnmount(() => abort?.abort())
         <figcaption>About its real size</figcaption>
       </figure>
       <ul class="t-test__checks">
-        <li><strong>Frame</strong> all round: the print starts and ends on the label.</li>
+        <li>
+          <strong>Frame</strong>
+          all round: the print starts and ends on the label. A side cut off, or one corner square
+          nearer its edge than the other: move the print with Print offset in Printer settings until
+          all four sit even.
+        </li>
         <li>
           <strong>Corner squares</strong>
           the same distance from every edge: the label sits square under the printhead.

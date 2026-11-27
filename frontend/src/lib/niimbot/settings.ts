@@ -1,8 +1,14 @@
 import { computed, effectScope, getCurrentScope, onScopeDispose, reactive, watch } from 'vue'
-import { DEFAULT_LABEL_SIZE, NIIMBOT_LABEL_SIZES, type NiimbotLabelSize } from './label'
+import {
+  DEFAULT_LABEL_SIZE,
+  NIIMBOT_LABEL_SIZES,
+  type NiimbotLabelSize,
+  type PrintOffset,
+} from './label'
 
 // The Niimbot print's settings, kept on this device: the label stock (one of
-// the rolls, or a size typed in), the print density (1–5), the copies of
+// the rolls, or a size typed in), the print density (1–5), the offset every
+// print is moved by (whole dots, either way, across and along), the copies of
 // each label and the template each label size was last printed with (by
 // size, `12x40`: `builtin:<id>` or a workspace template's id).
 const KEY = 'thinginator.niimbot.settings'
@@ -12,6 +18,8 @@ export interface NiimbotSettings {
   customAcross: number
   customAlong: number
   density: number
+  /** Every print moved on its label by this many dots, for a printer that prints off the middle. */
+  offset: PrintOffset
   copies: number
   /** The template last printed each size with, as this device kept it before the server did: read, no longer written. */
   templates: Record<string, string>
@@ -23,14 +31,21 @@ const DEFAULTS: NiimbotSettings = {
   customAcross: 12,
   customAlong: 40,
   density: 3,
+  offset: { across: 0, along: 0 },
   copies: 1,
   templates: {},
 }
+/** The most an offset moves a print either way, in dots (under a millimetre at 300 dpi). */
+export const MAX_OFFSET = 10
 
 const clamp = (value: unknown, min: number, max: number, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value)
     ? Math.min(max, Math.max(min, value))
     : fallback
+
+/** An offset in whole dots, no further than {@link MAX_OFFSET} either way; 0 for anything else. */
+export const offsetDots = (value: unknown) =>
+  Math.round(clamp(value, -MAX_OFFSET, MAX_OFFSET, 0)) || 0
 
 /** The templates remembered by size: strings only, and not a great many. */
 function templateRefs(value: unknown): Record<string, string> {
@@ -57,6 +72,10 @@ export function readSettings(raw: string | null): NiimbotSettings {
     customAcross: clamp(kept.customAcross, 5, 50, DEFAULTS.customAcross),
     customAlong: clamp(kept.customAlong, 10, 200, DEFAULTS.customAlong),
     density: Math.round(clamp(kept.density, 1, 5, DEFAULTS.density)),
+    offset: {
+      across: offsetDots(kept.offset?.across),
+      along: offsetDots(kept.offset?.along),
+    },
     copies: Math.round(clamp(kept.copies, 1, 99, DEFAULTS.copies)),
     templates: templateRefs(kept.templates),
   }

@@ -919,7 +919,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   one Print with the count; Test label… shows and prints a calibration
   label for the size: a frame, corner squares at an equal inset, a
   millimetre ruler, lines 1–4 dots wide, a checker and text sizes, see
-  `docs/niimbot.md`; an old link to `?tab=printer` opens Print) and
+  `docs/niimbot.md`; Printer settings' Print offset moves every Niimbot
+  print (and the test label's preview) by up to 10 printer dots across the
+  label and along it, kept on the device, for a printer that prints off the
+  middle: set it until the test label's frame and corner squares sit even;
+  an old link to `?tab=printer` opens Print) and
   Templates (the templates and their editor, moved here from their
   dialog; Settings → Workspace → Labels and the print dialog's Templates…
   open it, keeping the labels being printed; a template saved there is no

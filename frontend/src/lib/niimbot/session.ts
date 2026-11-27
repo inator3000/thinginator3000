@@ -1,5 +1,13 @@
 import { reactive, readonly } from 'vue'
-import { type Bitmap, D11_H, forPrintDirection, type PrinterGeometry } from './label'
+import {
+  type Bitmap,
+  D11_H,
+  forPrintDirection,
+  NO_OFFSET,
+  offsetLabel,
+  type PrintOffset,
+  type PrinterGeometry,
+} from './label'
 
 // The Niimbot label printer this browser tab talks to over Web Bluetooth
 // (niimbluelib, loaded the first time it is wanted: nothing of it in the
@@ -153,6 +161,8 @@ export interface PrintRequest {
   labels: readonly Bitmap[]
   copies: number
   density: number
+  /** Each label moved on its label by this many dots ({@link offsetLabel}); none if not said. */
+  offset?: PrintOffset
 }
 
 /**
@@ -220,7 +230,9 @@ export async function printOnNiimbot(
     for (let at = 0; at < request.labels.length; at++) {
       if (signal?.aborted) return 'cancelled'
       onProgress?.({ phase: 'sending', done: at * copies, total })
-      const dots = forPrintDirection(request.labels[at]!, state.printer.direction)
+      // Moved as the label reads, then turned: the offset means the same whichever way the printer takes it.
+      const moved = offsetLabel(request.labels[at]!, request.offset ?? NO_OFFSET)
+      const dots = forPrintDirection(moved, state.printer.direction)
       const image = lib.ImageEncoder.encode(dotSource(dots), lib.PageColorType.SingleColor, 'top')
       await task.printPage(image, copies)
       await task.waitForPageFinished()
