@@ -9,7 +9,7 @@
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
-import { clearToasts, toasts } from '@inator/ui-kit/v2'
+import { clearToasts, ConfirmHost, toasts } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -111,6 +111,7 @@ import { PrintError } from '@mmote/niimbluelib'
 import { workspaceStore } from '../../src/api/client'
 import { disconnectNiimbot } from '../../src/lib/niimbot/session'
 import LabelsView from '../../src/views/things/LabelsView.vue'
+import NiimbotPrintModal from '../../src/components/NiimbotPrintModal.vue'
 
 const things = Array.from({ length: 3 }, (_, i) => ({
   id: `019f0000-0000-7000-8000-${String(i).padStart(12, '0')}`,
@@ -119,6 +120,7 @@ const things = Array.from({ length: 3 }, (_, i) => ({
   path: [],
 }))
 let wrapper: ReturnType<typeof mount> | undefined
+let router: ReturnType<typeof createRouter>
 
 function withBluetooth(on: boolean) {
   Object.defineProperty(navigator, 'bluetooth', { value: on ? {} : undefined, configurable: true })
@@ -131,7 +133,7 @@ async function labelPage(width = 1280) {
     default_workspace_id: '7',
   } as never)
   api.getThing.mockImplementation(async (id: string) => things.find((one) => one.id === id))
-  const router = createRouter({
+  router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/labels', component: LabelsView },
@@ -143,7 +145,7 @@ async function labelPage(width = 1280) {
     query: { ids: things.map((one) => one.id).join(','), out: 'niimbot' },
   })
   wrapper = mount(
-    { render: () => h(RouterView) },
+    { render: () => [h(RouterView), h(ConfirmHost)] },
     { global: { plugins: [router, createPinia()] }, attachTo: document.body },
   )
   await vi.waitFor(() => expect(document.querySelector('.t-labels-print .t-label')).not.toBeNull())
@@ -152,6 +154,11 @@ async function labelPage(width = 1280) {
 
 const button = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find(
+    (one) => one.textContent?.trim() === text,
+  )
+
+const tabNamed = (text: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
     (one) => one.textContent?.trim() === text,
   )
 
@@ -309,6 +316,68 @@ describe('Print on Niimbot', () => {
     const left = document.querySelector('[data-testid="niimbot-unfinished"]')!.textContent
     expect(left).toContain('2 of 3 labels did not print')
     expect(left).toContain('Thing 2 (000-002), Thing 3 (000-003)')
+  })
+
+  it('asks before another tab stops a print: Keep printing goes on, Stop printing stops it', async () => {
+    withBluetooth(true)
+    printer.state.hang = true
+    await labelPage()
+    await openDialog()
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="niimbot-progress"]')?.textContent).toContain(
+        'Printing 1 of 3',
+      ),
+    )
+    tabNamed('Printer')!.click()
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Stop printing?'))
+    button('Keep printing')!.click()
+    await vi.waitFor(() => expect(button('Keep printing')).toBeUndefined())
+    expect(router.currentRoute.value.query.tab).toBeUndefined()
+    expect(document.querySelector('[data-testid="niimbot-progress"]')?.textContent).toContain(
+      'Printing 1 of 3',
+    )
+    // A reload or closing the tab: the browser asks.
+    const unload = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(unload)
+    expect(unload.defaultPrevented).toBe(true)
+    tabNamed('Printer')!.click()
+    await vi.waitFor(() => expect(button('Stop printing')).toBeDefined())
+    button('Stop printing')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('printer'))
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printing cancelled.'))
+  })
+
+  it('shows the quick print’s Print in the dialog’s footer, and it prints', async () => {
+    withBluetooth(true)
+    router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:p(.*)*', component: { render: () => null } }],
+    })
+    await router.push('/things/x')
+    wrapper = mount(NiimbotPrintModal, {
+      props: {
+        show: true,
+        items: things,
+        urlOf: (one: { id: string }) => `https://t.test/${one.id}`,
+      },
+      global: { plugins: [router, createPinia()] },
+      attachTo: document.body,
+    })
+    await openDialog()
+    const footer = () =>
+      [...document.querySelectorAll('.ik-modal__footer button')].map((one) =>
+        one.textContent?.trim(),
+      )
+    await vi.waitFor(() => expect(footer()).toEqual(['Close', 'Print 3 labels']))
+    expect(
+      [...document.querySelectorAll('.ik-modal__body button')].map((one) =>
+        one.textContent?.trim(),
+      ),
+    ).not.toContain('Print 3 labels')
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
+    expect(printer.state.pages).toHaveLength(3)
   })
 
   it('says which labels did not print when the printer stops part way, and prints just those again', async () => {

@@ -13,6 +13,8 @@ import {
   Button,
   Card,
   CardContent,
+  CardHeader,
+  EmptyState,
   firstQueryValue,
   FormGrid,
   FormStack,
@@ -27,6 +29,7 @@ import {
   Select,
   Toggle,
   useDiscardGuard,
+  useToast,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
@@ -91,7 +94,22 @@ const templateGuard = useDiscardGuard({
   dirty: () => tab.value === 'templates' && !!templatesPanel.value?.dirty,
   route: true,
 })
+// Printing on the Niimbot: another tab, the menu's Labels, Back, another page
+// or a reload ask first (the print stops with the Print tab, and with it what
+// it would say did not print).
+const niimbotBusy = ref(false)
+const printGuard = useDiscardGuard({
+  dirty: niimbotBusy,
+  route: true,
+  prompt: {
+    title: 'Stop printing?',
+    content: 'The labels not printed yet will not print.',
+    confirmLabel: 'Stop printing',
+    cancelLabel: 'Keep printing',
+  },
+})
 onBeforeRouteUpdate((to) => {
+  if (niimbotBusy.value) return printGuard.confirmDiscard()
   if (tab.value === 'templates' && tabOf(to.query) !== 'templates')
     return templateGuard.confirmDiscard()
   return true
@@ -134,8 +152,9 @@ type Picked = LabelThing & { is_place?: boolean; path?: ThingListItem['path'] }
 const items = ref<Picked[]>([])
 const state = ref<'loading' | 'ready' | 'failed'>('loading')
 const failure = ref('')
-/** A search found more than {@link MAX_LABELS}: only the first are here. */
-const truncated = ref(false)
+/** A search, or a place added, held more than {@link MAX_LABELS}: only the first are here. */
+const truncated = ref<'' | 'search' | 'place'>('')
+const toast = useToast()
 const { include, codeWorkspace } = useCodeWorkspace()
 const urlOf = (item: LabelThing) => thingCodeUrl(item, codeWorkspace.value)
 
@@ -152,7 +171,7 @@ const chosen = computed(() => !!within.value || !!idList.value || !!searchText.v
 /** The page was opened for some Things (Back goes back to them); not from the menu. */
 const cameWith = chosen.value
 
-/** Everything anywhere in `place`, a page at a time, the place first. */
+/** Everything anywhere in `place`, a page at a time, the place first; at most `limit`, `more` when it held more. */
 async function placeAndInside(place: string, limit = Number.POSITIVE_INFINITY) {
   const found: Picked[] = [await api.getThing(place)]
   let cursor: string | null = null
@@ -160,8 +179,8 @@ async function placeAndInside(place: string, limit = Number.POSITIVE_INFINITY) {
     const page = await api.listThings({ within: place, limit: 200, cursor })
     found.push(...page.items)
     cursor = page.has_more ? (page.next_cursor ?? null) : null
-  } while (cursor && found.length < limit)
-  return found
+  } while (cursor && found.length <= limit)
+  return { found: found.slice(0, limit), more: found.length > limit || !!cursor }
 }
 /** What `search` finds, less `except`, at most {@link MAX_LABELS}. */
 async function found(search: ThingSearch, except: ReadonlySet<string>) {
@@ -172,7 +191,7 @@ async function found(search: ThingSearch, except: ReadonlySet<string>) {
     kept.push(...page.items.filter((one) => !except.has(one.id)))
     cursor = page.has_more ? (page.next_cursor ?? null) : null
   } while (cursor && kept.length <= MAX_LABELS)
-  truncated.value = kept.length > MAX_LABELS || !!cursor
+  truncated.value = kept.length > MAX_LABELS || !!cursor ? 'search' : ''
   return kept.slice(0, MAX_LABELS)
 }
 
@@ -187,11 +206,11 @@ async function load() {
     return
   }
   state.value = 'loading'
-  truncated.value = false
+  truncated.value = ''
   try {
     let loaded: Picked[] = []
     const search = searchOf(route.query)
-    if (within.value) loaded = await placeAndInside(within.value)
+    if (within.value) loaded = (await placeAndInside(within.value)).found
     else if (search) loaded = await found(search, exceptOf(route.query))
     else {
       // A few at a time, in the order named.
@@ -218,7 +237,7 @@ const pickedIds = computed(() => new Set(items.value.map((one) => one.id)))
 function setPicked(next: Picked[]) {
   items.value = next
   ownIds = next.map((one) => one.id).join(',')
-  truncated.value = false
+  truncated.value = ''
   void router.replace({
     query: {
       ...route.query,
@@ -237,9 +256,14 @@ const adding = ref(false)
 async function addWithin(place: Picked) {
   adding.value = true
   try {
-    setPicked(withAdded(items.value, await placeAndInside(place.id, MAX_LABELS)))
+    const inside = await placeAndInside(place.id, MAX_LABELS)
+    const next = withAdded(items.value, inside.found)
+    setPicked(next.slice(0, MAX_LABELS))
+    if (inside.more || next.length > MAX_LABELS) truncated.value = 'place'
   } catch (error) {
-    failure.value = requestFailureMessage(error, 'What is inside could not be loaded')
+    toast.error(
+      `Could not add what is in ${place.name}: ${requestFailureMessage(error, 'it did not load')}`,
+    )
   } finally {
     adding.value = false
   }
@@ -285,7 +309,6 @@ const outputOptions = [
   { value: 'niimbot', label: 'Niimbot' },
   { value: 'sheets', label: 'Sheets & PDF' },
 ]
-const niimbotBusy = ref(false)
 
 const counted = computed(() => {
   const count = items.value.length
@@ -363,34 +386,34 @@ function back() {
     <div id="t-labels-panel" class="t-labels" role="tabpanel">
       <template v-if="tab === 'print'">
         <Card>
+          <CardHeader :title="state === 'ready' && items.length ? counted : 'What to print'">
+            <template v-if="state === 'ready' && items.length" #actions>
+              <Button size="small" variant="quiet" :disabled="niimbotBusy" @click="clearPicked">
+                Clear
+              </Button>
+            </template>
+          </CardHeader>
           <CardContent>
-            <section class="t-labels__picked" aria-labelledby="t-labels-picked">
-              <div class="t-labels__picked-head">
-                <h2 id="t-labels-picked">
-                  {{ state === 'ready' && items.length ? counted : 'What to print' }}
-                </h2>
-                <Button
-                  v-if="state === 'ready' && items.length"
-                  size="small"
-                  variant="quiet"
-                  :disabled="niimbotBusy"
-                  @click="clearPicked"
-                >
-                  Clear
-                </Button>
-              </div>
+            <section class="t-labels__picked" aria-label="What to print">
               <Loading v-if="state === 'loading'" label="Loading the labels…" />
               <InlineNotice v-else-if="state === 'failed'" tone="error">
                 {{ failure }}
                 <template #actions><Button size="small" @click="load">Try again</Button></template>
               </InlineNotice>
               <template v-else>
-                <p v-if="!items.length" class="t-labels__hint" data-testid="labels-empty">
-                  Nothing to print yet. Search below, or pick Things on the Things page and press
-                  Print labels.
-                </p>
+                <EmptyState
+                  v-if="!items.length"
+                  compact
+                  data-testid="labels-empty"
+                  title="Nothing to print yet"
+                  description="Search below, or pick Things on the Things page and press Print labels."
+                />
                 <InlineNotice v-if="truncated" tone="warning">
-                  The search finds more: only its first {{ MAX_LABELS }} are here.
+                  {{
+                    truncated === 'search'
+                      ? `The search finds more: only its first ${MAX_LABELS} are here.`
+                      : `That place holds more: only the first ${MAX_LABELS} labels are here.`
+                  }}
                 </InlineNotice>
                 <ul v-if="items.length" class="t-labels__list" aria-label="To print">
                   <li v-for="one in listed" :key="one.id" class="t-labels__item">
@@ -534,17 +557,6 @@ function back() {
   display: grid;
   gap: 12px;
   min-width: 0;
-}
-.t-labels__picked-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-.t-labels__picked-head h2 {
-  margin: 0;
-  color: var(--color-text-strong);
-  font-size: 15px;
 }
 .t-labels__list {
   display: grid;

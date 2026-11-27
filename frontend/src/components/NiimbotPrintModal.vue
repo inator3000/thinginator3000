@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, useTemplateRef } from 'vue'
 import { Button, Modal, ModalFooter } from '@inator/ui-kit/v2'
 import type { LabelThing } from '../lib/niimbot/content'
 import NiimbotPrintPanel from './NiimbotPrintPanel.vue'
@@ -13,6 +13,10 @@ defineProps<{
 }>()
 const show = defineModel<boolean>('show', { required: true })
 const busy = ref(false)
+// Print in the footer, in view however long the preview above it is.
+const panel = useTemplateRef<{ print: () => Promise<void>; canPrint: boolean; printLabel: string }>(
+  'panel',
+)
 </script>
 
 <template>
@@ -23,10 +27,20 @@ const busy = ref(false)
     size="compact"
     :busy="busy"
   >
-    <NiimbotPrintPanel v-model:busy="busy" :items="items" :url-of="urlOf" @leave="show = false" />
+    <NiimbotPrintPanel
+      ref="panel"
+      v-model:busy="busy"
+      :items="items"
+      :url-of="urlOf"
+      hide-actions
+      @leave="show = false"
+    />
     <template #footer>
       <ModalFooter>
         <Button :disabled="busy" @click="show = false">Close</Button>
+        <Button variant="primary" :disabled="!panel?.canPrint" @click="panel?.print()">
+          {{ panel?.printLabel ?? 'Print' }}
+        </Button>
       </ModalFooter>
     </template>
   </Modal>

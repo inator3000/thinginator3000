@@ -3,6 +3,7 @@
 // Things and places (a place with everything in it, each Thing once), Remove
 // and Clear take them off, and every change is the address's `ids` without
 // loading the labels again.
+import { clearToasts, toasts } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -47,6 +48,7 @@ afterEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
   vi.useRealTimers()
+  clearToasts()
 })
 
 async function labels(query: Record<string, string>) {
@@ -148,6 +150,52 @@ describe('changing what to print', () => {
     buttonNamed('Add Shelf and everything in it')!.click()
     await vi.waitFor(() => expect(listed()).toEqual(['Thing 1', 'Shelf', 'Thing 11']))
     expect(api.listThings).toHaveBeenLastCalledWith({ within: shelf.id, limit: 200, cursor: null })
+  })
+
+  it('adds at most 500 of a big place, and says it holds more', async () => {
+    const hall = thing(10, { name: 'Hall', is_place: true })
+    api.getThing.mockImplementation(async (id: string) =>
+      [thing(1), hall].find((one) => one.id === id),
+    )
+    await labels({ ids: thing(1).id })
+    await vi.waitFor(() => expect(listed()).toEqual(['Thing 1']))
+    api.listThings.mockResolvedValueOnce(page([hall]))
+    await search('hall')
+    // A place of 1000, 200 to a page: the third page passes the 500.
+    let next = 1000
+    api.listThings.mockImplementation(async () =>
+      page(
+        Array.from({ length: 200 }, () => thing(next++)),
+        true,
+      ),
+    )
+    buttonNamed('Add Hall and everything in it')!.click()
+    await vi.waitFor(() => expect(document.body.textContent).toContain('500 labels'))
+    expect(router.currentRoute.value.query.ids?.toString().split(',')).toHaveLength(500)
+    expect(document.body.textContent).toContain(
+      'That place holds more: only the first 500 labels are here.',
+    )
+    expect(api.listThings).toHaveBeenCalledTimes(4)
+  })
+
+  it('says when what is in a place could not be added, and keeps the list', async () => {
+    const shelf = thing(10, { name: 'Shelf', is_place: true })
+    api.getThing.mockImplementation(async (id: string) =>
+      [thing(1), shelf].find((one) => one.id === id),
+    )
+    await labels({ ids: thing(1).id })
+    await vi.waitFor(() => expect(listed()).toEqual(['Thing 1']))
+    api.listThings.mockResolvedValueOnce(page([shelf]))
+    await search('shelf')
+    api.listThings.mockRejectedValueOnce(new Error('offline'))
+    buttonNamed('Add Shelf and everything in it')!.click()
+    await vi.waitFor(() =>
+      expect(
+        toasts.find((one) => one.text.startsWith('Could not add what is in Shelf: '))?.tone,
+      ).toBe('error'),
+    )
+    expect(listed()).toEqual(['Thing 1'])
+    expect(router.currentRoute.value.query.ids).toBe(thing(1).id)
   })
 
   it('takes one off with Remove and all with Clear, the address following', async () => {

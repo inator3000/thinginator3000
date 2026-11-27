@@ -62,6 +62,8 @@ import { CUSTOM_SIZE, useNiimbotSettings } from '../lib/niimbot/settings'
 const props = defineProps<{
   items: readonly LabelThing[]
   urlOf: (item: LabelThing) => string
+  /** The dialog holding it shows Print in its own footer (the exposed `print`, `canPrint`, `printLabel`). */
+  hideActions?: boolean
 }>()
 /** Printing: the dialog holding it stays open meanwhile. */
 const busy = defineModel<boolean>('busy', { default: false })
@@ -307,7 +309,11 @@ function cancel() {
   abort?.abort()
 }
 onBeforeUnmount(() => abort?.abort())
-defineExpose({ print })
+const canPrint = computed(
+  () =>
+    supported && !busy.value && !connecting.value && !renderFailure.value && !!props.items.length,
+)
+defineExpose({ print, canPrint, printLabel })
 </script>
 
 <template>
@@ -418,12 +424,8 @@ defineExpose({ print })
         </div>
         <Progress :value="progress.done" :max="progress.total" active :label="progressText" />
       </div>
-      <div class="t-niimbot__actions">
-        <Button
-          variant="primary"
-          :disabled="!supported || busy || connecting || !!renderFailure || !items.length"
-          @click="print"
-        >
+      <div v-if="!hideActions" class="t-niimbot__actions">
+        <Button variant="primary" :disabled="!canPrint" @click="print">
           {{ printLabel }}
         </Button>
       </div>

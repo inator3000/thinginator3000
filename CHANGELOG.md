@@ -893,9 +893,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   selection, a whole search less those let go, `?q=` for a saved search,
   or a place's Labels; then the Niimbot, as one batch with its progress and
   Cancel, saying which labels did not print when it stops part way and
-  printing just those again, or Sheets & PDF as before), Printer (Connect and
-  Disconnect, the printer's battery, the labels left on its roll and whether
-  its cover is open, this device's labels, density and copies, and a test
+  printing just those again; while it prints, another tab, another page or
+  a reload asks "Stop printing?" first; or Sheets & PDF as before; a search
+  or a place added holds at most 500 labels and says when there are more),
+  Printer (Connect and Disconnect, the printer's battery, the labels left on
+  its roll and whether its cover is open, this device's labels, density and copies, and a test
   label) and Templates (the templates and their editor, moved here from their
   dialog; Settings → Workspace → Labels and the print dialog's Templates…
   open it, keeping the labels being printed; a template saved there is no
