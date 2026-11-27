@@ -557,6 +557,22 @@ describe('the Print on card beside a long queue', () => {
         expect(button.top, `${share}`).toBeGreaterThanOrEqual(0)
         expect(button.bottom, `${share}`).toBeLessThanOrEqual(innerHeight)
       }
+      // What the card holds behind Print is still reached: its body scrolls
+      // to the end, and it is the card's one scroller (the sheets in it do
+      // not scroll on their own).
+      const body = document.querySelector<HTMLElement>('aside[aria-label="Print"] .t-labels__body')!
+      const sheets = body.querySelector<HTMLElement>('.t-labels__sheets')!
+      expect(sheets.scrollHeight, 'the sheets scroll on their own').toBeLessThanOrEqual(
+        sheets.clientHeight + 1,
+      )
+      body.scrollTop = body.scrollHeight
+      await new Promise(requestAnimationFrame)
+      expect(body.scrollTop + body.clientHeight).toBeGreaterThanOrEqual(body.scrollHeight - 1)
+      const last = [...sheets.querySelectorAll('.t-label-page')].at(-1)!
+      expect(rect(last).bottom, 'the last sheet reached').toBeLessThanOrEqual(rect(body).bottom + 1)
+      expect(rect(body).bottom).toBeLessThanOrEqual(
+        rect(document.querySelector('[data-testid="labels-print"]')!).top,
+      )
       scrollTo(0, 0)
     })
   }

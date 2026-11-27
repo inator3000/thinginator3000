@@ -651,7 +651,10 @@ function print() {
                 />
               </template>
             </CardHeader>
-            <CardContent class="t-labels__body">
+            <CardContent
+              class="t-labels__body"
+              :class="{ 't-labels__body--sheets': output === 'sheets' }"
+            >
               <FormStack v-if="output === 'niimbot'">
                 <NiimbotPrinter :busy="niimbotBusy" />
                 <NiimbotPrintPanel
@@ -864,6 +867,18 @@ function print() {
   max-height: 60vh;
   overflow: auto;
   scrollbar-gutter: stable;
+}
+/* Beside the queue the card's body is the one scroller: the sheets grow in
+   it, and its scrollbar's room is kept instead, for the same reason. */
+@media (min-width: 1000px) {
+  .t-labels__body--sheets {
+    scrollbar-gutter: stable;
+  }
+  .t-labels__sheets {
+    max-height: none;
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
 }
 .t-labels__sheets :deep(.t-label-pages) {
   display: flex;
