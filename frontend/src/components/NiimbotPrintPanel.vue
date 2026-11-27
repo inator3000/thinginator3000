@@ -303,7 +303,12 @@ watch(
 function cancel() {
   abort?.abort()
 }
-onBeforeUnmount(() => abort?.abort())
+// Going away mid-print (the Labels page's Stop printing): the print stops,
+// and the page holding `busy` hears it now (the progress watcher is gone).
+onBeforeUnmount(() => {
+  abort?.abort()
+  busy.value = false
+})
 const canPrint = computed(
   () =>
     supported && !busy.value && !connecting.value && !renderFailure.value && !!props.items.length,

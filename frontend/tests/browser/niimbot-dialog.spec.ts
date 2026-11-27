@@ -345,7 +345,17 @@ describe('Print on Niimbot', () => {
     await vi.waitFor(() => expect(button('Stop printing')).toBeDefined())
     button('Stop printing')!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('printer'))
+    await vi.waitFor(() => expect(button('Stop printing')).toBeUndefined())
     await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printing cancelled.'))
+    // Stopped: back on Print nothing asks, nothing warns, and it prints again.
+    tabNamed('Print')!.click()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBeUndefined())
+    expect(document.body.textContent).not.toContain('Stop printing?')
+    const after = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(after)
+    expect(after.defaultPrevented).toBe(false)
+    await vi.waitFor(() => expect(button('Print 3 labels')?.disabled).toBe(false))
+    expect(button('Clear')?.disabled).toBe(false)
   })
 
   it('shows the quick print’s Print in the dialog’s footer, and it prints', async () => {
@@ -380,7 +390,7 @@ describe('Print on Niimbot', () => {
     expect(printer.state.pages).toHaveLength(3)
   })
 
-  it('says which labels did not print when the printer stops part way, and prints just those again', async () => {
+  it('says which labels did not print when the printer stops part way, through a look at the printer, until the list changes', async () => {
     withBluetooth(true)
     printer.state.finishError = new PrintError('Print error 2: LackPaper', 2)
     printer.state.failAfter = 1
@@ -408,6 +418,32 @@ describe('Print on Niimbot', () => {
       ),
     )
 
+    // Sheets & PDF, a label taken off there, and back: that report no longer says.
+    const output = (name: string) =>
+      [...document.querySelectorAll<HTMLElement>('[aria-label="Print on"] [role="radio"]')]
+        .find((one) => one.textContent?.trim() === name)!
+        .click()
+    output('Sheets & PDF')
+    await vi.waitFor(() => expect(router.currentRoute.value.query.out).toBe('sheets'))
+    document.querySelector<HTMLButtonElement>('button[aria-label="Remove Thing 2"]')!.click()
+    await vi.waitFor(() =>
+      expect(String(router.currentRoute.value.query.ids).split(',')).toHaveLength(2),
+    )
+    output('Niimbot')
+    await vi.waitFor(() => expect(button('Print 2 labels')).toBeDefined())
+    expect(document.querySelector('[data-testid="niimbot-unfinished"]')).toBeNull()
+  })
+
+  it('prints just those a stopped print did not, again', async () => {
+    withBluetooth(true)
+    printer.state.finishError = new PrintError('Print error 2: LackPaper', 2)
+    printer.state.failAfter = 1
+    await labelPage()
+    await openDialog()
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="niimbot-unfinished"]')).not.toBeNull(),
+    )
     button('Print the 2 not printed')!.click()
     await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 2 labels.'))
     expect(printer.state.pages).toHaveLength(5)

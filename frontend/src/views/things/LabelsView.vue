@@ -154,6 +154,11 @@ const showPath = computed({
 /** A Thing to print, as loaded: what a sheet label and a Niimbot label need, and whether it is a place. */
 type Picked = LabelThing & { is_place?: boolean; path?: ThingListItem['path'] }
 const items = ref<Picked[]>([])
+// Another set of labels (changed with Sheets & PDF shown too): what the last
+// Niimbot print did not print is no longer said.
+watch(items, () => {
+  niimbotUnfinished.value = null
+})
 const state = ref<'loading' | 'ready' | 'failed'>('loading')
 const failure = ref('')
 /** A search, or a place added, held more than {@link MAX_LABELS}: only the first are here. */
