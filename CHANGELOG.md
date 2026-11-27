@@ -848,9 +848,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   which opens after sign-in. Labels (`/labels`, from that dialog, the Things
   selection bar's Print labels, or a place's ⋮ → Labels for everything
   inside) print on a label maker's roll (62 × 29, 29 × 90, 50 × 25 mm) or
-  an A4 sheet (3 × 8, Avery L7159; 4 × 10, Avery L7654), each label drawn
-  with any label template, built-in or the workspace's (QR + name + code
-  until another is chosen; each stock keeps its own on the device). Whether
+  an A4 sheet (3 × 8, Avery L7159; 4 × 10, Avery L7654; or plain A4 cut by
+  hand, at a width and height typed in, 15–190 × 10–280 mm, as many as fit
+  inside an 8 mm margin, light grey cut guides on every cut), each label
+  drawn with any label template, built-in or the workspace's (QR + name +
+  code until another is chosen; each stock keeps its own on the device). A
+  label's words get smaller, down to 5 pt, before they are cut with "…".
+  Whether
   a label shows where its Thing lives is its template's: `{place}` (the
   place it is in) or `{path}` (every place it is in, `Garage › Shelf 2`). Scan (the Things page's header) reads
   codes with the camera: ours and Homebox labels' links open their Thing, a

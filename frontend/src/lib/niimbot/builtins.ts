@@ -108,16 +108,25 @@ const code = (em: number): Row => ({ text: '{code}', em, mono: true, bold: true 
 
 /** How many times longer than tall a tape's label is before its code goes beside the text. */
 const SIDE_FROM = 2.2
+/**
+ * On a sheet, the room kept beside the QR code for its text: an 8-character
+ * code at 6 pt in bold mono (~0.6 em a character). The code gets smaller
+ * for it, down to {@link QR_LEAST} (a phone still reads it).
+ */
+const TEXT_ROOM = 8 * 0.6 * 6 * MM_PER_PT
+const QR_LEAST = 12
 
 /** Where the QR code goes and the box its text takes, for a label of `across` × `along` mm. */
-function withQr(along: number, across: number, sideFrom: number) {
+function withQr(along: number, across: number, sideFrom: number, sheet: boolean) {
   const tall = across - 2 * EDGE
   if (along - 2 * END >= tall * sideFrom) {
-    const size = down(tall)
+    const roomy = sheet ? along - 2 * END - GAP - TEXT_ROOM : tall
+    const size = down(Math.min(tall, Math.max(roomy, Math.min(tall, QR_LEAST))))
     const x = END + size + GAP
+    const y = near(EDGE + (tall - size) / 2)
     return {
       side: true,
-      qr: { kind: 'qrcode', x: END, y: EDGE, size } as const,
+      qr: { kind: 'qrcode', x: END, y, size } as const,
       box: { x, y: EDGE, w: along - END - x, h: tall },
     }
   }
@@ -135,12 +144,15 @@ function withQr(along: number, across: number, sideFrom: number) {
  * prints `printable` mm across the tape (a wider label's rest stays blank).
  * `sideFrom`: how long a label is, against its height, before its code goes
  * beside the text (a sheet's roomier labels take it sooner than a tape's).
+ * `sheet`: a sheet's label, where a short one's QR code gets smaller (not
+ * under {@link QR_LEAST}) to leave its text {@link TEXT_ROOM}.
  */
 export function builtinTemplate(
   id: BuiltinId,
   size: LabelMm,
   printable: number,
   sideFrom = SIDE_FROM,
+  sheet = false,
 ): Omit<LabelTemplateSpec, 'where'> {
   const name = BUILTIN_TEMPLATES.find((one) => one.id === id)!.name
   const across = Math.min(size.across, printable)
@@ -154,7 +166,7 @@ export function builtinTemplate(
         : { text: '{name}', em: box.h / (2 * LINE_HEIGHT), lines: 2, bold: true }
     items.push(...stack(box, [row], 'center'))
   } else {
-    const { side, qr, box } = withQr(along, across, sideFrom)
+    const { side, qr, box } = withQr(along, across, sideFrom, sheet)
     items.push(qr)
     const h = box.h
     let rows: Row[]

@@ -229,6 +229,8 @@ function drawQr(
  * `text` in a box `width` wide of the item's lines at `px` (in dots, or
  * pixels: the same for both): wrapped, smaller down to half where the item may shrink,
  * then cut with "…". The lines and the font's size they are written at.
+ * `smallest`: where it may shrink, a size under half it may go on down to
+ * (a sheet's label: the smallest readable size) before it is cut.
  */
 export function fitText(
   context: TextMeasure,
@@ -236,8 +238,9 @@ export function fitText(
   text: string,
   width: number,
   px: number,
+  smallest?: number,
 ): { lines: string[]; size: number } {
-  const least = item.shrink ? px / 2 : px
+  const least = item.shrink ? Math.min(px / 2, smallest ?? px / 2) : px
   const step = Math.max(1, px / 40)
   let size = px
   for (;;) {

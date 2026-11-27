@@ -24,6 +24,7 @@ import {
   icons,
   InlineNotice,
   Loading,
+  NumberInput,
   PageHeader,
   PageShell,
   type PageTab,
@@ -50,10 +51,21 @@ import {
   type UnfinishedPrint,
 } from '../../lib/niimbot/content'
 import { useCodeWorkspace } from '../../lib/codeWorkspace'
-import { DEFAULT_FORMAT, LABEL_FORMATS, labelArea, labelFormat, pageSize } from '../../lib/labels'
+import {
+  CUT_DEFAULT,
+  CUT_FORMAT,
+  CUT_LIMITS,
+  cutFormat,
+  DEFAULT_FORMAT,
+  LABEL_FORMATS,
+  labelArea,
+  labelFormat,
+  pageSize,
+} from '../../lib/labels'
 import { bluetoothSupported, niimbot } from '../../lib/niimbot/session'
 import {
   sheetTemplateChoices,
+  sheetTemplateSize,
   sheetTemplateSpec,
   startingSheetTemplate,
   useLabelTemplates,
@@ -163,7 +175,6 @@ const formatId = computed({
     void router.replace({ query: { ...route.query, format: id } })
   },
 })
-const format = computed(() => labelFormat(formatId.value))
 const formatOptions = LABEL_FORMATS.map((one) => ({ value: one.id, label: one.name }))
 
 // The template a sheet's labels are drawn with, kept on the device for each
@@ -191,8 +202,61 @@ const sheetTemplateRef = computed({
     } catch {
       // Kept for this visit only.
     }
+    // Hand-cut labels take a workspace template's own size once it is picked.
+    const own = formatId.value === CUT_FORMAT ? sheetTemplateSize(ref, templates.items) : null
+    if (own) keepCutSize(withinCut(own))
   },
 })
+
+// The size of a hand-cut sheet's labels, kept on the device: the one last
+// typed in (or taken from a template picked), else the chosen template's
+// own, else 50 × 25 mm.
+const CUT_SIZE_KEY = 'thinginator.labels.cutSize'
+type CutSize = { width: number; height: number }
+const cutSize = ref<CutSize | null>(
+  (() => {
+    try {
+      const kept: unknown = JSON.parse(localStorage.getItem(CUT_SIZE_KEY) ?? 'null')
+      const { width, height } = (kept ?? {}) as Partial<CutSize>
+      return typeof width === 'number' && typeof height === 'number' ? { width, height } : null
+    } catch {
+      return null
+    }
+  })(),
+)
+const cutNow = computed<CutSize>(() => {
+  if (cutSize.value) return cutSize.value
+  const own = sheetTemplateSize(sheetTemplateRef.value, templates.items)
+  return own ? withinCut(own) : CUT_DEFAULT
+})
+/** A template's size as a hand-cut label's, inside the limits. */
+function withinCut(size: { along: number; across: number }): CutSize {
+  const { width, height } = cutFormat(size.along, size.across)
+  return { width, height }
+}
+function keepCutSize(next: CutSize) {
+  // As typed (the field settles it inside its limits once left); laid out within them.
+  cutSize.value = { width: next.width, height: next.height }
+  try {
+    localStorage.setItem(CUT_SIZE_KEY, JSON.stringify(cutSize.value))
+  } catch {
+    // Kept for this visit only.
+  }
+}
+const cutSide = (side: keyof CutSize) =>
+  computed({
+    get: () => cutNow.value[side],
+    set: (value: number | null) => {
+      if (value !== null) keepCutSize({ ...cutNow.value, [side]: value })
+    },
+  })
+const cutWidth = cutSide('width')
+const cutHeight = cutSide('height')
+const format = computed(() =>
+  formatId.value === CUT_FORMAT
+    ? cutFormat(cutNow.value.width, cutNow.value.height)
+    : labelFormat(formatId.value),
+)
 const sheetTemplateOptions = computed(() =>
   sheetTemplateChoices(templates.items).map((one) => ({ value: one.ref, label: one.name })),
 )
@@ -606,6 +670,24 @@ function print() {
                     />
                   </Field>
                 </div>
+                <div v-if="formatId === CUT_FORMAT" class="t-labels__pair">
+                  <Field label="Width">
+                    <NumberInput
+                      v-model="cutWidth"
+                      :min="CUT_LIMITS.width.min"
+                      :max="CUT_LIMITS.width.max"
+                      suffix="mm"
+                    />
+                  </Field>
+                  <Field label="Height">
+                    <NumberInput
+                      v-model="cutHeight"
+                      :min="CUT_LIMITS.height.min"
+                      :max="CUT_LIMITS.height.max"
+                      suffix="mm"
+                    />
+                  </Field>
+                </div>
                 <IncludeWorkspaceField v-model="include" />
                 <p v-if="!items.length" class="t-labels__hint">
                   The labels show here as they print, once there are some to print.
@@ -781,8 +863,9 @@ function print() {
     0 0 0 1px rgb(0 0 0 / 0.08),
     0 2px 10px rgb(0 0 0 / 0.12);
 }
-/* A sheet's labels drawn faintly on screen: where the sheet's die cuts are. */
-.t-labels__sheets :deep(.t-label-page--sheet .t-label) {
+/* A sheet's labels drawn faintly on screen: where the sheet's die cuts are
+   (a hand-cut sheet prints its own cut guides). */
+.t-labels__sheets :deep(.t-label-page--sheet:not(.t-label-page--cut) .t-label) {
   outline: 1px dashed rgb(0 0 0 / 0.14);
   outline-offset: -1px;
 }

@@ -144,6 +144,17 @@ keeps its own template on the device; QR + name + code until one is chosen.
 Whether a label shows where its Thing lives is its template's (`{place}` or
 `{path}` in its text): QR + name + place shows the place.
 
+Its words get smaller where they do not fit, down to 5 pt as printed, before
+they are cut with "…"; on a short label a built-in template's QR code gives
+way a little (not under 12 mm) so the code beside it stays whole and readable.
+
+**A4 sheet, cut yourself** prints on plain paper or a whole-page sticker:
+type the label's **Width** and **Height** (15–190 × 10–280 mm; kept on the
+device; a workspace template picked brings its own size, else 50 × 25 mm).
+The labels fill the page edge to edge inside an 8 mm margin (50 × 25 mm: 3 ×
+11 to a page), with a light grey hairline printed along every cut, on the
+line two labels share, in their blank edge.
+
 ## When it does not print
 
 - *The printer is busy*: close the NIIMBOT app (or another tab printing).

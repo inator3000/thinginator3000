@@ -49,30 +49,77 @@ const pageStyle = computed(() => {
       : {}),
   }
 })
+
+// A hand-cut sheet's cut guides: a light grey hairline along every cut,
+// on the line two labels share (in their blank edge, off what they hold),
+// reaching a little into the margin so the first cut finds them. In
+// hundredths of a millimetre, over the page.
+const GUIDE_REACH = 3
+const page = computed(() => pageSize(props.format))
+function guidesOf(count: number) {
+  const sheet = props.format.sheet
+  if (!sheet?.cutGuides || !count) return []
+  const { width, height } = props.format
+  const rows = Math.ceil(count / sheet.cols)
+  const right = sheet.left + sheet.cols * width
+  const bottom = sheet.top + rows * height
+  const lines: { x1: number; y1: number; x2: number; y2: number }[] = []
+  for (let col = 0; col <= sheet.cols; col += 1) {
+    const x = sheet.left + col * width
+    lines.push({ x1: x, y1: sheet.top - GUIDE_REACH, x2: x, y2: bottom + GUIDE_REACH })
+  }
+  for (let row = 0; row <= rows; row += 1) {
+    const y = sheet.top + row * height
+    lines.push({ x1: sheet.left - GUIDE_REACH, y1: y, x2: right + GUIDE_REACH, y2: y })
+  }
+  return lines.map((one) => ({
+    x1: one.x1 * 100,
+    y1: one.y1 * 100,
+    x2: one.x2 * 100,
+    y2: one.y2 * 100,
+  }))
+}
 </script>
 
 <template>
   <div class="t-label-pages">
     <div
-      v-for="(page, index) in pages"
+      v-for="(onPage, index) in pages"
       :key="index"
       class="t-label-page"
-      :class="{ 't-label-page--sheet': !!format.sheet }"
+      :class="{ 't-label-page--sheet': !!format.sheet, 't-label-page--cut': !!format.sheet?.cutGuides }"
       :style="pageStyle"
     >
       <ThingLabel
-        v-for="item in page"
+        v-for="item in onPage"
         :key="item.id"
         :content="item.content"
         :template="template"
         :format="format"
       />
+      <svg
+        v-if="format.sheet?.cutGuides"
+        class="t-label-page__guides"
+        :viewBox="`0 0 ${page.width * 100} ${page.height * 100}`"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+        data-testid="cut-guides"
+      >
+        <line
+          v-for="(line, at) in guidesOf(onPage.length)"
+          :key="at"
+          v-bind="line"
+          stroke="#b4b4b4"
+          stroke-width="10"
+        />
+      </svg>
     </div>
   </div>
 </template>
 
 <style scoped>
 .t-label-page {
+  position: relative;
   box-sizing: border-box;
   overflow: hidden;
   background: #fff;
@@ -80,5 +127,12 @@ const pageStyle = computed(() => {
 .t-label-page--sheet {
   display: grid;
   align-content: start;
+}
+.t-label-page__guides {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 </style>

@@ -192,5 +192,14 @@ export function sheetTemplateSpec(
     area,
     area.across,
     SHEET_SIDE_FROM,
+    true,
   )
+}
+
+/** The size a workspace template `ref` is drawn for, in mm; null for a built-in one (drawn for any). */
+export function sheetTemplateSize(ref: string, templates = state.items): LabelMm | null {
+  if (builtinOf(ref)) return null
+  const kept = templates.find((one) => one.id === ref)
+  const checked = kept ? checkTemplate(kept.definition) : null
+  return checked?.ok ? checked.spec.size : null
 }

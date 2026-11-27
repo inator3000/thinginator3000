@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { qrMatrix, qrPath } from '@inator/ui-kit/codes'
-import { LABEL_INSET, type LabelFormat } from '../lib/labels'
+import { LABEL_INSET, labelArea, type LabelFormat } from '../lib/labels'
 import { fitText, fontFace, type LabelContent, type TextMeasure } from '../lib/niimbot/label'
 import {
   fillFields,
@@ -18,8 +18,10 @@ import { useLabelFonts } from '../lib/niimbot/labelFonts'
 // scaled to the label inside its blank edge and in its middle. Drawn, not
 // printed dot by dot: its code and words stay sharp at any printer's
 // resolution. The text is fitted as a Niimbot label's is (label.ts's
-// fitText: wrapped, smaller down to half where it may shrink, then cut with
-// "…"), each item clipped to its own box, so nothing reaches past it.
+// fitText: wrapped, smaller where it may shrink, then cut with "…"), but
+// down to {@link SMALLEST_PT} as printed rather than to half: paper is read
+// close, and a code cut short is no code. Each item is clipped to its own
+// box, so nothing reaches past it.
 const props = defineProps<{
   content: LabelContent
   template: Pick<LabelTemplateSpec, 'size' | 'items'>
@@ -72,6 +74,8 @@ const DOTS_PER_MM = 600 / 25.4
 // each letter's advance and the words come out wider than measured).
 const U = 100
 const ANCHORS = { left: 'start', center: 'middle', right: 'end' } as const
+/** The smallest text a label is printed with before its words are cut with "…", in points. */
+const SMALLEST_PT = 5
 
 let measure: TextMeasure | null = null
 /** A canvas's measure; a rough one (glyphs ~0.6 em) where the browser draws no canvas. */
@@ -98,6 +102,10 @@ const parts = computed<Part[]>(() => {
   // Fitted again once the labels' fonts are there.
   void fontsReady.value
   const { size, items } = props.template
+  // How much larger the template prints than it is drawn (scaled to the label inside its blank edge).
+  const area = labelArea(props.format)
+  const scale = Math.min(area.along / size.along, area.across / size.across)
+  const smallest = (SMALLEST_PT * MM_PER_PT * U) / scale
   const out: Part[] = []
   for (const item of scaled(items)) {
     if (item.kind === 'qrcode') {
@@ -119,7 +127,7 @@ const parts = computed<Part[]>(() => {
       const em = item.font * MM_PER_PT * U
       const h = item.lines * em * LINE_HEIGHT
       const dots = DOTS_PER_MM / U
-      const fitted = fitText(measurer(), item, text, w * dots, em * dots)
+      const fitted = fitText(measurer(), item, text, w * dots, em * dots, smallest * dots)
       const font = fitted.size / dots
       const line = font * LINE_HEIGHT
       const block = fitted.lines.length * line

@@ -313,3 +313,218 @@ describe('a sheet’s labels drawn with a template', () => {
     })
   }
 })
+
+describe('an A4 sheet cut by hand, labels at a size typed in', () => {
+  const field = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>('aside[aria-label="Print"] .ik-field')].find(
+      (one) => one.querySelector('.ik-field__label')?.textContent?.trim() === name,
+    )
+  const input = (name: string) => field(name)!.querySelector<HTMLInputElement>('input')!
+  async function type(name: string, value: number) {
+    const one = input(name)
+    one.focus()
+    one.value = String(value)
+    one.dispatchEvent(new Event('input', { bubbles: true }))
+    one.dispatchEvent(new Event('change', { bubbles: true }))
+    one.blur()
+    await flushPromises()
+  }
+  /** Every guide line on a sheet, in the page's pixels from its top left. */
+  function guides(sheet: HTMLElement) {
+    const svg = sheet.querySelector<SVGSVGElement>('[data-testid="cut-guides"]')!
+    const toPx = rect(sheet).width / svg.viewBox.baseVal.width
+    return [...svg.querySelectorAll('line')].map((line) => {
+      const at = (name: string) => Number(line.getAttribute(name)) * toPx
+      return { x1: at('x1'), y1: at('y1'), x2: at('x2'), y2: at('y2') }
+    })
+  }
+
+  it('shows Width and Height for it alone, and tiles 50 × 25 mm labels 3 × 11 to an A4 page, cut guides on every cut', async () => {
+    await labels(things(3), 'a4-3x8')
+    expect(field('Width')).toBeUndefined()
+    expect(field('Height')).toBeUndefined()
+    wrapper?.unmount()
+    document.body.innerHTML = ''
+
+    await labels(things(40), 'a4-cut')
+    expect(input('Width').value).toBe('50')
+    expect(input('Height').value).toBe('25')
+    await print()
+    const sheets = pages()
+    // 194 × 281 mm inside the 8 mm margin: 3 across, 11 down; the rest on a second page.
+    expect(sheets).toHaveLength(2)
+    near(rect(sheets[0]!).width, 210 * MM, 'sheet width')
+    const cells = [...sheets[0]!.querySelectorAll<HTMLElement>('.t-label')]
+    expect(cells).toHaveLength(33)
+    expect(sheets[1]!.querySelectorAll('.t-label')).toHaveLength(7)
+    const origin = rect(sheets[0]!)
+    for (const cell of cells) {
+      near(rect(cell).width, 50 * MM, 'label width')
+      near(rect(cell).height, 25 * MM, 'label height')
+      // Inside the page by its margin at least.
+      expect(rect(cell).left - origin.left).toBeGreaterThanOrEqual(8 * MM - 0.5)
+      expect(origin.bottom - rect(cell).bottom).toBeGreaterThanOrEqual(8 * MM - 0.5)
+      expectInside(cell)
+    }
+    // A guide down every column's edges and across every row's, where the cuts go.
+    const lines = guides(sheets[0]!)
+    const downs = lines.filter((one) => one.x1 === one.x2).map((one) => one.x1)
+    const acrosses = lines.filter((one) => one.y1 === one.y2).map((one) => one.y1)
+    expect(downs).toHaveLength(4)
+    expect(acrosses).toHaveLength(12)
+    for (const cell of cells) {
+      const box = rect(cell)
+      for (const edge of [box.left, box.right])
+        expect(Math.min(...downs.map((x) => Math.abs(x - (edge - origin.left))))).toBeLessThan(0.75)
+      for (const edge of [box.top, box.bottom])
+        expect(Math.min(...acrosses.map((y) => Math.abs(y - (edge - origin.top))))).toBeLessThan(
+          0.75,
+        )
+    }
+    // They print, in a light grey.
+    const line = sheets[0]!.querySelector('[data-testid="cut-guides"] line')!
+    expect(getComputedStyle(line).stroke).toBe('rgb(180, 180, 180)')
+    // The second page's guides reach as far as its labels: 7 labels, 3 rows.
+    expect(guides(sheets[1]!).filter((one) => one.y1 === one.y2)).toHaveLength(4)
+  })
+
+  it('lays out again for a size typed in, kept on the device for the next visit', async () => {
+    await labels(things(20), 'a4-cut')
+    await type('Width', 70)
+    await type('Height', 30)
+    await print()
+    // 194 / 70 → 2 across, 281 / 30 → 9 down.
+    await vi.waitFor(() => expect(pages()[0]!.querySelectorAll('.t-label')).toHaveLength(18))
+    expect(pages()).toHaveLength(2)
+    near(rect(pages()[0]!.querySelector('.t-label')!).width, 70 * MM, 'label width')
+    for (const cell of pages()[0]!.querySelectorAll<HTMLElement>('.t-label')) expectInside(cell)
+    await cdp().send('Emulation.setEmulatedMedia', { media: '' })
+    wrapper?.unmount()
+    document.body.innerHTML = ''
+
+    await labels(things(2), 'a4-cut')
+    expect(input('Width').value).toBe('70')
+    expect(input('Height').value).toBe('30')
+  })
+
+  it('a workspace template picked takes its own size', async () => {
+    const SHELF = {
+      id: '019f0000-0000-7000-8000-0000000000e3',
+      name: 'Shelf label',
+      size: '15x40',
+      definition: {
+        name: 'Shelf label',
+        size: '15x40',
+        items: [{ qrcode: { x: 0, y: 0, size: 15 } }, { text: '{code}', x: 16, y: 4, font: 12 }],
+      },
+    }
+    withTemplates([SHELF])
+    await labels(things(2), 'a4-cut')
+    const select = document.querySelector<HTMLSelectElement>(
+      'aside[aria-label="Print"] select[aria-label="Template"]',
+    )!
+    await vi.waitFor(() => expect(select.textContent).toContain('Shelf label, 15 × 40 mm'))
+    select.value = [...select.options].find((one) =>
+      one.textContent?.includes('Shelf label'),
+    )!.value
+    select.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(input('Width').value).toBe('40')
+    expect(input('Height').value).toBe('15')
+  })
+
+  for (const width of [390, 1280]) {
+    it(`puts Width and Height on one line at ${width}, the page its width`, async () => {
+      await labels(things(5), 'a4-cut', width)
+      const box = (name: string) => input(name).getBoundingClientRect()
+      expect(Math.abs(box('Width').top - box('Height').top)).toBeLessThan(2)
+      expect(box('Width').right).toBeLessThanOrEqual(box('Height').left)
+      expect(box('Height').right).toBeLessThanOrEqual(width)
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width)
+      const sheet = document.querySelector<HTMLElement>('#t-labels-panel .t-label-page')!
+      expect(rect(sheet).right).toBeLessThanOrEqual(width)
+    })
+  }
+})
+
+describe('a sheet label’s words: smaller before they are cut', () => {
+  // The asset code as the app writes it, 000-001: 7 characters, like TH-0001.
+  const coded = things
+  const SMALLEST = (5 * 25.4) / 72
+  /** Each text item of a label: its words, and whether they lie inside their box. */
+  function texts(cell: Element) {
+    return [...cell.querySelectorAll<SVGSVGElement>('.t-label__text')].map((box) => {
+      const words = box.querySelector('text')!
+      return {
+        words: [...words.querySelectorAll('tspan')].map((one) => one.textContent).join(' '),
+        inside: rect(words).width <= rect(box).width + 0.5,
+        // The font as printed, in mm: a built-in template is drawn at the label's own size.
+        mm: Number(words.getAttribute('font-size')) / 100,
+      }
+    })
+  }
+
+  for (const [stock, size] of [
+    ['a4-4x10', '45.7 × 25.4'],
+    ['a4-3x8', '63.5 × 33.9'],
+  ] as const) {
+    for (const template of ['qr-code', 'qr-name-code', 'qr-name-place'] as const) {
+      it(`${size} mm, ${template}: every word whole, inside its box, the QR still read`, async () => {
+        localStorage.setItem(
+          'thinginator.labels.sheetTemplates',
+          JSON.stringify({ [stock]: `builtin:${template}` }),
+        )
+        await labels(coded(4), stock)
+        await print()
+        const cells = [...pages()[0]!.querySelectorAll<HTMLElement>('.t-label')]
+        for (const [i, cell] of cells.entries()) {
+          const all = texts(cell)
+          const words = all.map((one) => one.words).join(' ')
+          expect(words).not.toContain('…')
+          if (template === 'qr-name-place') expect(words).toBe(`Thing ${i + 1} Blue box`)
+          else expect(words).toContain(`000-00${i + 1}`)
+          for (const one of all) {
+            expect(one.inside, one.words).toBe(true)
+            expect(one.mm).toBeGreaterThanOrEqual(SMALLEST - 0.01)
+          }
+          expectInside(cell)
+          expect(decodeSvgQr(code(cell).outerHTML)).toMatch(new RegExp(`/000-00${i + 1}$`))
+          expect(rect(code(cell)).width).toBeGreaterThanOrEqual(12 * MM - 0.5)
+        }
+      })
+    }
+  }
+
+  it('on a short hand-cut label the QR gives way a little, so the code prints at 6 pt or more', async () => {
+    localStorage.setItem('thinginator.labels.cutSize', JSON.stringify({ width: 26, height: 17 }))
+    localStorage.setItem(
+      'thinginator.labels.sheetTemplates',
+      JSON.stringify({ 'a4-cut': 'builtin:qr-code' }),
+    )
+    await labels(coded(3), 'a4-cut')
+    await print()
+    for (const [i, cell] of pages()[0]!.querySelectorAll<HTMLElement>('.t-label').entries()) {
+      const [number] = texts(cell)
+      expect(number!.words).toBe(`000-00${i + 1}`)
+      expect(number!.inside).toBe(true)
+      expect(number!.mm).toBeGreaterThanOrEqual((6 * 25.4) / 72)
+      expect(rect(code(cell)).width).toBeGreaterThanOrEqual(12 * MM - 0.5)
+      expect(decodeSvgQr(code(cell).outerHTML)).toMatch(new RegExp(`/000-00${i + 1}$`))
+      expectInside(cell)
+    }
+  })
+
+  it('goes no smaller than 5 pt: a name too long for that is cut with "…" there', async () => {
+    await labels(
+      coded(2).map((one) => ({ ...one, name: LONG })),
+      'a4-4x10',
+    )
+    await print()
+    for (const cell of pages()[0]!.querySelectorAll<HTMLElement>('.t-label')) {
+      const [name, number] = texts(cell)
+      expect(name!.words).toContain('…')
+      expect(name!.mm).toBeGreaterThanOrEqual(SMALLEST - 0.01)
+      expect(number!.words).toMatch(/^000-00\d$/)
+    }
+  })
+})
