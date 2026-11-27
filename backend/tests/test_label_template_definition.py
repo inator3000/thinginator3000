@@ -48,7 +48,7 @@ def test_a_qr_code_takes_its_place_in_its_own_mapping_or_beside_it() -> None:
 @pytest.mark.parametrize(
     ("text", "problem"),
     [
-        ("{code} {name} {place} {class} {bought}", None),
+        ("{code} {name} {place} {path} {class} {bought}", None),
         ("{field:Serial number} · {field: RAM }", None),
         ("{{literal}} and }} too", None),
         ("{Name}", "unknown field {Name}"),

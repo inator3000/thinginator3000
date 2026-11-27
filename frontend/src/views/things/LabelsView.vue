@@ -31,7 +31,6 @@ import {
   Row,
   SegmentedPicker,
   Select,
-  ToggleField,
   useDiscardGuard,
   useToast,
 } from '@inator/ui-kit/v2'
@@ -44,10 +43,22 @@ import ThingPath from '../../components/ThingPath.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import type { ThingCover, ThingListItem, ThingSearch } from '../../api/contracts'
 import { exceptOf, MAX_LABELS, searchOf, withAdded } from '../../lib/labelPicks'
-import type { LabelThing, UnfinishedPrint } from '../../lib/niimbot/content'
+import {
+  fieldValuesOf,
+  type LabelThing,
+  readFieldValues,
+  type UnfinishedPrint,
+} from '../../lib/niimbot/content'
 import { useCodeWorkspace } from '../../lib/codeWorkspace'
-import { DEFAULT_FORMAT, LABEL_FORMATS, labelFormat, pageSize } from '../../lib/labels'
+import { DEFAULT_FORMAT, LABEL_FORMATS, labelArea, labelFormat, pageSize } from '../../lib/labels'
 import { bluetoothSupported, niimbot } from '../../lib/niimbot/session'
+import {
+  sheetTemplateChoices,
+  sheetTemplateSpec,
+  startingSheetTemplate,
+  useLabelTemplates,
+} from '../../lib/niimbot/templateStore'
+import { namedFields } from '../../lib/niimbot/templates'
 import { thingCodeUrl } from '../../lib/thingCodes'
 import { useSettingsStore } from '../../stores/settings'
 
@@ -76,8 +87,10 @@ const LabelTemplatesPanel = defineAsyncComponent(
 //   print settings and the template; the labels go as one batch with its
 //   progress, Cancel and what did not print. Sheets & PDF: the label stock
 //   chosen in `format`, laid out as they print, Print printing them alone,
-//   each sheet or roll label a page of its own size (or to a PDF). The
-//   codes name the workspace or not (Include workspace).
+//   each sheet or roll label a page of its own size (or to a PDF), each
+//   label drawn with the template chosen (any of them: the stock's own
+//   choice kept on the device). What a label shows, its place too, is its
+//   template's. The codes name the workspace or not (Include workspace).
 // - Templates: the built-in label templates and the workspace's own, their
 //   YAML editor, and each label size's default.
 //
@@ -152,11 +165,40 @@ const formatId = computed({
 })
 const format = computed(() => labelFormat(formatId.value))
 const formatOptions = LABEL_FORMATS.map((one) => ({ value: one.id, label: one.name }))
-const showPath = computed({
-  get: () => firstQueryValue(route.query.path) !== '0',
-  set: (on: boolean) =>
-    void router.replace({ query: { ...route.query, path: on ? undefined : '0' } }),
+
+// The template a sheet's labels are drawn with, kept on the device for each
+// label stock (templateStore's startingSheetTemplate).
+const SHEET_TEMPLATES_KEY = 'thinginator.labels.sheetTemplates'
+const templates = useLabelTemplates()
+const sheetTemplates = ref<Record<string, string>>(
+  (() => {
+    try {
+      const kept: unknown = JSON.parse(localStorage.getItem(SHEET_TEMPLATES_KEY) ?? '{}')
+      return kept && typeof kept === 'object' && !Array.isArray(kept)
+        ? (kept as Record<string, string>)
+        : {}
+    } catch {
+      return {}
+    }
+  })(),
+)
+const sheetTemplateRef = computed({
+  get: () => startingSheetTemplate(formatId.value, sheetTemplates.value, templates.items),
+  set: (ref: string) => {
+    sheetTemplates.value = { ...sheetTemplates.value, [formatId.value]: ref }
+    try {
+      localStorage.setItem(SHEET_TEMPLATES_KEY, JSON.stringify(sheetTemplates.value))
+    } catch {
+      // Kept for this visit only.
+    }
+  },
 })
+const sheetTemplateOptions = computed(() =>
+  sheetTemplateChoices(templates.items).map((one) => ({ value: one.ref, label: one.name })),
+)
+const sheetTemplate = computed(() =>
+  sheetTemplateSpec(sheetTemplateRef.value, labelArea(format.value), templates.items),
+)
 
 /** A Thing to print, as loaded: what a sheet label and a Niimbot label need, whether it is a place, its cover. */
 type Picked = LabelThing & {
@@ -321,6 +363,25 @@ const output = computed<Output>({
     void router.replace({ query: { ...route.query, out: next } })
   },
 })
+
+// The class fields of the Things whose rows came without them, read once a
+// sheet's template names fields.
+const sheetFields = shallowRef<ReadonlyMap<string, Record<string, string>>>(new Map())
+watch(
+  () => [items.value, sheetTemplate.value, output.value] as const,
+  async ([things, template, out]) => {
+    if (out !== 'sheets' || !namedFields(template).length) return
+    const missing = things.filter((one) => !sheetFields.value.has(one.id) && !fieldValuesOf(one))
+    if (!missing.length) return
+    try {
+      const read = await readFieldValues(missing, (id) => api.getThing(id))
+      sheetFields.value = new Map([...sheetFields.value, ...read])
+    } catch {
+      // Those fields print empty.
+    }
+  },
+  { immediate: true },
+)
 const outputOptions = [
   { value: 'niimbot', label: 'Niimbot' },
   { value: 'sheets', label: 'Sheets & PDF' },
@@ -339,9 +400,7 @@ const subtitle = computed(() =>
     ? `${pageCount.value} ${pageCount.value === 1 ? 'sheet' : 'sheets'} of A4`
     : `${pageCount.value} on the roll`,
 )
-const description = computed(() =>
-  tab.value === 'templates' ? 'What a Niimbot label holds' : undefined,
-)
+const description = computed(() => (tab.value === 'templates' ? 'What a label holds' : undefined))
 
 // The printer's page: A4 for a sheet, the label's own size for a roll, no margins.
 const pageRule = document.createElement('style')
@@ -535,10 +594,18 @@ function print() {
                 />
               </FormStack>
               <FormStack v-else>
-                <Field label="Label stock">
-                  <Select v-model="formatId" :options="formatOptions" aria-label="Label stock" />
-                </Field>
-                <ToggleField v-model="showPath" label="Where it lives" />
+                <div class="t-labels__pair">
+                  <Field label="Label stock">
+                    <Select v-model="formatId" :options="formatOptions" aria-label="Label stock" />
+                  </Field>
+                  <Field label="Template">
+                    <Select
+                      v-model="sheetTemplateRef"
+                      :options="sheetTemplateOptions"
+                      aria-label="Template"
+                    />
+                  </Field>
+                </div>
                 <IncludeWorkspaceField v-model="include" />
                 <p v-if="!items.length" class="t-labels__hint">
                   The labels show here as they print, once there are some to print.
@@ -547,7 +614,8 @@ function print() {
                   <LabelPages
                     :items="items"
                     :format="format"
-                    :show-path="showPath"
+                    :template="sheetTemplate"
+                    :fields="sheetFields"
                     :url-of="urlOf"
                   />
                 </div>
@@ -580,7 +648,13 @@ function print() {
     <!-- What Print prints: the pages alone, at their size, on body's top level. -->
     <Teleport to="body">
       <div v-if="tab === 'print' && state === 'ready'" class="t-labels-print">
-        <LabelPages :items="items" :format="format" :show-path="showPath" :url-of="urlOf" />
+        <LabelPages
+          :items="items"
+          :format="format"
+          :template="sheetTemplate"
+          :fields="sheetFields"
+          :url-of="urlOf"
+        />
       </div>
     </Teleport>
   </PageShell>
@@ -675,6 +749,18 @@ function print() {
     bottom: 0;
     z-index: 1;
   }
+}
+/* Label stock and Template, one line: halves, both names are long. A
+   picker shows its choice on one line, cut with "…" (the list shows it whole). */
+.t-labels__pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.t-labels__pair :deep(.ik-select__input) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 /* Scrolled when tall; its scrollbar's room kept, so the sheets' fit to its
    width does not change with it. */

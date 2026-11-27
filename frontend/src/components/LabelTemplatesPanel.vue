@@ -223,7 +223,7 @@ function freeName(base: string) {
 }
 
 // The fields a template's text may hold, as written in it.
-const HELP_FIELDS = ['{code}', '{name}', '{place}', '{class}', '{bought}', '{field:Name}']
+const HELP_FIELDS = ['{code}', '{name}', '{place}', '{path}', '{class}', '{bought}', '{field:Name}']
 
 const yamlOf = (definition: unknown) =>
   codec.value?.stringifyData(inWrittenOrder(definition), 'yaml') ?? ''

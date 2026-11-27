@@ -1,9 +1,9 @@
 // A label template: what a printed label holds and where, in mm from the
 // label's top left as it reads (`x` along the tape, `y` across it). Its items
 // are QR codes (the Thing's link), text with the Thing's fields in braces
-// ({code}, {name}, {place}, {class}, {bought}, {field:Field name}), lines and
-// boxes. A workspace keeps its own as JSON (written as YAML in the editor);
-// the built-in ones are drawn for each label size (builtins.ts).
+// ({code}, {name}, {place}, {path}, {class}, {bought}, {field:Field name}),
+// lines and boxes. A workspace keeps its own as JSON (written as YAML in the
+// editor); the built-in ones are drawn for each label size (builtins.ts).
 //
 // `checkTemplate` reads a definition as the server checks it before keeping
 // it (backend app/application/label_templates/definition.py): the same rules
@@ -87,7 +87,7 @@ const EPSILON = 1e-6
 const DEFAULT_FONT = 8
 const DEFAULT_STROKE = 0.3
 
-const FIELDS = ['code', 'name', 'place', 'class', 'bought'] as const
+const FIELDS = ['code', 'name', 'place', 'path', 'class', 'bought'] as const
 const KINDS = ['qrcode', 'text', 'line', 'rect'] as const
 type Kind = (typeof KINDS)[number]
 const KEYS: Record<Kind, readonly string[]> = {
@@ -138,7 +138,7 @@ const REQUIRED: Record<Kind, readonly string[]> = {
 }
 const ALIGNS = ['left', 'center', 'right'] as const
 const VALIGNS = ['top', 'middle', 'bottom'] as const
-const FIELD_HELP = 'use {code}, {name}, {place}, {class}, {bought} or {field:Field name}'
+const FIELD_HELP = 'use {code}, {name}, {place}, {path}, {class}, {bought} or {field:Field name}'
 const SIZE_HELP = `size is across × along the tape in mm, as 12x40: ${ACROSS[0]} to ${ACROSS[1]} across, ${ALONG[0]} to ${ALONG[1]} along`
 
 /** A length as the editor shows it: `12`, `12.5`. */
@@ -196,7 +196,10 @@ export function fieldProblem(text: string): string | null {
 export interface LabelFields {
   code?: string | null
   name?: string | null
+  /** The place it is in. */
   place?: string | null
+  /** Every place it is in, outermost first: `Garage › Shelf 2`. */
+  path?: string | null
   class?: string | null
   bought?: string | null
   /** Class fields by name, any case. */

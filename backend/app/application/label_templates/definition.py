@@ -5,8 +5,8 @@ A definition names the template, the label it is drawn for (``size``,
 across × along the tape in mm, as ``12x40``) and what is on it (``items``):
 QR codes, text, lines and boxes, each placed in mm from the label's top left
 as it reads (``x`` along the tape, ``y`` across it). Text holds the Thing's
-fields in braces: ``{code}``, ``{name}``, ``{place}``, ``{class}``,
-``{bought}`` and ``{field:<Field name>}``, ``{{`` and ``}}`` for a brace.
+fields in braces: ``{code}``, ``{name}``, ``{place}`` (the place it is in),
+``{path}`` (every place it is in, outermost first), ``{class}``, ``{bought}`` and ``{field:<Field name>}``, ``{{`` and ``}}`` for a brace.
 
 An item is a mapping with one kind key. A QR code takes its place in the
 key's own mapping or beside the key (``qrcode: {x: 0, y: 0, size: 12}``, or
@@ -41,7 +41,7 @@ LINE_HEIGHT = 1.2
 MM_PER_PT = 25.4 / 72
 EPSILON = 1e-6
 
-FIELDS = ("code", "name", "place", "class", "bought")
+FIELDS = ("code", "name", "place", "path", "class", "bought")
 KINDS = ("qrcode", "text", "line", "rect")
 KEYS = {
     "qrcode": ("x", "y", "size"),
@@ -57,7 +57,7 @@ REQUIRED = {
 }
 ALIGNS = ("left", "center", "right")
 VALIGNS = ("top", "middle", "bottom")
-FIELD_HELP = "use {code}, {name}, {place}, {class}, {bought} or {field:Field name}"
+FIELD_HELP = "use {code}, {name}, {place}, {path}, {class}, {bought} or {field:Field name}"
 
 _SIZE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*$")
 

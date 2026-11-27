@@ -131,7 +131,7 @@ describe('the check of a definition', () => {
       {
         at: ['items', 0, 'text'],
         message:
-          'unknown field {nam}: use {code}, {name}, {place}, {class}, {bought} or {field:Field name}',
+          'unknown field {nam}: use {code}, {name}, {place}, {path}, {class}, {bought} or {field:Field name}',
       },
       { at: ['items', 0, 'align'], message: 'align is left, center or right' },
       {

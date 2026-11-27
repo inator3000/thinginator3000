@@ -123,8 +123,8 @@ async def test_names_are_one_per_workspace_whatever_their_case(api_database) -> 
             {"items": [{"text": "{colour}", "x": 1, "y": 1}]},
             ("items", 0, "text"),
             (
-                "unknown field {colour}: use {code}, {name}, {place}, {class}, {bought} or "
-                "{field:Field name}"
+                "unknown field {colour}: use {code}, {name}, {place}, {path}, {class}, "
+                "{bought} or {field:Field name}"
             ),
         ),
         (

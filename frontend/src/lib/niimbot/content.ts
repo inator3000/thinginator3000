@@ -2,8 +2,8 @@ import { formatDate } from '../things'
 import type { LabelContent } from './label'
 
 // What a Thing's label is filled with: its link for the QR code, and the
-// values its template's text names ({code}, {name}, {place}, {class},
-// {bought}, {field:Field name}), each empty where the Thing has none.
+// values its template's text names ({code}, {name}, {place}, {path},
+// {class}, {bought}, {field:Field name}), each empty where the Thing has none.
 
 /** A Thing as the label pages and the Thing page hold it: a list's row has no class fields. */
 export interface LabelThing {
@@ -47,6 +47,7 @@ export function labelContent(
     code: thing.asset_label ?? null,
     name: thing.name,
     place: thing.path?.at(-1)?.name ?? '',
+    path: (thing.path ?? []).map((step) => step.name).join(' › '),
     class: (thing.classes ?? []).map((one) => one.name).join(', '),
     bought: formatDate(thing.purchased_at),
     fields: fields ?? {},

@@ -127,15 +127,22 @@ Places are in mm from the label's top left as it reads: `x` along the tape,
   (smaller, down to half, before it is cut).
 - `line`: `x1`, `y1`, `x2`, `y2`, `width` (mm). `rect`: `x`, `y`, `w`, `h`,
   `width`, `fill`.
-- Fields in text: `{code}`, `{name}`, `{place}`, `{class}`, `{bought}`,
-  `{field:Field name}` (a class field, any case); `{{` and `}}` for a brace.
+- Fields in text: `{code}`, `{name}`, `{place}` (the place it is in),
+  `{path}` (every place it is in, outermost first: `Garage › Shelf 2`),
+  `{class}`, `{bought}`, `{field:Field name}` (a class field, any case); `{{` and `}}` for a brace.
   A value the Thing does not have prints as nothing.
 
 Comments are not kept: the template is saved as data. The API is
 `/api/label-templates` (`definition` as JSON; a 422 lists every problem with
 where it is) and `PUT /api/label-template-defaults`.
 
-The PDF label page (Print) is not templated: it keeps its own layout.
+**Sheets & PDF** draws its labels with a template too: any of them, the
+built-in ones drawn for the sheet's label (the code beside the text), a
+workspace's at its own size scaled to the label, in the label's middle. They
+are drawn, not printed dot by dot: sharp on any printer. Each label stock
+keeps its own template on the device; QR + name + code until one is chosen.
+Whether a label shows where its Thing lives is its template's (`{place}` or
+`{path}` in its text): QR + name + place shows the place.
 
 ## When it does not print
 

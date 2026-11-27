@@ -106,10 +106,13 @@ function stack(box: Box, rows: Row[], align: TextItem['align']): TextItem[] {
 
 const code = (em: number): Row => ({ text: '{code}', em, mono: true, bold: true })
 
+/** How many times longer than tall a tape's label is before its code goes beside the text. */
+const SIDE_FROM = 2.2
+
 /** Where the QR code goes and the box its text takes, for a label of `across` × `along` mm. */
-function withQr(along: number, across: number) {
+function withQr(along: number, across: number, sideFrom: number) {
   const tall = across - 2 * EDGE
-  if (along - 2 * END >= tall * 2.2) {
+  if (along - 2 * END >= tall * sideFrom) {
     const size = down(tall)
     const x = END + size + GAP
     return {
@@ -130,11 +133,14 @@ function withQr(along: number, across: number) {
 /**
  * The built-in template `id` drawn for a label of `size`, on a printer that
  * prints `printable` mm across the tape (a wider label's rest stays blank).
+ * `sideFrom`: how long a label is, against its height, before its code goes
+ * beside the text (a sheet's roomier labels take it sooner than a tape's).
  */
 export function builtinTemplate(
   id: BuiltinId,
   size: LabelMm,
   printable: number,
+  sideFrom = SIDE_FROM,
 ): Omit<LabelTemplateSpec, 'where'> {
   const name = BUILTIN_TEMPLATES.find((one) => one.id === id)!.name
   const across = Math.min(size.across, printable)
@@ -148,7 +154,7 @@ export function builtinTemplate(
         : { text: '{name}', em: box.h / (2 * LINE_HEIGHT), lines: 2, bold: true }
     items.push(...stack(box, [row], 'center'))
   } else {
-    const { side, qr, box } = withQr(along, across)
+    const { side, qr, box } = withQr(along, across, sideFrom)
     items.push(qr)
     const h = box.h
     let rows: Row[]

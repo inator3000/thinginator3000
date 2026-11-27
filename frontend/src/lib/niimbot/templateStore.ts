@@ -138,3 +138,59 @@ export function templateSpec(
   }
   return builtinTemplate(builtin ?? DEFAULT_BUILTIN, size, printable)
 }
+
+// A sheet's labels (Sheets & PDF on the Labels page) take any template: a
+// built-in one drawn for the sheet's label, the code beside the text once
+// the label is half again as long as it is high; a workspace's at its own
+// size, scaled to the label. Each label stock keeps its own on the device;
+// "QR + name + code" until one is chosen, as the sheets' labels were.
+
+const SHEET_DEFAULT_REF = `${BUILTIN}qr-name-code`
+const SHEET_SIDE_FROM = 1.5
+
+/** What a sheet's labels may be printed with: the built-in ones, then all the workspace's, each with its size. */
+export function sheetTemplateChoices(templates = state.items): TemplateChoice[] {
+  return [
+    ...BUILTIN_TEMPLATES.map((one) => ({
+      ref: `${BUILTIN}${one.id}`,
+      name: one.name,
+      builtin: true,
+    })),
+    ...templates.map((one) => ({
+      ref: one.id,
+      name: `${one.name}, ${one.size.replace('x', ' × ')} mm`,
+      builtin: false,
+    })),
+  ]
+}
+
+/** The template a label stock's sheets start with: the one last chosen for it, else "QR + name + code". */
+export function startingSheetTemplate(
+  stock: string,
+  remembered: Readonly<Record<string, string>>,
+  templates = state.items,
+): string {
+  const ref = remembered[stock]
+  if (ref && sheetTemplateChoices(templates).some((one) => one.ref === ref)) return ref
+  return SHEET_DEFAULT_REF
+}
+
+/** The template `ref` names for a sheet's label of `area` mm; "QR + name + code" where it names none there is. */
+export function sheetTemplateSpec(
+  ref: string,
+  area: LabelMm,
+  templates = state.items,
+): Pick<LabelTemplateSpec, 'size' | 'items'> & { name: string } {
+  const builtin = builtinOf(ref)
+  if (!builtin) {
+    const kept = templates.find((one) => one.id === ref)
+    const checked = kept ? checkTemplate(kept.definition) : null
+    if (checked?.ok) return checked.spec
+  }
+  return builtinTemplate(
+    builtin ?? builtinOf(SHEET_DEFAULT_REF)!,
+    area,
+    area.across,
+    SHEET_SIDE_FROM,
+  )
+}

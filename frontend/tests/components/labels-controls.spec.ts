@@ -1,6 +1,6 @@
-// The label page's stock picker and "Where it lives" toggle change how the
-// labels look, not which Things they are for: the labels stay on the page and
-// nothing is fetched again.
+// The label page's stock and template pickers change how the labels look,
+// not which Things they are for: the labels stay on the page and nothing is
+// fetched again.
 import { Select } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -8,7 +8,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
-const api = vi.hoisted(() => ({ getThing: vi.fn(), listThings: vi.fn() }))
+const api = vi.hoisted(() => ({
+  getThing: vi.fn(),
+  listThings: vi.fn(),
+  labelTemplates: vi.fn(async () => ({ items: [], defaults: {} })),
+}))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
   return { ...real, api: { ...real.api, ...api } }
@@ -27,7 +31,7 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('keeps the labels when the stock or the path changes', async () => {
+it('keeps the labels when the stock or the template changes', async () => {
   workspaceStore.sync({
     workspaces: [{ id: '7', name: 'Home', kind: 'personal', role: 'owner' }],
     default_workspace_id: '7',
@@ -54,7 +58,8 @@ it('keeps the labels when the stock or the path changes', async () => {
   await vi.waitFor(() => expect(document.body.textContent).toContain('3 labels'))
   expect(api.getThing).toHaveBeenCalledTimes(3)
 
-  const stock = wrapper.findComponent(Select)
+  const [stock, template] = wrapper.findAllComponents(Select)
+  if (!stock || !template) throw new Error('the stock and template pickers')
   const other = (stock.props('options') as { value: string }[]).find(
     (one) => one.value !== stock.props('modelValue'),
   )!
@@ -62,12 +67,12 @@ it('keeps the labels when the stock or the path changes', async () => {
   await flushPromises()
   expect(router.currentRoute.value.query.format).toBe(other.value)
 
-  const pathLabel = [...document.querySelectorAll('label')].find(
-    (one) => one.textContent?.trim() === 'Where it lives',
+  const name = (template.props('options') as { value: string; label: string }[]).find(
+    (one) => one.label === 'Name only',
   )!
-  document.getElementById(pathLabel.htmlFor)!.click()
+  template.vm.$emit('update:modelValue', name.value)
   await flushPromises()
-  expect(router.currentRoute.value.query.path).toBe('0')
+  expect(template.props('modelValue')).toBe(name.value)
 
   expect(api.getThing).toHaveBeenCalledTimes(3)
   expect(document.body.textContent).toContain('3 labels')

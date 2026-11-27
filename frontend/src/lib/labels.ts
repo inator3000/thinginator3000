@@ -1,6 +1,7 @@
 // The label stock the label page prints on: a label maker's roll, a label
 // to a page of its own size, or an A4 sheet of labels in rows and columns,
-// each as the maker measures it (in millimetres).
+// each as the maker measures it (in millimetres). Named what tells them
+// apart first: the picker shows a name's start on a phone.
 
 interface LabelSheet {
   cols: number
@@ -25,19 +26,19 @@ export interface LabelFormat {
 const A4 = { width: 210, height: 297 }
 
 export const LABEL_FORMATS: readonly LabelFormat[] = [
-  { id: '62x29', name: 'Label maker, 62 × 29 mm (Brother DK-11209)', width: 62, height: 29 },
-  { id: '29x90', name: 'Label maker, 29 × 90 mm (Brother DK-11201)', width: 90, height: 29 },
-  { id: '50x25', name: 'Label maker, 50 × 25 mm', width: 50, height: 25 },
+  { id: '62x29', name: 'Label maker 62 × 29 mm · Brother DK-11209', width: 62, height: 29 },
+  { id: '29x90', name: 'Label maker 29 × 90 mm · Brother DK-11201', width: 90, height: 29 },
+  { id: '50x25', name: 'Label maker 50 × 25 mm', width: 50, height: 25 },
   {
     id: 'a4-3x8',
-    name: 'A4 sheet, 3 × 8 labels of 63.5 × 33.9 mm (Avery L7159)',
+    name: 'A4 3 × 8 · Avery L7159 · 63.5 × 33.9 mm',
     width: 63.5,
     height: 33.9,
     sheet: { cols: 3, rows: 8, top: 12.9, left: 7.25, gapX: 2.5, gapY: 0 },
   },
   {
     id: 'a4-4x10',
-    name: 'A4 sheet, 4 × 10 labels of 45.7 × 25.4 mm (Avery L7654)',
+    name: 'A4 4 × 10 · Avery L7654 · 45.7 × 25.4 mm',
     width: 45.7,
     height: 25.4,
     sheet: { cols: 4, rows: 10, top: 21.5, left: 9.85, gapX: 2.5, gapY: 0 },
@@ -65,4 +66,15 @@ export function paginate<T>(items: readonly T[], format: LabelFormat): T[][] {
   const pages: T[][] = []
   for (let at = 0; at < items.length; at += per) pages.push(items.slice(at, at + per))
   return pages
+}
+
+/** The blank kept inside a label's edge, in millimetres, where a sheet's cut may fall a little off. */
+export const LABEL_INSET = 1
+
+/**
+ * What a label's template is drawn on, in millimetres as a template measures
+ * it: `along` its width and `across` its height, inside its blank edge.
+ */
+export function labelArea(format: LabelFormat) {
+  return { along: format.width - 2 * LABEL_INSET, across: format.height - 2 * LABEL_INSET }
 }

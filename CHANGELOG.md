@@ -847,9 +847,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   workspace (`/a/000-042?workspace=<id>`, `/things/<id>` without a number),
   which opens after sign-in. Labels (`/labels`, from that dialog, the Things
   selection bar's Print labels, or a place's ⋮ → Labels for everything
-  inside) print a QR code, the name, the label number and where it lives on
-  a label maker's roll (62 × 29, 29 × 90, 50 × 25 mm) or an A4 sheet (3 × 8,
-  Avery L7159; 4 × 10, Avery L7654). Scan (the Things page's header) reads
+  inside) print on a label maker's roll (62 × 29, 29 × 90, 50 × 25 mm) or
+  an A4 sheet (3 × 8, Avery L7159; 4 × 10, Avery L7654), each label drawn
+  with any label template, built-in or the workspace's (QR + name + code
+  until another is chosen; each stock keeps its own on the device). Whether
+  a label shows where its Thing lives is its template's: `{place}` (the
+  place it is in) or `{path}` (every place it is in, `Garage › Shelf 2`). Scan (the Things page's header) reads
   codes with the camera: ours and Homebox labels' links open their Thing, a
   label number alone finds it, anything else is searched for; What's inside
   shows a card with a box's name and contents over its code. The mode (Open,

@@ -123,9 +123,16 @@ function fitQr(text: string, room: number, item: number, dpi: number) {
 
 const MONO = '"JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace'
 const SANS = 'Inter, system-ui, "DejaVu Sans", Arial, sans-serif'
-/** The labels' font at `px` (mono or not, bold or not), as a canvas names it. */
-export const fontOf = (item: Pick<TextItem, 'mono' | 'bold'>, px: number) =>
-  `${item.mono ? (item.bold ? 700 : 500) : item.bold ? 800 : 600} ${px}px ${item.mono ? MONO : SANS}`
+/** The labels' font (mono or not, bold or not): its weight and its families. */
+export const fontFace = (item: Pick<TextItem, 'mono' | 'bold'>) => ({
+  weight: item.mono ? (item.bold ? 700 : 500) : item.bold ? 800 : 600,
+  family: item.mono ? MONO : SANS,
+})
+/** The labels' font at `px`, as a canvas names it. */
+export const fontOf = (item: Pick<TextItem, 'mono' | 'bold'>, px: number) => {
+  const face = fontFace(item)
+  return `${face.weight} ${px}px ${face.family}`
+}
 
 /** The fonts the labels are written in, loaded before a canvas draws with them. */
 export async function loadLabelFonts() {
@@ -150,7 +157,10 @@ function newCanvas(width: number, height: number) {
  * Words to at most `maxLines` lines of `width`, the last cut with an
  * ellipsis; `cut`: something did not fit.
  */
-function wrap(context: CanvasRenderingContext2D, text: string, width: number, maxLines: number) {
+/** What text is measured with: a canvas's, or a stand-in where the browser has none. */
+export type TextMeasure = Pick<CanvasRenderingContext2D, 'font' | 'measureText'>
+
+function wrap(context: TextMeasure, text: string, width: number, maxLines: number) {
   const words = text.split(/\s+/).filter(Boolean)
   const lines: string[] = []
   let line = ''
@@ -182,7 +192,7 @@ function wrap(context: CanvasRenderingContext2D, text: string, width: number, ma
   return { lines: kept, cut }
 }
 
-function ellipsize(context: CanvasRenderingContext2D, text: string, width: number) {
+function ellipsize(context: TextMeasure, text: string, width: number) {
   let kept = text
   while (kept && context.measureText(`${kept}…`).width > width) kept = kept.slice(0, -1).trimEnd()
   return `${kept}…`
@@ -216,6 +226,29 @@ function drawQr(
 }
 
 /**
+ * `text` in a box `width` wide of the item's lines at `px` (in dots, or
+ * pixels: the same for both): wrapped, smaller down to half where the item may shrink,
+ * then cut with "…". The lines and the font's size they are written at.
+ */
+export function fitText(
+  context: TextMeasure,
+  item: Pick<TextItem, 'lines' | 'shrink' | 'mono' | 'bold'>,
+  text: string,
+  width: number,
+  px: number,
+): { lines: string[]; size: number } {
+  const least = item.shrink ? px / 2 : px
+  const step = Math.max(1, px / 40)
+  let size = px
+  for (;;) {
+    context.font = fontOf(item, size)
+    const fitted = wrap(context, text, width, item.lines)
+    if (!fitted.cut || size - step < least) return { lines: fitted.lines, size }
+    size -= step
+  }
+}
+
+/**
  * A text item's words in its box (its width, its lines of its font): wrapped,
  * smaller down to half where it may shrink, then cut with "…"; never past
  * the box, whatever the font draws.
@@ -234,20 +267,13 @@ function drawText(
   const width = mmToDots(item.width ?? label.along - item.x, dpi)
   const px = (item.font * dpi) / 72
   const height = Math.round(item.lines * px * LINE_HEIGHT)
-  const least = item.shrink ? px / 2 : px
-  const step = Math.max(1, px / 40)
-  let size = px
-  let fitted = wrap(context, '', width, 1)
-  for (;;) {
-    context.font = fontOf(item, size)
-    fitted = wrap(context, text, width, item.lines)
-    if (!fitted.cut || size - step < least) break
-    size -= step
-  }
+  const fitted = fitText(context, item, text, width, px)
+  const size = fitted.size
   const lineHeight = size * LINE_HEIGHT
   const block = fitted.lines.length * lineHeight
   const offset =
     item.valign === 'middle' ? (height - block) / 2 : item.valign === 'bottom' ? height - block : 0
+  context.font = fontOf(item, size)
   context.save()
   context.beginPath()
   context.rect(x, top, width, height)

@@ -146,7 +146,15 @@ describe('the label templates', () => {
     await editorText()
     const help = text('.t-template-edit__help')
     const fields = [...help.matchAll(/\{[^}]*\}/g)].map((one) => one[0])
-    expect(fields).toEqual(['{code}', '{name}', '{place}', '{class}', '{bought}', '{field:Name}'])
+    expect(fields).toEqual([
+      '{code}',
+      '{name}',
+      '{place}',
+      '{path}',
+      '{class}',
+      '{bought}',
+      '{field:Name}',
+    ])
     for (const one of fields) expect(fieldProblem(one)).toBeNull()
   })
 
