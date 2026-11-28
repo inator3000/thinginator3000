@@ -305,7 +305,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   shows the matches in the places they are in, from the top level down: only
   the branches that lead to a match, a chain of single places folded into one
   row ("Office › Rack", "Show each level" in its menu unfolds it), and what is
-  inside each opened a level at a time. "All places" in the results' head
+  inside each opened a level at a time. With no search or filter a node
+  opened shows all it holds at once; under one, a place on the way shows its
+  matches and how many more it holds. "Open all" opens every level down to
+  the last part (what each level holds loading together, a request per
+  hundred), "Close all" closes every level. "All places" in the results' head
   (`places=all`) shows every place, the empty ones too; the old Places page
   (`/places`) and the dashboard's Places card open there, with
   `layout:tree` in the search. A place's menu adds a Thing inside it. A view saved
