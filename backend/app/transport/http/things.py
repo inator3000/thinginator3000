@@ -21,6 +21,7 @@ from app.application.things import (
     history_feed,
     queries,
     shops,
+    tags,
 )
 from app.contracts.bulk import (
     BulkOut,
@@ -34,12 +35,12 @@ from app.contracts.bulk import (
 from app.contracts.bulk_edit import BulkEditOut, BulkEditUndoOut, ThingBulkEditIn
 from app.contracts.history import HistoryKind, ThingEventPageOut
 from app.contracts.query_text import QueryText
+from app.contracts.tags import TagCreate, TagOut, TagPatch
 from app.contracts.things import (
     ChildrenPolicy,
     NextAssetIdOut,
     ShopSuggestionOut,
     SortDirection,
-    TagOut,
     ThingChildrenOut,
     ThingDeletedOut,
     ThingIn,
@@ -404,7 +405,61 @@ async def list_tags(
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ):
+    """The tags at least one Thing carries and every tag above one of them,
+    by name: each with the tag it sits under (``parent_id``), its icon and
+    colour. ``things_count`` counts the Things of the tag itself; filtering
+    by a tag (``?tag=``, ``tag:``) finds those of the tags below it too."""
+
     return await queries.list_tags(workspace=workspace, db=db)
+
+
+@router.post(
+    "/things/tags",
+    response_model=TagOut,
+    responses=error_responses(errors.TAG_PARENT_NOT_FOUND, errors.TAG_CYCLE, errors.TAG_TOO_DEEP),
+)
+async def create_tag(
+    payload: TagCreate,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The workspace's tag of that name, whatever its case, made when there
+    is none (as a Thing's tags are), with the parent, icon and colour given
+    set on it. A tag no Thing carries and none sits under is not listed."""
+
+    return await tags.create_tag(
+        payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+    )
+
+
+@router.patch(
+    "/things/tags/{tag_id}",
+    response_model=TagOut,
+    responses=error_responses(
+        errors.TAG_NOT_FOUND,
+        errors.TAG_PARENT_NOT_FOUND,
+        errors.TAG_CYCLE,
+        errors.TAG_TOO_DEEP,
+    ),
+)
+async def update_tag(
+    tag_id: UUID,
+    payload: TagPatch,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Put the tag under another (``parent_id``; ``null``: at the top), five
+    levels deep at most and never under itself or a tag below it, or set its
+    icon (a name of the app's icon set or one emoji) or colour; ``null``
+    clears one, a key left out stays as it is."""
+
+    return await tags.update_tag(
+        tag_id=tag_id,
+        payload=payload,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
 
 
 @router.get("/things/shop-suggestion", response_model=ShopSuggestionOut)

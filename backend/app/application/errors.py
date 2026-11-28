@@ -1084,3 +1084,30 @@ def label_template_limit(most: int) -> ConflictError:
 
 def label_template_default_invalid(message: str) -> InvalidInputError:
     return InvalidInputError(LABEL_TEMPLATE_DEFAULT_INVALID, message)
+
+
+TAG_NOT_FOUND = "tag.not_found"
+TAG_PARENT_NOT_FOUND = "tag.parent_not_found"
+TAG_CYCLE = "tag.cycle"
+TAG_TOO_DEEP = "tag.too_deep"
+
+
+def tag_not_found() -> NotFoundError:
+    # Another workspace's tag answers like one that never existed.
+    return NotFoundError(TAG_NOT_FOUND, "Tag not found")
+
+
+def tag_parent_not_found() -> NotFoundError:
+    return NotFoundError(TAG_PARENT_NOT_FOUND, "Parent tag not found")
+
+
+def tag_cycle() -> ConflictError:
+    return ConflictError(TAG_CYCLE, "A tag cannot go under itself or under a tag below it")
+
+
+def tag_too_deep(most: int) -> ConflictError:
+    return ConflictError(
+        TAG_TOO_DEEP,
+        f"Tags go at most {most} levels deep",
+        params={"most": most},
+    )

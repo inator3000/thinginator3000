@@ -29,15 +29,13 @@ from app.application.errors import (
 from app.application.files import presenters as files
 from app.application.maintenance import due as due_rules
 from app.application.settings.commands import default_currency
-from app.application.things import columns, presenters, tree, value
+from app.application.things import columns, presenters, tags, tree, value
 from app.contracts.things import SortDirection, ThingOut, ThingSort, ThingStatus
 from db.models import (
-    Tag,
     Thing,
     ThingClass,
     ThingClassLink,
     ThingMaintenance,
-    ThingTag,
     Workspace,
     name_key,
 )
@@ -400,15 +398,8 @@ async def filtered(
     if statuses:
         statement = statement.where(Thing.status.in_(statuses))
     if tag:
-        statement = statement.where(
-            Thing.id.in_(
-                select(ThingTag.thing_id)
-                .join(
-                    Tag, (Tag.id == ThingTag.tag_id) & (Tag.workspace_id == ThingTag.workspace_id)
-                )
-                .where(Tag.workspace_id == workspace_id, Tag.name_key == name_key(tag))
-            )
-        )
+        # The tag's Things and those of every tag below it.
+        statement = statement.where(Thing.id.in_(tags.tagged_things(workspace_id, [name_key(tag)])))
     return statement
 
 
@@ -698,16 +689,9 @@ async def get_thing(thing_id: UUID, workspace: OperationContext, db: AsyncSessio
 
 
 async def list_tags(workspace: OperationContext, db: AsyncSession) -> list[dict]:
-    """Tags at least one Thing carries, by name."""
+    """Tags at least one Thing carries and every tag above one, by name."""
 
-    rows = await db.execute(
-        select(Tag, func.count(ThingTag.thing_id))
-        .join(ThingTag, (ThingTag.tag_id == Tag.id) & (ThingTag.workspace_id == Tag.workspace_id))
-        .where(Tag.workspace_id == workspace.workspace_id)
-        .group_by(Tag.id)
-        .order_by(Tag.name_key, Tag.id)
-    )
-    return [{"id": tag.id, "name": tag.name, "things_count": count} for tag, count in rows]
+    return await tags.list_tags(workspace=workspace, db=db)
 
 
 async def _shape(

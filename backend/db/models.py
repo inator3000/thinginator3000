@@ -379,17 +379,39 @@ class Thing(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, B
         return name
 
 
+# The colours a tag may have: names, which the app draws in its own shades.
+TAG_COLORS = ("red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "grey")
+
+
 class Tag(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
-    """A workspace's label for filtering Things; one per name, whatever its case."""
+    """A workspace's label for filtering Things; one per name, whatever its case.
+
+    A tag may sit under another (``parent_id``, the same workspace's), five
+    levels deep at most and never under itself or a tag below it
+    (``application.things.tags``); filtering by a tag finds the Things of the
+    tags below it too. ``icon``: a name of the kit's icon set or one emoji;
+    ``color``: one of ``TAG_COLORS``. Without them a tag looks as it always did.
+    """
 
     __tablename__ = "tags"
     __table_args__ = (
         UniqueConstraint("id", "workspace_id", name="uq_tags_id_workspace"),
         UniqueConstraint("workspace_id", "name_key", name="uq_tags_workspace_name_key"),
+        ForeignKeyConstraint(
+            ["parent_id", "workspace_id"],
+            ["tags.id", "tags.workspace_id"],
+            name="fk_tags_parent_workspace",
+        ),
+        CheckConstraint("parent_id IS NULL OR parent_id <> id", name="ck_tags_not_own_parent"),
+        CheckConstraint(f"color IS NULL OR color IN {TAG_COLORS!r}", name="ck_tags_color"),
+        Index("ix_tags_workspace_parent", "workspace_id", "parent_id"),
     )
 
     name: Mapped[str] = mapped_column(String(64))
     name_key: Mapped[str] = mapped_column(String(192))
+    parent_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    icon: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    color: Mapped[str | None] = mapped_column(String(16), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now()
     )

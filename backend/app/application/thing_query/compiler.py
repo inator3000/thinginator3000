@@ -45,12 +45,12 @@ from app.application.thing_query.syntax import (
     walk,
 )
 from app.application.thing_query.totals import Totals, resolve_total, total_key
+from app.application.things.tags import tagged_things
 from app.contracts.asset_ids import parse_asset_id
 from app.contracts.currencies import is_currency
 from db.models import (
     THING_STATUSES,
     ListItem,
-    Tag,
     Thing,
     ThingClassLink,
     ThingFieldValue,
@@ -500,12 +500,13 @@ class _Compiler:
         if node.op in ("filled", "empty"):
             has_any = Thing.id.in_(tagged)
             return has_any if node.op == "filled" else not_(has_any)
+        # A tag finds its own Things and those of every tag below it.
         keys = [name_key(value) for value, _span in self._choices(node)]
-        return Thing.id.in_(
-            tagged.join(
-                Tag, (Tag.id == ThingTag.tag_id) & (Tag.workspace_id == ThingTag.workspace_id)
-            ).where(Tag.name_key.in_(keys))
-        )
+        return Thing.id.in_(self._tagged(keys))
+
+    def _tagged(self, keys: list[str]):
+        self.walks += 1
+        return tagged_things(self.workspace_id, keys, f"query_tag_{self.walks}")
 
     def _named(self, node: Condition, choices: dict[str, str]) -> list[str]:
         """The values of ``key:a|b`` among ``choices`` (value: what it is), in order."""
@@ -706,19 +707,7 @@ class _Compiler:
         if the_list.status is not None:
             terms.append(Thing.status == the_list.status)
         if the_list.tag is not None:
-            terms.append(
-                Thing.id.in_(
-                    select(ThingTag.thing_id)
-                    .join(
-                        Tag,
-                        (Tag.id == ThingTag.tag_id) & (Tag.workspace_id == ThingTag.workspace_id),
-                    )
-                    .where(
-                        ThingTag.workspace_id == self.workspace_id,
-                        Tag.name_key == name_key(the_list.tag),
-                    )
-                )
-            )
+            terms.append(Thing.id.in_(self._tagged([name_key(the_list.tag)])))
         return and_(*terms)
 
     # -- the built-in fields: columns of the Thing ----------------------------

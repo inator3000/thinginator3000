@@ -624,12 +624,6 @@ class ThingDeletedOut(StrictResponseModel):
     moved_children: int
 
 
-class TagOut(StrictResponseModel):
-    id: UUID
-    name: str
-    things_count: int
-
-
 class PlaceSummaryOut(StrictResponseModel):
     id: UUID
     name: str

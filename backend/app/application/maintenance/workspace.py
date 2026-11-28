@@ -15,7 +15,7 @@ from uuid import UUID
 
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.pagination import CursorCodec, apply_keyset
-from sqlalchemy import exists, func, literal, or_, select
+from sqlalchemy import func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -24,8 +24,9 @@ from app.application.maintenance import due as due_rules
 from app.application.maintenance.queries import entry_out, series_out, spent_lines
 from app.application.settings.commands import default_currency
 from app.application.things import presenters, tree
+from app.application.things.tags import tagged_things
 from app.contracts.things import ThingStatus
-from db.models import MaintenanceSeries, Tag, Thing, ThingMaintenance, ThingTag, name_key
+from db.models import MaintenanceSeries, Thing, ThingMaintenance, name_key
 
 View = Literal["upcoming", "history"]
 Due = Literal["overdue", "7", "30", "90", "all"]
@@ -246,19 +247,8 @@ async def _filtered(db, workspace_id, statement, q, place_id, tag, repeating):
         below = tree.descendants_cte(workspace_id, [place_id])
         statement = statement.where(or_(Thing.id == place_id, Thing.id.in_(select(below.c.id))))
     if tag and tag.strip():
-        statement = statement.where(
-            exists(
-                select(ThingTag.thing_id)
-                .join(
-                    Tag, (Tag.id == ThingTag.tag_id) & (Tag.workspace_id == ThingTag.workspace_id)
-                )
-                .where(
-                    ThingTag.workspace_id == workspace_id,
-                    ThingTag.thing_id == Thing.id,
-                    Tag.name_key == name_key(tag),
-                )
-            )
-        )
+        # The tag's Things and those of every tag below it.
+        statement = statement.where(Thing.id.in_(tagged_things(workspace_id, [name_key(tag)])))
     if repeating is not None:
         statement = statement.where(
             ThingMaintenance.series_id.is_not(None)

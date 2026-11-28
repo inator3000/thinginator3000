@@ -1,14 +1,41 @@
-"""A workspace's tags, created on first use whatever the case of their name."""
+"""A workspace's tags, created on first use whatever the case of their name.
+
+Tags form a tree: a tag may sit under another of the same workspace, at most
+``TAG_DEPTH_MAX`` levels deep (a tag at the top is level 1, as Homebox counts),
+and never under itself or a tag below it. Filtering by a tag finds the Things
+that carry it or any tag below it (``tagged_things``), as Homebox does.
+
+A tag's icon and colour are only how it is drawn; a tag without them looks as
+it always did.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import Select, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
-from db.models import Tag, name_key
+from app.application import errors
+from app.contracts.tags import TAG_DEPTH_MAX, TagCreate, TagPatch
+from app.ports.persistence import UnitOfWorkFactory
+from inator_backend_kit.context import OperationContext
+from db.models import Tag, ThingTag, name_key
+
+
+@dataclass(frozen=True, slots=True)
+class TagSpec:
+    """What an export says of one tag: the tag it sits under by name, its icon
+    and colour (already in the shapes the contracts take, or ``None``)."""
+
+    name: str
+    parent: str | None = None
+    icon: str | None = None
+    color: str | None = None
 
 
 async def tag_ids_for(db: AsyncSession, workspace_id: UUID, names: list[str]) -> list[UUID]:
@@ -31,3 +58,266 @@ async def tag_ids_for(db: AsyncSession, workspace_id: UUID, names: list[str]) ->
                 tag_id = (await db.execute(existing)).scalar_one()
         ids.append(tag_id)
     return ids
+
+
+def tagged_things(workspace_id: UUID, keys: Iterable[str], name: str = "tag_tree") -> Select:
+    """The ids of the Things that carry a tag of one of these name keys
+    (``name_key``) or any tag below one. ``name``: the walk's CTE, one per
+    use in a statement."""
+
+    start = select(Tag.id.label("id")).where(
+        Tag.workspace_id == workspace_id, Tag.name_key.in_(list(keys))
+    )
+    walk = start.cte(name, recursive=True)
+    child = aliased(Tag)
+    # ``UNION``: a cycle in the table (never written by the app) ends the walk.
+    walk = walk.union(
+        select(child.id).where(child.workspace_id == workspace_id, child.parent_id == walk.c.id)
+    )
+    return select(ThingTag.thing_id).where(
+        ThingTag.workspace_id == workspace_id, ThingTag.tag_id.in_(select(walk.c.id))
+    )
+
+
+# -- the tree -----------------------------------------------------------------
+
+
+def _depth(parents: dict[UUID, UUID | None], tag_id: UUID) -> int:
+    """The level ``tag_id`` sits at: 1 at the top."""
+
+    depth, seen, at = 1, {tag_id}, parents.get(tag_id)
+    while at is not None and at not in seen:
+        seen.add(at)
+        depth += 1
+        at = parents.get(at)
+    return depth
+
+
+def _height(parents: dict[UUID, UUID | None], tag_id: UUID) -> int:
+    """How many levels ``tag_id`` and the tags below it take: 1 for a leaf."""
+
+    children: dict[UUID | None, list[UUID]] = {}
+    for child, parent in parents.items():
+        children.setdefault(parent, []).append(child)
+    height, level, seen = 0, [tag_id], {tag_id}
+    while level:
+        height += 1
+        level = [c for at in level for c in children.get(at, []) if c not in seen]
+        seen.update(level)
+    return height
+
+
+def _under(parents: dict[UUID, UUID | None], tag_id: UUID, ancestor: UUID) -> bool:
+    """Whether ``tag_id`` is ``ancestor`` or sits somewhere below it."""
+
+    seen: set[UUID] = set()
+    at: UUID | None = tag_id
+    while at is not None and at not in seen:
+        if at == ancestor:
+            return True
+        seen.add(at)
+        at = parents.get(at)
+    return False
+
+
+def placement_problem(
+    parents: dict[UUID, UUID | None], tag_id: UUID, parent_id: UUID
+) -> errors.ApplicationError | None:
+    """Why ``tag_id`` cannot go under ``parent_id`` (both in ``parents``,
+    every tag of the workspace by its parent), or ``None`` when it can."""
+
+    if _under(parents, parent_id, tag_id):
+        return errors.tag_cycle()
+    if _depth(parents, parent_id) + _height(parents, tag_id) > TAG_DEPTH_MAX:
+        return errors.tag_too_deep(TAG_DEPTH_MAX)
+    return None
+
+
+async def _locked_tree(db: AsyncSession, workspace_id: UUID) -> dict[UUID, UUID | None]:
+    """Every tag of the workspace by its parent, its rows locked until the
+    transaction ends: two moves checked against each other's old tree could
+    close a cycle (A under B while B goes under A). ``FOR NO KEY UPDATE``
+    leaves a Thing that links a tag meanwhile alone. PostgreSQL only: SQLite
+    (tests) renders no lock."""
+
+    rows = await db.execute(
+        select(Tag.id, Tag.parent_id)
+        .where(Tag.workspace_id == workspace_id)
+        .with_for_update(key_share=True, of=Tag)
+    )
+    return dict(rows.tuples().all())
+
+
+# -- the API ------------------------------------------------------------------
+
+
+def _out(tag: Tag, things_count: int) -> dict:
+    return {
+        "id": tag.id,
+        "name": tag.name,
+        "things_count": things_count,
+        "parent_id": tag.parent_id,
+        "icon": tag.icon,
+        "color": tag.color,
+    }
+
+
+async def list_tags(workspace: OperationContext, db: AsyncSession) -> list[dict]:
+    """Tags at least one Thing carries and every tag above one of them, by name."""
+
+    counts = (
+        select(ThingTag.tag_id, func.count(ThingTag.thing_id).label("count"))
+        .where(ThingTag.workspace_id == workspace.workspace_id)
+        .group_by(ThingTag.tag_id)
+        .subquery()
+    )
+    rows = (
+        await db.execute(
+            select(Tag, func.coalesce(counts.c.count, 0))
+            .outerjoin(counts, counts.c.tag_id == Tag.id)
+            .where(Tag.workspace_id == workspace.workspace_id)
+            .order_by(Tag.name_key, Tag.id)
+        )
+    ).all()
+    parents = {tag.id: tag.parent_id for tag, _count in rows}
+    shown: set[UUID] = set()
+    for tag, count in rows:
+        at = tag.id if count else None
+        while at is not None and at not in shown:
+            shown.add(at)
+            at = parents.get(at)
+    return [_out(tag, count) for tag, count in rows if tag.id in shown]
+
+
+async def _things_count(db: AsyncSession, workspace_id: UUID, tag_id: UUID) -> int:
+    return await db.scalar(
+        select(func.count(ThingTag.thing_id)).where(
+            ThingTag.workspace_id == workspace_id, ThingTag.tag_id == tag_id
+        )
+    )
+
+
+async def _apply(
+    db: AsyncSession, workspace_id: UUID, tag: Tag, values: dict, given: Sequence[str]
+) -> None:
+    if "parent_id" in given and values["parent_id"] != tag.parent_id:
+        parent_id = values["parent_id"]
+        if parent_id is not None:
+            parents = await _locked_tree(db, workspace_id)
+            if parent_id not in parents:
+                raise errors.tag_parent_not_found()
+            problem = placement_problem(parents, tag.id, parent_id)
+            if problem is not None:
+                raise problem
+        tag.parent_id = parent_id
+    if "icon" in given:
+        tag.icon = values["icon"]
+    if "color" in given:
+        tag.color = None if values["color"] is None else str(values["color"])
+    await db.flush()
+
+
+async def create_tag(
+    payload: TagCreate,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> dict:
+    """The workspace's tag of ``payload.name`` (made when there is none), with
+    what else the payload gives set on it."""
+
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        (tag_id,) = await tag_ids_for(db, workspace_id, [payload.name])
+        tag = await db.get(Tag, tag_id)
+        given = sorted(payload.model_fields_set - {"name"})
+        await _apply(db, workspace_id, tag, payload.model_dump(), given)
+        out = _out(tag, await _things_count(db, workspace_id, tag.id))
+        await uow.commit()
+        return out
+
+
+async def update_tag(
+    tag_id: UUID,
+    payload: TagPatch,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> dict:
+    """Set what ``payload`` gives on the tag; what it leaves out stays."""
+
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        tag = await db.scalar(select(Tag).where(Tag.workspace_id == workspace_id, Tag.id == tag_id))
+        if tag is None:
+            raise errors.tag_not_found()
+        await _apply(db, workspace_id, tag, payload.model_dump(), sorted(payload.model_fields_set))
+        out = _out(tag, await _things_count(db, workspace_id, tag.id))
+        await uow.commit()
+        return out
+
+
+# -- imports --------------------------------------------------------------------
+
+
+async def fill_tag_tree(db: AsyncSession, workspace_id: UUID, specs: Sequence[TagSpec]) -> int:
+    """Give the workspace's tags what an export says of them where they have
+    nothing yet: a tag already under another, or with an icon or a colour,
+    keeps it. Tags an export names that are not here are made (a tag only
+    other tags sit under); how many is the answer. A placement that would
+    close a cycle or go too deep is left out: the tag stays where it is.
+    The caller commits."""
+
+    if not specs:
+        return 0
+    parents = await _locked_tree(db, workspace_id)
+    by_key = {
+        tag.name_key: tag
+        for tag in (await db.scalars(select(Tag).where(Tag.workspace_id == workspace_id))).all()
+    }
+    created = 0
+    for spec in specs:
+        if name_key(spec.name) not in by_key:
+            (tag_id,) = await tag_ids_for(db, workspace_id, [spec.name])
+            tag = await db.get(Tag, tag_id)
+            by_key[tag.name_key] = tag
+            parents[tag.id] = tag.parent_id
+            created += 1
+    for spec in specs:
+        tag = by_key[name_key(spec.name)]
+        if tag.icon is None and spec.icon is not None:
+            tag.icon = spec.icon
+        if tag.color is None and spec.color is not None:
+            tag.color = spec.color
+        parent = by_key.get(name_key(spec.parent)) if spec.parent else None
+        if (
+            tag.parent_id is None
+            and parent is not None
+            and placement_problem(parents, tag.id, parent.id) is None
+        ):
+            tag.parent_id = parent.id
+            parents[tag.id] = parent.id
+    await db.flush()
+    return created
+
+
+def with_ancestors(names: Iterable[str], specs: Sequence[TagSpec]) -> list[TagSpec]:
+    """The specs of ``names`` and of every tag above one of them, parents
+    first: what an import gives the workspace of an export's tags."""
+
+    by_key = {name_key(spec.name): spec for spec in specs}
+
+    def chain(key: str) -> list[str]:
+        # ``key`` and the keys above it, nearest first; a cycle ends it.
+        out: list[str] = []
+        while key in by_key and key not in out:
+            out.append(key)
+            parent = by_key[key].parent
+            key = name_key(parent) if parent else ""
+        return out
+
+    wanted: dict[str, int] = {}
+    for name in names:
+        for key in chain(name_key(name)):
+            wanted.setdefault(key, len(chain(key)))
+    return [by_key[key] for key in sorted(wanted, key=lambda key: (wanted[key], key))]
