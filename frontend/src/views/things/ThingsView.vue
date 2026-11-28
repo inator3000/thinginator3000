@@ -1220,10 +1220,10 @@ onMounted(() => {
     <PageHeader title="Things">
       <template #actions>
         <!-- Scan: a label's QR code or number to its Thing (views/things/ScanView.vue). -->
-        <!-- A quiet button: Add thing stays the page's one primary action (a phone's floating one). -->
-        <Button v-if="!selecting" to="/scan">
+        <!-- Its icon alone, quiet as the header's icon buttons are: Add thing stays
+             the page's one primary action (a phone's floating one). -->
+        <Button v-if="!selecting" to="/scan" icon-only aria-label="Scan" title="Scan a label">
           <template #icon><Icon name="scan" /></template>
-          Scan
         </Button>
         <PageAction v-if="canEdit && !selecting" label="Add thing" @click="addThing()">
           <template #icon><Icon name="add" /></template>
