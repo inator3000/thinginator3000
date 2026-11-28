@@ -398,18 +398,18 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
             <dt>!server.board</dt>
             <dd>field or slot empty; server.gpu:* filled</dd>
             <dt>details.maker:AMD</dt>
-            <dd>any field, custom ones too: details.x, purchase.x</dd>
+            <dd>Details and Purchase fields, custom ones too: details.x, purchase.x</dd>
             <dt>price&gt;1000</dt>
             <dd>
-              also price:100..500, price&gt;1000eur (only that currency), bought:2025-01..2025-06,
-              warranty&lt;2026-01, added&gt;-7d, warranty&lt;+30d
+              also price:100..500, price&gt;1000eur (only that currency; plain: any),
+              bought:2025-01..2025-06, warranty&lt;2026-01, added&gt;-7d, warranty&lt;+30d
             </dd>
             <dt>shop:aliexpress</dt>
             <dd> also link: notes: currency:eur asset:000-123 qty&gt;1 changed:2026-11; !shop </dd>
             <dt>status:any</dt>
             <dd>no filter on a key (is:any, tag:any…); key:"any" is the word</dd>
             <dt>a OR b, ( ), -a</dt>
-            <dd>either; group; exclude; "rack 2" exact phrase</dd>
+            <dd>either; group; exclude; "rack 2" as one phrase</dd>
             <dt>sort:server.ram:desc</dt>
             <dd>
               sort by a field or by name, added, bought, price, asset…; :desc largest first; more
