@@ -53,7 +53,9 @@ function edit(tag: Tag) {
   editOpen.value = true
 }
 
+// The Things of the tag itself; a tag only others sit under has none of its own.
 function thingsText(count: number): string {
+  if (count === 0) return 'No things of its own'
   return count === 1 ? '1 thing' : `${count} things`
 }
 </script>
