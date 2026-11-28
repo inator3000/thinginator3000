@@ -379,7 +379,11 @@ thumbnails), documents, history and the import's progress; a crash or a deploy
 mid-run leaves whole Things only, and the next attempt carries on with the
 Things no attempt has handled yet (imported or skipped), each counted once.
 Each Thing records its Homebox id, so importing the same export
-again adds nothing. A file that is not what it claims is skipped with a
+again adds nothing. After the last Thing the tags get Homebox's tree (each
+under the tag Homebox put it under, `tag_children`), icons (the kit's icon
+that draws the same thing; one with no match is left out with a warning) and
+colours (the nearest of the app's named colours), only where a tag has none
+yet; a tag no imported Thing carries and none sits under is not made. A file that is not what it claims is skipped with a
 warning. An attachment listed more than once is imported once, with the first
 Thing that lists it, and an import stores at most
 `THING_IMPORT_MAX_UNCOMPRESSED_BYTES` (originals and thumbnails,
@@ -417,7 +421,7 @@ lists; one the workspace does not have fails it, 404). For the
 workspace's owners and editors, at most `THING_EXPORT_RATE_PER_MINUTE` (6) per
 client (429 with `Retry-After`). The answer is a ZIP:
 
-- `manifest.json`: `format` (`thinginator-export`), `version` (3), `export_id`,
+- `manifest.json`: `format` (`thinginator-export`), `version` (4), `export_id`,
   `exported_at`, `app_version`, `default_currency`.
 - `things.json`: `classes` (those the exported Things carry, in the whole
   workspace's export those its lists name too, and those their slots accept: name, description, fields with type, unit, required, slot
@@ -431,7 +435,11 @@ client (429 with `Retry-After`). The answer is a ZIP:
   (`maintenance`: title, notes, cost and currency, `scheduled_on`, `done_on`,
   since version 3 `skipped_on` and the `series` it belongs to; an export made
   before maintenance existed has none, one before version 3 only one-off
-  entries, and both import as before) and history.
+  entries, and both import as before) and history. Since version 4, `tags`:
+  the Things' tags and every tag above one, parents first, each with `name`
+  and, when it has them, `parent` (the tag it sits under, by name), `icon` and
+  `color`; an import fills them in only where a tag of that name here has
+  none, and an older export's tags come in at the top as before.
 - `lists.json` (the whole workspace's export only, since version 2): `lists`,
   by name, each with `name`, `kind`, `view`, `columns`, `sort` and, when set,
   `sort_field`, `direction` and `description` (plain text, at most 2000
