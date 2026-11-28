@@ -6,6 +6,7 @@ import {
   type ActionMenuOption,
   Icon,
   type ListKeysOptions,
+  type PageAutoLoadPager,
   ToneChip,
   useListKeys,
 } from '@inator/ui-kit/v2'
@@ -15,6 +16,7 @@ import { contentsOrder, foldedChain, listForest, type TreeNode, treeForest } fro
 import { thingSubtitle } from '../lib/things'
 import ThingPath from './ThingPath.vue'
 import ThingThumb from './ThingThumb.vue'
+import ThingTreeMore from './ThingTreeMore.vue'
 
 // The Things page's Tree view: the places the matches are in, from the top
 // level down, the matches in them, and what is inside each, opened a level at
@@ -137,8 +139,14 @@ interface Contents {
   state: 'loading' | 'done' | 'failed'
   items: ThingListItem[]
   total: number
-  /** The first of them came, the rest are on the way. */
-  pending?: boolean
+  /** The first of them came; more of each is on the way, with others like it. */
+  again?: boolean
+  /** Where the next page starts: it holds more than a page, the rest loads as its end nears. */
+  next?: string | null
+  /** The next page is loading. */
+  loadingMore?: boolean
+  /** The next page failed: its row says so, and a click tries it again. */
+  moreFailed?: boolean
 }
 const contents = reactive(new Map<string, Contents>())
 // Every Thing a loaded level brought, by id: a node's own data where the matches had none.
@@ -152,7 +160,8 @@ const known = computed(() => {
 // search) load together: one request for up to this many, as `GET
 // /things/children` takes them, as many of each as it lists in all shared
 // among them, at most a page's worth. The few that hold more come again
-// together, more of each; one holding more than a page goes on page by page.
+// together, a page of each; past a page, the rest loads a page at a time as
+// the node's end nears the screen (`loadMore`), not all at once.
 const CONTENTS_BATCH = 100
 const CONTENTS_ALL = 2000
 const CONTENTS_PAGE = 200
@@ -195,15 +204,15 @@ async function loadSome(ids: string[]) {
         continue
       }
       const more = page.has_more && !!page.next_cursor
+      const short = more && limit < CONTENTS_PAGE
+      if (short) again.push(id)
       contents.set(id, {
         state: 'done',
         items: contentsOrder(page.items, props.slotOrder),
         total: page.total,
-        pending: more,
+        again: short,
+        next: more && !short ? page.next_cursor : null,
       })
-      if (!more) continue
-      if (limit < CONTENTS_PAGE) again.push(id)
-      else void loadRest(id, page.items, page.next_cursor as string)
     }
     const each = Math.floor(CONTENTS_ALL / CONTENTS_PAGE)
     for (let at = 0; at < again.length; at += each) void loadSome(again.slice(at, at + each))
@@ -211,32 +220,48 @@ async function loadSome(ids: string[]) {
     for (const id of ids) contents.set(id, { state: 'failed', items: [], total: 0 })
   }
 }
-// What a node holds past a page, a page at a time; what came stays if one
-// fails. It stops at a page that brings nothing new or goes on from where it
-// was, whatever the answer says.
-async function loadRest(id: string, first: ThingListItem[], cursor: string) {
-  const items = [...first]
-  const seen = new Set(items.map((item) => item.id))
-  let next: string | null = cursor
+// A node's next page, after what came. It stops at a page that brings
+// nothing new or goes on from where it was, whatever the answer says.
+async function loadMore(id: string) {
+  const had = contents.get(id)
+  if (had?.state !== 'done' || !had.next || had.loadingMore) return
+  const cursor = had.next
+  contents.set(id, { ...had, loadingMore: true, moreFailed: false })
   try {
-    while (next) {
-      const page = await pageOf(id, next)
-      const fresh = page.items.filter((item) => !seen.has(item.id))
-      for (const item of fresh) seen.add(item.id)
-      items.push(...fresh)
-      const on = page.has_more && fresh.length > 0 && items.length < page.total
-      next = on && page.next_cursor !== next ? page.next_cursor : null
-      contents.set(id, {
-        state: 'done',
-        items: contentsOrder(items, props.slotOrder),
-        total: page.total,
-        pending: !!next,
-      })
-    }
+    const page = await pageOf(id, cursor)
+    const now = contents.get(id)
+    if (now?.next !== cursor) return
+    const seen = new Set(now.items.map((item) => item.id))
+    const fresh = page.items.filter((item) => !seen.has(item.id))
+    const items = [...now.items, ...fresh]
+    const on =
+      page.has_more && fresh.length > 0 && items.length < page.total && page.next_cursor !== cursor
+    contents.set(id, {
+      state: 'done',
+      items: contentsOrder(items, props.slotOrder),
+      total: page.total,
+      next: on ? page.next_cursor : null,
+    })
   } catch {
-    const had = contents.get(id)
-    if (had) contents.set(id, { ...had, pending: false })
+    const now = contents.get(id)
+    if (now?.next === cursor) contents.set(id, { ...now, loadingMore: false, moreFailed: true })
   }
+}
+// The kit's auto-load over a node's next pages, one per node, kept.
+const pagers = new Map<string, PageAutoLoadPager>()
+function pagerOf(id: string): PageAutoLoadPager {
+  let one = pagers.get(id)
+  if (!one) {
+    one = {
+      hasMore: () => !!contents.get(id)?.next,
+      canAppend: () => !!contents.get(id)?.next && !contents.get(id)?.loadingMore,
+      loadingMore: () => !!contents.get(id)?.loadingMore,
+      loadMoreError: () => (contents.get(id)?.moreFailed ? 'Could not be loaded' : null),
+      append: () => loadMore(id),
+    }
+    pagers.set(id, one)
+  }
+  return one
 }
 
 // A page more of matches adds to the tree and moves nothing already drawn:
@@ -298,7 +323,7 @@ interface NodeRow {
   setsize: number
 }
 interface MoreRow {
-  kind: 'more' | 'loading' | 'failed' | 'deeper'
+  kind: 'more' | 'loading' | 'failed' | 'deeper' | 'next'
   key: string
   owner: string
   level: number
@@ -506,14 +531,31 @@ const rows = computed<TreeRow[]>(() => {
     }
     const ids = loaded.items.map((item) => item.id)
     const listed = new Set(ids)
-    for (const one of row.node.branch) if (!listed.has(one)) ids.push(one)
-    const rest = loaded.total - loaded.items.length
+    // The branch's ones not loaded yet, in their place after: the gone ones are not in the total.
+    let ahead = 0
+    for (const one of row.node.branch) {
+      if (listed.has(one)) continue
+      ids.push(one)
+      if (!nodes.get(one)?.gone) ahead++
+    }
+    const rest = loaded.total - loaded.items.length - ahead
     const after =
       rest <= 0
         ? []
-        : loaded.pending
+        : loaded.again
           ? [extra('loading', 'Loading…')]
-          : [extra('deeper', `${rest} more · open it to see all`)]
+          : loaded.next
+            ? [
+                extra(
+                  'next',
+                  loaded.loadingMore
+                    ? 'Loading…'
+                    : loaded.moreFailed
+                      ? 'Could not be loaded · Try again'
+                      : `Show ${rest} more`,
+                ),
+              ]
+            : [extra('deeper', `${rest} more · open it to see all`)]
     return [ids, level, id, after]
   }
   // The branch as contents are ordered: what fills a slot first, then places, then the rest.
@@ -574,6 +616,10 @@ defineExpose({
   canOpenAll: computed(() => openable.value.length > 0),
 })
 function activate(row: TreeRow, event: MouseEvent | KeyboardEvent) {
+  if (row.kind === 'next') {
+    void loadMore(row.owner)
+    return
+  }
   if (row.kind === 'more' || row.kind === 'failed') {
     if (row.kind === 'failed') contents.delete(row.owner)
     showEverything(row.owner)
@@ -834,7 +880,8 @@ function onMenu(row: NodeRow, key: string | number) {
         <!-- Where its siblings' names start. -->
         <span class="t-tree__chevron" aria-hidden="true" />
         <span class="t-tree__thumb" aria-hidden="true" />
-        <span class="t-tree__more">{{ row.label }}</span>
+        <ThingTreeMore v-if="row.kind === 'next'" :pager="pagerOf(row.owner)" :label="row.label" />
+        <span v-else class="t-tree__more">{{ row.label }}</span>
       </template>
     </li>
   </ul>

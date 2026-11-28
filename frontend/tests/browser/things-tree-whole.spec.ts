@@ -100,11 +100,25 @@ function thing(name: string) {
   }
 }
 const nameOfId = new Map(SHAPE.map(([n, name]) => [uuid(n), name]))
-const contentsOf = (id: string) => {
-  const items = SHAPE.filter(([, , parent]) => parent === nameOfId.get(id)).map(([, name]) =>
-    thing(name),
-  )
-  return { items, total: items.length, next_cursor: null, has_more: false }
+// How many boxes the Shelf holds besides the cable and the lamp.
+let boxes = 0
+const box = (n: number) => ({
+  ...thing('cable'),
+  id: uuid(1000 + n),
+  name: `box ${String(n).padStart(3, '0')}`,
+  children_count: 0,
+  inside_count: 0,
+})
+// A parent's contents by name, `limit` of them from where `cursor` says.
+const contentsOf = (id: string, limit = 200, cursor?: string) => {
+  const all = [
+    ...(nameOfId.get(id) === 'Shelf' ? Array.from({ length: boxes }, (_, n) => box(n)) : []),
+    ...SHAPE.filter(([, , parent]) => parent === nameOfId.get(id)).map(([, name]) => thing(name)),
+  ]
+  const from = Number(cursor ?? 0)
+  const items = all.slice(from, from + limit)
+  const more = from + limit < all.length
+  return { items, total: all.length, next_cursor: more ? `${from + limit}` : null, has_more: more }
 }
 const PLACES = SHAPE.filter(([, , , isPlace]) => isPlace).map(([, name]) => {
   const path = pathOf(name)
@@ -142,8 +156,8 @@ beforeEach(() => {
   })
   api.listThings.mockReset()
   api.listThings.mockImplementation(
-    async (query: { q?: string; cursor?: string; parent_id?: string }) => {
-      if (query.parent_id) return contentsOf(query.parent_id)
+    async (query: { q?: string; cursor?: string; parent_id?: string; limit?: number }) => {
+      if (query.parent_id) return contentsOf(query.parent_id, query.limit, query.cursor)
       // A search for the servers finds the two; with none the page lists
       // every Thing by name, 50 at a time: the first page's first two here,
       // the next page not come yet.
@@ -160,9 +174,12 @@ beforeEach(() => {
     },
   )
   api.listChildren.mockReset()
-  api.listChildren.mockImplementation(async ({ parent_id }: { parent_id: string[] }) => ({
-    parents: parent_id.map((id) => ({ parent_id: id, ...contentsOf(id) })),
-  }))
+  api.listChildren.mockImplementation(
+    async ({ parent_id, limit }: { parent_id: string[]; limit: number }) => ({
+      parents: parent_id.map((id) => ({ parent_id: id, ...contentsOf(id, limit) })),
+    }),
+  )
+  boxes = 0
   api.placeTree.mockResolvedValue({ items: PLACES })
   api.tags.mockResolvedValue([])
   api.builtinClasses.mockResolvedValue({ items: [] })
@@ -284,6 +301,30 @@ describe('the Tree view with no search', () => {
     await settle()
     expect(shape()).toHaveLength(12)
     expect(asked()).toHaveLength(before)
+  })
+
+  it('loads what a node holds past a page as its end nears the screen', async () => {
+    await page.viewport(1280, 800)
+    boxes = 448
+    await open('/things')
+    // The Shelf's rows: the boxes, the cable and the lamp.
+    const shelf = () => shape().filter((row) => /^3 (box \d+|cable|lamp)$/.test(row))
+    const next = () => document.querySelector<HTMLElement>('.t-tree__row--next')
+    // The first page of the Shelf, and its end far below the screen.
+    // (The lamp, a match, shown after them until its page comes.)
+    expect(shelf()).toHaveLength(201)
+    expect(next()?.textContent?.trim()).toBe('Show 249 more')
+    const paged = () =>
+      api.listThings.mock.calls.filter(([query]) => query.parent_id && query.cursor)
+    expect(paged()).toHaveLength(0)
+    next()!.scrollIntoView({ block: 'end' })
+    await settle()
+    expect(paged().length).toBeGreaterThanOrEqual(1)
+    next()?.scrollIntoView({ block: 'end' })
+    await settle()
+    expect(shelf()).toHaveLength(450)
+    expect(next()).toBeNull()
+    expect(document.querySelector('.t-tree__row--more')).toBeNull()
   })
 
   it('says Open all again once a node is closed by hand', async () => {

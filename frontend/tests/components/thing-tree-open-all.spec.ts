@@ -189,34 +189,89 @@ describe('the Things tree, many opened at once', () => {
     expect(vm.allOpen).toBe(true)
   })
 
-  it("with no search shows all a node holds, past a request's share and past a page", async () => {
+  it("with no search shows all a node holds, past a request's share, and the rest a page at a time", async () => {
     // 100 boxes on a shelf: most hold 3, nine hold 30, one holds 450.
     const sizes = (id: string) => (id === 'box0' ? 450 : /^box[1-9]$/.test(id) ? 30 : 3)
     serve((id) =>
       /^box\d+$/.test(id) ? Array.from({ length: sizes(id) }, (_, n) => `${id}:${n}`) : [],
     )
+    // The ten asked for again wait until let through.
+    const children = api.listChildren.getMockImplementation()!
+    let release: () => void = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    api.listChildren.mockImplementation(async (query: { parent_id: string[]; limit: number }) => {
+      if (api.listChildren.mock.calls.length > 1) await held
+      return children(query)
+    })
     const shelf = step('Shelf')
     const boxes = Array.from({ length: 100 }, (_, n) => thing(`box${n}`, [shelf], sizes(`box${n}`)))
     await tree(boxes, { browse: true })
     const vm = wrapper?.vm as unknown as { openAll: () => void }
     vm.openAll()
     await settled()
-    // All a hundred, a few each; the ten holding more, again, more each;
-    // what the biggest holds past a page, a page at a time.
+    // All a hundred, a few each; the ten holding more, again, a page each.
     expect(
       api.listChildren.mock.calls.map(([query]) => [query.parent_id.length, query.limit]),
     ).toEqual([
       [100, 20],
       [10, 200],
     ])
+    const more = () => rowsOf(items().filter((one) => !one.querySelector('.t-tree__name')))
+    expect(more()).toEqual(Array.from({ length: 10 }, () => '3 Loading… '))
+    release()
+    await settled()
+    // What the biggest holds past a page waits for its end to near the
+    // screen, or a click on it (happy-dom sees no screen).
+    expect(more()).toEqual(['3 Show 250 more '])
     // (The shelf, open from the start, loaded alone as the tree was drawn.)
+    expect(api.listThings.mock.calls.map(([query]) => query.parent_id)).toEqual(['Shelf'])
+    let answer: () => void = () => {}
+    const page2 = api.listThings.getMockImplementation()!
+    api.listThings.mockImplementationOnce(
+      (query) => new Promise((resolve) => (answer = () => resolve(page2(query)))),
+    )
+    items()
+      .find((one) => one.textContent?.includes('Show 250 more'))
+      ?.click()
+    await settled()
+    expect(more()).toEqual(['3 Loading… '])
+    answer()
+    await settled()
+    expect(more()).toEqual(['3 Show 50 more '])
+    items()
+      .find((one) => one.textContent?.includes('Show 50 more'))
+      ?.click()
+    await settled()
     expect(api.listThings.mock.calls.map(([query]) => [query.parent_id, query.cursor])).toEqual([
       ['Shelf', undefined],
       ['box0', '200'],
       ['box0', '400'],
     ])
     expect(drawn()).toHaveLength(1 + 100 + 90 * 3 + 9 * 30 + 450)
-    expect(items().filter((one) => !one.querySelector('.t-tree__name'))).toHaveLength(0)
+    expect(more()).toEqual([])
+  })
+
+  it('says a next page could not be loaded, and loads it on a click', async () => {
+    serve((id) => (id === 'box' ? Array.from({ length: 250 }, (_, n) => `part${n}`) : []))
+    const listed = api.listThings.getMockImplementation()!
+    api.listThings.mockImplementation(async (query: { cursor?: string }) => {
+      if (query.cursor && api.listThings.mock.calls.length === 2) throw new Error('offline')
+      return listed(query)
+    })
+    await tree([thing('box', [], 250)], { browse: true })
+    items()[0]?.querySelector<HTMLElement>('.t-tree__chevron')?.click()
+    await settled()
+    const last = () => rowsOf(items()).at(-1)
+    expect(last()).toBe('2 Show 50 more ')
+    items().at(-1)?.click()
+    await settled()
+    expect(last()).toBe('2 Could not be loaded · Try again ')
+    items().at(-1)?.click()
+    await settled()
+    expect(drawn()).toHaveLength(251)
+    expect(
+      rowsOf(items()).filter((row) => !row.startsWith('1 box') && !row.includes('part')),
+    ).toEqual([])
   })
 
   it('stops at a page that brings nothing new, whatever the answer says', async () => {
@@ -229,15 +284,35 @@ describe('the Things tree, many opened at once', () => {
     await tree([thing('hulk', [rack], 9)], { browse: true })
     items()[1]?.querySelector<HTMLElement>('.t-tree__chevron')?.click()
     await settled()
-    expect(api.listThings.mock.calls.filter(([query]) => query.parent_id === 'hulk')).toHaveLength(
-      2,
-    )
     expect(rowsOf(items()).slice(2)).toEqual([
       '3 CPU ',
       '3 RAM ',
-      '3 7 more · open it to see all ',
-      '2 8 more · open it to see all ',
+      '3 Show 7 more ',
+      '2 Show 8 more ',
     ])
+    items()[4]?.click()
+    await settled()
+    expect(api.listThings.mock.calls.filter(([query]) => query.parent_id === 'hulk')).toHaveLength(
+      2,
+    )
+    expect(rowsOf(items()).slice(2, 5)).toEqual([
+      '3 CPU ',
+      '3 RAM ',
+      '3 7 more · open it to see all ',
+    ])
+  })
+
+  it('with no search loads nothing for an open place whose only Thing is gone', async () => {
+    const rack = step('Rack')
+    const old = { ...thing('old', [rack]), status: 'gone' } as ThingListItem
+    await tree([old], {
+      browse: true,
+      places: [{ id: 'Rack', name: 'Rack', path: [], inside_count: 0, children_count: 0 }],
+    })
+    await settled()
+    expect(rowsOf(items())).toEqual(['1 Rack true', '2 old '])
+    expect(api.listThings).not.toHaveBeenCalled()
+    expect(api.listChildren).not.toHaveBeenCalled()
   })
 
   it('says each could not be loaded when the request fails', async () => {
