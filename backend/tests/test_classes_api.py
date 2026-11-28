@@ -856,3 +856,31 @@ async def test_history_says_which_slot_parents_are_still_there(api_database) -> 
     slot_entry = next(e for e in left if e["event_type"] == "slot_changed")
     assert slot_entry["payload"]["to"]["parent"]["id"] == gone["id"]
     assert all(e["linkable_thing_ids"] == [] for e in left)
+
+
+async def test_history_says_which_installed_things_are_still_there(api_database) -> None:
+    # «Installed RTX 4090» and «Took out RTX 4090» on the History of the Thing
+    # with the slot link the card to its page only while the card is in the
+    # workspace: deleted, its name stays in the entry, linked no more.
+    alice = await member(api_database, "alice")
+    c = await _classes(alice)
+    gpu = c["f"]["GPU"]["id"]
+    pc = await alice.thing("eva-01", class_ids=[c["server"]["id"]])
+    stays = await alice.thing("RTX 4090", parent_id=pc["id"])
+    gone = await alice.thing("RTX 3090", parent_id=pc["id"])
+    for card in (gone, stays):
+        await alice.ok("PUT", f"/api/things/{card['id']}/slot", {"slot_field_id": gpu})
+        await alice.ok("PUT", f"/api/things/{card['id']}/slot", {"slot_field_id": None})
+    await alice.ok("DELETE", f"/api/things/{gone['id']}")
+
+    slot_entries = [
+        (e["event_type"], e["payload"]["child"]["name"], e["linkable_thing_ids"])
+        for e in await _events(alice, pc["id"])
+        if e["event_type"] in ("slot_filled", "slot_cleared")
+    ]
+    assert slot_entries == [
+        ("slot_cleared", "RTX 4090", [stays["id"]]),
+        ("slot_filled", "RTX 4090", [stays["id"]]),
+        ("slot_cleared", "RTX 3090", []),
+        ("slot_filled", "RTX 3090", []),
+    ]

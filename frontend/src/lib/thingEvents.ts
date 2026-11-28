@@ -446,17 +446,22 @@ function describeKnownEvent(
       }
     }
     case 'slot_filled':
+    case 'slot_cleared': {
+      const child = payload.child as Ref
+      const lead = event.event_type === 'slot_filled' ? 'Installed ' : 'Took out '
+      const childName = name(child, 'a thing')
+      const field = payload.field as Ref
       return {
         kind: 'slot',
-        title: `Installed ${name(payload.child as Ref, 'a thing')}`,
-        meta: name(payload.field as Ref, ''),
+        title: `${lead}${childName}`,
+        meta:
+          event.event_type === 'slot_filled' ? name(field, '') : `from ${name(field, 'a slot')}`,
+        // The installed Thing links to its page while it is still there.
+        ...(child && linkable.has(child.id)
+          ? { parts: [{ text: lead }, { text: childName, to: `/things/${child.id}` }] }
+          : {}),
       }
-    case 'slot_cleared':
-      return {
-        kind: 'slot',
-        title: `Took out ${name(payload.child as Ref, 'a thing')}`,
-        meta: `from ${name(payload.field as Ref, 'a slot')}`,
-      }
+    }
     case 'slot_changed': {
       const to = payload.to as SlotRef
       const from = payload.from as SlotRef

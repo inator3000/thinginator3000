@@ -360,8 +360,9 @@ def _ref_id(value: object) -> UUID | None:
 def linked_thing_ids(event: ThingEvent) -> set[UUID]:
     """The Things an entry names that History links to: the Thing a
     ``slot_changed`` entry's slot is of (``from``/``to`` ``parent``; none in
-    entries written before the parent was recorded), and the other half of a
-    split (``split_into``/``split_from`` ``thing``)."""
+    entries written before the parent was recorded), the Thing a
+    ``slot_filled``/``slot_cleared`` entry installed or took out (``child``),
+    and the other half of a split (``split_into``/``split_from`` ``thing``)."""
 
     payload = event.payload
     if not isinstance(payload, dict):
@@ -372,6 +373,8 @@ def linked_thing_ids(event: ThingEvent) -> set[UUID]:
             for slot in (payload.get("from"), payload.get("to"))
             if isinstance(slot, dict)
         ]
+    elif event.event_type in ("slot_filled", "slot_cleared"):
+        refs = [payload.get("child")]
     elif event.event_type in ("split_into", "split_from"):
         refs = [payload.get("thing")]
     else:

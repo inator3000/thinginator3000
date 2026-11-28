@@ -53,6 +53,12 @@ function select(key: string | number) {
   if (key === 'edit') emit('edit')
   else emit('menu', key)
 }
+// The Thing whose slot it fills is its parent: linked while it is on its path.
+const slotParent = computed(() =>
+  props.thing.slot && props.thing.parent_id
+    ? (props.thing.path.find((step) => step.id === props.thing.parent_id) ?? null)
+    : null,
+)
 const offClassText = computed(() =>
   props.thing.slot
     ? `not a ${orList(props.thing.slot.accepts_classes.map((cls) => cls.name))}`
@@ -105,7 +111,19 @@ const fixText = computed(() => {
             </ToneChip>
           </RouterLink>
           <!-- In a slot of the Thing it is inside: which one, among its chips. -->
-          <ToneChip v-if="thing.slot" compact class="t-head__slot"
+          <!-- A link to the Thing it is installed in, while that one is on its path. -->
+          <RouterLink
+            v-if="thing.slot && slotParent"
+            :to="`/things/${slotParent.id}`"
+            class="t-head__list t-head__in"
+            :aria-label="`In ${slotParent.name}`"
+            :title="`In ${slotParent.name}`"
+          >
+            <ToneChip compact class="t-head__slot"
+              >Fills {{ thing.slot.field_name }} of its {{ thing.slot.class_name }}</ToneChip
+            >
+          </RouterLink>
+          <ToneChip v-else-if="thing.slot" compact class="t-head__slot"
             >Fills {{ thing.slot.field_name }} of its {{ thing.slot.class_name }}</ToneChip
           >
           <!-- Not of the class the slot asks for: said as a chip. For an editor
@@ -254,6 +272,11 @@ const fixText = computed(() => {
 .t-head__list:focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
+}
+/* The slot chip as a link keeps its whole width, as it had as a plain chip:
+   the row wraps it rather than cutting it short. */
+.t-head__in {
+  max-width: 100%;
 }
 /* The "not a …" chip as a button for an editor: the kit's warning chip, a
    ring under a mouse and for the keyboard, and a tap area 26 px tall without
