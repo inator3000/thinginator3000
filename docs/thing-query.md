@@ -20,7 +20,7 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 | `class:server` | Things of the class Server |
 | `class:*`, `!class` | Things with any class, with none |
 | `status:owned`, `status:owned\|wanted` | Things of that status (owned, wanted, gone); `\|` is "either" |
-| `tag:lab`, `tag:*`, `!tag` | Things with the tag (whole name, any case), any tag, none |
+| `tag:lab`, `tag:*`, `!tag` | Things with the tag (whole name, any case) or with a tag below it (`tag:electronics` finds what is tagged Cables when Cables sits under Electronics), any tag, none |
 | `place:garage` | Things anywhere inside a place whose name has "garage"; `place=garage` for the whole name |
 | `!place`, `place:*` | Things at the top level, inside nothing (`is:place !place`: the top-level places); Things inside something |
 | `list:"Wish list"`, `list=gifts` | The Things of the list of that name, whole, any case: a static list's items, or what a dynamic list's search and filters find now; `-list:gifts` the rest |

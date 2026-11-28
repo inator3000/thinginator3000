@@ -14,6 +14,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.imports import homebox, own_commit, own_export, own_lists, thing_commit
+from app.application.things import tags
 from app.ports.imports import ImportLimits
 
 
@@ -33,6 +34,23 @@ async def _nothing_after(
 
 async def _add_homebox_thing(db, job, entity, asset_id, parent_id, stored, progress, _plan) -> None:
     await thing_commit.add_thing(db, job, entity, asset_id, parent_id, stored, progress)
+
+
+async def _fill_tags(db: AsyncSession, job: Any, export: Any, progress: Any) -> None:
+    # Where each tag sits, its icon and colour, once the Things carry them: a
+    # tag already set up here keeps what it has. The tags only others sit
+    # under are made now, and counted with the ones the Things made.
+    made = await tags.fill_tag_tree(db, job.workspace_id, export.tag_tree)
+    progress.result["tags_created"] += made
+
+
+async def _homebox_after(db, job, export, progress, _plan) -> None:
+    await _fill_tags(db, job, export, progress)
+
+
+async def _own_after(db, job, export, progress, plan) -> None:
+    await _fill_tags(db, job, export, progress)
+    await own_lists.add_lists(db, job, export, progress, plan)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +75,7 @@ SOURCES = {
         preview_extra=_no_preview_extra,
         prepare_run=_no_plan,
         add_thing=_add_homebox_thing,
+        finish_run=_homebox_after,
     ),
     own_export.SOURCE: Source(
         key=own_export.SOURCE,
@@ -65,6 +84,6 @@ SOURCES = {
         preview_extra=own_commit.preview_extra,
         prepare_run=own_commit.resolve_classes,
         add_thing=own_commit.add_thing,
-        finish_run=own_lists.add_lists,
+        finish_run=_own_after,
     ),
 }

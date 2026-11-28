@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any
 
 from app.application.errors import import_invalid_archive
+from app.application.imports.homebox_tags import icon_left_out, tag_specs
 from app.application.imports.reading import (
     Attachment,
     Entity,
@@ -60,6 +61,7 @@ from app.application.imports.reading import parents_first as _parents_first
 from app.application.imports.reading import short_text as _short
 from app.application.imports.reading import str_id as _id
 from app.application.imports.reading import whole_quantity as _quantity
+from app.application.things.tags import TagSpec, with_ancestors
 from app.contracts.asset_ids import MAX_ASSET_ID
 from app.contracts.maintenance import MAINTENANCE_MAX
 from app.contracts.things import (
@@ -70,6 +72,7 @@ from app.contracts.things import (
     TEXT_MAX_LENGTH,
 )
 from app.ports.imports import ImportLimits
+from db.models import name_key
 
 SOURCE = "homebox"
 SCHEMA_VERSION = 1
@@ -110,6 +113,9 @@ class HomeboxExport:
     exported_at: str | None
     skipped_thumbnails: int
     custom_fields: int
+    # The tags the Things carry and every tag above one, parents first: where
+    # each sits, its icon and colour (``tags.fill_tag_tree`` after the last Thing).
+    tag_tree: list[TagSpec] = field(default_factory=list)
 
     @property
     def maintenance_count(self) -> int:
@@ -253,6 +259,8 @@ class _Details:
     """What the export's side tables hold for each entity, by its id."""
 
     tags_of: dict[str | None, list[str]]
+    tag_tree: list[TagSpec]
+    tag_icons_left_out: int
     fields_of: dict[str | None, list[str]]
     custom_fields: int
     maintenance_of: dict[str | None, list[Maintenance]]
@@ -288,12 +296,21 @@ def read_export(archive: HomeboxArchive, currency: str | None = None) -> Homebox
         *_notices(archive, fitted, details.attachments, counts, orphans, cyclic, duplicates),
         *_ignored_tables(archive),
     ]
+    if details.tag_icons_left_out:
+        warnings.append(
+            Notice(
+                "tag_icons_left_out",
+                "Tag icons Thinginator has no match for were left out",
+                details.tag_icons_left_out,
+            )
+        )
     return HomeboxExport(
         entities=ordered,
         warnings=warnings,
         exported_at=_short(manifest.get("exportedAt"), 64, []),
         skipped_thumbnails=details.attachments.skipped_thumbnails,
         custom_fields=details.custom_fields,
+        tag_tree=details.tag_tree,
     )
 
 
@@ -311,10 +328,12 @@ def _read_types(archive: HomeboxArchive) -> dict[str | None, dict]:
 
 
 def _read_details(archive: HomeboxArchive, fitted: _Fitted) -> _Details:
-    tags_of = _read_tags(archive, fitted)
+    tags_of, tag_tree, icons_left_out = _read_tags(archive, fitted)
     fields_of, custom_fields = _read_fields(archive)
     return _Details(
         tags_of=tags_of,
+        tag_tree=tag_tree,
+        tag_icons_left_out=icons_left_out,
         fields_of=fields_of,
         custom_fields=custom_fields,
         maintenance_of=_read_maintenance(archive, fitted),
@@ -322,20 +341,33 @@ def _read_details(archive: HomeboxArchive, fitted: _Fitted) -> _Details:
     )
 
 
-def _read_tags(archive: HomeboxArchive, fitted: _Fitted) -> dict[str | None, list[str]]:
-    """Each entity's tag names: ``tags.json`` joined through ``tag_entities.json``."""
+def _read_tags(
+    archive: HomeboxArchive, fitted: _Fitted
+) -> tuple[dict[str | None, list[str]], list[TagSpec], int]:
+    """Each entity's tag names: ``tags.json`` joined through ``tag_entities.json``;
+    the tags they name and every tag above one, parents first; and how many
+    tags have an icon with no match here."""
 
+    rows = _table(archive, "tags.json")
     names = {
-        _id(row.get("id")): _line(row.get("name"), fitted.joined)
-        for row in _table(archive, "tags.json")
+        _id(row.get("id")): _line(row.get("name"), fitted.joined)[:TAG_MAX_LENGTH].strip()
+        for row in rows
     }
     names.pop(None, None)
     tags_of: dict[str | None, list[str]] = defaultdict(list)
     for row in _table(archive, "tag_entities.json"):
         name = names.get(_id(row.get("tag_id")))
         if name:
-            tags_of[_id(row.get("entity_id"))].append(name[:TAG_MAX_LENGTH].strip())
-    return tags_of
+            tags_of[_id(row.get("entity_id"))].append(name)
+    specs = tag_specs(rows, lambda row: names.get(_id(row.get("id")), ""))
+    used = with_ancestors((name for listed in tags_of.values() for name in listed), specs)
+    used_keys = {name_key(spec.name) for spec in used}
+    icons_left_out = sum(
+        1
+        for row in rows
+        if name_key(names.get(_id(row.get("id")), "")) in used_keys and icon_left_out(row)
+    )
+    return tags_of, used, icons_left_out
 
 
 def _read_fields(archive: HomeboxArchive) -> tuple[dict[str | None, list[str]], int]:

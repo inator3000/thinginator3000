@@ -8,6 +8,8 @@ PostgreSQL."""
 
 from __future__ import annotations
 
+from itertools import pairwise
+
 import pytest
 
 from tests.things_support import member
@@ -162,7 +164,7 @@ async def test_tags_go_five_levels_deep_at_most(api_database) -> None:
     for depth in range(1, 7):
         tag = await alice.ok("POST", "/api/things/tags", {"name": f"Level {depth}"})
         levels.append(tag)
-    for upper, lower in zip(levels[:4], levels[1:5], strict=True):
+    for upper, lower in pairwise(levels[:5]):
         await alice.ok("PATCH", f"/api/things/tags/{lower['id']}", {"parent_id": upper["id"]})
 
     # A sixth level under the fifth.

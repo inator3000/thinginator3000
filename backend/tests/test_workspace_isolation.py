@@ -400,6 +400,12 @@ async def _seed(
         },
     )
     template = await _send(client, "POST", "/api/label-templates", {"definition": _template(label)})
+    # The shelf's tag, under a group tag (so the tag list shows both).
+    (shelf_tag,) = await _send(client, "GET", "/api/things/tags")
+    group_tag = await _send(client, "POST", "/api/things/tags", {"name": f"{label}-group"})
+    await _send(
+        client, "PATCH", f"/api/things/tags/{shelf_tag['id']}", {"parent_id": group_tag["id"]}
+    )
     # A public link on the list, so its share routes answer the owner.
     await _send(client, "PUT", f"/api/lists/{view['id']}/share")
     me = await _send(client, "GET", "/api/auth/me")
@@ -437,6 +443,8 @@ async def _seed(
         "template_id": template["id"],
         "reservation_id": await _reserved(database, client, picked["id"]),
         "notification_id": await _notice(database, me["id"], workspace["id"], label),
+        "tag_id": shelf_tag["id"],
+        "group_tag_id": group_tag["id"],
     }
 
 
@@ -477,7 +485,11 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
         )
 
     on_shelf = ids(thing_id="parent_id")
+    # A tag's parent is a tag: the group tag, never a Thing.
+    under_group = ids(parent_id="group_tag_id")
     return {
+        "POST /api/things/tags": under_group,
+        "PATCH /api/things/tags/{tag_id}": ids(tag_id="tag_id", parent_id="group_tag_id"),
         "POST /api/things": ids(field_id="text_field_id"),
         "PUT /api/things/{thing_id}/fields": ids(thing_id="parent_id", field_id="text_field_id"),
         # The edit form's Save: the classes the Thing keeps and their values.
@@ -778,6 +790,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "template_id": foreign["template_id"],
                     "reservation_id": foreign["reservation_id"],
                     "notification_id": foreign["notification_id"],
+                    "tag_id": foreign["tag_id"],
                 },
                 own_ids={
                     "thing_id": own["spare_id"],
@@ -804,6 +817,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "template_id": own["template_id"],
                     "reservation_id": own["reservation_id"],
                     "notification_id": own["notification_id"],
+                    "tag_id": own["tag_id"],
                 },
                 route_ids=_route_ids(foreign, own),
                 # An asset id is a number, not a uuid: one neither workspace has.
@@ -951,6 +965,11 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     ),
                 },
                 bodies={
+                    "POST /api/things/tags": lambda ids: {
+                        "name": "probe tag",
+                        "parent_id": ids["parent_id"],
+                    },
+                    "PATCH /api/things/tags/{tag_id}": lambda ids: {"parent_id": ids["parent_id"]},
                     "PATCH /api/workspaces/{workspace_id}": {"name": "probe workspace"},
                     "PUT /api/workspaces/{workspace_id}/default-search": {
                         "default_search": "status:any"

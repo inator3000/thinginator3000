@@ -15,6 +15,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
+from inator_backend_kit.context import OperationContext
 from sqlalchemy import Select, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,7 +24,6 @@ from sqlalchemy.orm import aliased
 from app.application import errors
 from app.contracts.tags import TAG_DEPTH_MAX, TagCreate, TagPatch
 from app.ports.persistence import UnitOfWorkFactory
-from inator_backend_kit.context import OperationContext
 from db.models import Tag, ThingTag, name_key
 
 
@@ -299,6 +299,25 @@ async def fill_tag_tree(db: AsyncSession, workspace_id: UUID, specs: Sequence[Ta
             parents[tag.id] = parent.id
     await db.flush()
     return created
+
+
+async def specs_of(db: AsyncSession, workspace_id: UUID, names: Iterable[str]) -> list[TagSpec]:
+    """What an export says of the tags ``names`` and every tag above one,
+    parents first."""
+
+    rows = (
+        await db.execute(
+            select(Tag.id, Tag.name, Tag.parent_id, Tag.icon, Tag.color).where(
+                Tag.workspace_id == workspace_id
+            )
+        )
+    ).all()
+    name_of = {row.id: row.name for row in rows}
+    specs = [
+        TagSpec(name=row.name, parent=name_of.get(row.parent_id), icon=row.icon, color=row.color)
+        for row in rows
+    ]
+    return with_ancestors(names, specs)
 
 
 def with_ancestors(names: Iterable[str], specs: Sequence[TagSpec]) -> list[TagSpec]:

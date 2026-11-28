@@ -12,6 +12,10 @@ and document's bytes as uploaded, under a number, without thumbnails.
 A Thing's repeating maintenance (version 3) is its ``maintenance_series``,
 each named by an id of that Thing only (``s1``) that its entries' ``series``
 names; a skipped entry has its ``skipped_on``.
+
+``things.json``'s ``tags`` (version 4) are the tags its Things carry and every
+tag above one, parents first, each by its name with the tag it sits under
+(``parent``, by name), its ``icon`` and ``color`` when it has them.
 """
 
 from __future__ import annotations
@@ -19,7 +23,9 @@ from __future__ import annotations
 FORMAT = "thinginator-export"
 # 2: ``lists.json``. A version 1 export has no lists and imports as before.
 # 3: maintenance series and skipped entries; an older one has neither.
-VERSION = 3
+# 4: ``things.json``'s ``tags``: where each tag sits, its icon and colour; an
+#    older one has none, and its tags come in at the top as before.
+VERSION = 4
 LISTS_VERSION = 2
 MAINTENANCE_SERIES_VERSION = 3
 MANIFEST_ENTRY = "manifest.json"

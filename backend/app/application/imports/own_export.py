@@ -46,8 +46,10 @@ from app.application.lists.commands import MAX_LISTS
 from app.application.maintenance.recurrence import ANCHORS, UNITS
 from app.application.things.builtin import BLOCKS
 from app.application.things.field_values import MAX_NUMBER
+from app.application.things.tags import TagSpec, with_ancestors
 from app.contracts import lists as list_contract
 from app.contracts.asset_ids import MAX_ASSET_ID
+from app.contracts.card_icon import ICON_MAX_LENGTH, is_card_icon
 from app.contracts.classes import ref_key
 from app.contracts.currencies import is_currency
 from app.contracts.links import web_link
@@ -67,7 +69,16 @@ from app.contracts.things import (
     TEXT_MAX_LENGTH,
 )
 from app.ports.imports import ImportLimits
-from db.models import DOCUMENT_KINDS, FIELD_TYPES, THING_STATUSES, name_key, utc_now
+from db.models import (
+    DOCUMENT_KINDS,
+    FIELD_TYPES,
+    TAG_COLORS,
+    THING_STATUSES,
+    name_key,
+    utc_now,
+)
+
+TAG_COLOR_NAMES = frozenset(TAG_COLORS)
 
 SOURCE = "thinginator"
 PRICE_LIMIT = Decimal(10**12)  # Numeric(14, 2)
@@ -1063,6 +1074,8 @@ def read_export(archive: OwnArchive) -> OwnExport:
         archive.ignored_entries += export_format.LISTS_ENTRY in archive.json_entries
     ordered, orphans, cyclic = parents_first(entities)
     duplicates = clear_duplicate_asset_ids(ordered)
+    carried = [tag for entity in ordered for tag in entity.tags]
+    tag_tree = with_ancestors(carried, _read_tag_tree(document.get("tags"), left))
     return OwnExport(
         entities=ordered,
         warnings=left.notices(archive, orphans, cyclic, duplicates),
@@ -1074,7 +1087,36 @@ def read_export(archive: OwnArchive) -> OwnExport:
         app_version=short_text(manifest.get("app_version"), 64, []),
         export_id=export_id,
         lists=lists,
+        tag_tree=tag_tree,
     )
+
+
+def _drawn_icon(icon: str) -> bool:
+    return len(icon) <= ICON_MAX_LENGTH and is_card_icon(icon)
+
+
+def _read_tag_tree(raw: Any, left: _Left) -> list[TagSpec]:
+    """``things.json``'s ``tags`` (version 4): what it says of each tag, by name.
+    An icon or a colour this app does not draw is left out; an older export
+    has none, and its tags come in at the top as before."""
+
+    specs = []
+    for row in object_rows(raw):
+        name = line_text(row.get("name"), left.joined)[:TAG_MAX_LENGTH].strip()
+        if not name:
+            continue
+        parent = line_text(row.get("parent"), left.joined)[:TAG_MAX_LENGTH].strip()
+        icon = row.get("icon")
+        color = row.get("color")
+        specs.append(
+            TagSpec(
+                name=name,
+                parent=parent or None,
+                icon=icon if isinstance(icon, str) and _drawn_icon(icon) else None,
+                color=color if color in TAG_COLOR_NAMES else None,
+            )
+        )
+    return specs
 
 
 def open_export(

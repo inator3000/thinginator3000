@@ -807,6 +807,18 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   used as it is, another of a taken name comes as `Wishlist (2)`; a static
   list's item whose Thing is not imported is left out with a warning. A
   version 1 export, without lists, imports as before.
+- **Nested tags, with an icon and a colour.** A tag can sit under another
+  (Electronics › Cables › USB, five levels at most, never under itself or a
+  tag below it) and have an icon and one of a few colours; a tag without
+  them looks as before. Filtering by a tag (the Tag filter, `tag:`, a list's
+  tag, Maintenance's tag) finds the Things of the tags below it too:
+  `tag:electronics` finds the USB cable. A Homebox import keeps its tag tree,
+  icons (the closest of the app's; one with no match is left out with a
+  warning) and colours (the nearest of the app's); importing an export again
+  fills in a tag's parent, icon and colour only where it has none. The
+  export (format version 4) carries the Things' tags with the tags above
+  them; an older export's tags come in at the top as before. Migration
+  `0052_tag_tree` adds three empty columns to `tags`.
 - **Import from Homebox.** Settings → General → Contents → Import (for the
   workspace's owners; also "Import from a file" on an empty Things page and in
   the Add thing dialog, wherever it opens, at the left of its footer) takes Homebox's collection export ZIP, shows what it would add (places, things, photos, documents,
@@ -1159,6 +1171,16 @@ in `X-API-Token` and reach one workspace. `GET /tokens/whoami` answers a
 token alone with its account (`username`), `via`, `token_name`,
 `token_expires_at` and `workspace_id`; `POST /tokens` takes no
 `currentPassword` (one sent is ignored).
+
+- Tags: `GET /things/tags` lists the tags at least one Thing carries and
+  every tag above one, each with `parent_id`, `icon` and `color` (`null`
+  when it has none; `things_count` counts the tag's own Things).
+  `POST /things/tags` (`name`, optional `parent_id`, `icon`, `color`) is the
+  tag of that name, made when there is none; `PATCH /things/tags/{id}` sets
+  `parent_id`, `icon` (a name of the kit's icon set or one emoji) and `color`
+  (`red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink`,
+  `grey`), `null` clearing one. Refused: `tag.cycle` and `tag.too_deep`
+  (409), `tag.not_found` and `tag.parent_not_found` (404).
 
 - Maintenance digest: `PUT /account/maintenance-digest` takes `enabled` and
   `send_at` only; a body that still sends `time_zone` is refused (422).

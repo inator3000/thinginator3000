@@ -29,7 +29,7 @@ from app.application.classes.state import number_text
 from app.application.exports import format as export_format
 from app.application.files.presenters import PHOTO
 from app.application.thing_query.catalog import named_classes, path_class, ref_key
-from app.application.things import tree
+from app.application.things import tags, tree
 from app.application.things.presenters import json_value
 from db.models import (
     ListItem,
@@ -620,8 +620,11 @@ async def read_snapshot(
     body.write(_json(head)[:-1] + b',"things":[')
     first_name = None
     written = 0
+    carried: set[str] = set()
     for page in _pages(ordered):
         rows = await _read_page(db, workspace_id, page)
+        for names in rows.tags.values():
+            carried.update(names)
         for thing in rows.things:
             if first_name is None:
                 first_name = thing.name
@@ -629,7 +632,13 @@ async def read_snapshot(
             written += 1
             if body.tell() > max_json_bytes:
                 raise errors.export_too_large(max_json_bytes)
-    body.write(b"]}")
+    # The Things' tags and every tag above one (version 4): where each sits,
+    # its icon and colour, by name.
+    tag_tree = [
+        _present({"name": spec.name, "parent": spec.parent, "icon": spec.icon, "color": spec.color})
+        for spec in await tags.specs_of(db, workspace_id, sorted(carried))
+    ]
+    body.write(b'],"tags":' + _json(tag_tree) + b"}")
     things = body.getvalue()
     lists = await _lists_out(db, workspace_id, local_ids) if root_ids is None else None
     exported_at = datetime.now(UTC)

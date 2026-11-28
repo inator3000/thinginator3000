@@ -425,7 +425,7 @@ async def test_run_tags_join_their_own(api_database, storage) -> None:
     assert (await things_by_name(bob))["Lamp"]["tags"] == ["подарунок", "свої"]
 
 
-@pytest.mark.parametrize("version", [4, 10**400])
+@pytest.mark.parametrize("version", [5, 10**400])
 async def test_a_newer_format_is_refused_with_a_clear_message(
     api_database, storage, version
 ) -> None:
@@ -444,7 +444,7 @@ async def test_a_newer_format_is_refused_with_a_clear_message(
     assert status == 422
     assert body["detail"]["code"] == "import.unsupported_version"
     assert "newer Thinginator" in body["detail"]["message"]
-    assert body["detail"]["params"] == {"version": min(version, 2**31 - 1), "supported_version": 3}
+    assert body["detail"]["params"] == {"version": min(version, 2**31 - 1), "supported_version": 4}
 
 
 @pytest.mark.parametrize(
