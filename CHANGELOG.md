@@ -810,7 +810,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 - **Nested tags, with an icon and a colour.** A tag can sit under another
   (Electronics › Cables › USB, five levels at most, never under itself or a
   tag below it) and have an icon and one of a few colours; a tag without
-  them looks as before. Filtering by a tag (the Tag filter, `tag:`, a list's
+  them looks as before. Settings → Workspace → Tags shows the tags as a
+  tree; Edit (owners and editors) puts a tag under another or under a new
+  one typed in, and picks its icon (the kit's set or an emoji) and colour; a
+  Thing's tag chips show them. Filtering by a tag (the Tag filter, `tag:`, a list's
   tag, Maintenance's tag) finds the Things of the tags below it too:
   `tag:electronics` finds the USB cable. A Homebox import keeps its tag tree,
   icons (the closest of the app's; one with no match is left out with a
