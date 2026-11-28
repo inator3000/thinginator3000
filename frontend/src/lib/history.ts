@@ -29,8 +29,9 @@ export type HistoryRows = { rows: HistoryRow[]; hiddenEdits: number }
 /**
  * History's rows, newest first as the entries come. Field edits written by one
  * save (one `save_id`) are one row where the newest of them stands; an entry
- * without one is a row of its own. With `showEdits` off the edit rows (field
- * edits, photos' and documents' entries) are left out and counted.
+ * without one is a row of its own. With `showEdits` off (History's Important
+ * tab) the edit rows (field edits, photos' and documents' entries, classes)
+ * are left out and counted.
  */
 export function historyRows(events: readonly ThingEvent[], showEdits: boolean): HistoryRows {
   const order: ThingEvent[][] = []

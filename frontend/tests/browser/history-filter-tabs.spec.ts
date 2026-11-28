@@ -1,4 +1,5 @@
-// History's filter is three light text tabs, "All  Maintenance  Changes", like
+// History's filter is three light text tabs, "All  Maintenance  Changes" in
+// edit mode and "Important  Maintenance  Changes" outside it, like
 // the kit's other text tabs: no frame or fill, the open one on the brand
 // underline. "+ Log" stands on the title's line. A done entry's notes wrap
 // inside the card, and in edit mode its pencil and bin stand inside it too. The
@@ -14,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { defineComponent, h, ref } from 'vue'
 import type { HistoryKind, MaintenanceEntry, ThingEvent } from '../../src/api/contracts'
+import { provideEditMode } from '../../src/lib/editMode'
 
 const THING = '019f0000-0000-7000-8000-0000000000b1'
 const LONG =
@@ -91,9 +93,10 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function cards(width: number) {
+async function cards(width: number, edit = true) {
   const Host = defineComponent({
     setup() {
+      provideEditMode(ref(edit))
       const kind = ref<HistoryKind>('all')
       const pager = useCursorPager<ThingEvent>({
         fetchPage: async () => ({ items, next_cursor: null, has_more: false }),
@@ -123,6 +126,18 @@ const box = (node: Element | null | undefined) => node?.getBoundingClientRect() 
 
 describe("History's filter and its done entries", () => {
   for (const width of [340, 362]) {
+    it(`fit Important outside edit mode on one line of a ${width}px card`, async () => {
+      await cards(width, false)
+      expect(tabs().map((node) => node.textContent?.trim())).toEqual([
+        'Important',
+        'Maintenance',
+        'Changes',
+      ])
+      const tops = tabs().map((node) => Math.round(box(node).top))
+      expect(new Set(tops).size, 'one line').toBe(1)
+      for (const node of tabs()) expect(box(node).right).toBeLessThanOrEqual(width + 0.5)
+    })
+
     it(`fit a ${width}px card: light tabs, Log on the title's line, notes and actions inside`, async () => {
       await cards(width)
       expect(tabs().map((node) => node.textContent?.trim())).toEqual([

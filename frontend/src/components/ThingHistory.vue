@@ -43,11 +43,6 @@ const emit = defineEmits<{ 'maintenance-changed': [] }>()
 const toast = useToast()
 const confirmAction = useConfirmAction()
 
-const kinds: { label: string; value: HistoryKind }[] = [
-  { label: 'All', value: 'all' },
-  { label: 'Maintenance', value: 'maintenance' },
-  { label: 'Changes', value: 'changes' },
-]
 const panelId = useId()
 
 // The maintenance form: "+ Log" (a done entry, no plan) or a done entry's pencil.
@@ -62,9 +57,18 @@ const formEntry = ref<MaintenanceEntry | null>(null)
 const FOLDED = 5
 const expanded = ref(false)
 
-// Edits (fields, photos, documents) are the page's edit mode's: they show
-// while it is on, and outside it the card only counts them.
+// Edits (fields, photos, documents, classes) are left out of the first tab
+// outside the page's edit mode, which counts them instead: it is then
+// "Important", and "All" in edit mode (the same filter, so nothing reloads).
+// Changes shows them whatever the mode, and Maintenance has none.
 const showEdits = useEditMode()
+const hidesEdits = computed(() => kind.value === 'all' && !showEdits.value)
+const kinds = computed<{ label: string; value: HistoryKind }[]>(() => [
+  { label: showEdits.value ? 'All' : 'Important', value: 'all' },
+  { label: 'Maintenance', value: 'maintenance' },
+  { label: 'Changes', value: 'changes' },
+])
+const kindLabel = computed(() => kinds.value.find((tab) => tab.value === kind.value)?.label ?? '')
 // An entry's actions (its pencil and bin, after its time) are edit mode's,
 // with a mouse and on a touch screen alike; a viewer changes no entry.
 const canEdit = useCanEdit()
@@ -90,8 +94,22 @@ watch(
 const listed = computed(() =>
   historyRows(
     props.pager.items.value.filter((event) => !deleted.value.has(event.id)),
-    showEdits.value,
+    !hidesEdits.value,
   ),
+)
+// Important leaves the edits out: a loaded page of only edits would leave it
+// short, or empty with more to come, so it asks for the next page until a
+// fold's worth shows or the history ends.
+watch(
+  () =>
+    hidesEdits.value &&
+    listed.value.rows.length < FOLDED &&
+    props.pager.canAppend.value &&
+    !props.pager.loadMoreError.value,
+  (short) => {
+    if (short) void props.pager.append()
+  },
+  { immediate: true },
 )
 const timeline = computed(() =>
   listed.value.rows.map((row) => ({
@@ -109,7 +127,7 @@ const showAllText = computed(() =>
 )
 const hiddenText = computed(() => {
   const count = listed.value.hiddenEdits
-  return `${count} ${count === 1 ? 'edit' : 'edits'} hidden`
+  return `${count} ${count === 1 ? 'edit' : 'edits'} hidden. Changes shows ${count === 1 ? 'it' : 'them'}.`
 })
 // The Maintenance tab adds what the done entries cost, the whole history's, loaded or not.
 const hint = computed(() => {
@@ -221,7 +239,7 @@ async function removeConfirmed() {
     <CardContent class="t-history__tabs">
       <TextTabs v-model="kind" :tabs="kinds" :panel-id="panelId" aria-label="Show in History" />
     </CardContent>
-    <div :id="panelId" role="tabpanel" class="t-history" :aria-label="`History: ${kind}`">
+    <div :id="panelId" role="tabpanel" class="t-history" :aria-label="`History: ${kindLabel}`">
       <InlineNotice v-if="pager.loadError.value" tone="error">{{
         pager.loadError.value
       }}</InlineNotice>
@@ -232,7 +250,7 @@ async function removeConfirmed() {
         @delete="remove"
         @edit="edit"
       />
-      <Loading v-else-if="pager.loading.value" compact />
+      <Loading v-else-if="pager.loading.value || pager.loadingMore.value" compact />
       <p
         v-else-if="pager.loaded.value && !pager.hasMore.value && listed.hiddenEdits"
         class="t-history__empty"

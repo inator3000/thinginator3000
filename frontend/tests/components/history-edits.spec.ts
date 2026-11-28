@@ -1,11 +1,12 @@
-// History's field edits: one row per save, worded by what the value became,
-// shown while the page is in edit mode and hidden outside it, and a card that
-// says how many are hidden instead of looking empty.
+// History's field edits: one row per save, worded by what the value became;
+// the first tab, "Important" outside edit mode, leaves the edits (fields,
+// photos, documents, classes) out and says how many, "All" in edit mode shows
+// them, and Changes shows them in either mode.
 import { flushPromises, mount } from '@vue/test-utils'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h, ref, watch } from 'vue'
 import { clearToasts, Toaster, useCursorPager } from '@inator/ui-kit/v2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ThingEvent } from '../../src/api/contracts'
+import type { HistoryKind, ThingEvent } from '../../src/api/contracts'
 import { provideEditMode } from '../../src/lib/editMode'
 import { historyRows } from '../../src/lib/history'
 import { describeEvent } from '../../src/lib/thingEvents'
@@ -400,5 +401,157 @@ describe('the History card', () => {
     await vi.waitFor(() => expect(card()).toContain('Service unavailable'))
     expect(rows()).toHaveLength(1)
     expect(rows()[0]?.querySelector('.t-timeline__title')?.textContent).toBe('Edited 2 fields')
+  })
+
+  // The card as the Thing page holds it: the filter is the page's, and the
+  // server answers each tab's pages (Changes leaves the maintenance out).
+  const fetched: string[] = []
+  async function openFeed(pages: Record<HistoryKind, ThingEvent[][]>, edit: boolean) {
+    wrapper?.unmount()
+    fetched.length = 0
+    editMode.value = edit
+    const Host = defineComponent({
+      setup() {
+        provideEditMode(editMode)
+        const kind = ref<HistoryKind>('all')
+        const pager = useCursorPager<ThingEvent>({
+          fetchPage: async (cursor) => {
+            const at = cursor ? Number(cursor) : 0
+            fetched.push(`${kind.value}:${at}`)
+            const list = pages[kind.value]
+            const more = at + 1 < list.length
+            return {
+              items: list[at] ?? [],
+              next_cursor: more ? String(at + 1) : null,
+              has_more: more,
+            }
+          },
+        })
+        watch(kind, () => {
+          pager.clear()
+          void pager.reset()
+        })
+        void pager.reset()
+        return () =>
+          h(ThingHistory, {
+            thingId: LAMP,
+            pager,
+            kind: kind.value,
+            'onUpdate:kind': (next: HistoryKind) => {
+              kind.value = next
+            },
+          })
+      },
+    })
+    wrapper = mount(() => [h(Host), h(Toaster)], {
+      attachTo: document.body,
+      global: { stubs: { transition: false } },
+    })
+    await flushPromises()
+  }
+  const tabs = () => [...document.body.querySelectorAll<HTMLElement>('[role="tab"]')]
+  const tabNames = () => tabs().map((tab) => tab.textContent?.trim())
+  const selected = () => tabs().find((tab) => tab.getAttribute('aria-selected') === 'true')
+  const titles = () => rows().map((row) => row.querySelector('.t-timeline__title')?.textContent)
+
+  it('names the first tab Important outside edit mode and All in it, the same tab either way', async () => {
+    const all = [updated({ model: { from: null, to: 'X' } }), entry('created', {})]
+    await openFeed({ all: [all], maintenance: [[]], changes: [all] }, false)
+
+    expect(tabNames()).toEqual(['Important', 'Maintenance', 'Changes'])
+    expect(selected()?.textContent?.trim()).toBe('Important')
+    expect(document.body.querySelector('[role="tabpanel"]')?.getAttribute('aria-label')).toBe(
+      'History: Important',
+    )
+    expect(titles()).toEqual(['Added'])
+
+    editMode.value = true
+    await flushPromises()
+    expect(tabNames()).toEqual(['All', 'Maintenance', 'Changes'])
+    expect(selected()?.textContent?.trim()).toBe('All')
+    expect(titles()).toEqual(['Set model: X', 'Added'])
+    // Still the tab it was: nothing is asked for again.
+    expect(fetched).toEqual(['all:0'])
+
+    editMode.value = false
+    await flushPromises()
+    expect(selected()?.textContent?.trim()).toBe('Important')
+    expect(titles()).toEqual(['Added'])
+  })
+
+  it("hides a photo's and a document's entries from Important, counted with the field edits", async () => {
+    const all = [
+      entry('photo_added', { photo: { id: 'f', name: 'front.jpg' } }),
+      entry('photo_removed', { photo: { id: 'f', name: 'front.jpg' } }),
+      entry('document_added', { document: { id: 'd', name: 'manual.pdf' }, kind: 'manual' }),
+      updated({ model: { from: null, to: 'X' } }),
+      entry('created', {}),
+    ]
+    await openFeed({ all: [all], maintenance: [[]], changes: [all] }, false)
+
+    expect(titles()).toEqual(['Added'])
+    expect(hint()).toBe('1 event · 4 hidden')
+  })
+
+  it('shows every change under Changes outside edit mode, hiding none, without the bins', async () => {
+    const changes = [
+      entry('photo_added', { photo: { id: 'f', name: 'front.jpg' } }),
+      updated({ model: { from: null, to: 'X' } }),
+      entry('created', {}),
+    ]
+    await openFeed({ all: [changes], maintenance: [[]], changes: [changes] }, false)
+    await press(tabs()[2])
+
+    expect(fetched).toEqual(['all:0', 'changes:0'])
+    expect(titles()).toEqual(['Photo added', 'Set model: X', 'Added'])
+    expect(hint()).toBe('3 events')
+    expect(card()).not.toContain('hidden')
+    // A history entry is deleted in edit mode only.
+    expect(document.body.querySelector('[aria-label="Delete entry"]')).toBeNull()
+
+    await press(tabs()[0])
+    expect(titles()).toEqual(['Added'])
+    expect(hint()).toBe('1 event · 2 hidden')
+  })
+
+  it('says the edits are under Changes when Important has nothing else', async () => {
+    const edits = [updated({ model: { from: null, to: 'X' } })]
+    await openFeed({ all: [edits], maintenance: [[]], changes: [edits] }, false)
+
+    expect(rows()).toHaveLength(0)
+    expect(card()).toContain('1 edit hidden. Changes shows it.')
+  })
+
+  it('reads on past a page of only edits to what Important shows', async () => {
+    const edits = (count: number) =>
+      Array.from({ length: count }, (_, at) => updated({ model: { from: null, to: `V${at}` } }))
+    const first = edits(4)
+    const second = edits(3)
+    const third = [entry('moved', { to: null }), ...edits(2)]
+    const fourth = [entry('created', {})]
+    await openFeed(
+      { all: [first, second, third, fourth], maintenance: [[]], changes: [first] },
+      false,
+    )
+
+    // Two pages of edits, then the move and the creation: no empty card in between.
+    await vi.waitFor(() => expect(rows()).toHaveLength(2))
+    expect(fetched).toEqual(['all:0', 'all:1', 'all:2', 'all:3'])
+    expect(card()).not.toContain('No entries left')
+    expect(hint()).toBe('2 events · 9 hidden')
+  })
+
+  it('reads no further than the first page in edit mode', async () => {
+    const edits = Array.from({ length: 6 }, (_, at) =>
+      updated({ model: { from: null, to: `V${at}` } }),
+    )
+    await openFeed(
+      { all: [edits, [entry('created', {})]], maintenance: [[]], changes: [edits] },
+      true,
+    )
+
+    expect(rows()).toHaveLength(5)
+    expect(fetched).toEqual(['all:0'])
+    expect(card()).toContain('Show all history')
   })
 })

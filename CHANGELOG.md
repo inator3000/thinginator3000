@@ -756,8 +756,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   and a bin, which change it as maintenance.
   Edits (field edits, the entries of photos and documents, and a class or
   built-in class added or taken off or its fields removed; a class deleted
-  from the workspace is not one) show in edit mode only and are counted
-  outside it. Every entry's time stands in one column at the right edge.
+  from the workspace is not one) are left out of History's first tab outside
+  edit mode, which is then called "Important" and counts them ("All" in edit
+  mode, with them); the Changes tab shows them in either mode. Every entry's time stands in one column at the right edge.
   Outside edit mode an entry has no buttons; in edit mode each row ends,
   after its time, in its own bin (a done entry's pencil before it), with a
   mouse and on a touch screen alike, the times still in one column and the
