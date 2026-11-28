@@ -97,6 +97,9 @@ export type HistoryKind = NonNullable<
 >
 export type ThingEventPage = SuccessJson<'/api/things/{thing_id}/events', 'get'>
 export type Tag = Component<'TagOut'>
+export type TagColor = Component<'TagColor'>
+export type TagCreate = JsonRequest<'/api/things/tags', 'post'>
+export type TagPatch = JsonRequest<'/api/things/tags/{tag_id}', 'patch'>
 export type PlaceSummary = Component<'PlaceSummaryOut'>
 export type PlaceNode = Component<'PlaceNodeOut'>
 export type ContentsValue = Component<'ContentsValueOut'>

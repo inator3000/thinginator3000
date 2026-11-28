@@ -1,27 +1,24 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardEmpty,
-  CardHeader,
-  Icon,
-  icons,
-  ToneChip,
-} from '@inator/ui-kit/v2'
+import { Card, CardAction, CardContent, CardEmpty, CardHeader, icons } from '@inator/ui-kit/v2'
 import type { Thing } from '../api/contracts'
+import { loadTagLooks } from '../lib/tagLooks'
+import TagChip from './TagChip.vue'
 import type { ThingFormFocus } from '../lib/thingForm'
 import { useEditMode } from '../lib/editMode'
 import { useSideCard } from '../lib/sideColumn'
 
 // The Notes & tags card; in edit mode each empty part offers to add it, in
 // view mode there is no card without notes or tags. A tag opens Things
-// filtered by it (an address to share, the Things page's own tag filter).
+// filtered by it (an address to share, the Things page's own tag filter);
+// each draws its icon and colour (Settings → Tags) once the tags are read.
 const props = defineProps<{ thing: Thing }>()
 const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
 const edit = useEditMode()
+onMounted(() => {
+  void loadTagLooks()
+})
 const has = computed(() => !!props.thing.notes || props.thing.tags.length > 0)
 useSideCard(() => edit.value || has.value)
 </script>
@@ -45,10 +42,7 @@ useSideCard(() => edit.value || has.value)
           class="t-tag-link"
           :aria-label="`Things tagged ${tag}`"
         >
-          <ToneChip compact>
-            <template #leading><Icon name="tag" :size="12" /></template>
-            {{ tag }}
-          </ToneChip>
+          <TagChip :name="tag" />
         </RouterLink>
         <button v-if="edit" type="button" class="t-tags__add" @click="emit('edit', 'tags')"
           >+ tag</button
