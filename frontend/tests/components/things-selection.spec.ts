@@ -445,6 +445,7 @@ describe('the selection bar', () => {
       'input[aria-label="Note in the list for these things"]',
     )
     expect(note).toBeTruthy()
+    expect(dialog()?.textContent).toContain('shown beside each of them')
     if (note) {
       note.value = ' for Dad '
       note.dispatchEvent(new Event('input'))
