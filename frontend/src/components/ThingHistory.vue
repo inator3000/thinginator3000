@@ -97,20 +97,17 @@ const listed = computed(() =>
     !hidesEdits.value,
   ),
 )
-// Important leaves the edits out: a loaded page of only edits would leave it
-// short, or empty with more to come, so it asks for the next page until a
-// fold's worth shows or the history ends.
-watch(
-  () =>
-    hidesEdits.value &&
-    listed.value.rows.length < FOLDED &&
-    props.pager.canAppend.value &&
-    !props.pager.loadMoreError.value,
-  (short) => {
-    if (short) void props.pager.append()
-  },
-  { immediate: true },
-)
+// The next page comes as the card's end nears, counted in the rows it shows:
+// Important leaves the edits out, and a page of only edits adds none, which
+// pauses the reading on "Load more" rather than walking the whole history.
+const rowsPager = {
+  hasMore: () => props.pager.hasMore.value,
+  canAppend: () => props.pager.canAppend.value,
+  loadingMore: () => props.pager.loadingMore.value,
+  loadMoreError: () => props.pager.loadMoreError.value,
+  append: () => props.pager.append(),
+  items: () => listed.value.rows,
+}
 const timeline = computed(() =>
   listed.value.rows.map((row) => ({
     ...row,
@@ -118,8 +115,13 @@ const timeline = computed(() =>
     changeable: canEdit && !!row.maintenance,
   })),
 )
+// Folded once there is more than a fold's worth; short of it, the next page
+// is read on (Important's first page may hold few rows, or none, but edits).
 const folded = computed(
-  () => !expanded.value && (timeline.value.length > FOLDED || props.pager.hasMore.value),
+  () =>
+    !expanded.value &&
+    timeline.value.length >= FOLDED &&
+    (timeline.value.length > FOLDED || props.pager.hasMore.value),
 )
 const shown = computed(() => (folded.value ? timeline.value.slice(0, FOLDED) : timeline.value))
 const showAllText = computed(() =>
@@ -250,11 +252,8 @@ async function removeConfirmed() {
         @delete="remove"
         @edit="edit"
       />
-      <Loading v-else-if="pager.loading.value || pager.loadingMore.value" compact />
-      <p
-        v-else-if="pager.loaded.value && !pager.hasMore.value && listed.hiddenEdits"
-        class="t-history__empty"
-      >
+      <Loading v-else-if="pager.loading.value" compact />
+      <p v-else-if="pager.loaded.value && listed.hiddenEdits" class="t-history__empty">
         {{ hiddenText }}
       </p>
       <p v-else-if="pager.loaded.value && !pager.hasMore.value" class="t-history__empty">
@@ -269,7 +268,7 @@ async function removeConfirmed() {
       >
         {{ showAllText }}
       </button>
-      <AutoLoadMore v-else :pager="pager" />
+      <AutoLoadMore v-else :pager="rowsPager" />
     </div>
     <ConfirmDialog
       v-model:show="confirming"

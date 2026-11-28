@@ -406,6 +406,8 @@ describe('the History card', () => {
   // The card as the Thing page holds it: the filter is the page's, and the
   // server answers each tab's pages (Changes leaves the maintenance out).
   const fetched: string[] = []
+  // Pages that fail once, as `kind:page`.
+  const failing = new Set<string>()
   async function openFeed(pages: Record<HistoryKind, ThingEvent[][]>, edit: boolean) {
     wrapper?.unmount()
     fetched.length = 0
@@ -418,6 +420,7 @@ describe('the History card', () => {
           fetchPage: async (cursor) => {
             const at = cursor ? Number(cursor) : 0
             fetched.push(`${kind.value}:${at}`)
+            if (failing.delete(`${kind.value}:${at}`)) throw new Error('Service unavailable')
             const list = pages[kind.value]
             const more = at + 1 < list.length
             return {
@@ -522,23 +525,45 @@ describe('the History card', () => {
     expect(card()).toContain('1 edit hidden. Changes shows it.')
   })
 
-  it('reads on past a page of only edits to what Important shows', async () => {
-    const edits = (count: number) =>
-      Array.from({ length: count }, (_, at) => updated({ model: { from: null, to: `V${at}` } }))
+  const button = (label: string) =>
+    [...document.body.querySelectorAll('button')].find((node) => node.textContent?.trim() === label)
+  const edits = (count: number) =>
+    Array.from({ length: count }, (_, at) => updated({ model: { from: null, to: `V${at}` } }))
+
+  it('reads on past a page of only edits when asked, not the whole history at once', async () => {
     const first = edits(4)
-    const second = edits(3)
-    const third = [entry('moved', { to: null }), ...edits(2)]
-    const fourth = [entry('created', {})]
+    const second = [entry('moved', { to: null }), ...edits(2)]
+    await openFeed({ all: [first, second, edits(3)], maintenance: [[]], changes: [first] }, false)
+
+    // What is hidden so far, and the way on: not an empty card, nor "No entries left".
+    expect(rows()).toHaveLength(0)
+    expect(card()).toContain('4 edits hidden. Changes shows them.')
+    expect(card()).not.toContain('No entries left')
+    expect(button('Show all history')).toBeUndefined()
+
+    await press(button('Load more'))
+    expect(fetched).toEqual(['all:0', 'all:1'])
+    expect(titles()).toEqual(['Moved to the top level'])
+
+    await press(button('Load more'))
+    expect(fetched).toEqual(['all:0', 'all:1', 'all:2'])
+    expect(button('Load more')).toBeUndefined()
+    expect(hint()).toBe('1 event · 9 hidden')
+  })
+
+  it('says why the next page failed, and tries it again', async () => {
+    failing.add('all:1')
     await openFeed(
-      { all: [first, second, third, fourth], maintenance: [[]], changes: [first] },
+      { all: [edits(2), [entry('created', {})]], maintenance: [[]], changes: [[]] },
       false,
     )
 
-    // Two pages of edits, then the move and the creation: no empty card in between.
-    await vi.waitFor(() => expect(rows()).toHaveLength(2))
-    expect(fetched).toEqual(['all:0', 'all:1', 'all:2', 'all:3'])
-    expect(card()).not.toContain('No entries left')
-    expect(hint()).toBe('2 events · 9 hidden')
+    await press(button('Load more'))
+    expect(card()).toContain('Service unavailable')
+
+    await press(button('Try again'))
+    expect(titles()).toEqual(['Added'])
+    expect(card()).not.toContain('Service unavailable')
   })
 
   it('reads no further than the first page in edit mode', async () => {
