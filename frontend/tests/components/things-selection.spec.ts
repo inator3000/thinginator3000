@@ -435,6 +435,26 @@ describe('the selection bar', () => {
     expect(bar()).toBeNull()
   })
 
+  it('Add to list says its note is for the things picked, and puts it beside each of them', async () => {
+    api.addListItems.mockResolvedValue(results({ amp: 'done', cable: 'done' }))
+    await open()
+    await selecting('amp', 'cable')
+    click(button('Add to list', bar() ?? document))
+    await settle()
+    const note = dialog()?.querySelector<HTMLInputElement>(
+      'input[aria-label="Note in the list for these things"]',
+    )
+    expect(note).toBeTruthy()
+    if (note) {
+      note.value = ' for Dad '
+      note.dispatchEvent(new Event('input'))
+    }
+    await flushPromises()
+    click(dialog()?.querySelector<HTMLElement>('[aria-label="Add to Wishlist"]'))
+    await settle()
+    expect(api.addListItems).toHaveBeenCalledWith('l1', [id('amp'), id('cable')], 'for Dad')
+  })
+
   it('Add to list makes a new list named there and puts them in it', async () => {
     api.createList.mockResolvedValue({ ...WISHLIST, id: 'l2', name: 'To sell', item_count: 0 })
     api.addListItems.mockResolvedValue(results({ drone: 'done' }))

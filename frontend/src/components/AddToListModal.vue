@@ -114,10 +114,15 @@ async function createAndAdd() {
   <Modal v-model:show="show" :title="`Add “${thing.name}” to a list`" size="medium">
     <FormStack>
       <Field
-        label="Note"
+        label="Note in the list for this thing"
         hint="Optional, in the lists it goes into now: “the 50mm one”, “for Dad”."
       >
-        <TextInput v-model="note" :maxlength="200" aria-label="Note" autocomplete="off" />
+        <TextInput
+          v-model="note"
+          :maxlength="200"
+          aria-label="Note in the list for this thing"
+          autocomplete="off"
+        />
       </Field>
       <Loading v-if="loading" label="Loading lists…" />
       <EmptyState

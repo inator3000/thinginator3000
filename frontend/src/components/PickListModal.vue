@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   Button,
   CardRows,
@@ -76,6 +76,10 @@ async function createAndPick() {
     creating.value = false
   }
 }
+
+const noteLabel = computed(() =>
+  props.count === 1 ? 'Note in the list for this thing' : 'Note in the list for these things',
+)
 </script>
 
 <template>
@@ -86,8 +90,8 @@ async function createAndPick() {
     :busy="busy"
   >
     <FormStack>
-      <Field label="Note" hint="Optional, beside each of them in the list: “for Dad”.">
-        <TextInput v-model="note" :maxlength="200" aria-label="Note" autocomplete="off" />
+      <Field :label="noteLabel" hint="Optional, shown beside each of them: “for Dad”.">
+        <TextInput v-model="note" :maxlength="200" :aria-label="noteLabel" autocomplete="off" />
       </Field>
       <InlineNotice v-if="failure || loadFailure" tone="error">{{
         failure || loadFailure

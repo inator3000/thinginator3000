@@ -113,7 +113,7 @@ describe('Add to list', () => {
 
   it('puts it in a list with the note written, and the page learns it', async () => {
     await open()
-    await typeInto('Note', ' the 50mm one ')
+    await typeInto('Note in the list for this thing', ' the 50mm one ')
     rowOf('Wishlist')?.querySelector<HTMLButtonElement>('[aria-label="Add to Wishlist"]')?.click()
     await flushPromises()
     expect(api.addListItem).toHaveBeenCalledWith('l-wish', LENS.id, 'the 50mm one')
