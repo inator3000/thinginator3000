@@ -166,8 +166,11 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function open(builtins: { updated_at: string | null }[] = []) {
-  api.classes.mockResolvedValue({ items: [LAMP, PHONE, SERVER] })
+async function open(
+  builtins: { updated_at: string | null }[] = [],
+  classes: unknown[] = [LAMP, PHONE, SERVER],
+) {
+  api.classes.mockResolvedValue({ items: classes })
   api.builtinClasses.mockResolvedValue({ items: builtins })
   const router = createRouter({
     history: createMemoryHistory(),
@@ -261,6 +264,22 @@ describe('Classes → Export', () => {
     const offered = (await menuItems('header')).map(text)
     expect(offered).toContain('YAML file')
     expect(offered).not.toContain('Import classes…')
+  })
+
+  it('with no classes to export, still offers an editor Import and gives a viewer no menu', async () => {
+    await open([], [])
+    const offered = await menuItems('header')
+    const row = (label: string) =>
+      offered.find((el) => text(el) === label) as HTMLButtonElement | undefined
+    expect(row('Import classes…')?.disabled).toBe(false)
+    expect(row('YAML file')?.disabled).toBe(true)
+    expect(row('Select classes to export…')?.disabled).toBe(true)
+    wrapper?.unmount()
+    document.body.innerHTML = ''
+
+    asRole('viewer')
+    await open([], [])
+    expect(exportButton('header').disabled).toBe(true)
   })
 })
 
