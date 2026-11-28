@@ -60,13 +60,11 @@ async function choose(select: HTMLSelectElement, label: string) {
 describe('a class field row', () => {
   it('switching to an item slot drops the unit and the required flag', async () => {
     const field = open({ type: 'number', unit: 'GB', required: true })
-    expect(document.body.textContent).toContain('number · GB · required')
     await choose(control<HTMLSelectElement>('Field 1 type'), 'Item slot')
     expect(field.value.type).toBe('item')
     expect(field.value.unit).toBe('')
     expect(field.value.required).toBe(false)
     expect(control<HTMLInputElement>('Required count').value).toBe('0')
-    expect(document.body.textContent).toContain('item · Any thing · optional, unlimited')
   })
 
   it('keeps a cleared Required count empty and saves it as 0', async () => {
@@ -76,7 +74,6 @@ describe('a class field row', () => {
     await enter(required, '')
     expect(required.value).toBe('')
     expect(field.value.min).toBeNull()
-    expect(document.body.textContent).toContain('optional, unlimited')
     const payload = classPayload({ name: 'Board', description: '', fields: [field.value] })
     expect(payload.fields[0]).toMatchObject({ min: 0, max: null })
   })
@@ -93,7 +90,6 @@ describe('a class field row', () => {
     await enter(accepts, 'memory')
     await press('Enter')
     expect(field.value.accepts).toEqual(['cls-drive', 'cls-ram'])
-    expect(document.body.textContent).toContain('item · Drive or Memory module')
     const payload = classPayload({ name: 'Server', description: '', fields: [field.value] })
     expect(payload.fields[0]).toMatchObject({ accepts_class_ids: ['cls-drive', 'cls-ram'] })
 
@@ -102,6 +98,5 @@ describe('a class field row', () => {
     await press('Backspace')
     await press('Backspace')
     expect(field.value.accepts).toEqual([])
-    expect(document.body.textContent).toContain('item · Any thing')
   })
 })

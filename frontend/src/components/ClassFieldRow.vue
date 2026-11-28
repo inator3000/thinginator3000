@@ -12,13 +12,7 @@ import {
   ToggleField,
 } from '@inator/ui-kit/v2'
 import type { FieldType } from '../api/contracts'
-import {
-  FIELD_TYPE_LABELS,
-  type FieldDraft,
-  type FieldMenuKey,
-  orList,
-  slotPreview,
-} from '../lib/classes'
+import { FIELD_TYPE_LABELS, type FieldDraft, type FieldMenuKey } from '../lib/classes'
 
 /** One field of a class (or of a built-in class) as its editor shows it. */
 const props = withDefaults(
@@ -31,7 +25,7 @@ const props = withDefaults(
     typeLocked?: boolean
     /** Classes an item slot may ask for (none picked = any thing). */
     acceptsOptions?: { label: string; value: string }[]
-    /** "3 values", "2 things in it": what deleting the field touches. */
+    /** "3 values", "2 things in it": how much of it things use, beside the name. */
     usage?: string
     /** The id of what says how the handle moves the field. */
     handleHint?: string
@@ -131,14 +125,6 @@ function setFollow(on: boolean) {
 const defaultPlaceholder = computed(
   () => ({ number: '0', url: 'https://…', text: 'Empty' })[field.value.type as 'text'] ?? '',
 )
-const acceptsName = computed(
-  () =>
-    orList(
-      field.value.accepts.flatMap(
-        (id) => props.acceptsOptions.find((option) => option.value === id)?.label ?? [],
-      ),
-    ) || 'Any thing',
-)
 
 function setType(type: FieldType | null) {
   if (type === null) return
@@ -163,7 +149,8 @@ function setType(type: FieldType | null) {
 <template>
   <div class="c-field" :class="{ 'c-field--error': error }">
     <div class="c-field__top">
-      <Field label="Field name" :error="error">
+      <!-- How many things have a value here ("6 values"), beside the caption. -->
+      <Field label="Field name" :hint="usage || undefined" :error="error">
         <TextInput
           v-model="field.name"
           maxlength="80"
@@ -313,20 +300,6 @@ function setType(type: FieldType | null) {
         >Stop following</Button
       >
     </p>
-
-    <p class="c-field__preview">
-      <span class="t-dim">A thing sees:</span>
-      <span class="t-strong">{{ field.name.trim() || 'this field' }}</span>
-      <span class="t-muted">
-        ·
-        {{
-          field.type === 'item'
-            ? `item · ${acceptsName} · ${slotPreview(field.min ?? 0, field.max)}`
-            : `${field.type}${field.unit.trim() && field.type === 'number' ? ` · ${field.unit.trim()}` : ''}${field.required ? ' · required' : ''}${field.default.trim() ? ` · ${field.default.trim()} by default` : ''}`
-        }}
-      </span>
-      <span v-if="usage" class="c-field__usage t-mono">{{ usage }}</span>
-    </p>
   </div>
 </template>
 
@@ -443,22 +416,6 @@ function setType(type: FieldType | null) {
   margin: 0;
   color: var(--color-text-muted);
   font-size: 13px;
-}
-.c-field__preview {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 6px;
-  margin: 0;
-  padding: 6px 10px;
-  border: 1px dashed var(--color-border);
-  border-radius: 8px;
-  font-size: 12.5px;
-}
-.c-field__usage {
-  margin-left: auto;
-  color: var(--color-text-dim);
-  font-size: 11.5px;
 }
 @media (max-width: 600px) {
   .c-field__top {

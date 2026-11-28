@@ -56,7 +56,6 @@ describe('a field’s default', () => {
   it('is typed beside the field and saved with it; a slot has none', async () => {
     const field = row({ type: 'number', unit: 'cm' })
     await enter(control<HTMLInputElement>('Height default'), ' 2.5 ')
-    expect(document.body.textContent).toContain('2.5 by default')
     expect(
       classPayload({ name: 'Box', description: '', fields: [field.value] }).fields[0],
     ).toMatchObject({ default: '2.5', follows: null })
