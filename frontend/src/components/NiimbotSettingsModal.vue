@@ -59,7 +59,7 @@ const shift = (key: 'across' | 'along') =>
 const offsetAcross = shift('across')
 const offsetAlong = shift('along')
 const offsetHint = computed(() => {
-  const mm = (25.4 / niimbot.printer.dpi).toFixed(2).replace(/0$/, '')
+  const mm = Number((25.4 / niimbot.printer.dpi).toFixed(3))
   return `Dots (1 ≈ ${mm} mm); + moves the print down and right on the test label. Frame cut off at the top? Increase Across.`
 })
 </script>

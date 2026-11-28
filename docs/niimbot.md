@@ -98,12 +98,13 @@ blank. The directions are as the test label reads, the ruler at the top:
 - **Along** (along the feed, the label's length): `+` moves the print to
   the right, `−` to the left, the same way by the left and right sides.
 
-To calibrate: print the test label, compare a corner square's gap to the
-top edge with the gap to the bottom edge; set Across to half the
-difference, in dots (about 12 to a millimetre at 300 dpi; bottom gap less
-top gap: a negative number when the print sits low), print again, and repeat until all four squares sit the
-same distance in and the frame shows on every side. Along the same with
-the left and right gaps. 0 and 0 print as drawn.
+To calibrate: print the test label and compare a corner square's gap to
+the top edge with its gap to the bottom edge. Change Across by half the
+difference, in dots (about 12 to a millimetre at 300 dpi): add half of
+the bottom gap less the top gap to what is set, a negative step when the
+print sits low. Print again and repeat until all four squares sit the
+same distance in and the frame shows on every side. Along the same way,
+adding half the right gap less the left gap. 0 and 0 print as drawn.
 
 Every QR code is the label page's (the Thing's link, error correction H
 where the modules stay three printer dots or more, M otherwise; never

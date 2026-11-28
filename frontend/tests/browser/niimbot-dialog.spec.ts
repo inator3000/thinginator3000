@@ -154,6 +154,7 @@ vi.mock('@mmote/niimbluelib', async (original) => ({
 import { PrintError } from '@mmote/niimbluelib'
 import { workspaceStore } from '../../src/api/client'
 import { disconnectNiimbot } from '../../src/lib/niimbot/session'
+import { useNiimbotSettings } from '../../src/lib/niimbot/settings'
 import LabelsView from '../../src/views/things/LabelsView.vue'
 
 const things = Array.from({ length: 3 }, (_, i) => ({
@@ -364,6 +365,41 @@ describe('Print on Niimbot', () => {
     expect(status.textContent).toContain('Battery 75%')
     button('Disconnect')!.click()
     await vi.waitFor(() => expect(status.textContent).toContain('No printer connected'))
+  })
+
+  it('moves every label it prints by the Print offset: Across 2 two printhead dots in, Along 3 three rows on', async () => {
+    withBluetooth(true)
+    await labelPage()
+    await openDialog()
+    await connectPrinter()
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
+    const asDrawn = printer.state.dots.slice()
+    clearToasts()
+    // Printer settings' offset, the one set the page prints with.
+    Object.assign(useNiimbotSettings().settings.offset, { across: 2, along: 3 })
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
+    const moved = printer.state.dots.slice(3)
+    expect(moved).toHaveLength(3)
+    // The label (x, y) prints at row x, printhead dot 141 - y: down the label
+    // is toward dot 0, along it the later rows. What leaves the label is gone,
+    // what it uncovers blank.
+    moved.forEach((label, at) => {
+      const was = asDrawn[at]!
+      const dot = (one: typeof label, row: number, col: number) => one.data[row * one.cols + col]
+      let ink = 0
+      const wrong: string[] = []
+      for (let row = 0; row < label.rows; row++) {
+        for (let col = 0; col < 142; col++) {
+          const expected = row >= 3 && col < 140 ? dot(was, row - 3, col + 2) : 0
+          if (dot(label, row, col) !== expected) wrong.push(`${row}:${col}`)
+          ink += expected
+        }
+      }
+      expect(ink).toBeGreaterThan(100)
+      expect(wrong.slice(0, 5)).toEqual([])
+    })
   })
 
   it('prints for the printer that Print connected, not the head the preview was drawn for', async () => {
