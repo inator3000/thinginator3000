@@ -37,13 +37,7 @@ import type { BuiltinClass, ClassImported, ThingClass } from '../../api/contract
 import ClassImportDialog from '../../components/ClassImportDialog.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import { CLASS_FILE_MIME, classFileName, writeClassFile } from '../../lib/classFile'
-import {
-  CLASS_TEMPLATES,
-  classSummary,
-  exampleSlug,
-  matchesWords,
-  searchWords,
-} from '../../lib/classes'
+import { classSummary, matchesWords, searchWords } from '../../lib/classes'
 import { loadDataFormat } from '../../lib/dataFormat'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
@@ -82,15 +76,6 @@ const builtinOpen = computed(() => searching.value || builtinChoice.value === 's
 function toggleBuiltin() {
   builtinChoice.value = builtinChoice.value === 'shown' ? 'hidden' : 'shown'
 }
-// The example classes (Server, Phone, Lens…): read only, each duplicated
-// into a class of the user's own from its page. A group of their own at the
-// bottom, folded until opened (the choice is remembered); a search looks
-// through the workspace's classes, not through them.
-const exampleChoice = useStoredChoice('thinginator.classes.examples', ['hidden', 'shown'], 'hidden')
-const examplesOpen = computed(() => exampleChoice.value === 'shown')
-function toggleExamples() {
-  exampleChoice.value = exampleChoice.value === 'shown' ? 'hidden' : 'shown'
-}
 const loading = ref(true)
 const failure = ref('')
 
@@ -108,6 +93,7 @@ async function load() {
   }
 }
 
+// Import and Export in one ⋮ beside New class (the kit puts it last).
 // Export: all custom classes, or the ones picked (Select classes…), each
 // with the classes it refers to; as a YAML file, with the order the
 // workspace gave the built-in classes' fields when it gave one and it is asked.
@@ -122,27 +108,52 @@ const importing = ref(false)
 const builtinOrdered = computed(() => builtins.value.some((cls) => cls.updated_at !== null))
 const pickedCount = computed(() => (selecting.value ? sel.pickedItems.value.length : 0))
 
-function exportOptions(picked: boolean): ActionMenuOption[] {
+const exportable = computed(() => classes.value.length > 0 || builtinOrdered.value)
+
+function exportOptions(picked: boolean, header: boolean): ActionMenuOption[] {
   const scope = picked
     ? `${pickedCount.value} selected`
     : `All ${classes.value.length} ${classes.value.length === 1 ? 'class' : 'classes'}`
-  const files: ActionMenuItem[] = [{ key: 'yaml', label: 'YAML file' }]
+  const glyph = header ? { icon: icons.download } : {}
+  const off = !exportable.value
+  const files: ActionMenuItem[] = [{ key: 'yaml', label: 'YAML file', disabled: off, ...glyph }]
   if (builtinOrdered.value)
-    files.push({ key: 'builtin', label: 'YAML file with built-in field order' })
+    files.push({ key: 'builtin', label: 'YAML file with built-in field order', ...glyph })
   const options: ActionMenuOption[] = [
-    { type: 'group', key: 'scope', label: scope, children: files },
+    {
+      type: 'group',
+      key: 'scope',
+      label: header ? `Export ${picked ? scope : scope.toLowerCase()}` : scope,
+      children: files,
+    },
   ]
   if (!picked)
     options.push(
       { type: 'divider', key: 'line' },
-      { key: 'select', label: 'Select classes…', disabled: !classes.value.length },
+      {
+        key: 'select',
+        label: header ? 'Select classes to export…' : 'Select classes…',
+        disabled: !classes.value.length,
+      },
     )
   return options
 }
-const headerExport = computed(() => exportOptions(pickedCount.value > 0))
-const barExport = computed(() => exportOptions(true))
+const headerMenu = computed<ActionMenuOption[]>(() => [
+  ...(canEdit
+    ? [
+        { key: 'import', label: 'Import classes…', icon: icons.upload },
+        { type: 'divider' as const, key: 'import-line' },
+      ]
+    : []),
+  ...exportOptions(pickedCount.value > 0, true),
+])
+const barExport = computed(() => exportOptions(true, false))
 
 function exportPick(key: string | number) {
+  if (key === 'import') {
+    importing.value = true
+    return
+  }
   if (key === 'select') {
     if (!selecting.value) toggleSelecting()
     return
@@ -217,22 +228,16 @@ onMounted(load)
       reserve-description
     >
       <template #actions>
-        <Button v-if="canEdit" variant="quiet" @click="importing = true">
-          <template #icon><Icon name="upload" /></template>
-          Import
-        </Button>
-        <ActionMenu
-          :options="headerExport"
-          label="Export"
-          aria-label="Export classes"
-          :disabled="!classes.length && !builtinOrdered"
-          @select="exportPick"
-        >
-          <template #icon><Icon name="download" /></template>
-        </ActionMenu>
         <PageAction v-if="canEdit && !selecting" label="New class" to="/classes/new">
           <template #icon><Icon name="add" /></template>
         </PageAction>
+        <ActionMenu
+          :options="headerMenu"
+          aria-label="Import or export classes"
+          title="Import or export classes"
+          :disabled="!canEdit && !exportable"
+          @select="exportPick"
+        />
       </template>
     </PageHeader>
 
@@ -341,44 +346,6 @@ onMounted(load)
                   >
                   <Icon name="forward" :size="16" class="t-dim" />
                 </span>
-              </template>
-            </Row>
-          </CardRows>
-        </Card>
-      </section>
-      <section v-if="!searching" class="c-group">
-        <SectionHeader title="Examples" :hint="String(CLASS_TEMPLATES.length)" size="sm">
-          <template #actions>
-            <CardAction
-              :label="examplesOpen ? 'Hide example classes' : 'Show example classes'"
-              :aria-expanded="examplesOpen"
-              :aria-controls="examplesOpen ? 'c-example-rows' : undefined"
-              class="c-group__toggle"
-              @click="toggleExamples"
-            >
-              <icons.expand />
-            </CardAction>
-          </template>
-        </SectionHeader>
-        <Card v-if="examplesOpen" id="c-example-rows">
-          <CardRows>
-            <Row
-              v-for="example in CLASS_TEMPLATES"
-              :key="example.name"
-              :to="`/classes/examples/${exampleSlug(example)}`"
-            >
-              <template #leading><ThingAvatar :name="example.name" /></template>
-              <span class="c-list__name">
-                <span class="t-line t-strong">{{ example.name }}</span>
-                <ToneChip compact>Example</ToneChip>
-              </span>
-              <span class="t-meta"
-                ><span class="t-line">{{
-                  example.fields.map((field) => field.name).join(", ")
-                }}</span></span
-              >
-              <template #trailing>
-                <Icon name="forward" :size="16" class="t-dim" />
               </template>
             </Row>
           </CardRows>

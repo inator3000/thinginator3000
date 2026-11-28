@@ -497,15 +497,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   removing them is part of its Edit form, saved in one go. Slots are filled
   from the Thing's page (Things of an accepted class first; a new Thing
   becomes one of them; "will move" when one is taken out of somewhere else).
-  Ten example classes are built in (Classes → Examples, folded until
-  opened: Server, Desktop PC, Laptop, NAS, Display, Phone, Camera, Memory
-  module, Drive, Lens; a Server has CPU coolers and fans, a Desktop PC a CPU
-  cooler, case fans and PCIe cards). Each opens read only
-  (`/classes/examples/<name>`), and its Duplicate opens a new class made
-  from it (`/classes/new?from=<name>`): its slots accept the workspace's
-  classes of the names the example asks for, and its name is "Server
-  (copy)" when the workspace has a Server already. The new-class editor no
-  longer offers templates to start from. A class's "Things with this class"
+  The Classes page has no example classes (they confused people): a new
+  workspace starts with a few classes of its own instead, and an old
+  `/classes/examples/<name>` address opens Classes. Its header has Import
+  and Export in one ⋮ beside New class. The new-class editor offers no
+  templates to start from. A class's "Things with this class"
   card names their number in its header ("30 things"), a link to Things
   searched by the class (`class:server`), and a list cut short ends with
   "Show all 30 →". An item slot's row keeps a value field's Required switch

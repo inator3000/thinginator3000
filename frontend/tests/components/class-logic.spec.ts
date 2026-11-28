@@ -1,13 +1,11 @@
 // What the class editor sends and what a Thing's page draws from a class:
-// a field keeps only the settings of its type, templates point their slots at
-// classes that exist, and empty optional slots fold into one quiet line.
+// a field keeps only the settings of its type, and empty optional slots fold
+// into one quiet line.
 import { describe, expect, it } from 'vitest'
 import type { ThingField } from '../../src/api/contracts'
 import {
-  CLASS_TEMPLATES,
   classDraftErrors,
   classPayload,
-  draftFromTemplate,
   emptyField,
   orList,
   pluralName,
@@ -85,66 +83,11 @@ describe('the class editor', () => {
     expect(named('Purchase & warranty')).toBeUndefined()
   })
 
-  it('points a template slot at the existing classes of its names, else at any thing', () => {
-    const server = CLASS_TEMPLATES.find((template) => template.name === 'Server')
-    if (!server) throw new Error('no Server template')
-    const draft = draftFromTemplate(server, [{ id: 'c-mem', name: 'memory MODULE' }])
-    const accepts = Object.fromEntries(draft.fields.map((field) => [field.name, field.accepts]))
-    expect(accepts.RAM).toEqual(['c-mem'])
-    expect(accepts.Storage).toEqual([])
-  })
-
-  it('lets a storage slot accept every drive class that exists, in the template order', () => {
-    const server = CLASS_TEMPLATES.find((template) => template.name === 'Server')
-    if (!server) throw new Error('no Server template')
-    const existing = [
-      { id: 'c-nvme', name: 'NVMe' },
-      { id: 'c-hdd', name: 'hdd' },
-      { id: 'c-ssd', name: 'SSD' },
-    ]
-    const storage = draftFromTemplate(server, existing).fields.find((f) => f.name === 'Storage')
-    expect(storage?.accepts).toEqual(['c-ssd', 'c-hdd', 'c-nvme'])
-    // Saved as the list it shows.
-    const payload = classPayload({ name: 'Server', description: '', fields: [storage!] })
-    expect(payload.fields[0]).toMatchObject({ accepts_class_ids: ['c-ssd', 'c-hdd', 'c-nvme'] })
-  })
-
-  it('gives a Server a cooler per CPU and fans, a Desktop PC a cooler, case fans and PCIe cards', () => {
-    const slots = (name: string) => {
-      const template = CLASS_TEMPLATES.find((item) => item.name === name)
-      if (!template) throw new Error(`no ${name} template`)
-      const fields = draftFromTemplate(template, []).fields.filter((f) => f.type === 'item')
-      return Object.fromEntries(fields.map((field) => [field.name, [field.min, field.max]]))
-    }
-    const server = slots('Server')
-    expect(server['CPU cooler']).toEqual([0, server.CPU?.[1]])
-    expect(server.Fans).toEqual([0, null])
-    const desktop = slots('Desktop PC')
-    expect(desktop['CPU cooler']).toEqual([0, 1])
-    expect(desktop['Case fans']).toEqual([0, null])
-    expect(desktop['PCIe cards']).toEqual([0, null])
-    // A Desktop PC's network card is one of its PCIe cards, not a slot of its own.
-    expect(desktop['Network card']).toBeUndefined()
-  })
-
   it('names one class, two or more as a choice', () => {
     expect(orList([])).toBe('')
     expect(orList(['SSD'])).toBe('SSD')
     expect(orList(['SSD', 'HDD'])).toBe('SSD or HDD')
     expect(orList(['SSDs', 'HDDs', 'NVMes'], 'and')).toBe('SSDs, HDDs and NVMes')
-  })
-
-  it('starts a Server and a Desktop PC with motherboard, PSU and case slots', () => {
-    for (const name of ['Server', 'Desktop PC']) {
-      const template = CLASS_TEMPLATES.find((item) => item.name === name)
-      if (!template) throw new Error(`no ${name} template`)
-      const slots = draftFromTemplate(template, []).fields.filter((field) => field.type === 'item')
-      const byName = Object.fromEntries(slots.map((field) => [field.name, [field.min, field.max]]))
-      // One board, needed; one case at most, optional; a PSU, needed.
-      expect(byName.Motherboard).toEqual([1, 1])
-      expect(byName.Case).toEqual([0, 1])
-      expect(byName.PSU?.[0]).toBe(1)
-    }
   })
 
   it('says what a Thing sees of a slot', () => {

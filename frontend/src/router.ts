@@ -107,11 +107,8 @@ export const router = createRouter({
       component: () => import('./views/classes/BuiltinClassView.vue'),
       meta: { title: 'Class', requiresAuth: true },
     },
-    {
-      path: '/classes/examples/:slug',
-      component: () => import('./views/classes/ExampleClassView.vue'),
-      meta: { title: 'Class', requiresAuth: true },
-    },
+    // The example classes had pages of their own: an old address opens Classes.
+    { path: '/classes/examples/:slug', redirect: '/classes' },
     {
       path: '/classes/:id',
       component: () => import('./views/classes/ClassEditorView.vue'),

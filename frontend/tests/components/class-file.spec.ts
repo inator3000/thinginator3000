@@ -125,13 +125,13 @@ function button(label: string, within: ParentNode = document) {
   return found
 }
 
-// The page's Export is the header's (the first); the selection bar's comes last.
+// The header's ⋮ holds Import and Export; the selection bar has an Export of its own.
 function exportButton(where: 'header' | 'bar') {
-  const all = [...document.querySelectorAll<HTMLButtonElement>('button')].filter(
+  if (where === 'header') return button('Import or export classes')
+  const found = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
     (el) => !el.closest('dialog') && el.textContent?.trim() === 'Export',
   )
-  const found = where === 'header' ? all[0] : all.at(-1)
-  if (!found || (where === 'bar' && all.length < 2)) throw new Error(`No ${where} Export`)
+  if (!found) throw new Error('No bar Export')
   return found
 }
 
@@ -211,7 +211,7 @@ describe('Classes → Export', () => {
 
   it('exports the picked classes, and says which classes came along with them', async () => {
     const router = await open()
-    await pick('header', 'Select classes…')
+    await pick('header', 'Select classes to export…')
     rowNamed('Server')?.click()
     await flushPromises()
     // A picked row opens nothing while selecting.
@@ -258,8 +258,9 @@ describe('Classes → Export', () => {
   it('offers a viewer Export and no Import', async () => {
     asRole('viewer')
     await open()
-    expect(() => exportButton('header')).not.toThrow()
-    expect(() => button('Import')).toThrow()
+    const offered = (await menuItems('header')).map(text)
+    expect(offered).toContain('YAML file')
+    expect(offered).not.toContain('Import classes…')
   })
 })
 
@@ -279,8 +280,7 @@ describe('Classes → Import', () => {
   inWorkspaceAs('owner')
 
   async function paste(value: string) {
-    button('Import').click()
-    await flushPromises()
+    await pick('header', 'Import classes…')
     writeCode(await codeField('Classes as YAML', dialog() ?? document), value)
     await flushPromises()
   }

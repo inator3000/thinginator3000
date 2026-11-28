@@ -1,6 +1,6 @@
-"""The classes a workspace starts with: a few of the templates the class
-editor offers (``frontend/src/lib/classes.ts``), so a first Thing can be a
-Phone or a Server without making the class first.
+"""The classes a workspace starts with (Desktop PC, Laptop, Server, Phone,
+Display, Memory module, Drive), so a first Thing can be a Phone or a Server
+without making the class first.
 
 Only a workspace being created gets them, in the transaction that creates it
 (``seed``): one that has any class of its own already, or exists from before,
@@ -44,10 +44,7 @@ ITEM, TEXT, NUMBER = FieldType.ITEM, FieldType.TEXT, FieldType.NUMBER
 _RAM = ("Memory module",)
 _DRIVES = ("Drive",)
 
-# As the editor's templates of these names have them (CLASS_TEMPLATES in
-# frontend/src/lib/classes.ts, which points back here): a change to one goes
-# to the other. What a slot accepts comes first: a class is made after the
-# ones it names.
+# What a slot accepts comes first: a class is made after the ones it names.
 STARTER_CLASSES: list[_Class] = [
     _Class(
         "Memory module",

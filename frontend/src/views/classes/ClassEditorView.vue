@@ -37,8 +37,6 @@ import {
   classDraftErrors,
   classPayload,
   draftFromClass,
-  draftFromTemplate,
-  findExample,
   LEAVE_PROMPT,
 } from '../../lib/classes'
 import { refName, withQueryClass } from '../../lib/thingQuery'
@@ -155,7 +153,7 @@ async function load(): Promise<boolean> {
     if (mine !== loadGeneration) return true
     allClasses.value = list.items
     original.value = cls
-    draft.value = cls ? draftFromClass(cls) : newDraft(list.items)
+    draft.value = cls ? draftFromClass(cls) : { name: '', description: '', fields: [] }
     remember()
     if (cls) void loadMembers(cls.id)
     else {
@@ -171,14 +169,6 @@ async function load(): Promise<boolean> {
   } finally {
     if (mine === loadGeneration) loading.value = false
   }
-}
-
-// A new class: blank, or a duplicate of the example it was opened from
-// (`/classes/new?from=server`, the example page's Duplicate).
-function newDraft(existing: readonly ThingClass[]): ClassDraft {
-  const from = route.query.from
-  const example = typeof from === 'string' ? findExample(from) : null
-  return example ? draftFromTemplate(example, existing) : { name: '', description: '', fields: [] }
 }
 
 async function loadMembers(id: string) {
