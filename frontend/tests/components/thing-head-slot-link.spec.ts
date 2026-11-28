@@ -53,7 +53,8 @@ describe('the slot chip in the Thing header', () => {
     expect(chip?.textContent?.trim()).toBe('Fills RAM of its Computer')
     const link = chip?.closest('a')
     expect(link?.getAttribute('href')).toBe(`/things/${PC.id}`)
-    expect(link?.getAttribute('aria-label')).toBe('In Gaming PC')
+    // Its name starts with what it shows, so a voice user can say it (WCAG 2.5.3).
+    expect(link?.getAttribute('aria-label')).toBe('Fills RAM of its Computer, in Gaming PC')
     expect(link?.getAttribute('title')).toBe('In Gaming PC')
 
     link?.click()

@@ -111,12 +111,13 @@ const fixText = computed(() => {
             </ToneChip>
           </RouterLink>
           <!-- In a slot of the Thing it is inside: which one, among its chips. -->
-          <!-- A link to the Thing it is installed in, while that one is on its path. -->
+          <!-- A link to the Thing it is installed in, while that one is on its path.
+               Its name starts with the text it shows (WCAG 2.5.3). -->
           <RouterLink
             v-if="thing.slot && slotParent"
             :to="`/things/${slotParent.id}`"
             class="t-head__list t-head__in"
-            :aria-label="`In ${slotParent.name}`"
+            :aria-label="`Fills ${thing.slot.field_name} of its ${thing.slot.class_name}, in ${slotParent.name}`"
             :title="`In ${slotParent.name}`"
           >
             <ToneChip compact class="t-head__slot"
