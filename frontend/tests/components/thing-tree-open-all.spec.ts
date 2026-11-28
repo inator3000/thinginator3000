@@ -50,14 +50,14 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function tree(matches: ThingListItem[]) {
+async function tree(matches: ThingListItem[], more: Record<string, unknown> = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:rest(.*)*', component: { template: '<p />' } }],
   })
   wrapper = mount(ThingTree, {
     attachTo: document.body,
-    props: { slotNames: new Map(), slotOrder: new Map(), places: [], matches },
+    props: { slotNames: new Map(), slotOrder: new Map(), places: [], matches, ...more },
     global: { plugins: [router] },
   })
   await flushPromises()
@@ -75,6 +75,35 @@ const rowsOf = (rows: HTMLElement[]) =>
   )
 // The Things drawn, the rows for more left out.
 const drawn = () => rowsOf(items().filter((one) => one.querySelector('.t-tree__name')))
+// The server over a made-up inventory: what each Thing holds by its id
+// (`holds`), its first `limit` by `GET /things/children`, the rest by
+// `GET /things?parent_id=…` from a cursor that is where it stopped.
+function serve(holds: (id: string) => string[]) {
+  const listed = (id: string, from: number, limit: number) => {
+    const all = holds(id)
+    const names = all.slice(from, from + limit)
+    const more = from + limit < all.length
+    return {
+      parent_id: id,
+      items: names.map((name) => thing(name, [step(id, false)], holds(name).length)),
+      total: all.length,
+      next_cursor: more ? `${from + limit}` : null,
+      has_more: more,
+    }
+  }
+  api.listChildren.mockImplementation(
+    async ({ parent_id, limit }: { parent_id: string[]; limit: number }) => ({
+      parents: parent_id.map((id) => listed(id, 0, limit)),
+    }),
+  )
+  api.listThings.mockImplementation(
+    async ({ parent_id, cursor, limit }: { parent_id: string; cursor?: string; limit: number }) =>
+      listed(parent_id, Number(cursor ?? 0), limit),
+  )
+}
+async function settled() {
+  for (let round = 0; round < 10; round++) await flushPromises()
+}
 const key = (name: string) =>
   document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
 describe('the Things tree, many opened at once', () => {
@@ -92,7 +121,6 @@ describe('the Things tree, many opened at once', () => {
       expect.objectContaining({
         parent_id: ['hulk', 'nas'],
         status: ['owned', 'wanted'],
-        limit: 20,
       }),
     )
     expect(api.listThings).not.toHaveBeenCalled()
@@ -107,7 +135,7 @@ describe('the Things tree, many opened at once', () => {
     ])
   })
 
-  it('opens all matches a hundred to a request, and closes them again', async () => {
+  it('opens all matches a hundred to a request, and Close all closes every level', async () => {
     const shelf = step('Shelf')
     const many = Array.from({ length: 150 }, (_, n) =>
       thing(`t${String(n).padStart(3, '0')}`, [shelf], 1),
@@ -129,7 +157,66 @@ describe('the Things tree, many opened at once', () => {
     expect(drawn().slice(1, 3)).toEqual(['2 t000 true', '3 t000-part '])
     vm.closeAll()
     await flushPromises()
-    expect(drawn().slice(1, 3)).toEqual(['2 t000 false', '2 t001 false'])
+    expect(drawn()).toEqual(['1 Shelf false'])
+    expect(vm.allOpen).toBe(false)
+  })
+
+  it('opens two thousand Things four levels deep a request or two a level', async () => {
+    // 20 racks of 10 servers, each a motherboard holding 8 parts.
+    const count = (prefix: string, n: number) =>
+      Array.from({ length: n }, (_, at) => `${prefix}-${at}`)
+    serve((id) =>
+      id.startsWith('rack')
+        ? count(`srv${id.slice(4)}`, 10)
+        : id.startsWith('srv')
+          ? [`mb${id.slice(3)}`]
+          : id.startsWith('mb')
+            ? count(`part${id.slice(2)}`, 8)
+            : [],
+    )
+    const racks = Array.from({ length: 20 }, (_, n) => thing(`rack${n}`, [], 10))
+    await tree(racks)
+    const vm = wrapper?.vm as unknown as { openAll: () => void; allOpen: boolean }
+    vm.openAll()
+    await settled()
+    // The racks in one, the 200 servers in two, the 200 motherboards in two.
+    expect(api.listChildren.mock.calls.map(([query]) => query.parent_id.length)).toEqual([
+      20, 100, 100, 100, 100,
+    ])
+    expect(api.listThings).not.toHaveBeenCalled()
+    expect(drawn()).toHaveLength(20 + 200 + 200 + 1600)
+    expect(items().filter((one) => !one.querySelector('.t-tree__name'))).toHaveLength(0)
+    expect(vm.allOpen).toBe(true)
+  })
+
+  it("with no search shows all a node holds, past a request's share and past a page", async () => {
+    // 100 boxes on a shelf: most hold 3, nine hold 30, one holds 450.
+    const sizes = (id: string) => (id === 'box0' ? 450 : /^box[1-9]$/.test(id) ? 30 : 3)
+    serve((id) =>
+      /^box\d+$/.test(id) ? Array.from({ length: sizes(id) }, (_, n) => `${id}:${n}`) : [],
+    )
+    const shelf = step('Shelf')
+    const boxes = Array.from({ length: 100 }, (_, n) => thing(`box${n}`, [shelf], sizes(`box${n}`)))
+    await tree(boxes, { browse: true })
+    const vm = wrapper?.vm as unknown as { openAll: () => void }
+    vm.openAll()
+    await settled()
+    // All a hundred, a few each; the ten holding more, again, more each;
+    // what the biggest holds past a page, a page at a time.
+    expect(
+      api.listChildren.mock.calls.map(([query]) => [query.parent_id.length, query.limit]),
+    ).toEqual([
+      [100, 20],
+      [10, 200],
+    ])
+    // (The shelf, open from the start, loaded alone as the tree was drawn.)
+    expect(api.listThings.mock.calls.map(([query]) => [query.parent_id, query.cursor])).toEqual([
+      ['Shelf', undefined],
+      ['box0', '200'],
+      ['box0', '400'],
+    ])
+    expect(drawn()).toHaveLength(1 + 100 + 90 * 3 + 9 * 30 + 450)
+    expect(items().filter((one) => !one.querySelector('.t-tree__name'))).toHaveLength(0)
   })
 
   it('says each could not be loaded when the request fails', async () => {
