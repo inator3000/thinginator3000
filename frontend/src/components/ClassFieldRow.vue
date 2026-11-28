@@ -391,16 +391,17 @@ function setType(type: FieldType | null) {
 }
 /* The slot's numbers, its classes and the shut switch in one line wherever
    a number field's unit, default and switch are. */
+/* Wide enough for its stepper's two buttons and a three-digit count between them. */
 .c-field__min {
-  flex: 0 1 90px;
-  min-width: 90px;
+  flex: 0 1 130px;
+  min-width: 130px;
 }
 .c-field__max {
   flex: 0 1 150px;
   min-width: 150px;
 }
 .c-field__accepts {
-  flex: 1 1 120px;
+  flex: 1 1 80px;
   min-width: 0;
 }
 .c-field__slot .c-field__required {

@@ -3,7 +3,7 @@
 // row's height (the Required switch stays where it was, shut, saying slots
 // are optional), the rows' ⋮ menus are frameless at rest as a row's icon
 // action is, and in a built-in class's Order card Alt+↑ / Alt+↓ move a field
-// with the focus going along.
+// with the focus going along. A slot's Required count shows its digits whole.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -50,6 +50,28 @@ describe.each([
   [850, ['text', 'number']],
   [680, ['text']],
 ] as const)('a class field row, %ipx wide', (width, like) => {
+  it('shows a slot’s Required count whole, between its stepper’s buttons', async () => {
+    await page.viewport(1280, 900)
+    fieldsCard([{ ...emptyField('item'), name: 'RAM', min: 100, max: null }], width)
+    await flushPromises()
+    const input = rows()[0]?.querySelector<HTMLInputElement>('input[aria-label="Required count"]')
+    expect(input?.value).toBe('100')
+    // The digits fit in the box: none is cut off at its edge.
+    expect(input?.scrollWidth).toBeLessThanOrEqual(input?.clientWidth ?? 0)
+    expect(input?.clientWidth).toBeGreaterThan(20)
+    const max = rows()[0]?.querySelector<HTMLInputElement>('input[aria-label="Maximum count"]')
+    max!.value = '1000'
+    expect(max?.scrollWidth).toBeLessThanOrEqual(max?.clientWidth ?? 0)
+    max!.value = ''
+    // "No limit" is a placeholder: measured by its own text against the box.
+    const words = document.createElement('span')
+    words.textContent = max?.placeholder ?? ''
+    words.style.font = getComputedStyle(max!).font
+    document.body.append(words)
+    expect(words.getBoundingClientRect().width).toBeLessThanOrEqual(max?.clientWidth ?? 0)
+    words.remove()
+  })
+
   it('keeps its height as an item slot, the Required switch shut in its place', async () => {
     await page.viewport(1280, 900)
     fieldsCard(
