@@ -70,14 +70,21 @@ export type PageApi = {
 
 const empty = { items: [], next_cursor: null, has_more: false, total: 0 }
 
-/** The page of `shown` (kept up to date by the caller's mocks), with a Toaster for its words. */
-export async function openThingPage(api: PageApi, shown: () => ReturnType<typeof thing>) {
+/**
+ * The page of `shown` (kept up to date by the caller's mocks), with a Toaster for its words.
+ * `maintenance`: what the Maintenance card loads, none by default.
+ */
+export async function openThingPage(
+  api: PageApi,
+  shown: () => ReturnType<typeof thing>,
+  maintenance: Record<string, unknown> = { items: [], spent: [], limit: 500 },
+) {
   api.getThing.mockImplementation(async () => structuredClone(shown()))
   api.listThings.mockResolvedValue(empty)
   api.thingEvents.mockResolvedValue(empty)
   api.photos.mockResolvedValue({ items: [], limit: 20 })
   api.documents.mockResolvedValue({ items: [], limit: 50 })
-  api.maintenance.mockResolvedValue({ items: [], spent: [], limit: 500 })
+  api.maintenance.mockResolvedValue(maintenance)
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
