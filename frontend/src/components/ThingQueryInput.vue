@@ -384,39 +384,43 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
       <InfoTip class="t-query__help" :width="400" aria-label="Search syntax">
         <template #trigger><Icon name="help" /></template>
         <div class="t-query__syntax" data-testid="query-help">
-          <p>Words find a name, maker, model, serial or field value. Space: all of them.</p>
+          <p>
+            Words search names, makers, models, serials and field values. Several words: all must
+            match.
+          </p>
           <dl>
             <dt>class:server</dt>
             <dd
-              >of a class (also status: tag: place: list: name: in: parent: is: has: maintenance:
-              layout:)</dd
+              >things of a class. Also: status: tag: place: list: name: in: parent: is: has:
+              maintenance: layout:</dd
             >
             <dt>server.board:asus</dt>
-            <dd>field has it; = is exactly</dd>
+            <dd>field contains it; = for an exact match</dd>
             <dt>gpu.vram&gt;=12</dt>
-            <dd>numbers: &gt; &lt; &gt;= &lt;= = !=</dd>
+            <dd>compare numbers: &gt; &lt; &gt;= &lt;= = !=</dd>
             <dt>!server.board</dt>
-            <dd>field or slot empty; server.gpu:* filled</dd>
+            <dd>field or slot is empty; server.gpu:* is filled</dd>
             <dt>details.maker:AMD</dt>
-            <dd>
-              Details and Purchase fields, added ones too: details.x, purchase.x (both names are
-              reserved)
-            </dd>
+            <dd>any field, custom ones too: details.x, purchase.x</dd>
             <dt>price&gt;1000</dt>
             <dd>
-              also price:100..500, price&gt;1000eur (that currency only; plain: any),
-              bought:2025-01..2025-06, warranty&lt;2026-01, added&gt;-7d, warranty&lt;+30d
+              also price:100..500, price&gt;1000eur (only that currency; without it, any),
+              bought:2025-01..2025-06, warranty&lt;2026-01, added&gt;-7d (last 7 days),
+              warranty&lt;+30d (next 30 days)
             </dd>
             <dt>shop:aliexpress</dt>
-            <dd> also link: notes: currency:eur asset:000-123 qty&gt;1 changed:2026-11; !shop </dd>
+            <dd>
+              also link: notes: currency:eur asset:000-123 qty&gt;1 changed:2026-11; !shop has no
+              shop
+            </dd>
             <dt>status:any</dt>
-            <dd>no filter on a key (is:any, tag:any…); key:"any" is the word</dd>
+            <dd>any value, no filter (is:any, tag:any…); key:"any" finds the word</dd>
             <dt>a OR b, ( ), -a</dt>
-            <dd>either; group; leave out; "rack 2" in quotes</dd>
+            <dd>either one; group; exclude; "rack 2" for an exact phrase</dd>
             <dt>sort:server.ram:desc</dt>
             <dd>
-              order by a field or by name, added, bought, price, asset…; :desc largest first; more
-              sort: break ties
+              sort by a field or by name, added, bought, price, asset…; :desc puts the largest
+              first; add more sort: to break ties
             </dd>
           </dl>
         </div>

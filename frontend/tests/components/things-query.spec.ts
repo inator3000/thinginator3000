@@ -418,7 +418,6 @@ describe('the search field', () => {
     // The built-in classes' fields and the purchase filters.
     expect(help?.textContent).toContain('details.maker:AMD')
     expect(help?.textContent).toContain('purchase.x')
-    expect(help?.textContent).toContain('both names are reserved')
     expect(help?.textContent).toContain('price>1000')
     expect(help?.textContent).toContain('warranty<2026-01')
     expect(help?.textContent).toContain('price:100..500')
