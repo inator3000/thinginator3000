@@ -80,6 +80,9 @@ async function createAndPick() {
 const noteLabel = computed(() =>
   props.count === 1 ? 'Note in the list for this thing' : 'Note in the list for these things',
 )
+const noteHint = computed(
+  () => `Optional, shown beside ${props.count === 1 ? 'it' : 'each of them'}: “for Dad”.`,
+)
 </script>
 
 <template>
@@ -90,7 +93,7 @@ const noteLabel = computed(() =>
     :busy="busy"
   >
     <FormStack>
-      <Field :label="noteLabel" hint="Optional, shown beside each of them: “for Dad”.">
+      <Field :label="noteLabel" :hint="noteHint">
         <TextInput v-model="note" :maxlength="200" :aria-label="noteLabel" autocomplete="off" />
       </Field>
       <InlineNotice v-if="failure || loadFailure" tone="error">{{

@@ -455,6 +455,17 @@ describe('the selection bar', () => {
     expect(api.addListItems).toHaveBeenCalledWith('l1', [id('amp'), id('cable')], 'for Dad')
   })
 
+  it('Add to list for one Thing says its note is for this thing', async () => {
+    await open()
+    await selecting('drone')
+    click(button('Add to list', bar() ?? document))
+    await settle()
+    expect(
+      dialog()?.querySelector('input[aria-label="Note in the list for this thing"]'),
+    ).toBeTruthy()
+    expect(dialog()?.textContent).toContain('shown beside it')
+  })
+
   it('Add to list makes a new list named there and puts them in it', async () => {
     api.createList.mockResolvedValue({ ...WISHLIST, id: 'l2', name: 'To sell', item_count: 0 })
     api.addListItems.mockResolvedValue(results({ drone: 'done' }))
