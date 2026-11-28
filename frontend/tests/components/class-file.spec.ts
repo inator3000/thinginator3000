@@ -268,6 +268,7 @@ describe('Classes → Export', () => {
 
   it('with no classes to export, still offers an editor Import and gives a viewer no menu', async () => {
     await open([], [])
+    expect(exportButton('header').disabled).toBe(false)
     const offered = await menuItems('header')
     const row = (label: string) =>
       offered.find((el) => text(el) === label) as HTMLButtonElement | undefined
