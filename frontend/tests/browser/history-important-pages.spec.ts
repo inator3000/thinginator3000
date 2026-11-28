@@ -52,7 +52,7 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function open(pages: ThingEvent[][]) {
+async function open(pages: ThingEvent[][], wait: (page: number) => Promise<void> = async () => {}) {
   const Host = defineComponent({
     setup() {
       provideEditMode(ref(false))
@@ -60,6 +60,7 @@ async function open(pages: ThingEvent[][]) {
         fetchPage: async (cursor) => {
           const at = cursor ? Number(cursor) : 0
           fetched.push(at)
+          await wait(at)
           const more = at + 1 < pages.length
           return {
             items: pages[at] ?? [],
@@ -107,5 +108,26 @@ describe("History's Important tab, page by page", () => {
     await vi.waitFor(() => expect(titles()).toEqual(['Moved to the top level', 'Added']))
     expect(loadMore()).toBeUndefined()
     expect(document.querySelector('.ik-card__hint')?.textContent).toBe('2 events · 12 hidden')
+  })
+
+  it('keeps saying what is hidden while the next page loads, with one loading line', async () => {
+    let release = () => {}
+    const held = new Promise<void>((done) => {
+      release = done
+    })
+    await open([edits(4), [entry('created', {})]], (page) =>
+      page === 1 ? held : Promise.resolve(),
+    )
+
+    await vi.waitFor(() => expect(fetched).toEqual([0, 1]))
+    const card = document.querySelector('.ik-card') as HTMLElement
+    await vi.waitFor(() =>
+      expect(card.querySelectorAll('.ik-loading, .ik-auto-load__loading')).toHaveLength(1),
+    )
+    expect(card.textContent).toContain('4 edits hidden. Changes shows them.')
+
+    release()
+    await vi.waitFor(() => expect(titles()).toEqual(['Added']))
+    expect(card.querySelectorAll('.ik-loading, .ik-auto-load__loading')).toHaveLength(0)
   })
 })
