@@ -311,6 +311,17 @@ describe('the Tree view with a search', () => {
     expect(asked()).toHaveLength(0)
   })
 
+  it('narrows again what the tree showed whole before it', async () => {
+    await page.viewport(1280, 800)
+    await open('/things')
+    button().click()
+    await settle()
+    await router.push('/things?q=srv')
+    await settle()
+    expect(shape()).toEqual(['1 Home › Rack +', '2 srv1 -', '2 srv2 -'])
+    expect(label()).toBe('Open all')
+  })
+
   it('Open all opens every level under each match; Close all closes the places too', async () => {
     await page.viewport(1280, 800)
     await open('/things?q=srv')

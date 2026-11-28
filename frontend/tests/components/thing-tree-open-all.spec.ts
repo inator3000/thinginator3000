@@ -219,6 +219,27 @@ describe('the Things tree, many opened at once', () => {
     expect(items().filter((one) => !one.querySelector('.t-tree__name'))).toHaveLength(0)
   })
 
+  it('stops at a page that brings nothing new, whatever the answer says', async () => {
+    const rack = step('Rack')
+    // An answer that always says there is more, from the same place.
+    api.listThings.mockImplementation(async ({ parent_id }: { parent_id: string }) => {
+      const { items } = page(parent_id, parent_id === 'hulk' ? ['CPU', 'RAM'] : ['hulk'])
+      return { items, total: 9, has_more: true, next_cursor: 'again' }
+    })
+    await tree([thing('hulk', [rack], 9)], { browse: true })
+    items()[1]?.querySelector<HTMLElement>('.t-tree__chevron')?.click()
+    await settled()
+    expect(api.listThings.mock.calls.filter(([query]) => query.parent_id === 'hulk')).toHaveLength(
+      2,
+    )
+    expect(rowsOf(items()).slice(2)).toEqual([
+      '3 CPU ',
+      '3 RAM ',
+      '3 7 more · open it to see all ',
+      '2 8 more · open it to see all ',
+    ])
+  })
+
   it('says each could not be loaded when the request fails', async () => {
     const rack = step('Rack', false)
     api.listChildren.mockRejectedValue(new Error('offline'))

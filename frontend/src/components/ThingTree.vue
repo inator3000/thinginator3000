@@ -211,15 +211,21 @@ async function loadSome(ids: string[]) {
     for (const id of ids) contents.set(id, { state: 'failed', items: [], total: 0 })
   }
 }
-// What a node holds past a page, a page at a time; what came stays if one fails.
+// What a node holds past a page, a page at a time; what came stays if one
+// fails. It stops at a page that brings nothing new or goes on from where it
+// was, whatever the answer says.
 async function loadRest(id: string, first: ThingListItem[], cursor: string) {
   const items = [...first]
+  const seen = new Set(items.map((item) => item.id))
   let next: string | null = cursor
   try {
     while (next) {
       const page = await pageOf(id, next)
-      items.push(...page.items)
-      next = page.has_more ? page.next_cursor : null
+      const fresh = page.items.filter((item) => !seen.has(item.id))
+      for (const item of fresh) seen.add(item.id)
+      items.push(...fresh)
+      const on = page.has_more && fresh.length > 0 && items.length < page.total
+      next = on && page.next_cursor !== next ? page.next_cursor : null
       contents.set(id, {
         state: 'done',
         items: contentsOrder(items, props.slotOrder),
@@ -609,10 +615,11 @@ watch(
   rows,
   (now) => {
     drawn = now.flatMap((row) => (row.kind === 'node' ? [{ chain: row.fold, open: row.open }] : []))
-    // What the open nodes showing all they hold have not loaded yet: together.
+    // What the open nodes showing all they hold have not loaded yet:
+    // together. Loaded, not asked for: a search after it narrows them again.
     for (const row of now) {
       if (row.kind !== 'node' || !row.open || row.count === 0) continue
-      if (!contents.has(row.node.id) && wants(row.node)) showEverything(row.node.id)
+      if (!contents.has(row.node.id) && wants(row.node)) load(row.node.id)
     }
   },
   { immediate: true },
