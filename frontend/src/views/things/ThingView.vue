@@ -17,6 +17,7 @@ import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type {
   AppliedClass,
+  MaintenanceSpent,
   SlotState,
   Thing,
   ThingField,
@@ -97,6 +98,8 @@ const editing = ref(false)
 // Counts up when History logged, edited or deleted maintenance: the
 // Maintenance card reads its plan again (an edit can make an entry planned).
 const maintenanceVersion = ref(0)
+// What the Thing's done maintenance cost: the Maintenance card loads it, History's Maintenance tab says it.
+const maintenanceSpent = ref<MaintenanceSpent[]>([])
 // Where a card's pencil opened the form; the page header's Edit opens it at the top.
 const editFocus = ref<ThingFormFocus | null>(null)
 const moving = ref(false)
@@ -526,6 +529,7 @@ function afterDelete() {
             v-model:kind="historyKind"
             :thing-id="thingId"
             :pager="history"
+            :spent="maintenanceSpent"
             @maintenance-changed="maintenanceVersion += 1"
           />
         </div>
@@ -548,6 +552,7 @@ function afterDelete() {
             :thing-id="thing.id"
             :version="maintenanceVersion"
             @changed="filesChanged"
+            @spent="maintenanceSpent = $event"
           />
         </div>
       </div>

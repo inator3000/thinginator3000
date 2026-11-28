@@ -24,15 +24,16 @@ import type { MaintenanceEntry, MaintenanceSeries, MaintenanceSpent } from '../a
 import { useCanEdit, useEditMode } from '../lib/editMode'
 import { refreshMaintenanceSummary } from '../lib/maintenanceSummary'
 import { useSideCard } from '../lib/sideColumn'
-import { dayKey, dueState, entryMeta, spentText } from '../lib/maintenance'
+import { dayKey, dueState, entryMeta } from '../lib/maintenance'
 import { repeatText } from '../lib/recurrence'
 import MaintenanceModal, { type MaintenanceMode } from './MaintenanceModal.vue'
 
 // A Thing's maintenance plan: what is scheduled (the soonest first) and the
 // series waiting for their next one. What was done stands in the Thing's
-// History. `version`: the page counts up when History changed maintenance.
+// History, and so does what it cost: `spent` hands the totals to the page for
+// History's Maintenance tab. `version`: the page counts up when History changed maintenance.
 const props = defineProps<{ thingId: string; version?: number }>()
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; spent: [spent: MaintenanceSpent[]] }>()
 
 // In view mode the card lists entries and nothing else: no add, no card without any.
 const edit = useEditMode()
@@ -40,7 +41,6 @@ const edit = useEditMode()
 const canEdit = useCanEdit()
 const entries = ref<MaintenanceEntry[]>([])
 const series = ref<MaintenanceSeries[]>([])
-const spent = ref<MaintenanceSpent[]>([])
 const limit = ref(500)
 const modalOpen = ref(false)
 const editing = ref<MaintenanceEntry | null>(null)
@@ -55,13 +55,13 @@ const loader = useScopedLoader({
   apply: (loaded) => {
     entries.value = loaded.items
     series.value = loaded.series ?? []
-    spent.value = loaded.spent
+    emit('spent', loaded.spent)
     limit.value = loaded.limit
   },
   reset: () => {
     entries.value = []
     series.value = []
-    spent.value = []
+    emit('spent', [])
     actionError.value = ''
   },
   errorMessage: (error) => requestFailureMessage(error, 'Maintenance could not be loaded'),
@@ -82,7 +82,8 @@ const planned = computed(() => shown.value.length + waiting.value.length)
 // The page's side column waits for the first load: a spinner alone opens none.
 useSideCard(() => edit.value || !!planned.value || !!loader.error.value)
 
-const hint = computed(() => spentText(spent.value) || (planned.value ? String(planned.value) : ''))
+// The card counts what is planned; what was spent is History's, next to the done entries.
+const hint = computed(() => (planned.value ? String(planned.value) : ''))
 
 function seriesOf(entry: MaintenanceEntry): MaintenanceSeries | null {
   return entry.series_id ? (seriesById.value.get(entry.series_id) ?? null) : null

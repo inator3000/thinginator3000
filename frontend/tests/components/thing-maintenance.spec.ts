@@ -1,5 +1,5 @@
 // The Maintenance card: planned entries carry how soon they are due, the
-// header says what was spent, "Mark done" opens the form on today's date, an
+// header counts them (what was spent goes to the page, for History), "Mark done" opens the form on today's date, an
 // empty card is one "Add maintenance" row, and a delete asks once, in a dialog.
 // It plans: what was done stands in the Thing's History, not here. A
 // repeating entry can be skipped and its series edited or stopped.
@@ -147,10 +147,14 @@ function button(label: string) {
   )
 }
 
-it('shows how overdue a planned entry is and what was spent', async () => {
+it('shows how overdue a planned entry is, and hands what was spent to the page', async () => {
   await openCard()
-  expect(document.body.textContent).toContain('₴1,500 spent')
   expect(document.body.textContent).toContain('overdue 3 days')
+  // What was spent is History's: the card counts the plan, the page gets the totals.
+  expect(document.body.querySelector('.ik-card__header')?.textContent).not.toContain('spent')
+  expect(wrapper?.findComponent(ThingMaintenance).emitted('spent')?.at(-1)).toEqual([
+    [{ currency: 'UAH', total: '1500.00', entries: 1 }],
+  ])
 })
 
 it('lists only what is planned: what was done is in History', async () => {
@@ -160,7 +164,7 @@ it('lists only what is planned: what was done is in History', async () => {
   expect(document.body.textContent).not.toContain('Чистка пальника')
 })
 
-it('says nothing is planned when all was done, its spend beside the title', async () => {
+it('lists nothing when all was done, and still hands its spend to the page', async () => {
   api.maintenance.mockResolvedValue({
     items: [burner],
     series: [],
@@ -170,7 +174,10 @@ it('says nothing is planned when all was done, its spend beside the title', asyn
   await openCard()
   expect(titles()).toEqual([])
   expect(document.body.textContent).not.toContain('Чистка пальника')
-  expect(document.body.querySelector('.ik-card__header')?.textContent).toContain('₴1,500 spent')
+  expect(document.body.textContent).not.toContain('spent')
+  expect(wrapper?.findComponent(ThingMaintenance).emitted('spent')?.at(-1)).toEqual([
+    [{ currency: 'UAH', total: '1500.00', entries: 1 }],
+  ])
 })
 
 it('shows a planned entry’s notes on one line under it', async () => {
@@ -475,7 +482,7 @@ it('an empty card is one row that adds an entry', async () => {
   expect(document.body.textContent).toContain('Give it a name')
 })
 
-it('counts what is planned when nothing has a cost spent, and adds none past the limit', async () => {
+it('counts what is planned, and adds none past the limit', async () => {
   // The limit counts every entry, the done ones too.
   api.maintenance.mockResolvedValue({ items: [descale, burner], series: [], spent: [], limit: 2 })
   await openCard()

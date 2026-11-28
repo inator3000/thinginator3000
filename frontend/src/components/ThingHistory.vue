@@ -18,10 +18,10 @@ import {
 } from '@inator/ui-kit/v2'
 import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
-import type { HistoryKind, MaintenanceEntry, ThingEvent } from '../api/contracts'
+import type { HistoryKind, MaintenanceEntry, MaintenanceSpent, ThingEvent } from '../api/contracts'
 import { useCanEdit, useEditMode } from '../lib/editMode'
 import { type HistoryRows, historyRows, rowWhen } from '../lib/history'
-import { entryMeta } from '../lib/maintenance'
+import { entryMeta, spentText } from '../lib/maintenance'
 import { refreshMaintenanceSummary } from '../lib/maintenanceSummary'
 import MaintenanceModal, { type MaintenanceMode } from './MaintenanceModal.vue'
 import ThingTimeline from './ThingTimeline.vue'
@@ -31,7 +31,12 @@ import ThingTimeline from './ThingTimeline.vue'
 // reloads the history after its own changes) and its filter; this card shows
 // them, deletes entries, logs a done one ("+ Log") and edits or deletes a done
 // one as maintenance (in edit mode, its row's pencil and bin), telling the page (its Maintenance card plans).
-const props = defineProps<{ thingId: string; pager: CursorPager<ThingEvent> }>()
+// `spent`: what the Thing's done maintenance cost, which the Maintenance tab says.
+const props = defineProps<{
+  thingId: string
+  pager: CursorPager<ThingEvent>
+  spent?: readonly MaintenanceSpent[]
+}>()
 const kind = defineModel<HistoryKind>('kind', { default: 'all' })
 const emit = defineEmits<{ 'maintenance-changed': [] }>()
 
@@ -106,7 +111,13 @@ const hiddenText = computed(() => {
   const count = listed.value.hiddenEdits
   return `${count} ${count === 1 ? 'edit' : 'edits'} hidden`
 })
+// The Maintenance tab adds what the done entries cost, the whole history's, loaded or not.
 const hint = computed(() => {
+  const counted = eventsHint.value
+  const cost = kind.value === 'maintenance' ? spentText(props.spent ?? []) : ''
+  return counted && cost ? `${counted} · ${cost}` : counted || cost
+})
+const eventsHint = computed(() => {
   if (props.pager.hasMore.value) return ''
   const count = timeline.value.length
   const hidden = listed.value.hiddenEdits
