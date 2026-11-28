@@ -161,7 +161,8 @@ async function open(path: string) {
   await flushPromises()
 }
 
-const lastQuery = () => api.listThings.mock.calls.at(-1)?.[0]
+// The page's last search: a tree's request for what a Thing holds left out.
+const lastQuery = () => api.listThings.mock.calls.filter(([query]) => !query?.parent_id).at(-1)?.[0]
 const headers = () =>
   [...document.querySelectorAll('.ik-data-table thead th')].map((th) => th.textContent?.trim())
 const cells = () =>
