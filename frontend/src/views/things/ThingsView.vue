@@ -1444,7 +1444,7 @@ onMounted(() => {
             <template #icon><Icon name="places" /></template>
             All places
           </Button>
-          <!-- What every match shown holds, at once; again, it closes them. -->
+          <!-- Every level opened at once, down to what holds nothing; again, all closed. -->
           <Button
             v-if="treeOn && thingTree?.canOpenAll"
             size="small"
@@ -1452,7 +1452,7 @@ onMounted(() => {
             class="t-open-all"
             :icon-only="phone"
             :aria-label="phone ? openAllLabel : undefined"
-            :title="thingTree?.allOpen ? 'Close every match' : 'Show what every match holds'"
+            :title="thingTree?.allOpen ? 'Close every level' : 'Open every level, down to the last part'"
             @click="thingTree?.allOpen ? thingTree.closeAll() : thingTree?.openAll()"
           >
             <template #icon><Icon name="expand" /></template>
@@ -1559,6 +1559,7 @@ onMounted(() => {
           :slot-order="slotOrder"
           :places="placeNodes"
           :all-places="allPlaces"
+          :browse="!filtered"
           :can-add="canEdit"
           :picked="selecting ? sel.picked.value : undefined"
           :pickable="canEdit"

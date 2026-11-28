@@ -363,7 +363,7 @@ describe('the Tree view', () => {
     [1280, 800],
     [390, 844],
   ]) {
-    it(`at ${width}px Open all shows what every match holds, in one request, and closes them`, async () => {
+    it(`at ${width}px Open all shows what every match holds, in one request, and Close all closes all`, async () => {
       await page.viewport(width, height)
       api.listChildren.mockImplementation(async ({ parent_id }: { parent_id: string[] }) => ({
         parents: parent_id.map((id, n) => ({
@@ -387,10 +387,12 @@ describe('the Tree view', () => {
       expect(item('part 0')?.getAttribute('aria-level')).toBe('4')
       expect(button.getAttribute('aria-label') ?? button.textContent?.trim()).toBe('Close all')
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width)
+      // Close all closes every level, the places on the way too.
       button.click()
       await settle()
-      expect(item('hulk')?.getAttribute('aria-expanded')).toBe('false')
-      expect(item('part 0')).toBeUndefined()
+      expect(item('Home')?.getAttribute('aria-expanded')).toBe('false')
+      expect(item('hulk')).toBeUndefined()
+      expect(button.getAttribute('aria-label') ?? button.textContent?.trim()).toBe('Open all')
     })
   }
 })

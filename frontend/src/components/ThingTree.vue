@@ -18,8 +18,10 @@ import ThingThumb from './ThingThumb.vue'
 
 // The Things page's Tree view: the places the matches are in, from the top
 // level down, the matches in them, and what is inside each, opened a level at
-// a time. A flat list of treeitems, each with its aria-level, so the keys
-// walk what is shown.
+// a time, or every level at once (Open all). With no search (`browse`) each
+// node opened shows all it holds; under one, a place on the way shows its
+// matches and says how many more it holds. A flat list of treeitems, each
+// with its aria-level, so the keys walk what is shown.
 //
 // A hand-picked list's Tree view (`roots`) is the same tree with its Things
 // as the top level, in the list's own order and with no places above them:
@@ -51,6 +53,11 @@ const props = withDefaults(
     appended?: (matches: readonly ThingListItem[]) => boolean
     /** A hand-picked list: `matches` are the top level, in their order, with no places above them. */
     roots?: boolean
+    /**
+     * No search or filter narrows the list: there is nothing to keep out, so
+     * each node opened shows all it holds, with no "more inside" to ask for.
+     */
+    browse?: boolean
     /** What a screen reader calls the tree. */
     label?: string
     /** A top-level Thing's note in a hand-picked list, a line of its own. */
@@ -77,6 +84,7 @@ const props = withDefaults(
     sorted: () => '',
     appended: () => false,
     roots: false,
+    browse: false,
     label: 'Things by where they are',
     note: () => '',
     flag: () => '',
@@ -95,7 +103,6 @@ const emit = defineEmits<{
 }>()
 const router = useRouter()
 const KEPT: ThingStatus[] = ['owned', 'wanted']
-const CONTENTS_PAGE = 100
 /** Below this many levels a Thing's contents are its own page's. */
 const MAX_LEVEL = 6
 /**
@@ -130,6 +137,8 @@ interface Contents {
   state: 'loading' | 'done' | 'failed'
   items: ThingListItem[]
   total: number
+  /** The first of them came, the rest are on the way. */
+  pending?: boolean
 }
 const contents = reactive(new Map<string, Contents>())
 // Every Thing a loaded level brought, by id: a node's own data where the matches had none.
@@ -139,10 +148,14 @@ const known = computed(() => {
   return map
 })
 
-// The nodes opened at once (Open all, `*`) load together: one request for
-// up to this many, as `GET /things/children` takes them, this many each.
+// The nodes opened at once (Open all, `*`, the open ones of a tree with no
+// search) load together: one request for up to this many, as `GET
+// /things/children` takes them, as many of each as it lists in all shared
+// among them, at most a page's worth. The few that hold more come again
+// together, more of each; one holding more than a page goes on page by page.
 const CONTENTS_BATCH = 100
-const CONTENTS_BATCH_PAGE = 20
+const CONTENTS_ALL = 2000
+const CONTENTS_PAGE = 200
 let queued: string[] = []
 function load(id: string) {
   if (contents.get(id)?.state === 'done' || contents.get(id)?.state === 'loading') return
@@ -157,36 +170,66 @@ function loadQueued() {
     void loadSome(ids.slice(at, at + CONTENTS_BATCH))
   }
 }
+const pageOf = (id: string, cursor?: string) =>
+  api.listThings({
+    parent_id: id,
+    status: KEPT,
+    sort: 'name',
+    direction: 'asc',
+    limit: CONTENTS_PAGE,
+    cursor,
+  })
 async function loadSome(ids: string[]) {
+  const limit = Math.min(CONTENTS_PAGE, Math.floor(CONTENTS_ALL / ids.length))
   try {
     const pages =
       ids.length === 1
-        ? [
-            {
-              parent_id: ids[0] as string,
-              ...(await api.listThings({
-                parent_id: ids[0],
-                status: KEPT,
-                sort: 'name',
-                direction: 'asc',
-                limit: CONTENTS_PAGE,
-              })),
-            },
-          ]
-        : (await api.listChildren({ parent_id: ids, status: KEPT, limit: CONTENTS_BATCH_PAGE }))
-            .parents
+        ? [{ parent_id: ids[0] as string, ...(await pageOf(ids[0] as string)) }]
+        : (await api.listChildren({ parent_id: ids, status: KEPT, limit })).parents
     const byParent = new Map(pages.map((page) => [page.parent_id, page]))
+    const again: string[] = []
     for (const id of ids) {
       const page = byParent.get(id)
-      contents.set(
-        id,
-        page
-          ? { state: 'done', items: contentsOrder(page.items, props.slotOrder), total: page.total }
-          : { state: 'failed', items: [], total: 0 },
-      )
+      if (!page) {
+        contents.set(id, { state: 'failed', items: [], total: 0 })
+        continue
+      }
+      const more = page.has_more && !!page.next_cursor
+      contents.set(id, {
+        state: 'done',
+        items: contentsOrder(page.items, props.slotOrder),
+        total: page.total,
+        pending: more,
+      })
+      if (!more) continue
+      if (limit < CONTENTS_PAGE) again.push(id)
+      else void loadRest(id, page.items, page.next_cursor as string)
     }
+    const each = Math.floor(CONTENTS_ALL / CONTENTS_PAGE)
+    for (let at = 0; at < again.length; at += each) void loadSome(again.slice(at, at + each))
   } catch {
     for (const id of ids) contents.set(id, { state: 'failed', items: [], total: 0 })
+  }
+}
+// What a node holds past a page, a page at a time; what came stays if one fails.
+async function loadRest(id: string, first: ThingListItem[], cursor: string) {
+  const items = [...first]
+  let next: string | null = cursor
+  try {
+    while (next) {
+      const page = await pageOf(id, next)
+      items.push(...page.items)
+      next = page.has_more ? page.next_cursor : null
+      contents.set(id, {
+        state: 'done',
+        items: contentsOrder(items, props.slotOrder),
+        total: page.total,
+        pending: !!next,
+      })
+    }
+  } catch {
+    const had = contents.get(id)
+    if (had) contents.set(id, { ...had, pending: false })
   }
 }
 
@@ -205,11 +248,15 @@ interface Held {
 }
 const held = reactive(new Map<string, Held>())
 let drawn: { chain: string[]; open: boolean }[] = []
+// The last Open all or Close all: every node opened or closed, but those
+// toggled by hand since. A page more keeps it; a new list ends it.
+const sweep = ref<'open' | 'closed' | null>(null)
 watch(
   () => props.matches,
   (now) => {
     if (!props.appended(now)) {
       held.clear()
+      sweep.value = null
       return
     }
     drawn.forEach(({ chain, open }, order) => {
@@ -268,6 +315,16 @@ function plain(item: ThingListItem): TreeNode {
   }
 }
 
+// A node on the way to the matches, not one itself: opened, it shows the
+// matches it leads to, while a search narrows what is shown.
+const context = (node: TreeNode) =>
+  !node.match && node.branch.length > 0 && forest.value.nodes.get(node.id) === node
+// Whether an open node shows all it holds: with no search, every one; asked
+// for ("Show everything inside", a match opened); after Open all, all but
+// the places on the way to the matches.
+const wants = (node: TreeNode) =>
+  props.browse || everything.has(node.id) || (sweep.value === 'open' && !context(node))
+
 const rows = computed<TreeRow[]>(() => {
   const out: TreeRow[] = []
   const { nodes } = forest.value
@@ -282,7 +339,7 @@ const rows = computed<TreeRow[]>(() => {
     return count !== null && count > kept
   }
   const keep = (id: string) =>
-    everything.has(id) || unfolded.has(id) || (props.allPlaces && holdsMore(id))
+    props.browse || everything.has(id) || unfolded.has(id) || (props.allPlaces && holdsMore(id))
   // The rows drawn before a page more, by the first id each draws.
   const heldBy = new Map([...held.values()].map((one) => [one.chain[0] as string, one]))
   // A fold drawn stays while it still leads where it did, through places no
@@ -355,9 +412,11 @@ const rows = computed<TreeRow[]>(() => {
       const empty = node.isPlace && count === 0 && !leads
       const deep = level >= MAX_LEVEL
       const expandable = leads || (!deep && (count ?? 0) > 0)
+      const swept = sweep.value === null ? undefined : sweep.value === 'open'
       const open =
         expandable &&
         (toggled.get(id) ??
+          swept ??
           held.get(id)?.open ??
           (leads && (!node.match || props.matches.length <= AUTO_OPEN_MATCHES)))
       const slotId = item?.slot_field_id
@@ -397,7 +456,7 @@ const rows = computed<TreeRow[]>(() => {
       ...extra.map((one, index) => ({ ...one, posinset: entries.length + index + 1, setsize })),
     )
   }
-  // A node's children: its branch, or everything once loaded (the branch's
+  // A node's children: its branch, or all it holds once loaded (the branch's
   // ones in their place), and a row for what is not shown yet.
   const childrenOf = (row: NodeRow): [string[], number, string, MoreRow[]] => {
     const id = row.node.id
@@ -414,7 +473,7 @@ const rows = computed<TreeRow[]>(() => {
     })
     const loaded = contents.get(id)
     const branch = branchOrder(row.node.branch)
-    if (!everything.has(id) || !loaded) {
+    if (!wants(row.node)) {
       // The count leaves gone Things out: so do the ones it is set against.
       const kept = row.node.branch.filter((one) => !nodes.get(one)?.gone)
       const hidden = row.count === null ? null : row.count - kept.length
@@ -431,14 +490,25 @@ const rows = computed<TreeRow[]>(() => {
             : []
       return [branch, level, id, more]
     }
-    if (loaded.state === 'loading') return [branch, level, id, [extra('loading', 'Loading…')]]
+    // Nothing kept inside: nothing to load.
+    if (row.count === 0 && !loaded) return [branch, level, id, []]
+    if (!loaded || loaded.state === 'loading') {
+      return [branch, level, id, [extra('loading', 'Loading…')]]
+    }
     if (loaded.state === 'failed') {
       return [branch, level, id, [extra('failed', 'Could not be loaded · Try again')]]
     }
     const ids = loaded.items.map((item) => item.id)
-    for (const one of row.node.branch) if (!ids.includes(one)) ids.push(one)
+    const listed = new Set(ids)
+    for (const one of row.node.branch) if (!listed.has(one)) ids.push(one)
     const rest = loaded.total - loaded.items.length
-    return [ids, level, id, rest > 0 ? [extra('deeper', `${rest} more · open it to see all`)] : []]
+    const after =
+      rest <= 0
+        ? []
+        : loaded.pending
+          ? [extra('loading', 'Loading…')]
+          : [extra('deeper', `${rest} more · open it to see all`)]
+    return [ids, level, id, after]
   }
   // The branch as contents are ordered: what fills a slot first, then places, then the rest.
   const branchOrder = (ids: string[]) => {
@@ -471,26 +541,25 @@ function showEverything(id: string) {
   everything.add(id)
   load(id)
 }
-// Open all: every match drawn shows all it holds, their contents in one
-// request; a match found inside one is opened by the next Open all.
+// Open all: every node opens, a level after another down to what holds
+// nothing, each level's contents loading together; each match and what is
+// inside it shows all it holds. Close all: every node closes. All are open
+// when no node drawn is closed or shows less than Open all would.
 const openable = computed(() =>
-  rows.value.filter(
-    (row): row is NodeRow => row.kind === 'node' && row.node.match && row.expandable,
-  ),
+  rows.value.filter((row): row is NodeRow => row.kind === 'node' && row.expandable),
 )
 const allOpen = computed(
   () =>
     openable.value.length > 0 &&
-    openable.value.every((row) => row.open && (!row.count || everything.has(row.node.id))),
+    openable.value.every((row) => row.open && (wants(row.node) || context(row.node))),
 )
 function openAll() {
-  for (const row of openable.value) {
-    toggled.set(row.node.id, true)
-    if (row.count) showEverything(row.node.id)
-  }
+  toggled.clear()
+  sweep.value = 'open'
 }
 function closeAll() {
-  for (const row of openable.value) toggled.set(row.node.id, false)
+  toggled.clear()
+  sweep.value = 'closed'
 }
 defineExpose({
   openAll,
@@ -540,6 +609,11 @@ watch(
   rows,
   (now) => {
     drawn = now.flatMap((row) => (row.kind === 'node' ? [{ chain: row.fold, open: row.open }] : []))
+    // What the open nodes showing all they hold have not loaded yet: together.
+    for (const row of now) {
+      if (row.kind !== 'node' || !row.open || row.count === 0) continue
+      if (!contents.has(row.node.id) && wants(row.node)) showEverything(row.node.id)
+    }
   },
   { immediate: true },
 )
