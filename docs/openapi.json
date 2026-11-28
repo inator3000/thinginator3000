@@ -8251,6 +8251,18 @@
             ],
             "title": "Url"
           },
+          "withdrawn_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawn At"
+          },
           "workspace_id": {
             "anyOf": [
               {
@@ -8272,7 +8284,8 @@
           "url",
           "workspace_id",
           "created_at",
-          "read_at"
+          "read_at",
+          "withdrawn_at"
         ],
         "title": "NotificationOut",
         "type": "object"
@@ -62803,6 +62816,27 @@
             }
           },
           {
+            "description": "The search box's own id: a newer search by the same actor and client cancels this one; left out: never cancelled by another search",
+            "in": "query",
+            "name": "client",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "pattern": "^[A-Za-z0-9_-]+$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The search box's own id: a newer search by the same actor and client cancels this one; left out: never cancelled by another search",
+              "title": "Client"
+            }
+          },
+          {
             "in": "header",
             "name": "X-Workspace-ID",
             "required": false,
@@ -63064,6 +63098,62 @@
               }
             },
             "description": "The workspace does not exist or the user is not a member of it"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "search_cancelled"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A newer search by the same actor, or the client hanging up, cancelled this one"
           },
           "422": {
             "content": {

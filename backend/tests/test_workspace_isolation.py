@@ -929,6 +929,11 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         "a compressed ZIP, new on every answer (its export id and time): no "
                         "marker shows in it; test_exports_api reads one and asserts the 404"
                     ),
+                    "GET /api/export": (
+                        "the caller's own workspace as a compressed ZIP, new on every answer "
+                        "(its export id and time), so B's two answers always differ; it takes "
+                        "no id and test_exports_api asserts each workspace exports only its own"
+                    ),
                     **{
                         f"POST /api/things/{{thing_id}}/{kind}": (
                             "multipart upload the JSON probe client cannot send; "
@@ -1063,6 +1068,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                 "GET /api/workspace-invites/{code}",
                 "POST /api/workspace-invites/{code}/accept",
                 "GET /api/things/{thing_id}/export",
+                "GET /api/export",
                 "DELETE /api/invites/{code}",
                 "DELETE /api/invites/by-id/{invite_id}",
                 *ADMIN_USER_ROUTES,

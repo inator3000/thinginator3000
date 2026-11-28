@@ -307,6 +307,22 @@ async def test_two_exports_of_one_workspace_are_two_exports(api_database) -> Non
     assert abs((utc_now() - made_at).total_seconds()) < 60
 
 
+async def test_a_workspace_exports_its_own_things_and_never_anothers(api_database) -> None:
+    # The cross-workspace probe leaves GET /api/export out (each answer is a
+    # new archive); this is where another workspace's Things are kept out.
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    await alice.thing("Дриль Аліси")
+    await bob.thing("Пилка Боба")
+
+    alices = await fetch_export(alice)
+    bobs = await fetch_export(bob)
+
+    assert [thing["name"] for thing in alices.things] == ["Дриль Аліси"]
+    assert [thing["name"] for thing in bobs.things] == ["Пилка Боба"]
+    assert "Пилка Боба" not in alices.document_text()
+
+
 async def test_a_thing_export_is_named_after_the_thing_with_a_safe_file_name(api_database) -> None:
     alice = await member(api_database, "alice")
     thing = await alice.thing("../Сервер «eva-02»/x")

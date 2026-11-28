@@ -6334,6 +6334,8 @@ export interface components {
             title: string;
             /** Url */
             url: string | null;
+            /** Withdrawn At */
+            withdrawn_at: string | null;
             /** Workspace Id */
             workspace_id: string | null;
         };
@@ -25627,6 +25629,8 @@ export interface operations {
                 limit?: number;
                 /** @description Comma-separated provider keys; left out: every provider */
                 providers?: string | null;
+                /** @description The search box's own id: a newer search by the same actor and client cancels this one; left out: never cancelled by another search */
+                client?: string | null;
             };
             header?: {
                 "X-Workspace-ID"?: string | null;
@@ -25709,6 +25713,24 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description A newer search by the same actor, or the client hanging up, cancelled this one */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "search_cancelled";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

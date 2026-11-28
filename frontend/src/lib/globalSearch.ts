@@ -113,6 +113,6 @@ export function searchSources(pages: readonly NavEntry[]): GlobalSearchSource[] 
       highlight: thingColours,
     },
     savedSearches,
-    navSearchSource(pages, { empty: 'scope', words: queryWords }),
+    navSearchSource(pages, { words: queryWords }),
   ]
 }

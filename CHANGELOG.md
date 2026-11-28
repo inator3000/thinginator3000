@@ -1174,7 +1174,14 @@ token alone with its account (`username`), `via`, `token_name`,
   it; `gone` (gone Things the default leaves out) answers only while `q`
   names no status and the default leaves gone ones out. `more_url` opens the
   Things page with `default=1`. A query the language can't read is searched
-  as plain text. 120 requests a minute per member.
+  as plain text. 120 requests a minute per member. A search whose caller
+  hung up (a keystroke's aborted request) stops at once and answers 409
+  `search_cancelled`; with `client=<id>` (the "/" dialog sends its own) a
+  newer search from the same box cancels the older one still running.
+  Typing waits 250 ms after the last key before it asks.
+- Notifications: `GET /notifications` rows carry `withdrawn_at` (null while
+  the notification stands; migration `0051_notification_withdrawn`, one
+  nullable column, nothing rewritten).
 - Things: `GET`/`POST /things` (search `q`, `parent_id`, `within`, `status`
   (repeat it for several: `status=owned&status=wanted`),
   `tag`, `class_id`, cursor pages; `sort=name|added|price|warranty` with
