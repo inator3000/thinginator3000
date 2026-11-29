@@ -1,6 +1,6 @@
 // A tag's chip on a Thing's page draws its icon before its name and the chip
-// in its colour, as set in Settings → Tags; a tag with neither is drawn as
-// every tag was: the tag glyph, the chip's own grey.
+// in its color, as set on the Tags page; a tag with neither is drawn as
+// every tag was: the tag glyph, the chip's own gray.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
