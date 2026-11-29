@@ -51,8 +51,12 @@ Saving a class (a new name, a new template, renamed or deleted fields) renames i
 that have no typed name. That runs in the background a few hundred things at a time; it
 adds no History entry and does not count as an edit of the thing.
 
-When a field is renamed, the template is rewritten to use its new name. A template naming
-a field that no longer exists (deleted, say) keeps the token, which then puts nothing in
+When a field is renamed, the template is rewritten to use its new name. The class editor
+does that as the name is typed, field by field, so two fields can even swap names and keep
+their tokens. A class saved through the API renames the tokens of each renamed field unless
+its old name is now another field's: a swap of names is not followed there.
+
+A template naming a field that no longer exists (deleted, say) keeps the token, which then puts nothing in
 the name; the class editor marks it so it can be fixed. Saving a template that names
 something the class does not have is refused (`422 class.name_template_unknown`).
 

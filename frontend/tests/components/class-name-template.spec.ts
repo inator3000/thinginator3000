@@ -260,3 +260,30 @@ it('a thing it cannot read for the example still leaves the class’s things lis
   expect(document.body.textContent).toContain('Backup disk')
   expect(preview()).toBe('HDD Acme 2 TB')
 })
+
+it('two fields swapping names keep their own tokens, overtyped', async () => {
+  withFields('{Capacity} {Speed}', 'Capacity', 'Speed')
+  await open()
+  const [capacity, speed] = [nameInput('Capacity'), nameInput('Speed')]
+  await keystrokes(capacity, typing('Speed'))
+  await keystrokes(speed, typing('Capacity'))
+  expect(templateInput().value).toBe('{Speed} {Capacity}')
+})
+
+it('two fields swapping names keep their own tokens, backspaced', async () => {
+  withFields('{Front} {Back}', 'Front', 'Back')
+  await open()
+  const [front, back] = [nameInput('Front'), nameInput('Back')]
+  await keystrokes(front, [...backspacing('Front', ''), ...typing('Back')])
+  await keystrokes(back, [...backspacing('Back', ''), ...typing('Front')])
+  expect(templateInput().value).toBe('{Back} {Front}')
+})
+
+it('a field renamed to a name another field gives up takes its own tokens there', async () => {
+  withFields('{Size} {Weight} {Mass}', 'Size', 'Weight', 'Mass')
+  await open()
+  const [weight, mass] = [nameInput('Weight'), nameInput('Mass')]
+  await keystrokes(weight, typing('Mass'))
+  await keystrokes(mass, [...backspacing('Mass', ''), ...typing('Volume')])
+  expect(templateInput().value).toBe('{Size} {Mass} {Volume}')
+})
