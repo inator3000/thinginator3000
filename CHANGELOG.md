@@ -1239,7 +1239,9 @@ revokes, the account's tokens of every workspace it is in, each with its
   nullable column, nothing rewritten).
 - Things: `GET`/`POST /things` (search `q`, `parent_id`, `within`, `status`
   (repeat it for several: `status=owned&status=wanted`),
-  `tag`, `class_id`, cursor pages; `sort=name|added|price|warranty` with
+  `tag`, `class_id`, cursor pages: a cursor goes on when only the query's
+  `layout:` terms change, and is 400 for a query that finds other Things or
+  orders them otherwise; `sort=name|added|price|warranty` with
   `direction=asc|desc`, where `price` compares price times quantity as a number
   in any currency, `warranty` the warranty's end (ascending: ending soonest
   first), and Things without a price or a warranty come last either way),
