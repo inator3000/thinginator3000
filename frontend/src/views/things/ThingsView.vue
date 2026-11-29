@@ -747,11 +747,11 @@ const pager = useCursorPager<ThingListItem>({
     if (overDefault.value) await settings.load()
     const typed = query.value.trim()
     if (!cursor) loadedFinds = finds(query.value)
-    // A next page goes on from the listing its first page was asked for: the
-    // search may be typed on (or its view switched) before that loads anew.
+    // A next page goes on from the search its first page was asked with: the
+    // box may be typed on (or its view switched) before the list loads anew.
+    // (A change of place loads it anew at once.)
     const listed = cursor ? listedSearch.value : null
     let q = listed ? (listed.q ?? '') : askedQuery.value
-    const within = listed ? listed.within : place.value || undefined
     // A class's own columns need the classes: a first page under `class:`
     // waits for them, so that it asks for those columns itself.
     if (!cursor && !classesKnown && queryClass(q)) await classesLoad
@@ -766,7 +766,7 @@ const pager = useCursorPager<ThingListItem>({
         api.listThings(
           {
             q: q || undefined,
-            within,
+            within: place.value || undefined,
             // The query's `sort:` terms order the list; without them, names A to Z.
             sort: 'name',
             direction: 'asc',
