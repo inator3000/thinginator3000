@@ -1,4 +1,4 @@
-"""0054: classes get a name template, Things a flag for a name nobody typed.
+"""0055: classes get a name template, Things a flag for a name nobody typed.
 Every existing Thing keeps its name and stays named by hand; every class has
 no template (the default); the downgrade keeps every name.
 
@@ -19,7 +19,7 @@ from tests.test_maintenance_records_migration import _alembic
 
 pytestmark = pytest.mark.asyncio
 
-BEFORE = "0053_import_choices"
+BEFORE = "0054_oidc_identity_picture"
 
 
 async def test_existing_things_keep_their_names_and_classes_have_no_template(

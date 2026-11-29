@@ -1,7 +1,7 @@
 """name templates: a class's template, and Things named by it
 
-Revision ID: 0054_name_templates
-Revises: 0053_import_choices
+Revision ID: 0055_name_templates
+Revises: 0054_oidc_identity_picture
 Create Date: 2026-11-29 21:30:00
 
 ``thing_classes.name_template`` (nullable: the default template),
@@ -20,8 +20,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0054_name_templates"
-down_revision: Union[str, Sequence[str], None] = "0053_import_choices"
+revision: str = "0055_name_templates"
+down_revision: Union[str, Sequence[str], None] = "0054_oidc_identity_picture"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
