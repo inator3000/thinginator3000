@@ -13,7 +13,9 @@ history entry like any edit, until the follower is changed by hand on that
 Thing (``ThingFieldUnfollowed``): from then on it lives on its own there. A
 field that starts to apply takes its source's value rather than its default.
 A source must follow nothing itself (no chains, no loops) and be of the
-follower's type; a slot or a date follows nothing and is followed by nothing.
+follower's type; a slot follows nothing and is followed by nothing. A choice
+field copies another's values (those its own list holds) but never follows
+one: their lists may part at any time.
 
 Every write here is under the workspace's tree lock, as every other change of
 classes and values (``tree.lock_tree``).
@@ -22,7 +24,7 @@ classes and values (``tree.lock_tree``).
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable
-from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
@@ -30,11 +32,11 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import builtin_fields, errors
-from app.application.classes import state
+from app.application.classes import state, values
+from app.application.classes.values import Value
 from app.application.things import presenters
 from app.application.things.history import event
 from app.contracts.classes import ClassFieldIn, FieldSourceIn
-from app.contracts.links import web_link
 from db.models import (
     ClassField,
     Thing,
@@ -45,7 +47,13 @@ from db.models import (
 )
 
 # The field type a built-in column's values take in a follower.
-COLUMN_FIELD_TYPES = {"text": "text", "url": "url", "number": "number", "money": "number"}
+COLUMN_FIELD_TYPES = {
+    "text": "text",
+    "url": "url",
+    "number": "number",
+    "money": "number",
+    "date": "date",
+}
 
 
 def _column(column: str) -> builtin_fields.BuiltinField | None:
@@ -67,32 +75,14 @@ def follows(item: ClassField) -> bool:
 # -- values ------------------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class Value:
-    """A value as a field stores it: its text (a number's without trailing zeros)."""
-
-    text: str
-    number: Decimal | None = None
-
-
 def parse(item: ClassField, text: str, *, name: str | None = None) -> Value:
     """``text`` as a value of ``item`` (a default typed in the class editor)."""
 
-    from app.application.things.field_values import parse_number
-
-    label = name or item.name
-    if item.field_type == "number":
-        try:
-            number = parse_number(item, text)
-        except errors.InvalidInputError:
-            raise errors.field_default_invalid(label, "a number") from None
-        return Value(state.number_text(number), number)
-    if item.field_type == "url":
-        link = web_link(text)
-        if link is None:
-            raise errors.field_default_invalid(label, "an http:// or https:// address")
-        return Value(link)
-    return Value(text)
+    try:
+        return values.read(item, text)
+    except errors.InvalidInputError:
+        label = name or item.name
+        raise errors.field_default_invalid(label, errors.TYPE_WORDS[item.field_type]) from None
 
 
 def column_value(thing: Thing, column: str) -> Value | None:
@@ -104,6 +94,9 @@ def column_value(thing: Thing, column: str) -> Value | None:
     if isinstance(raw, int | Decimal):
         number = Decimal(raw)
         return Value(state.number_text(number), number)
+    if isinstance(raw, date):
+        # A date field follows Bought on as the day.
+        return Value(raw.isoformat())
     return Value(str(raw))
 
 
@@ -189,7 +182,7 @@ async def check_source(
     if source.column is not None:
         spec = _column(source.column)
         if spec is None or spec.type not in COLUMN_FIELD_TYPES:
-            raise errors.field_source_invalid(name, "no such built-in field, or a date")
+            raise errors.field_source_invalid(name, "no such built-in field")
         if COLUMN_FIELD_TYPES[spec.type] != field_type:
             raise errors.field_source_invalid(name, "another type")
         return
@@ -212,6 +205,10 @@ async def check_source(
         source_type, source_follows = found.field_type, follows(found)
     if source_type == "item" or source_type != field_type:
         raise errors.field_source_invalid(name, "another type")
+    if following and field_type == "choice":
+        # Two lists may differ at any time: a choice copies (what its list
+        # holds), never follows.
+        raise errors.field_source_invalid(name, "a choice field, which can only be copied")
     if following and source_follows:
         raise errors.field_source_invalid(name, "a field that follows another")
 
@@ -318,6 +315,10 @@ async def fill_field(
                 found = (
                     _field_value(classes, source_item) if classes.field(source_item.id) else None
                 )
+            if found is not None and item.field_type == "choice":
+                # Copied only where this field's list holds it.
+                option = values.option_of(item.options, found.text)
+                found = Value(option) if option is not None else None
             if found is not None:
                 new, reason = found, "copied"
         if new is None and default is not None:

@@ -705,7 +705,7 @@
       },
       "BuiltinClassIn": {
         "additionalProperties": false,
-        "description": "A built-in class as the workspace has it; ``PUT`` replaces both lists.\n\n``hidden_fields``: its own fields (``serial_number``…) the workspace's\npages leave out; their values stay, and come back with the field.\nQuantity and price (with its currency) cannot be hidden. ``fields``: the\ncustom fields Things showing the block fill, like a class's (``text``,\n``number`` and ``url`` only: a built-in class has no slots).\n``order``: built-in and custom fields in one order (see the field).\n``updated_at``: the block's as the editor read it (``BuiltinClassOut``;\n``null`` while the workspace never changed it). A block saved meanwhile is\nnot overwritten: 409 ``class.stale``.",
+        "description": "A built-in class as the workspace has it; ``PUT`` replaces both lists.\n\n``hidden_fields``: its own fields (``serial_number``…) the workspace's\npages leave out; their values stay, and come back with the field.\nQuantity and price (with its currency) cannot be hidden. ``fields``: the\ncustom fields Things showing the block fill, like a class's (any type\nbut ``item``: a built-in class has no slots).\n``order``: built-in and custom fields in one order (see the field).\n``updated_at``: the block's as the editor read it (``BuiltinClassOut``;\n``null`` while the workspace never changed it). A block saved meanwhile is\nnot overwritten: 409 ``class.stale``.",
         "properties": {
           "fields": {
             "items": {
@@ -914,6 +914,30 @@
             "title": "Name",
             "type": "string"
           },
+          "option_renames": {
+            "additionalProperties": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxProperties": 100,
+            "propertyNames": {
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "title": "Option Renames",
+            "type": "object"
+          },
+          "options": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Options",
+            "type": "array"
+          },
           "required": {
             "default": false,
             "title": "Required",
@@ -1002,7 +1026,10 @@
         "enum": [
           "text",
           "number",
-          "url"
+          "url",
+          "date",
+          "choice",
+          "boolean"
         ],
         "title": "BuiltinFieldType",
         "type": "string"
@@ -1118,6 +1145,13 @@
             "title": "Name",
             "type": "string"
           },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
           "type": {
             "title": "Type",
             "type": "string"
@@ -1150,6 +1184,7 @@
           "name",
           "type",
           "unit",
+          "options",
           "value",
           "mixed"
         ],
@@ -1158,7 +1193,7 @@
       },
       "BulkEditClassOut": {
         "additionalProperties": false,
-        "description": "A class every Thing of the selection carries, with its text, number and\nurl fields.",
+        "description": "A class every Thing of the selection carries, with its fields (not its\nslots).",
         "properties": {
           "fields": {
             "items": {
@@ -2849,6 +2884,30 @@
             "title": "Name",
             "type": "string"
           },
+          "option_renames": {
+            "additionalProperties": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxProperties": 100,
+            "propertyNames": {
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "title": "Option Renames",
+            "type": "object"
+          },
+          "options": {
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 100,
+            "title": "Options",
+            "type": "array"
+          },
           "required": {
             "default": false,
             "title": "Required",
@@ -2932,6 +2991,13 @@
             "title": "Name",
             "type": "string"
           },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
           "required": {
             "title": "Required",
             "type": "boolean"
@@ -2968,6 +3034,7 @@
           "min",
           "max",
           "accepts_classes",
+          "options",
           "default",
           "follows",
           "values_count",
@@ -5509,6 +5576,9 @@
           "text",
           "number",
           "url",
+          "date",
+          "choice",
+          "boolean",
           "item"
         ],
         "title": "FieldType",
@@ -5516,7 +5586,7 @@
       },
       "FieldValueIn": {
         "additionalProperties": false,
-        "description": "A value of a ``text``, ``number`` or ``url`` field of one of the Thing's\nclasses; numbers as text (``\"32\"``, ``\"2.5\"``), a ``url`` an ``http://`` or\n``https://`` address; ``null`` or blank empties it.",
+        "description": "A value of a field of one of the Thing's classes (not a slot); numbers\nas text (``\"32\"``, ``\"2.5\"``), a ``url`` an ``http://`` or ``https://``\naddress, a ``date`` as ``2026-11-29``, a ``choice`` one of its options (in\nany case), a ``boolean`` ``true``/``false`` (or ``yes``/``no``); ``null``\nor blank empties it.",
         "properties": {
           "field_id": {
             "format": "uuid",
@@ -11389,6 +11459,13 @@
             "title": "Name",
             "type": "string"
           },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
           "required": {
             "title": "Required",
             "type": "boolean"
@@ -11439,6 +11516,7 @@
           "type",
           "unit",
           "required",
+          "options",
           "value",
           "missing",
           "slot",
@@ -25556,6 +25634,7 @@
                         "code": {
                           "enum": [
                             "class.field_type_in_use",
+                            "class.option_in_use",
                             "class.stale"
                           ],
                           "type": "string"
@@ -25600,7 +25679,7 @@
                 }
               }
             },
-            "description": "Application error: class.field_type_in_use, class.stale"
+            "description": "Application error: class.field_type_in_use, class.option_in_use, class.stale"
           },
           "413": {
             "content": {
@@ -26473,6 +26552,7 @@
                             "class.field_type_in_use",
                             "class.import_unresolved",
                             "class.name_taken",
+                            "class.option_in_use",
                             "class.stale",
                             "thing.slot_max_below_count"
                           ],
@@ -26518,7 +26598,7 @@
                 }
               }
             },
-            "description": "Application error: class.field_type_in_use, class.import_unresolved, class.name_taken, class.stale, thing.slot_max_below_count"
+            "description": "Application error: class.field_type_in_use, class.import_unresolved, class.name_taken, class.option_in_use, class.stale, thing.slot_max_below_count"
           },
           "413": {
             "content": {
@@ -28307,6 +28387,7 @@
                           "enum": [
                             "class.field_type_in_use",
                             "class.name_taken",
+                            "class.option_in_use",
                             "class.stale",
                             "thing.slot_max_below_count"
                           ],
@@ -28352,7 +28433,7 @@
                 }
               }
             },
-            "description": "Application error: class.field_type_in_use, class.name_taken, class.stale, thing.slot_max_below_count"
+            "description": "Application error: class.field_type_in_use, class.name_taken, class.option_in_use, class.stale, thing.slot_max_below_count"
           },
           "413": {
             "content": {

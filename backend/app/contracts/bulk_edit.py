@@ -231,13 +231,15 @@ class BulkEditClassFieldOut(StrictResponseModel):
     name: str
     type: str
     unit: str | None
+    # ``choice``: the values it takes, in order (empty for the other types).
+    options: list[str]
     value: str | None
     mixed: bool
 
 
 class BulkEditClassOut(StrictResponseModel):
-    """A class every Thing of the selection carries, with its text, number and
-    url fields."""
+    """A class every Thing of the selection carries, with its fields (not its
+    slots)."""
 
     id: UUID
     name: str

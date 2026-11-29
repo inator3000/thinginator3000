@@ -3758,8 +3758,8 @@ export interface components {
          *     ``hidden_fields``: its own fields (``serial_number``…) the workspace's
          *     pages leave out; their values stay, and come back with the field.
          *     Quantity and price (with its currency) cannot be hidden. ``fields``: the
-         *     custom fields Things showing the block fill, like a class's (``text``,
-         *     ``number`` and ``url`` only: a built-in class has no slots).
+         *     custom fields Things showing the block fill, like a class's (any type
+         *     but ``item``: a built-in class has no slots).
          *     ``order``: built-in and custom fields in one order (see the field).
          *     ``updated_at``: the block's as the editor read it (``BuiltinClassOut``;
          *     ``null`` while the workspace never changed it). A block saved meanwhile is
@@ -3823,6 +3823,12 @@ export interface components {
             id?: string | null;
             /** Name */
             name: string;
+            /** Option Renames */
+            option_renames?: {
+                [key: string]: string;
+            };
+            /** Options */
+            options?: string[];
             /**
              * Required
              * @default false
@@ -3858,7 +3864,7 @@ export interface components {
          * BuiltinFieldType
          * @enum {string}
          */
-        BuiltinFieldType: "text" | "number" | "url";
+        BuiltinFieldType: "text" | "number" | "url" | "date" | "choice" | "boolean";
         /**
          * BuiltinOrderOut
          * @description Each built-in class's fields in the workspace's order: a built-in one by
@@ -3903,6 +3909,8 @@ export interface components {
             mixed: boolean;
             /** Name */
             name: string;
+            /** Options */
+            options: string[];
             /** Type */
             type: string;
             /** Unit */
@@ -3912,8 +3920,8 @@ export interface components {
         };
         /**
          * BulkEditClassOut
-         * @description A class every Thing of the selection carries, with its text, number and
-         *     url fields.
+         * @description A class every Thing of the selection carries, with its fields (not its
+         *     slots).
          */
         BulkEditClassOut: {
             /** Fields */
@@ -4508,6 +4516,12 @@ export interface components {
             min?: number;
             /** Name */
             name: string;
+            /** Option Renames */
+            option_renames?: {
+                [key: string]: string;
+            };
+            /** Options */
+            options?: string[];
             /**
              * Required
              * @default false
@@ -4535,6 +4549,8 @@ export interface components {
             min: number;
             /** Name */
             name: string;
+            /** Options */
+            options: string[];
             /** Required */
             required: boolean;
             /** Slotted Count */
@@ -5414,12 +5430,14 @@ export interface components {
          * FieldType
          * @enum {string}
          */
-        FieldType: "text" | "number" | "url" | "item";
+        FieldType: "text" | "number" | "url" | "date" | "choice" | "boolean" | "item";
         /**
          * FieldValueIn
-         * @description A value of a ``text``, ``number`` or ``url`` field of one of the Thing's
-         *     classes; numbers as text (``"32"``, ``"2.5"``), a ``url`` an ``http://`` or
-         *     ``https://`` address; ``null`` or blank empties it.
+         * @description A value of a field of one of the Thing's classes (not a slot); numbers
+         *     as text (``"32"``, ``"2.5"``), a ``url`` an ``http://`` or ``https://``
+         *     address, a ``date`` as ``2026-11-29``, a ``choice`` one of its options (in
+         *     any case), a ``boolean`` ``true``/``false`` (or ``yes``/``no``); ``null``
+         *     or blank empties it.
          */
         FieldValueIn: {
             /**
@@ -7448,6 +7466,8 @@ export interface components {
             missing: boolean;
             /** Name */
             name: string;
+            /** Options */
+            options: string[];
             /** Required */
             required: boolean;
             slot: components["schemas"]["SlotStateOut"] | null;
@@ -12620,7 +12640,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: class.field_type_in_use, class.stale */
+            /** @description Application error: class.field_type_in_use, class.option_in_use, class.stale */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12629,7 +12649,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "class.field_type_in_use" | "class.stale";
+                            code: "class.field_type_in_use" | "class.option_in_use" | "class.stale";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -12929,7 +12949,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: class.field_type_in_use, class.import_unresolved, class.name_taken, class.stale, thing.slot_max_below_count */
+            /** @description Application error: class.field_type_in_use, class.import_unresolved, class.name_taken, class.option_in_use, class.stale, thing.slot_max_below_count */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -12938,7 +12958,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "class.field_type_in_use" | "class.import_unresolved" | "class.name_taken" | "class.stale" | "thing.slot_max_below_count";
+                            code: "class.field_type_in_use" | "class.import_unresolved" | "class.name_taken" | "class.option_in_use" | "class.stale" | "thing.slot_max_below_count";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -13400,7 +13420,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: class.field_type_in_use, class.name_taken, class.stale, thing.slot_max_below_count */
+            /** @description Application error: class.field_type_in_use, class.name_taken, class.option_in_use, class.stale, thing.slot_max_below_count */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -13409,7 +13429,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "class.field_type_in_use" | "class.name_taken" | "class.stale" | "thing.slot_max_below_count";
+                            code: "class.field_type_in_use" | "class.name_taken" | "class.option_in_use" | "class.stale" | "thing.slot_max_below_count";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

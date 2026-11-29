@@ -163,6 +163,7 @@ async def test_a_thing_page_shows_values_slots_and_what_is_missing(api_database)
         "name": "Serial",
         "type": "text",
         "unit": None,
+        "options": [],
         "required": True,
         "value": "SN-1",
         "missing": False,

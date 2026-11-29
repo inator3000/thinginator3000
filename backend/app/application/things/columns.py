@@ -169,6 +169,14 @@ def sort_columns(
         missing = case((value.is_(None) | ~has_class, 1), else_=0)
         return missing, func.coalesce(value, 0), str, True
     missing = case((_blank(value) | ~has_class, 1), else_=0)
+    if item.type == "choice" and item.options:
+        # In the order of the field's list (one it no longer has after them).
+        place = case(
+            *((value == option, at) for at, option in enumerate(item.options)),
+            else_=len(item.options),
+        )
+        return missing, place, int, False
+    # A date's ``2026-11-29`` sorts as text in date order, a yes/no's ``false`` before ``true``.
     return missing, func.lower(func.coalesce(value, "")), str, False
 
 

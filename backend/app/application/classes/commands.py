@@ -20,7 +20,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application import errors
-from app.application.classes import follow, queries
+from app.application.classes import follow, queries, state
+from app.application.classes import values as field_values
+from app.application.classes.values import Value
 from app.application.thing_query.sections import reserved_section
 from app.application.things import (
     auto_names,
@@ -46,6 +48,7 @@ from db.models import (
     ClassFieldAccept,
     ThingClass,
     ThingClassLink,
+    ThingFieldValue,
     ThingSlotOverride,
     name_key,
     utc_now,
@@ -102,6 +105,10 @@ def instant(value: datetime | None) -> datetime | None:
     return value
 
 
+# The types a field in use may change to or from, its values read anew.
+CONVERTING_TYPES = frozenset({"date", "choice", "boolean"})
+
+
 def check_unchanged(updated_at: datetime | None, read: datetime | None) -> None:
     """Refuse a save of a class whose ``updated_at`` is no longer the one the
     editor read: it would put back the fields as they were, deleting one
@@ -120,8 +127,14 @@ def write_field(item: ClassField, spec: ClassFieldIn, position: int) -> None:
     item.min_count = spec.min
     item.max_count = spec.max
     item.set_accepts(spec.accepts_class_ids)
+    item.options = list(spec.options) if spec.type.value == "choice" else None
     # Stored as the field stores a value: ``2.50`` is ``2.5``.
-    item.default_value = follow.parse(item, spec.default).text if spec.default is not None else None
+    default = spec.default
+    renamed = {old.casefold(): new for old, new in spec.option_renames.items()}
+    if default is not None and default.casefold() in renamed:
+        # A default that was the renamed option is the new one.
+        default = renamed[default.casefold()]
+    item.default_value = follow.parse(item, default).text if default is not None else None
     item.follows_field_id = spec.follows.field_id if spec.follows else None
     item.follows_column = spec.follows.column if spec.follows else None
 
@@ -320,13 +333,22 @@ async def replace_fields(
         raise errors.class_field_unknown()
     usage = await slot_queries.field_usage(db, workspace_id, list(existing))
     fullest = await slot_queries.fullest_slots(db, workspace_id, list(existing))
+    rewrites: list[tuple[ThingFieldValue, Value]] = []
     for spec in fields:
         if spec.id is None:
             continue
         item = existing[spec.id]
         values_count, slotted_count = usage[item.id]
-        if spec.type.value != item.field_type and (values_count or slotted_count):
+        retyped = spec.type.value != item.field_type
+        # Values carry over into or out of a date, choice or yes/no field;
+        # between text, number and link a field in use keeps its type.
+        converts = bool({spec.type.value, item.field_type} & CONVERTING_TYPES) and (
+            "item" not in (spec.type.value, item.field_type)
+        )
+        if retyped and (slotted_count or (values_count and not converts)):
             raise errors.class_field_type_in_use(item.name, values_count, slotted_count)
+        if values_count and (retyped or spec.type.value == "choice"):
+            rewrites += await _values_as(db, workspace_id, item, spec, values_count)
         # Like a fill past the max, a max below what a Thing holds is refused.
         most = fullest.get(item.id, 0)
         if spec.type.value == "item" and spec.max is not None and most > spec.max:
@@ -335,6 +357,9 @@ async def replace_fields(
     removed = [item for field_id, item in existing.items() if field_id not in kept]
     if removed:
         await _remove_fields(db, workspace_id, cls, removed)
+    for row, value in rewrites:
+        row.text_value = value.text if value.number is None else None
+        row.number_value = value.number
 
     written = []
     for position, spec in enumerate(fields):
@@ -358,6 +383,60 @@ async def replace_fields(
     # The new fields join the class's list (a view, loaded before they were added).
     await db.refresh(cls, ["fields"])
     await fill_fields(db, workspace_id, cls, written)
+
+
+async def _values_as(
+    db: AsyncSession, workspace_id: UUID, item: ClassField, spec: ClassFieldIn, values_count: int
+) -> list[tuple[ThingFieldValue, Value]]:
+    """The values of ``item`` as the save leaves it, for a field whose type
+    changes or a choice whose list may: each value that reads as the new type
+    is kept so (``2026-11-29`` becomes a date, a yes Yes as text). One that
+    does not refuses the save with how many there are; for a choice that
+    keeps its type, an option left out of the list that Things hold
+    (``option_renames`` carries a renamed one's values along)."""
+
+    shape = field_values.FieldShape(item.id, item.name, spec.type.value, list(spec.options))
+    rows = list(
+        (
+            await db.execute(
+                select(ThingFieldValue).where(
+                    ThingFieldValue.workspace_id == workspace_id,
+                    ThingFieldValue.field_id == item.id,
+                )
+            )
+        ).scalars()
+    )
+    old_type = item.field_type
+    renames = {old.casefold(): new for old, new in spec.option_renames.items()}
+    out: list[tuple[ThingFieldValue, Value]] = []
+    unconverted = 0
+    left_out: dict[str, int] = {}
+    for row in rows:
+        text = (
+            state.number_text(row.number_value)
+            if old_type == "number" and row.number_value is not None
+            else row.text_value
+        )
+        if text is None:
+            continue
+        if old_type == "choice" and shape.field_type == "choice":
+            text = renames.get(text.casefold(), text)
+        value = field_values.converted(text, old_type, shape)
+        if value is None:
+            unconverted += 1
+            if old_type == "choice" and shape.field_type == "choice":
+                left_out[text] = left_out.get(text, 0) + 1
+            continue
+        if value.text != row.text_value or value.number != row.number_value:
+            out.append((row, value))
+    if left_out:
+        option, count = next(iter(left_out.items()))
+        raise errors.class_option_in_use(item.name, option, count)
+    if unconverted:
+        raise errors.class_field_type_in_use(
+            item.name, values_count, 0, unconverted, shape.field_type
+        )
+    return out
 
 
 async def _remove_fields(

@@ -181,6 +181,7 @@ async def list_things(
         errors.FIELD_NOT_APPLICABLE,
         errors.INVALID_NUMBER,
         errors.INVALID_URL,
+        errors.INVALID_FIELD_VALUE,
     ),
 )
 async def create_thing(
@@ -537,6 +538,7 @@ async def get_thing(
         errors.FIELD_NOT_APPLICABLE,
         errors.INVALID_NUMBER,
         errors.INVALID_URL,
+        errors.INVALID_FIELD_VALUE,
     ),
 )
 async def update_thing(

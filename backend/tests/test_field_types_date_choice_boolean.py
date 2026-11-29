@@ -1,0 +1,474 @@
+"""Date, Choice and Yes/No class fields: what each keeps, what it refuses,
+how a field changes to and from them, and how the search reads them."""
+
+from __future__ import annotations
+
+import pytest
+
+from tests.things_support import Member, member
+
+pytestmark = pytest.mark.asyncio
+
+ROUTE_BULK = "/api/things:bulk-edit"
+
+
+async def _lens_class(alice: Member, **extra) -> dict:
+    return await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Lens",
+            "fields": [
+                {"name": "Serviced", "type": "date", "required": True},
+                {"name": "Mount", "type": "choice", "options": ["EF", "RF", "E"]},
+                {"name": "Stabilised", "type": "boolean", "required": True},
+                {"name": "Notes", "type": "text"},
+            ],
+            **extra,
+        },
+    )
+
+
+def _ids(cls: dict) -> dict[str, str]:
+    return {item["name"]: item["id"] for item in cls["fields"]}
+
+
+def _value(thing: dict, name: str) -> str | None:
+    for applied in thing["applied_classes"]:
+        for item in applied["fields"]:
+            if item["name"] == name:
+                return item["value"]
+    raise AssertionError(name)
+
+
+async def _put(alice: Member, thing: dict, field_id: str, value: str | None):
+    return await alice.call(
+        "PUT",
+        f"/api/things/{thing['id']}/fields",
+        {"values": [{"field_id": field_id, "value": value}]},
+    )
+
+
+async def test_a_class_saves_the_three_types_with_the_choices_in_order(api_database) -> None:
+    alice = await member(api_database, "types-save")
+    cls = await _lens_class(alice)
+    fields = {item["name"]: item for item in cls["fields"]}
+    assert fields["Serviced"]["type"] == "date"
+    assert fields["Mount"]["type"] == "choice"
+    assert fields["Mount"]["options"] == ["EF", "RF", "E"]
+    assert fields["Stabilised"]["type"] == "boolean"
+    assert fields["Notes"]["options"] == []
+    # Read back as saved.
+    again = await alice.ok("GET", f"/api/classes/{cls['id']}")
+    assert {item["name"]: item["options"] for item in again["fields"]}["Mount"] == ["EF", "RF", "E"]
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        # A choice needs a list, and only a choice has one.
+        {"name": "Mount", "type": "choice"},
+        {"name": "Mount", "type": "choice", "options": []},
+        {"name": "Mount", "type": "text", "options": ["EF"]},
+        {"name": "Mount", "type": "date", "options": ["EF"]},
+        # Each option once (in any case), not blank, one line, short.
+        {"name": "Mount", "type": "choice", "options": ["EF", "ef"]},
+        {"name": "Mount", "type": "choice", "options": ["EF", "  "]},
+        {"name": "Mount", "type": "choice", "options": ["E\nF"]},
+        {"name": "Mount", "type": "choice", "options": ["x" * 65]},
+        {"name": "Mount", "type": "choice", "options": [f"o{n}" for n in range(101)]},
+        # Units are for numbers.
+        {"name": "Serviced", "type": "date", "unit": "d"},
+        {"name": "Stabilised", "type": "boolean", "unit": "x"},
+    ],
+)
+async def test_a_field_whose_settings_do_not_fit_its_type_is_refused(api_database, field) -> None:
+    alice = await member(api_database, "types-refused")
+    status, _body, _ = await alice.call("POST", "/api/classes", {"name": "Lens", "fields": [field]})
+    assert status == 422, field
+
+
+async def test_options_are_trimmed_and_100_of_64_characters_fit(api_database) -> None:
+    alice = await member(api_database, "types-trim")
+    many = [f"{n:03d}" + "x" * 61 for n in range(100)]
+    cls = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Lens",
+            "fields": [
+                {"name": "Mount", "type": "choice", "options": ["  EF ", "RF"]},
+                {"name": "Many", "type": "choice", "options": many},
+            ],
+        },
+    )
+    assert cls["fields"][0]["options"] == ["EF", "RF"]
+    assert cls["fields"][1]["options"] == many
+
+
+async def test_each_type_keeps_only_values_of_its_kind(api_database) -> None:
+    alice = await member(api_database, "types-values")
+    cls = await _lens_class(alice)
+    ids = _ids(cls)
+    lens = await alice.thing("Lens", class_ids=[cls["id"]])
+    # Required and empty: needs attention; for Yes/No until it is answered.
+    assert lens["missing_required"] == ["Serviced", "Stabilised"]
+
+    refused = [
+        ("Serviced", "29.11.2026"),
+        ("Serviced", "2026-11-31"),
+        ("Serviced", "2026-11-29T10:00"),
+        ("Serviced", "tomorrow"),
+        ("Mount", "Z"),
+        ("Stabilised", "maybe"),
+        ("Stabilised", "1"),
+    ]
+    for name, bad in refused:
+        status, body, _ = await _put(alice, lens, ids[name], bad)
+        assert status == 422, (name, bad)
+        assert body["detail"]["code"] == "thing.invalid_field_value", (name, bad)
+        assert body["detail"]["params"]["field_id"] == ids[name]
+
+    saved = await alice.ok(
+        "PUT",
+        f"/api/things/{lens['id']}/fields",
+        {
+            "values": [
+                {"field_id": ids["Serviced"], "value": " 2026-11-29 "},
+                # An option in another case is that option.
+                {"field_id": ids["Mount"], "value": "rf"},
+                {"field_id": ids["Stabilised"], "value": "No"},
+            ]
+        },
+    )
+    assert _value(saved, "Serviced") == "2026-11-29"
+    assert _value(saved, "Mount") == "RF"
+    # "No" is an answer: the Thing no longer needs attention for it.
+    assert _value(saved, "Stabilised") == "false"
+    assert saved["missing_required"] == []
+    yes = await alice.ok(
+        "PUT",
+        f"/api/things/{lens['id']}/fields",
+        {"values": [{"field_id": ids["Stabilised"], "value": "true"}]},
+    )
+    assert _value(yes, "Stabilised") == "true"
+    # The Thing's page knows the list a choice takes.
+    mount = next(f for f in yes["applied_classes"][0]["fields"] if f["name"] == "Mount")
+    assert mount["options"] == ["EF", "RF", "E"]
+    cleared = await alice.ok(
+        "PUT",
+        f"/api/things/{lens['id']}/fields",
+        {"values": [{"field_id": ids["Stabilised"], "value": None}]},
+    )
+    assert _value(cleared, "Stabilised") is None
+    assert cleared["missing_required"] == ["Stabilised"]
+
+
+async def test_a_default_must_be_a_value_of_the_type(api_database) -> None:
+    alice = await member(api_database, "types-default")
+    for field, default in [
+        ({"name": "Serviced", "type": "date"}, "soon"),
+        ({"name": "Mount", "type": "choice", "options": ["EF"]}, "RF"),
+        ({"name": "Stabilised", "type": "boolean"}, "perhaps"),
+    ]:
+        status, body, _ = await alice.call(
+            "POST", "/api/classes", {"name": "Lens", "fields": [{**field, "default": default}]}
+        )
+        assert status == 422, field
+        assert body["detail"]["code"] == "class.field_default_invalid", field
+
+    cls = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Lens",
+            "fields": [
+                {"name": "Serviced", "type": "date", "default": "2026-01-02"},
+                {"name": "Mount", "type": "choice", "options": ["EF", "RF"], "default": "rf"},
+                {"name": "Stabilised", "type": "boolean", "default": "yes"},
+            ],
+        },
+    )
+    assert [item["default"] for item in cls["fields"]] == ["2026-01-02", "RF", "true"]
+    lens = await alice.thing("Lens", class_ids=[cls["id"]])
+    assert [_value(lens, n) for n in ("Serviced", "Mount", "Stabilised")] == [
+        "2026-01-02",
+        "RF",
+        "true",
+    ]
+
+
+async def _edit_fields(alice: Member, cls: dict, fields: list[dict]):
+    return await alice.edit_class(
+        f"/api/classes/{cls['id']}", {"name": cls["name"], "fields": fields}
+    )
+
+
+def _spec(item: dict, **changes) -> dict:
+    spec = {"id": item["id"], "name": item["name"], "type": item["type"], **changes}
+    if spec["type"] == "choice" and "options" not in changes:
+        spec["options"] = item["options"]
+    return spec
+
+
+async def test_a_text_field_becomes_a_date_when_every_value_is_one(api_database) -> None:
+    alice = await member(api_database, "types-retype")
+    cls = await alice.ok(
+        "POST", "/api/classes", {"name": "Box", "fields": [{"name": "When", "type": "text"}]}
+    )
+    (when,) = cls["fields"]
+    a = await alice.thing("A", class_ids=[cls["id"]])
+    b = await alice.thing("B", class_ids=[cls["id"]])
+    await alice.ok(
+        "PUT",
+        f"/api/things/{a['id']}/fields",
+        {"values": [{"field_id": when["id"], "value": "2026-11-29"}]},
+    )
+    await alice.ok(
+        "PUT",
+        f"/api/things/{b['id']}/fields",
+        {"values": [{"field_id": when["id"], "value": "last spring"}]},
+    )
+
+    # One value is no date: refused, saying how many do not fit.
+    status, body, _ = await _edit_fields(alice, cls, [_spec(when, type="date")])
+    assert status == 409
+    assert body["detail"]["code"] == "class.field_type_in_use"
+    assert body["detail"]["params"]["values_count"] == 2
+    assert body["detail"]["params"]["unconverted_count"] == 1
+    assert "1 of 2" in body["detail"]["message"]
+
+    await alice.ok(
+        "PUT",
+        f"/api/things/{b['id']}/fields",
+        {"values": [{"field_id": when["id"], "value": "2025-03-01"}]},
+    )
+    saved = await alice.edit_class_ok(
+        f"/api/classes/{cls['id']}", {"name": "Box", "fields": [_spec(when, type="date")]}
+    )
+    assert saved["fields"][0]["type"] == "date"
+    assert _value(await alice.ok("GET", f"/api/things/{a['id']}"), "When") == "2026-11-29"
+
+    # Back to text, and on to a choice whose list holds every value.
+    saved = await alice.edit_class_ok(
+        f"/api/classes/{cls['id']}", {"name": "Box", "fields": [_spec(when, type="text")]}
+    )
+    status, body, _ = await _edit_fields(
+        alice, saved, [_spec(when, type="choice", options=["2026-11-29"])]
+    )
+    assert status == 409 and body["detail"]["params"]["unconverted_count"] == 1
+    saved = await alice.edit_class_ok(
+        f"/api/classes/{cls['id']}",
+        {
+            "name": "Box",
+            "fields": [_spec(when, type="choice", options=["2025-03-01", "2026-11-29"])],
+        },
+    )
+    assert saved["fields"][0]["type"] == "choice"
+
+
+async def test_a_yes_no_field_becomes_text_as_yes_and_no(api_database) -> None:
+    alice = await member(api_database, "types-bool-text")
+    cls = await alice.ok(
+        "POST", "/api/classes", {"name": "Box", "fields": [{"name": "Sealed", "type": "boolean"}]}
+    )
+    (sealed,) = cls["fields"]
+    a = await alice.thing("A", class_ids=[cls["id"]])
+    await alice.ok(
+        "PUT",
+        f"/api/things/{a['id']}/fields",
+        {"values": [{"field_id": sealed["id"], "value": "yes"}]},
+    )
+    saved = await alice.edit_class_ok(
+        f"/api/classes/{cls['id']}", {"name": "Box", "fields": [_spec(sealed, type="text")]}
+    )
+    assert saved["fields"][0]["type"] == "text"
+    assert _value(await alice.ok("GET", f"/api/things/{a['id']}"), "Sealed") == "Yes"
+    # And back: Yes reads as yes.
+    await alice.edit_class_ok(
+        f"/api/classes/{cls['id']}", {"name": "Box", "fields": [_spec(sealed, type="boolean")]}
+    )
+    assert _value(await alice.ok("GET", f"/api/things/{a['id']}"), "Sealed") == "true"
+
+
+async def test_an_option_in_use_stays_unless_renamed(api_database) -> None:
+    alice = await member(api_database, "types-options")
+    cls = await _lens_class(alice)
+    mount = next(item for item in cls["fields"] if item["name"] == "Mount")
+    lens = await alice.thing("Lens", class_ids=[cls["id"]])
+    await alice.ok(
+        "PUT",
+        f"/api/things/{lens['id']}/fields",
+        {"values": [{"field_id": mount["id"], "value": "RF"}]},
+    )
+    others = [_spec(item) for item in cls["fields"] if item["name"] != "Mount"]
+
+    status, body, _ = await _edit_fields(alice, cls, [*others, _spec(mount, options=["EF", "E"])])
+    assert status == 409
+    assert body["detail"]["code"] == "class.option_in_use"
+    assert body["detail"]["params"] == {"field": "Mount", "option": "RF", "values_count": 1}
+
+    # Unused options go, new ones come, the order changes freely.
+    saved = await alice.edit_class_ok(
+        f"/api/classes/{cls['id']}",
+        {"name": "Lens", "fields": [*others, _spec(mount, options=["Z", "RF"])]},
+    )
+    assert next(f for f in saved["fields"] if f["name"] == "Mount")["options"] == ["Z", "RF"]
+
+    # A rename carries the values along, and a default that was the old name.
+    saved = await alice.edit_class_ok(
+        f"/api/classes/{cls['id']}",
+        {
+            "name": "Lens",
+            "fields": [
+                *others,
+                _spec(
+                    mount,
+                    options=["Z", "RF mount"],
+                    option_renames={"RF": "RF mount"},
+                    default="RF",
+                ),
+            ],
+        },
+    )
+    assert _value(await alice.ok("GET", f"/api/things/{lens['id']}"), "Mount") == "RF mount"
+    assert next(f for f in saved["fields"] if f["name"] == "Mount")["default"] == "RF mount"
+
+
+async def test_the_search_filters_and_sorts_by_the_three_types(api_database) -> None:
+    alice = await member(api_database, "types-search")
+    cls = await _lens_class(alice)
+    ids = _ids(cls)
+    for name, serviced, mount, stabilised in [
+        ("Old", "2024-05-01", "EF", "false"),
+        ("Mid", "2025-06-14", "E", "true"),
+        ("New", "2026-11-29", "RF", None),
+    ]:
+        values = [
+            {"field_id": ids["Serviced"], "value": serviced},
+            {"field_id": ids["Mount"], "value": mount},
+        ]
+        if stabilised is not None:
+            values.append({"field_id": ids["Stabilised"], "value": stabilised})
+        await alice.thing(name, class_ids=[cls["id"]], field_values=values)
+
+    async def names(q: str) -> list[str]:
+        out = await alice.ok("GET", "/api/things", q=q)
+        return [item["name"] for item in out["items"]]
+
+    async def found(q: str) -> set[str]:
+        return set(await names(q))
+
+    assert await found("lens.serviced>2025-01-01") == {"Mid", "New"}
+    assert await found("lens.serviced>=2025-06-14") == {"Mid", "New"}
+    assert await found("lens.serviced<2025") == {"Old"}
+    assert await found("lens.serviced:2025") == {"Mid"}
+    assert await found("lens.serviced:2025-06") == {"Mid"}
+    assert await found("lens.serviced=2026-11-29") == {"New"}
+    assert await found("lens.serviced:2024..2025") == {"Old", "Mid"}
+    assert await found("lens.mount:rf") == {"New"}
+    assert await found("lens.mount=E") == {"Mid"}
+    assert await found("lens.mount!=E") == {"Old", "New"}
+    assert await found("lens.stabilised:yes") == {"Mid"}
+    assert await found("lens.stabilised:no") == {"Old"}
+    assert await found("!lens.stabilised") == {"New"}
+    # A plain word is no yes/no answer.
+    assert await found("true") == set()
+
+    for q, message in [
+        ("lens.serviced>soon", "date"),
+        ("lens.mount:Z", "EF, RF, E"),
+        ("lens.stabilised:maybe", "yes or no"),
+        ("lens.stabilised>yes", "yes or no"),
+    ]:
+        status, body, _ = await alice.call("GET", "/api/things", q=q)
+        assert status == 422, q
+        assert message in str(body["detail"]), (q, body)
+
+    assert await names("sort:lens.serviced") == ["Old", "Mid", "New"]
+    assert await names("sort:lens.serviced:desc") == ["New", "Mid", "Old"]
+    # A choice sorts in the order of its list; No before Yes, unanswered last.
+    assert await names("sort:lens.mount") == ["Old", "New", "Mid"]
+    assert await names("sort:lens.stabilised") == ["Old", "Mid", "New"]
+
+
+async def test_a_bulk_edit_takes_the_types_as_a_single_edit_does(api_database) -> None:
+    alice = await member(api_database, "types-bulk")
+    cls = await _lens_class(alice)
+    ids = _ids(cls)
+    a = await alice.thing("A", class_ids=[cls["id"]])
+    b = await alice.thing("B", class_ids=[cls["id"]])
+    status, body, _ = await alice.call(
+        "POST",
+        ROUTE_BULK,
+        {
+            "ids": [a["id"], b["id"]],
+            "edit": {"field_values": [{"field_id": ids["Mount"], "value": "Z"}]},
+        },
+    )
+    assert status == 422
+    assert body["detail"]["code"] == "thing.invalid_field_value"
+    await alice.ok(
+        "POST",
+        ROUTE_BULK,
+        {
+            "ids": [a["id"], b["id"]],
+            "edit": {
+                "field_values": [
+                    {"field_id": ids["Mount"], "value": "ef"},
+                    {"field_id": ids["Stabilised"], "value": "no"},
+                    {"field_id": ids["Serviced"], "value": "2026-02-03"},
+                ]
+            },
+        },
+    )
+    for thing in (a, b):
+        got = await alice.ok("GET", f"/api/things/{thing['id']}")
+        assert [_value(got, n) for n in ("Mount", "Stabilised", "Serviced")] == [
+            "EF",
+            "false",
+            "2026-02-03",
+        ]
+
+
+async def test_a_date_field_follows_bought_on_and_a_choice_follows_nothing(api_database) -> None:
+    alice = await member(api_database, "types-follow")
+    cls = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Lens",
+            "fields": [{"name": "Got", "type": "date", "follows": {"column": "purchased_at"}}],
+        },
+    )
+    lens = await alice.thing("Lens", class_ids=[cls["id"]], purchased_at="2026-03-04")
+    assert _value(await alice.ok("GET", f"/api/things/{lens['id']}"), "Got") == "2026-03-04"
+    # Only a date follows a date.
+    status, _body, _ = await alice.call(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Cap",
+            "fields": [{"name": "Got", "type": "text", "follows": {"column": "purchased_at"}}],
+        },
+    )
+    assert status == 422
+    other = await _lens_class(alice, name="Body")
+    mount = next(item for item in other["fields"] if item["name"] == "Mount")
+    status, body, _ = await alice.call(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Cap",
+            "fields": [
+                {
+                    "name": "Mount",
+                    "type": "choice",
+                    "options": ["EF"],
+                    "follows": {"field_id": mount["id"]},
+                }
+            ],
+        },
+    )
+    assert status == 422
+    assert body["detail"]["code"] == "class.field_source_invalid"

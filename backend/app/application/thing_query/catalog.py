@@ -55,9 +55,11 @@ def path_class(path: str | None) -> str | None:
 class FieldRef:
     id: UUID
     name: str
-    # ``text``, ``number``, ``url`` or ``item`` (a slot).
+    # ``text``, ``number``, ``url``, ``date``, ``choice``, ``boolean`` or ``item`` (a slot).
     type: str
     unit: str | None
+    # ``choice``: its options, in order.
+    options: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -155,7 +157,13 @@ async def load_catalog(db: AsyncSession, workspace_id: UUID) -> Catalog:
             continue
         ref.fields.setdefault(
             ref_key(class_field.name),
-            FieldRef(class_field.id, class_field.name, class_field.field_type, class_field.unit),
+            FieldRef(
+                class_field.id,
+                class_field.name,
+                class_field.field_type,
+                class_field.unit,
+                tuple(class_field.options or ()),
+            ),
         )
     return Catalog(classes, sections, named=named)
 

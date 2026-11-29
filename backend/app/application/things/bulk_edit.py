@@ -44,10 +44,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.classes import follow, state
+from app.application.classes import values as field_values
 from app.application.settings.commands import default_currency
 from app.application.things import auto_names, bulk_search, presenters, tree
 from app.application.things.builtin import BLOCK_BY_FLAG, BLOCKS, PURCHASE
-from app.application.things.field_values import parse_number
 from app.application.things.tags import tag_ids_for
 from app.contracts.asset_ids import asset_label
 from app.contracts.bulk import BULK_SEARCH_MAX
@@ -67,7 +67,6 @@ from app.contracts.bulk_edit import (
     BulkEditUndoOut,
     ThingBulkEditIn,
 )
-from app.contracts.links import web_link
 from app.contracts.things import NAME_MAX_LENGTH, TAGS_MAX
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import (
@@ -329,13 +328,7 @@ class _Parsed:
     def text(self, item: ClassField, value: str | None) -> str | None:
         if item.id in self._done:
             return self._done[item.id]
-        text = value.strip() if value is not None else None
-        if text is not None and item.field_type == "number":
-            text = state.number_text(parse_number(item, text))
-        elif text is not None and item.field_type == "url":
-            text = web_link(text)
-            if text is None:
-                raise errors.invalid_url(item.name, item.id)
+        text = field_values.read(item, value).text if value is not None else None
         self._done[item.id] = text
         return text
 
@@ -923,6 +916,7 @@ def _summary(ids: Sequence[UUID], loaded: _Loaded) -> BulkEditSummaryOut:
                     name=item.name,
                     type=item.field_type,
                     unit=item.unit,
+                    options=item.options or [],
                     value=next(iter(values)) if len(values) == 1 else None,
                     mixed=len(values) > 1,
                 )

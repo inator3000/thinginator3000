@@ -8,13 +8,13 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
+from app.application.classes.values import number_text
 from db.models import (
     ClassField,
     Thing,
@@ -23,16 +23,6 @@ from db.models import (
     ThingFieldValue,
     ThingSlotOverride,
 )
-
-
-def number_text(value: Decimal) -> str:
-    """``32``, ``2.5``: a stored number without its trailing zeros."""
-
-    text = format(value, "f")
-    if "." in text:
-        text = text.rstrip("0").rstrip(".")
-    return text
-
 
 # The flag of ``Thing`` that shows each built-in class.
 BUILTIN_FLAGS = {"details": "details_shown", "purchase": "purchase_shown"}
@@ -235,7 +225,7 @@ def needs_attention_clause(workspace_id: UUID):
         .where(
             link.workspace_id == workspace_id,
             link.thing_id == Thing.id,
-            item.field_type.in_(("text", "number", "url")),
+            item.field_type != "item",
             item.required.is_(True),
             ~exists(
                 select(1)

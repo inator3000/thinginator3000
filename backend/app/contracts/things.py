@@ -175,9 +175,11 @@ FieldValue = Annotated[str, bounded_string(max_length=2000, single_line=True)]
 
 
 class FieldValueIn(StrictRequestModel):
-    """A value of a ``text``, ``number`` or ``url`` field of one of the Thing's
-    classes; numbers as text (``"32"``, ``"2.5"``), a ``url`` an ``http://`` or
-    ``https://`` address; ``null`` or blank empties it."""
+    """A value of a field of one of the Thing's classes (not a slot); numbers
+    as text (``"32"``, ``"2.5"``), a ``url`` an ``http://`` or ``https://``
+    address, a ``date`` as ``2026-11-29``, a ``choice`` one of its options (in
+    any case), a ``boolean`` ``true``/``false`` (or ``yes``/``no``); ``null``
+    or blank empties it."""
 
     field_id: UUID
     value: Annotated[FieldValue | None, BeforeValidator(_blank_to_none)]
@@ -441,7 +443,10 @@ class ThingFieldOut(StrictResponseModel):
     type: FieldType
     unit: str | None
     required: bool
-    # ``text``, ``number`` and ``url`` fields; numbers as text.
+    # ``choice``: the values it takes, in order (empty for the other types).
+    options: list[str]
+    # Every field but a slot; numbers as text, a date ``2026-11-29``, a
+    # ``boolean`` ``true`` or ``false``.
     value: str | None
     # A required field left empty, or a slot short of its minimum.
     missing: bool

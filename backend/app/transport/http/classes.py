@@ -53,6 +53,7 @@ async def builtin_classes(
         errors.BUILTIN_ORDER_INVALID,
         errors.CLASS_FIELD_UNKNOWN,
         errors.CLASS_FIELD_TYPE_IN_USE,
+        errors.CLASS_OPTION_IN_USE,
         errors.CLASS_STALE,
     ),
 )
@@ -174,6 +175,7 @@ async def preview_class_import(
         errors.CLASS_NAME_TAKEN,
         errors.CLASS_NAME_RESERVED,
         errors.CLASS_FIELD_TYPE_IN_USE,
+        errors.CLASS_OPTION_IN_USE,
         errors.SLOT_MAX_BELOW_COUNT,
         errors.FIELD_DEFAULT_INVALID,
         errors.FIELD_SOURCE_INVALID,
@@ -220,6 +222,7 @@ async def get_class(
         errors.ACCEPTS_CLASS_NOT_FOUND,
         errors.CLASS_FIELD_UNKNOWN,
         errors.CLASS_FIELD_TYPE_IN_USE,
+        errors.CLASS_OPTION_IN_USE,
         errors.SLOT_MAX_BELOW_COUNT,
         errors.CLASS_STALE,
     ),

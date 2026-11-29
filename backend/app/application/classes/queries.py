@@ -75,6 +75,7 @@ async def present(db: AsyncSession, workspace_id: UUID, classes: list[ThingClass
             "min": item.min_count,
             "max": item.max_count,
             "accepts_classes": [{"id": cls.id, "name": cls.name} for cls in accepts],
+            "options": item.options or [],
             "default": item.default_value,
             "follows": follows_out(item),
             "values_count": values_count,

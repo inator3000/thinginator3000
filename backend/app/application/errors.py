@@ -234,6 +234,7 @@ CLASS_NAME_RESERVED = "class.name_reserved"
 CLASS_FIELD_UNKNOWN = "class.field_unknown"
 CLASS_NAME_TEMPLATE_UNKNOWN = "class.name_template_unknown"
 CLASS_FIELD_TYPE_IN_USE = "class.field_type_in_use"
+CLASS_OPTION_IN_USE = "class.option_in_use"
 CLASS_IN_USE = "class.in_use"
 CLASS_USE_CHANGED = "class.use_changed"
 CLASS_STALE = "class.stale"
@@ -243,6 +244,7 @@ BUILTIN_NOT_SHOWN = "thing.builtin_not_shown"
 FIELD_NOT_APPLICABLE = "thing.field_not_applicable"
 INVALID_NUMBER = "thing.invalid_number"
 INVALID_URL = "thing.invalid_url"
+INVALID_FIELD_VALUE = "thing.invalid_field_value"
 SLOT_NOT_IN_CLASS = "thing.slot_not_in_class"
 SLOT_FULL = "thing.slot_full"
 SLOT_MAX_BELOW_COUNT = "thing.slot_max_below_count"
@@ -297,11 +299,52 @@ def class_field_unknown() -> InvalidInputError:
     return InvalidInputError(CLASS_FIELD_UNKNOWN, "A field id is not a field of this class")
 
 
-def class_field_type_in_use(field: str, values_count: int, slotted_count: int) -> ConflictError:
+# How a refusal names a type: "is not a date".
+TYPE_WORDS = {
+    "text": "text",
+    "number": "a number",
+    "url": "an http:// or https:// address",
+    "date": "a date such as 2026-11-29",
+    "choice": "one of its options",
+    "boolean": "yes or no",
+}
+
+
+def class_field_type_in_use(
+    field: str,
+    values_count: int,
+    slotted_count: int,
+    unconverted_count: int | None = None,
+    field_type: str | None = None,
+) -> ConflictError:
+    """A slot with Things in it, or a field holding values the new type cannot
+    take (``unconverted_count`` of the ``values_count``; a type change keeps
+    the values when each one reads as the new type)."""
+
+    params = {"field": field, "values_count": values_count, "slotted_count": slotted_count}
+    if unconverted_count is None or field_type is None:
+        return ConflictError(
+            CLASS_FIELD_TYPE_IN_USE,
+            "The field's type cannot change while Things have values in it or sit in it",
+            params=params,
+        )
     return ConflictError(
         CLASS_FIELD_TYPE_IN_USE,
-        "The field's type cannot change while Things have values in it or sit in it",
-        params={"field": field, "values_count": values_count, "slotted_count": slotted_count},
+        f"{field} cannot become {TYPE_WORDS.get(field_type, field_type)}: "
+        f"{unconverted_count} of {values_count} things hold a value that is not. "
+        "Change or clear those values first",
+        params={**params, "unconverted_count": unconverted_count, "type": field_type},
+    )
+
+
+def class_option_in_use(field: str, option: str, values_count: int) -> ConflictError:
+    """A choice field's option left out of its list while Things hold it."""
+
+    return ConflictError(
+        CLASS_OPTION_IN_USE,
+        f"{values_count} {'thing holds' if values_count == 1 else 'things hold'} "
+        f"{option} in {field}: rename the option, or change those things first",
+        params={"field": field, "option": option, "values_count": values_count},
     )
 
 
@@ -375,7 +418,8 @@ def field_default_invalid(field: str, reason: str) -> InvalidInputError:
 
 def field_source_invalid(field: str, reason: str) -> InvalidInputError:
     """A field that follows (or copies from) what it cannot: itself, a field
-    that follows another, a slot, a date, another type, nothing there."""
+    that follows another, a slot, another type, nothing there; or a choice
+    field asked to follow one."""
 
     return InvalidInputError(
         FIELD_SOURCE_INVALID,
@@ -474,6 +518,16 @@ def number_too_fine(field: str, field_id: UUID, decimals: int) -> InvalidInputEr
         INVALID_NUMBER,
         f"A number field keeps at most {decimals} decimals",
         params={"field": field, "field_id": str(field_id), "decimals": decimals},
+    )
+
+
+def invalid_field_value(field: str, field_id: UUID, field_type: str) -> InvalidInputError:
+    """A value a date, choice or yes/no field cannot hold."""
+
+    return InvalidInputError(
+        INVALID_FIELD_VALUE,
+        f"The value of {field} must be {TYPE_WORDS.get(field_type, field_type)}",
+        params={"field": field, "field_id": str(field_id), "type": field_type},
     )
 
 

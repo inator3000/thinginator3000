@@ -27,6 +27,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import aliased
 
 from app.application.classes.state import needs_attention_clause
+from app.application.classes.values import boolean_text, option_of
 from app.application.maintenance import due as due_rules
 from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef, ListRef, ref_key
 from app.application.thing_query.layout import layout_of
@@ -50,6 +51,7 @@ from app.contracts.asset_ids import parse_asset_id
 from app.contracts.currencies import is_currency
 from db.models import (
     THING_STATUSES,
+    ClassField,
     ListItem,
     Thing,
     ThingClassLink,
@@ -304,6 +306,13 @@ class _Compiler:
                 select(ThingFieldValue.thing_id).where(
                     ThingFieldValue.workspace_id == self.workspace_id,
                     ThingFieldValue.text_value.ilike(like_pattern(value), escape="\\"),
+                    # A yes/no's true or false is no word of the Thing's.
+                    ThingFieldValue.field_id.not_in(
+                        select(ClassField.id).where(
+                            ClassField.workspace_id == self.workspace_id,
+                            ClassField.field_type == "boolean",
+                        )
+                    ),
                 )
             ),
         ]
@@ -766,6 +775,25 @@ class _Compiler:
                 condition = and_(condition, Thing.currency == currencies[0][0])
             return and_(column.is_not(None), condition)
 
+        return and_(column.is_not(None), self._dated(node, column, what, instant=about.instant))
+
+    def _dated(
+        self,
+        node: Condition,
+        column: ColumnElement,
+        what: str,
+        *,
+        instant: bool = False,
+        as_text: bool = False,
+    ) -> ColumnElement[bool]:
+        """``bought:2025``, ``>2025-06``, ``:-7d``, ``2024..2025``: a date
+        (``instant``: a moment, compared by its UTC day) within, before or
+        after the days written. ``as_text``: a date field's ``2026-11-29``,
+        which compares as text in date order."""
+
+        op, text, span = compared(node)
+        ends = ranged(node)
+
         def days_of(text: str, span: Span) -> tuple[date | datetime, date | datetime]:
             try:
                 point = relative_date(text, self.now)
@@ -773,13 +801,13 @@ class _Compiler:
                 raise _fail("That is too far off", span) from None
             if point is not None:
                 # The moment itself for an instant; its UTC day for a date.
-                if about.instant:
+                if instant:
                     return point, point
                 return point.date(), point.date() + timedelta(days=1)
             days = period(text)
             if days is None:
                 raise _fail(f"{what} is a date: write 2025, 2025-06, 2025-06-14 or -7d", span)
-            if about.instant:
+            if instant:
                 start, end = days
                 return (
                     datetime.combine(start, time.min, tzinfo=UTC),
@@ -787,18 +815,21 @@ class _Compiler:
                 )
             return days
 
+        def bound(day: date | datetime) -> object:
+            return day.isoformat() if as_text else day
+
         if ends is not None:
             (low, low_span), (high, high_span) = ends
             start, end = days_of(low, low_span)[0], days_of(high, high_span)[1]
-            return and_(column.is_not(None), column >= start, column < end)
+            return and_(column >= bound(start), column < bound(end))
         if _RELATIVE.fullmatch(text.strip()):
             # ``added:-7d`` is from then on; one moment is no period to equal.
             if op in ("=", "!="):
                 raise _fail(RELATIVE_OPS, node.span)
             op = ">=" if op == ":" else op
-        start, end = days_of(text, span)
+        start, end = (bound(day) for day in days_of(text, span))
         within = and_(column >= start, column < end)
-        compare = {
+        return {
             ":": within,
             "=": within,
             "!=": not_(within),
@@ -807,7 +838,6 @@ class _Compiler:
             ">": column >= end,
             ">=": column >= start,
         }[op]
-        return and_(column.is_not(None), compare)
 
     # -- class.field -------------------------------------------------------
 
@@ -849,6 +879,14 @@ class _Compiler:
         if node.op == "empty":
             return not_(self._with_value(item, filled))
         assert node.value is not None and node.value_span is not None
+        if item.type == "date":
+            return self._with_value(
+                item, self._dated(node, ThingFieldValue.text_value, what, as_text=True)
+            )
+        if item.type == "boolean":
+            return self._with_value(item, self._answered(node, what))
+        if item.type == "choice":
+            return self._with_value(item, *self._chosen(node, item, what))
         if item.type == "number":
             op, text, span = compared(node)
             column = ThingFieldValue.number_value
@@ -878,6 +916,34 @@ class _Compiler:
         if node.op == "=":
             return self._with_value(item, _equals(column, node.value))
         return self._with_value(item, filled, not_(_equals(column, node.value)))
+
+    def _answered(self, node: Condition, what: str) -> ColumnElement[bool]:
+        """``field:yes``, ``field=no``, ``field!=yes``: a yes/no field's answer
+        (``true``/``false`` read as yes/no too); unanswered is ``!field``."""
+
+        assert node.value is not None and node.value_span is not None
+        answer = boolean_text(node.value)
+        if node.op not in (":", "=", "!=") or answer is None:
+            raise _fail(f"{what} is a yes/no field: write yes or no", node.span)
+        if node.op == "!=":
+            answer = "false" if answer == "true" else "true"
+        return ThingFieldValue.text_value == answer
+
+    def _chosen(
+        self, node: Condition, item: FieldRef, what: str
+    ) -> tuple[ColumnElement[bool], ...]:
+        """``field:rf``, ``field=RF``, ``field!=RF``: one of a choice field's
+        options, in any case; one it does not have is refused, naming them."""
+
+        assert node.value is not None and node.value_span is not None
+        if node.op not in (":", "=", "!="):
+            raise _fail(f"{what} is a choice field: use : or = with one of its options", node.span)
+        option = option_of(list(item.options), node.value)
+        if option is None:
+            raise _fail(f"{what} is one of {', '.join(item.options)}", node.value_span)
+        if node.op == "!=":
+            return (_non_blank(ThingFieldValue.text_value), ThingFieldValue.text_value != option)
+        return (ThingFieldValue.text_value == option,)
 
     def slot(self, node: Condition, found: ClassRef, item: FieldRef) -> ColumnElement[bool]:
         """A slot is filled by the Things inside that fill it; ``:`` and ``=``

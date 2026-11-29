@@ -44,7 +44,14 @@ from db.models import Thing, ThingFieldValue
 
 # A column of the Things table, ``GET /things?fields=sum(price)`` (or ``total(price)``).
 TOTAL_PATH = re.compile(r"^(?:sum|total)\([\w-]{1,200}(?:\.[\w-]{1,200})?\)$", re.IGNORECASE)
-_KINDS = {"text": "a text field", "url": "a link field", "item": "a slot"}
+_KINDS = {
+    "text": "a text field",
+    "url": "a link field",
+    "date": "a date field",
+    "choice": "a choice field",
+    "boolean": "a yes/no field",
+    "item": "a slot",
+}
 
 
 def _fail(message: str, span: Span) -> QueryError:

@@ -21,6 +21,9 @@ export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   text: 'Text',
   number: 'Number',
   url: 'Link',
+  date: 'Date',
+  choice: 'Choice',
+  boolean: 'Yes/No',
   item: 'Item slot',
 }
 

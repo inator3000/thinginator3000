@@ -118,6 +118,7 @@ async def remove_builtin_class(
         errors.FIELD_NOT_APPLICABLE,
         errors.INVALID_NUMBER,
         errors.INVALID_URL,
+        errors.INVALID_FIELD_VALUE,
     ),
 )
 async def set_field_values(

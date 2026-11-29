@@ -508,7 +508,7 @@ class ThingBulkEdit(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAudit
     )
 
 
-FIELD_TYPES = ("text", "number", "url", "item")
+FIELD_TYPES = ("text", "number", "url", "date", "choice", "boolean", "item")
 BUILTIN_KEYS = ("details", "purchase")
 
 
@@ -583,7 +583,8 @@ class ThingClass(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMix
 
 
 class ClassField(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
-    """One field of a class: ``text``, ``number`` or ``url`` (a value per Thing), or
+    """One field of a class: ``text``, ``number``, ``url``, ``date``, ``choice``
+    or ``boolean`` (a value per Thing), or
     ``item`` (a slot the Thing's children fill, ``min_count`` of them required
     and at most ``max_count``, ``NULL`` = no limit)."""
 
@@ -626,6 +627,8 @@ class ClassField(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
         Uuid(as_uuid=True), ForeignKey("class_fields.id", ondelete="SET NULL"), nullable=True
     )
     follows_column: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # ``choice`` only: the values it takes, in order (``NULL`` for the other types).
+    options: Mapped[list[str] | None] = mapped_column(json_type(), nullable=True)
 
     # ``item`` only: the classes the slot is meant for, in order (none = any thing).
     accepts: Mapped[list[ClassFieldAccept]] = relationship(
@@ -708,7 +711,10 @@ class ThingClassLink(WorkspaceOwnedMixin, Base):
 
 
 class ThingFieldValue(WorkspaceOwnedMixin, Base):
-    """A Thing's value of a ``text``, ``number`` or ``url`` field; no row = empty."""
+    """A Thing's value of a field that is not a slot; no row = empty. A number
+    is in ``number_value``; the rest in ``text_value``: a date as
+    ``2026-11-29`` (so text order is date order), a ``boolean`` as ``true`` or
+    ``false``, a ``choice`` as the option."""
 
     __tablename__ = "thing_field_values"
     __table_args__ = (

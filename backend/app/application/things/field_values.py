@@ -1,4 +1,4 @@
-"""A Thing's values of its classes' text, number and url fields.
+"""A Thing's values of its classes' fields (all but slots).
 
 Every change writes the Thing's history in the same transaction, under the
 workspace's tree lock (see ``tree.lock_tree``).
@@ -6,7 +6,6 @@ workspace's tree lock (see ``tree.lock_tree``).
 
 from __future__ import annotations
 
-from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
 from inator_backend_kit.context import OperationContext
@@ -14,35 +13,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.classes import follow, state
+from app.application.classes import values as field_values
+from app.application.classes.values import MAX_NUMBER, parse_number
 from app.application.things import auto_names, presenters, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing, reloaded_thing
-from app.contracts.links import web_link
 from app.contracts.things import FieldValueIn, ThingOut
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import ClassField, ThingFieldValue, utc_now
+from db.models import ThingFieldValue, utc_now
 
-MAX_NUMBER = Decimal("1e18")
-# What a number field keeps (``number_value``, ``Numeric(24, 6)``).
-DECIMALS = 6
-_STEP = Decimal(1).scaleb(-DECIMALS)
-
-
-def parse_number(item: ClassField, text: str) -> Decimal:
-    try:
-        written = Decimal(text.strip().replace(",", "."))
-        if not written.is_finite():
-            raise InvalidOperation
-        # Past the context's 28 digits quantize itself refuses.
-        number = written.quantize(_STEP)
-    except InvalidOperation:
-        raise errors.invalid_number(item.name, item.id) from None
-    if number != written:
-        # 2.50000000 is 2.5; 0.0000001 would be stored as 0.
-        raise errors.number_too_fine(item.name, item.id, DECIMALS)
-    if not number.is_finite() or abs(number) >= MAX_NUMBER:
-        raise errors.invalid_number(item.name, item.id)
-    return number
+# Where they were first: an import reads its numbers by the same bounds.
+__all__ = ["MAX_NUMBER", "parse_number", "set_values", "write_values"]
 
 
 async def write_values(
@@ -65,15 +46,9 @@ async def write_values(
             raise errors.field_not_applicable()
         cls, item = found
         old = classes.value_text(item)
-        text = entry.value.strip() if entry.value is not None else None
-        number = None
-        if text is not None and item.field_type == "number":
-            number = parse_number(item, text)
-            text = state.number_text(number)
-        elif text is not None and item.field_type == "url":
-            text = web_link(text)
-            if text is None:
-                raise errors.invalid_url(item.name, item.id)
+        read = field_values.read(item, entry.value) if entry.value is not None else None
+        text = read.text if read is not None else None
+        number = read.number if read is not None else None
         if text == old:
             continue
         current = classes.values.get(item.id)

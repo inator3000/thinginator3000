@@ -271,7 +271,8 @@ async def test_a_field_follows_only_a_source_it_can_take(api_database) -> None:
     wrong = [
         ({"name": "Tone", "type": "number", "follows": {"field_id": colour["id"]}}, "another type"),
         ({"name": "Deep", "type": "number", "follows": {"field_id": depth["id"]}}, "a field that"),
-        ({"name": "Since", "type": "text", "follows": {"column": "purchased_at"}}, "no such"),
+        # Bought on is a date: only a date field follows it.
+        ({"name": "Since", "type": "text", "follows": {"column": "purchased_at"}}, "another type"),
         ({"name": "What", "type": "text", "follows": {"column": "nope"}}, "no such"),
         ({"name": "Slot", "type": "item", "follows": {"field_id": height["id"]}}, None),
     ]

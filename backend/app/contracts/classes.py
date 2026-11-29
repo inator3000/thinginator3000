@@ -25,8 +25,19 @@ class FieldType(StrEnum):
     NUMBER = "number"
     # A web address (``http``/``https``): the page links to it.
     URL = "url"
+    # A day (``2026-11-29``), no time.
+    DATE = "date"
+    # One of the field's ``options``.
+    CHOICE = "choice"
+    # Yes or no (``true``/``false``); left empty, it is not answered.
+    BOOLEAN = "boolean"
     # A slot: other Things (children of the Thing) fill it.
     ITEM = "item"
+
+
+# A choice field's list: at most this many options, each this long at most.
+CHOICE_OPTIONS_MAX = 100
+CHOICE_OPTION_LENGTH = 64
 
 
 def _blank_to_none(value: object) -> object:
@@ -56,6 +67,34 @@ OptionalDefault = Annotated[
     BeforeValidator(_blank_to_none),
 ]
 SlotMin = Annotated[int, Field(ge=0, le=100)]
+ChoiceOption = Annotated[
+    str,
+    bounded_string(
+        min_length=1, max_length=CHOICE_OPTION_LENGTH, strip_whitespace=True, single_line=True
+    ),
+]
+ChoiceOptions = Annotated[list[ChoiceOption], bounded_collection(max_length=CHOICE_OPTIONS_MAX)]
+OptionRenames = Annotated[
+    dict[ChoiceOption, ChoiceOption], bounded_collection(max_length=CHOICE_OPTIONS_MAX)
+]
+
+
+def _options_fit(field_type: str, options: list[str], renames: dict[str, str]) -> None:
+    if field_type == "choice":
+        if not options:
+            raise ValueError("a choice field needs at least one option")
+        kept = {option.casefold() for option in options}
+        if any(new.casefold() not in kept for new in renames.values()):
+            raise ValueError("an option is renamed to one of the options")
+    elif options or renames:
+        raise ValueError("only choice fields have options")
+
+
+def _distinct_options(options: list[str]) -> list[str]:
+    keys = [option.casefold() for option in options]
+    if len(set(keys)) != len(keys):
+        raise ValueError("each option may appear once (in any case)")
+    return options
 
 
 class FieldSourceIn(StrictRequestModel):
@@ -86,7 +125,7 @@ class ClassFieldIn(StrictRequestModel):
     type: FieldType
     # ``number`` only: GB, Hz, ″, W.
     unit: OptionalUnit = None
-    # ``text``, ``number`` and ``url``: an empty value makes the Thing need attention
+    # Every type but ``item``: an empty value makes the Thing need attention
     # (saving is never refused).
     required: bool = False
     # ``item`` only: how many Things the slot needs, and at most holds (``null`` = no limit).
@@ -97,13 +136,13 @@ class ClassFieldIn(StrictRequestModel):
     accepts_class_ids: Annotated[list[UUID], bounded_collection(max_length=32)] = Field(
         default_factory=list
     )
-    # ``text``, ``number`` and ``url``: the value a Thing gets when the class is
+    # Every type but ``item``: the value a Thing gets when the class is
     # applied to it (or a new Thing is made with it). Not written into Things
     # that have the class already, unless ``fill_empty``: then each of them with
     # the field empty gets it too, in its history.
     default: OptionalDefault = None
     fill_empty: bool = False
-    # ``text``, ``number`` and ``url``: the field follows this source. A change
+    # Every type but ``item``: the field follows this source. A change
     # of the source on a Thing is written into the field there, in its history,
     # until the field is changed by hand on that Thing. ``null``: it follows
     # nothing (one that followed lives on its own from now on).
@@ -114,9 +153,22 @@ class ClassFieldIn(StrictRequestModel):
     # class or another (only Things that have that class have a value there),
     # or a built-in field.
     copy_values_from: FieldSourceIn | None = None
+    # ``choice`` only: the values the field takes, in the order its menu and
+    # a sort show them (at least one).
+    options: ChoiceOptions = Field(default_factory=list)
+    # ``choice`` only, on a save of an existing field: options renamed, old
+    # name to new (one of ``options``). The Things holding the old one get
+    # the new one; an option in use otherwise stays (409 ``class.option_in_use``).
+    option_renames: OptionRenames = Field(default_factory=dict)
+
+    @field_validator("options")
+    @classmethod
+    def _options_once(cls, options: list[str]) -> list[str]:
+        return _distinct_options(options)
 
     @model_validator(mode="after")
     def _settings_fit_the_type(self) -> ClassFieldIn:
+        _options_fit(self.type.value, self.options, self.option_renames)
         if self.type is FieldType.ITEM:
             if self.unit is not None or self.required:
                 raise ValueError("an item field has min and max, not unit or required")
@@ -213,6 +265,9 @@ class BuiltinFieldType(StrEnum):
     TEXT = "text"
     NUMBER = "number"
     URL = "url"
+    DATE = "date"
+    CHOICE = "choice"
+    BOOLEAN = "boolean"
 
 
 class BuiltinFieldIn(StrictRequestModel):
@@ -227,15 +282,25 @@ class BuiltinFieldIn(StrictRequestModel):
     fill_empty: bool = False
     follows: FieldSourceIn | None = None
     copy_values_from: FieldSourceIn | None = None
+    options: ChoiceOptions = Field(default_factory=list)
+    option_renames: OptionRenames = Field(default_factory=dict)
+
+    @field_validator("options")
+    @classmethod
+    def _options_once(cls, options: list[str]) -> list[str]:
+        return _distinct_options(options)
 
     @model_validator(mode="after")
     def _unit_of_numbers(self) -> BuiltinFieldIn:
         if self.type is not BuiltinFieldType.NUMBER and self.unit is not None:
             raise ValueError("only number fields have a unit")
+        _options_fit(self.type.value, self.options, self.option_renames)
         return self
 
     def as_class_field(self) -> ClassFieldIn:
         return ClassFieldIn(
+            options=self.options,
+            option_renames=self.option_renames,
             id=self.id,
             name=self.name,
             type=FieldType(self.type.value),
@@ -254,8 +319,8 @@ class BuiltinClassIn(StrictRequestModel):
     ``hidden_fields``: its own fields (``serial_number``…) the workspace's
     pages leave out; their values stay, and come back with the field.
     Quantity and price (with its currency) cannot be hidden. ``fields``: the
-    custom fields Things showing the block fill, like a class's (``text``,
-    ``number`` and ``url`` only: a built-in class has no slots).
+    custom fields Things showing the block fill, like a class's (any type
+    but ``item``: a built-in class has no slots).
     ``order``: built-in and custom fields in one order (see the field).
     ``updated_at``: the block's as the editor read it (``BuiltinClassOut``;
     ``null`` while the workspace never changed it). A block saved meanwhile is
@@ -305,6 +370,8 @@ class ClassFieldOut(StrictResponseModel):
     min: int
     max: int | None
     accepts_classes: list[ClassRefOut]
+    # ``choice``: the values it takes, in order (empty for the other types).
+    options: list[str]
     # What a Thing gets in it when the class is applied (``null``: nothing).
     default: str | None
     # The source it follows (``null``: none).
