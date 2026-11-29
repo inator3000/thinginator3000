@@ -747,7 +747,11 @@ const pager = useCursorPager<ThingListItem>({
     if (overDefault.value) await settings.load()
     const typed = query.value.trim()
     if (!cursor) loadedFinds = finds(query.value)
-    let q = askedQuery.value
+    // A next page goes on from the listing its first page was asked for: the
+    // search may be typed on (or its view switched) before that loads anew.
+    const listed = cursor ? listedSearch.value : null
+    let q = listed ? (listed.q ?? '') : askedQuery.value
+    const within = listed ? listed.within : place.value || undefined
     // A class's own columns need the classes: a first page under `class:`
     // waits for them, so that it asks for those columns itself.
     if (!cursor && !classesKnown && queryClass(q)) await classesLoad
@@ -762,7 +766,7 @@ const pager = useCursorPager<ThingListItem>({
         api.listThings(
           {
             q: q || undefined,
-            within: place.value || undefined,
+            within,
             // The query's `sort:` terms order the list; without them, names A to Z.
             sort: 'name',
             direction: 'asc',
@@ -777,7 +781,9 @@ const pager = useCursorPager<ThingListItem>({
         page = await ask()
       } catch (error) {
         const found = problemOf(error, q)
-        if (!found || !overDefault.value || baseSearch.value === DEFAULT_SEARCH) throw error
+        if (cursor || !found || !overDefault.value || baseSearch.value === DEFAULT_SEARCH) {
+          throw error
+        }
         if (found.start >= q.length - typed.length) throw error
         unreadableDefault.value = { text: settings.defaultSearch, message: found.message }
         q = askedQuery.value
