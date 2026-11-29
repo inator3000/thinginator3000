@@ -23,7 +23,7 @@ import { FIELD_TYPE_LABELS, LEAVE_PROMPT } from '../../lib/classes'
 import { revealInvalid } from '../../lib/formFocus'
 import { READ_ONLY_TEXT, saveFailureMessage } from '../../lib/saveFailure'
 import { useSettingsStore } from '../../stores/settings'
-import type { BuiltinClass } from '../../api/contracts'
+import type { BuiltinClass, ThingClass } from '../../api/contracts'
 import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
 import RemoveFieldsModal from '../../components/RemoveFieldsModal.vue'
 import { useSaveShortcut } from '../../lib/saveShortcut'
@@ -60,11 +60,17 @@ const subtitle = computed(() => {
   if (custom) parts.push(`${custom} custom ${custom === 1 ? 'field' : 'fields'}`)
   return parts.join(' · ')
 })
-// The other built-in class: a custom field may copy values from or follow its own.
+// A custom field may copy values from or follow the fields of the classes
+// and of the other built-in class (its own block's are this class's fields).
+const customClasses = ref<ThingClass[]>([])
 const otherBlocks = computed(() =>
-  items.value
-    .filter((item) => item.key !== cls.value?.key)
-    .map((item) => ({ name: item.name, fields: item.custom_fields })),
+  items.value.map((item) => ({
+    key: item.key,
+    fields: item.key === cls.value?.key ? [] : item.custom_fields,
+  })),
+)
+const otherClasses = computed(() =>
+  customClasses.value.map((item) => ({ name: item.name, fields: item.fields })),
 )
 const shownCount = computed(
   () => (cls.value?.fields ?? []).filter((field) => !draft.value.hidden.includes(field.key)).length,
@@ -160,7 +166,13 @@ async function save() {
 // Whether the classes came; a failure says why on the page when there is none yet.
 async function load(): Promise<boolean> {
   try {
-    items.value = (await api.builtinClasses()).items
+    const [blocks, classes] = await Promise.all([
+      api.builtinClasses(),
+      // Only sources for Copy or follow: the class edits without them.
+      api.classes().catch(() => null),
+    ])
+    items.value = blocks.items
+    if (classes) customClasses.value = classes.items
     reset()
     return true
   } catch (error) {
@@ -260,7 +272,8 @@ useDiscardGuard({
             :stored="cls.custom_fields"
             :class-name="cls.name"
             :in-use="!!cls.things_count"
-            :others="otherBlocks"
+            :others="otherClasses"
+            :blocks="otherBlocks"
             :empty="`Fields of your own, beside the built-in ones: every thing that shows ${cls.name} gets them.`"
             :readonly="!canEdit"
             :reorderable="false"

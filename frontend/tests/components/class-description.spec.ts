@@ -18,6 +18,8 @@ const server = {
 }
 
 const api = vi.hoisted(() => ({
+  // Copy or follow's sources: the built-in classes' custom fields.
+  builtinClasses: vi.fn(async () => ({ items: [] as unknown[] })),
   classes: vi.fn(),
   getClass: vi.fn(),
   listThings: vi.fn(),

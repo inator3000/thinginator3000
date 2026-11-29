@@ -436,6 +436,36 @@ describe('Copy or follow, in a field’s ⋮', () => {
     expect(toggle('Follow').disabled).toBe(true)
   })
 
+  // A built-in class's custom field that follows this one counts as much as
+  // another class's: the server refuses a chain through it.
+  it('follows nothing for a field a built-in class’s custom field follows', async () => {
+    card(saved(), {
+      blocks: [
+        {
+          key: 'details',
+          fields: [
+            {
+              id: 'f-firmware',
+              name: 'Firmware',
+              type: 'number',
+              follows: { field_id: 'f-current', column: null, name: 'Gadget → Current price' },
+            },
+          ],
+        },
+      ],
+    })
+    const from = await openSource(1)
+    // Listed under Details, beside its own number field; it follows another, so no Follow from it.
+    expect(
+      [...from.querySelectorAll('optgroup')]
+        .find((group) => group.label === 'Details')
+        ?.textContent?.includes('Details → Firmware'),
+    ).toBe(true)
+    await pick(from, 'Gadget → Price')
+    expect(toggle('Follow').disabled).toBe(true)
+    expect(document.body.textContent).toContain('Other fields follow this one')
+  })
+
   it('drops the source when the field takes another type', async () => {
     const list = card(saved())
     await pick(await openSource(3), 'Gadget → Price')

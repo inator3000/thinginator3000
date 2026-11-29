@@ -106,11 +106,28 @@ const COLUMN_FIELD_TYPES: Record<string, FieldType> = {
   money: 'number',
 }
 
-/** The built-in fields a field of `type` may copy values from or follow,
- * named as the server names them ("Purchase & warranty → Price"). */
-export function builtinChoices(type: FieldType): SourceChoice[] {
-  return BUILTIN_SPEC.flatMap((block) =>
-    block.fields
+/** A built-in class's custom fields as saved, by its block's key: sources too. */
+export type BlockFields = {
+  key: string
+  fields: readonly {
+    id: string
+    name: string
+    type: FieldType
+    follows?: { field_id: string | null } | null
+  }[]
+}
+
+/** The built-in classes' fields a field of `type` may copy values from or
+ * follow, each block under its name: its own fields (named as the server
+ * names them, "Purchase & warranty → Price"), then its custom ones (`custom`,
+ * by block key; a block's own editor leaves its own out: they are its class's). */
+export function builtinChoices(
+  type: FieldType,
+  custom: readonly BlockFields[] = [],
+  ownId: string | null = null,
+): SourceChoice[] {
+  return BUILTIN_SPEC.flatMap((block) => [
+    ...block.fields
       .filter((field) => COLUMN_FIELD_TYPES[field.type] === type)
       .map((field) => ({
         value: `column:${field.column}`,
@@ -119,7 +136,10 @@ export function builtinChoices(type: FieldType): SourceChoice[] {
         otherClass: false,
         followable: true,
       })),
-  )
+    ...(custom.find((item) => item.key === block.key)?.fields ?? [])
+      .filter((field) => field.type === type && field.id !== ownId)
+      .map((field) => fieldChoice(field, block.name, true)),
+  ])
 }
 
 export type ClassDraft = {

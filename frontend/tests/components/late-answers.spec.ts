@@ -11,6 +11,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { answerLeave, stopAnswering } from './leave-question'
 
 const api = vi.hoisted(() => ({
+  // Copy or follow's sources: the built-in classes' custom fields.
+  builtinClasses: vi.fn(async () => ({ items: [] as unknown[] })),
   lists: vi.fn(async () => ({ items: [] })),
   getClass: vi.fn(),
   classes: vi.fn(),

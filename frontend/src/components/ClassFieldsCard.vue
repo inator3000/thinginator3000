@@ -14,6 +14,7 @@ import {
 import { computed, nextTick, ref, useId } from 'vue'
 import type { FieldType, ThingClass } from '../api/contracts'
 import {
+  type BlockFields,
   builtinChoices,
   duplicateField,
   emptyField,
@@ -56,6 +57,9 @@ const props = withDefaults(
     inUse?: boolean
     /** The workspace's other classes, as saved: sources of Copy or follow. */
     others?: readonly OtherClass[]
+    /** The built-in classes' custom fields, as saved (a built-in class's own
+     * editor leaves its own out): sources too, beside their blocks' fields. */
+    blocks?: readonly BlockFields[]
   }>(),
   {
     title: 'Fields',
@@ -68,6 +72,7 @@ const props = withDefaults(
     className: '',
     inUse: false,
     others: () => [],
+    blocks: () => [],
   },
 )
 const fields = defineModel<FieldDraft[]>('fields', { required: true })
@@ -145,7 +150,8 @@ function remove(index: number) {
 
 // What a value field, saved or new, may copy values from and follow: the
 // fields of its type of this class (saved ones: a new one is no source yet,
-// and as this editor has them), of every other class, and the built-in ones.
+// and as this editor has them), of every other class, and the built-in
+// classes' own and custom ones.
 function sourcesOf(field: FieldDraft): SourceChoice[] {
   if (field.type === 'item') return []
   const own = fields.value.flatMap((other) =>
@@ -158,16 +164,19 @@ function sourcesOf(field: FieldDraft): SourceChoice[] {
       .filter((other) => other.type === field.type && other.id !== field.id)
       .map((other) => fieldChoice(other, cls.name, true)),
   )
-  return [...own, ...others, ...builtinChoices(field.type)]
+  return [...own, ...others, ...builtinChoices(field.type, props.blocks, field.id)]
 }
 
-// Another field follows it, here or in another class: it follows nothing itself.
+// Another field follows it, here, in another class or in a built-in one: it
+// follows nothing itself.
 function followed(field: FieldDraft): boolean {
   const id = field.id
   if (!id) return false
   return (
     fields.value.some((other) => other.follows?.field_id === id) ||
-    props.others.some((cls) => cls.fields.some((other) => other.follows?.field_id === id))
+    [...props.others, ...props.blocks].some((cls) =>
+      cls.fields.some((other) => other.follows?.field_id === id),
+    )
   )
 }
 

@@ -95,6 +95,8 @@ const details = {
 }
 
 const api = vi.hoisted(() => ({
+  // Copy or follow's sources: the custom classes' fields.
+  classes: vi.fn(async () => ({ items: [] as unknown[] })),
   builtinClasses: vi.fn(),
   updateBuiltinClass: vi.fn(),
 }))
@@ -201,7 +203,7 @@ describe('the built-in class editor', () => {
     expect(custom?.querySelector('[data-field-row]')).not.toBeNull()
     // No handle to drag.
     expect(custom?.querySelector('[aria-roledescription="drag handle"]')).toBeNull()
-    // The field's ⋮ duplicates and deletes, and moves nothing.
+    // The field's ⋮ sets its source, duplicates and deletes, and moves nothing.
     const trigger = custom?.querySelector<HTMLElement>('[aria-label="Field actions"]')
     trigger?.click()
     await flushPromises()
@@ -210,7 +212,7 @@ describe('the built-in class editor', () => {
         .getElementById(trigger?.getAttribute('aria-controls') ?? '')
         ?.querySelectorAll('[role="menuitem"]') ?? []),
     ].map((item) => item.textContent?.trim())
-    expect(labels).toEqual(['Duplicate field', 'Delete field'])
+    expect(labels).toEqual(['Copy or follow…', 'Duplicate field', 'Delete field'])
   })
 
   it('moves a field with Alt+↑ / Alt+↓ from anywhere in its Order row', async () => {

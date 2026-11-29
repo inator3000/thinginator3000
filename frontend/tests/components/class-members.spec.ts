@@ -16,6 +16,8 @@ const thing = (n: number) => ({
 })
 
 const api = vi.hoisted(() => ({
+  // Copy or follow's sources: the built-in classes' custom fields.
+  builtinClasses: vi.fn(async () => ({ items: [] as unknown[] })),
   getClass: vi.fn(),
   classes: vi.fn(async () => ({ items: [] })),
   listThings: vi.fn(),

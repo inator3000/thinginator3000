@@ -784,3 +784,97 @@ async def test_an_existing_field_takes_only_a_source_it_can(api_database) -> Non
     # Nothing was stored.
     unchanged = await alice.ok("GET", path)
     assert [field.get("follows") for field in unchanged["fields"]] == [None, None, None]
+
+
+# Misaka, 2026-11-29: "a field of any class" includes the built-in classes'
+# custom fields. A class's field copies and follows Details' Firmware, and
+# Details' own custom field copies and follows a class's field: one is a
+# ClassField like the other.
+async def test_a_class_and_a_built_in_block_copy_and_follow_each_others_fields(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    details = "/api/classes/builtin/details"
+    out = await alice.edit_class_ok(
+        details,
+        {
+            "hidden_fields": [],
+            "fields": [{"name": "Firmware", "type": "text"}, {"name": "Batch", "type": "text"}],
+        },
+    )
+    firmware, batch = out["custom_fields"]
+    gadget, _, _ = await _gadget(alice)
+    shop = gadget["fields"][2]
+    tool = await alice.thing(
+        "Tool",
+        class_ids=[gadget["id"]],
+        details_shown=True,
+        field_values=[
+            {"field_id": firmware["id"], "value": "1.0"},
+            {"field_id": shop["id"], "value": "Hardware store"},
+        ],
+    )
+
+    def builtin_value(thing: dict, name: str):
+        return next(f["value"] for f in thing["builtin_fields"]["details"] if f["name"] == name)
+
+    # A class's field takes Details' custom field.
+    box = await _box(alice)
+    colour = box["fields"][1]
+    await alice.edit_class_ok(
+        f"/api/classes/{box['id']}",
+        {
+            "name": "Box",
+            "fields": [
+                _spec(box["fields"][0]),
+                _spec(
+                    colour,
+                    copy_values_from={"field_id": firmware["id"], "column": None},
+                    follows={"field_id": firmware["id"], "column": None},
+                ),
+                _spec(box["fields"][2]),
+                _spec(box["fields"][3]),
+            ],
+        },
+    )
+    crate = await alice.thing(
+        "Crate",
+        class_ids=[box["id"]],
+        details_shown=True,
+        field_values=[{"field_id": firmware["id"], "value": "1.0"}],
+    )
+    assert _value(crate, "Box", "Colour") == "1.0"
+    await alice.ok(
+        "PATCH",
+        f"/api/things/{crate['id']}",
+        {"field_values": [{"field_id": firmware["id"], "value": "2.0"}]},
+    )
+    assert _value(await alice.ok("GET", f"/api/things/{crate['id']}"), "Box", "Colour") == "2.0"
+
+    # Details' custom field takes a class's field.
+    saved = await alice.edit_class_ok(
+        details,
+        {
+            "hidden_fields": [],
+            "fields": [
+                {"id": firmware["id"], "name": "Firmware", "type": "text"},
+                {
+                    "id": batch["id"],
+                    "name": "Batch",
+                    "type": "text",
+                    "copy_values_from": {"field_id": shop["id"], "column": None},
+                    "follows": {"field_id": shop["id"], "column": None},
+                },
+            ],
+        },
+    )
+    assert saved["custom_fields"][1]["follows"]["name"] == "Gadget → Shop"
+    assert builtin_value(await alice.ok("GET", f"/api/things/{tool['id']}"), "Batch") == (
+        "Hardware store"
+    )
+    await alice.ok(
+        "PATCH",
+        f"/api/things/{tool['id']}",
+        {"field_values": [{"field_id": shop["id"], "value": "Online"}]},
+    )
+    assert builtin_value(await alice.ok("GET", f"/api/things/{tool['id']}"), "Batch") == "Online"

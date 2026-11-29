@@ -12,6 +12,8 @@ import { h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
 const api = vi.hoisted(() => ({
+  // Copy or follow's sources: the built-in classes' custom fields.
+  builtinClasses: vi.fn(async () => ({ items: [] as unknown[] })),
   getClass: vi.fn(),
   classes: vi.fn(async () => ({ items: [] })),
   listThings: vi.fn(async () => ({ items: [], next_cursor: null, has_more: false, total: 0 })),

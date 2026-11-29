@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
 const api = vi.hoisted(() => ({
+  // Copy or follow's sources: the built-in classes' custom fields.
+  builtinClasses: vi.fn(async () => ({ items: [] as unknown[] })),
   getClass: vi.fn(),
   classes: vi.fn(async () => ({ items: [] })),
   updateClass: vi.fn(),

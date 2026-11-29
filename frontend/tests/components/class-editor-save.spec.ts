@@ -12,6 +12,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 const api = vi.hoisted(() => ({
   getClass: vi.fn(),
   classes: vi.fn(async () => ({ items: [] })),
+  builtinClasses: vi.fn(async () => ({ items: [] as unknown[] })),
   updateClass: vi.fn(),
   listThings: vi.fn(async () => ({ items: [], next_cursor: null, has_more: false, total: 0 })),
 }))
@@ -346,6 +347,66 @@ describe('Copy or follow on the class editor', () => {
     expect(api.updateClass.mock.calls[0]?.[1].fields[2]).toMatchObject({
       name: 'Form factor',
       copy_values_from: { field_id: rack.fields[0]?.id, column: null },
+    })
+  })
+  // A built-in class's custom fields are sources too, under their block
+  // beside its own fields ("Details → Firmware" after "Details → Serial number").
+  it("copies and follows a built-in class's custom field", async () => {
+    api.builtinClasses.mockResolvedValue({
+      items: [
+        {
+          key: 'details',
+          name: 'Details',
+          things_count: 3,
+          fields: [],
+          custom_fields: [{ ...field(8, 'Firmware'), follows: null }],
+          order: [],
+          hidden_fields: [],
+          updated_at: null,
+        },
+      ],
+    })
+    api.updateClass.mockResolvedValue(server)
+    await openEditor()
+    const trigger = document.body.querySelectorAll(
+      'button.ik-action-menu__trigger[aria-label="Field actions"]',
+    )[0] as HTMLElement
+    trigger.click()
+    await flushPromises()
+    const items = document.getElementById(trigger.getAttribute('aria-controls') ?? '')
+    ;[...(items?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+      .find((item) => item.textContent?.trim() === 'Copy or follow…')
+      ?.click()
+    await flushPromises()
+    const from = document.body.querySelector<HTMLSelectElement>(
+      '[aria-label="Copy or follow from"]',
+    )!
+    const details = [...from.querySelectorAll('optgroup')].find(
+      (group) => group.label === 'Details',
+    )
+    expect([...(details?.querySelectorAll('option') ?? [])].map((option) => option.text)).toEqual([
+      'Details → Manufacturer',
+      'Details → Model',
+      'Details → Serial number',
+      'Details → Firmware',
+    ])
+    from.value =
+      [...from.options].find((option) => option.text === 'Details → Firmware')?.value ?? ''
+    from.dispatchEvent(new Event('change'))
+    await flushPromises()
+    for (const name of ['Copy values now', 'Follow'])
+      [...document.body.querySelectorAll('.ik-toggle-field')]
+        .find((node) => node.querySelector('.ik-toggle-field__label')?.textContent?.trim() === name)
+        ?.querySelector('input')
+        ?.click()
+    await flushPromises()
+    await press('Done')
+    await press('Save changes')
+    const firmware = field(8, 'Firmware').id
+    expect(api.updateClass.mock.calls[0]?.[1].fields[0]).toMatchObject({
+      name: 'Hostname',
+      follows: { field_id: firmware, column: null },
+      copy_values_from: { field_id: firmware, column: null },
     })
   })
 })

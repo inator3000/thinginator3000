@@ -12,6 +12,8 @@ import { h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
 const api = vi.hoisted(() => ({
+  // Copy or follow's sources: the custom classes' fields.
+  classes: vi.fn(async () => ({ items: [] as unknown[] })),
   settings: vi.fn(async () => ({ default_currency: 'EUR' })),
   builtinClasses: vi.fn(async () => ({
     items: [

@@ -33,6 +33,7 @@ import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
 import RemoveFieldsModal from '../../components/RemoveFieldsModal.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import {
+  type BlockFields,
   type ClassDraft,
   classDraftErrors,
   classPayload,
@@ -66,6 +67,8 @@ const draft = ref<ClassDraft>({ name: '', description: '', fields: [] })
 // (leaving a class that is still loading asks nothing).
 const saved = ref(JSON.stringify(classPayload(draft.value)))
 const allClasses = ref<ThingClass[]>([])
+// The built-in classes' custom fields: a field may copy values from or follow them.
+const builtinFields = ref<BlockFields[]>([])
 const members = ref<ThingSummary[]>([])
 const membersTotal = ref(0)
 const loading = ref(false)
@@ -149,12 +152,19 @@ async function load(): Promise<boolean> {
   missing.value = false
   touched.value = false
   try {
-    const [list, cls] = await Promise.all([
+    const [list, cls, builtins] = await Promise.all([
       api.classes(),
       classId.value ? api.getClass(classId.value) : null,
+      // Only sources for Copy or follow: the class edits without them.
+      api.builtinClasses().catch(() => null),
     ])
     if (mine !== loadGeneration) return true
     allClasses.value = list.items
+    if (builtins)
+      builtinFields.value = builtins.items.map((block) => ({
+        key: block.key,
+        fields: block.custom_fields,
+      }))
     original.value = cls
     draft.value = cls ? draftFromClass(cls) : { name: '', description: '', fields: [] }
     remember()
@@ -465,6 +475,7 @@ useDiscardGuard({
             :in-use="!!original?.things_count"
             :accepts-options="acceptsOptions"
             :others="otherClasses"
+            :blocks="builtinFields"
             :tip="SLOTS_TIP"
             :readonly="!canEdit"
             empty="No fields yet. Text and number fields hold a value; an item slot holds other things (a Server's RAM)."

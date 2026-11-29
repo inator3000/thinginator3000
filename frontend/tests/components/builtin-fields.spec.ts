@@ -444,4 +444,79 @@ describe('the built-in class page', () => {
     expect(button('Save changes')?.hasAttribute('disabled')).toBe(true)
     expect(document.body.textContent).not.toContain('Hidden · values kept')
   })
+  // Misaka, 2026-11-29: Copy or follow takes "a field of any class": on a
+  // built-in class's page, a custom class's fields are sources too.
+  it('copies and follows a field of a custom class', async () => {
+    api.classes.mockResolvedValue({
+      items: [
+        {
+          id: 'c-gadget',
+          name: 'Gadget',
+          description: null,
+          fields: [{ ...stored(firmware, 0), id: 'f-shop', name: 'Shop', follows: null }],
+          things_count: 0,
+          created_at: '2026-10-19T10:00:00Z',
+          updated_at: '2026-10-19T10:00:00Z',
+        },
+      ],
+    })
+    api.updateBuiltinClass.mockImplementation(async () => details)
+    await open('/classes/built-in/details')
+    async function openSource(index: number) {
+      const trigger = document.body.querySelectorAll<HTMLElement>(
+        'button.ik-action-menu__trigger[aria-label="Field actions"]',
+      )[index]
+      await click(trigger)
+      await click(
+        [
+          ...(document
+            .getElementById(trigger?.getAttribute('aria-controls') ?? '')
+            ?.querySelectorAll('[role="menuitem"]') ?? []),
+        ].find((item) => item.textContent?.trim() === 'Copy or follow…'),
+      )
+      const from = document.body.querySelector<HTMLSelectElement>(
+        '[aria-label="Copy or follow from"]',
+      )
+      if (!from) throw new Error('no Copy or follow')
+      const groups: Record<string, string[]> = Object.fromEntries(
+        [...from.querySelectorAll('optgroup')].map((group) => [
+          group.label,
+          [...group.querySelectorAll('option')].map((option) => option.text),
+        ]),
+      )
+      return { from, groups }
+    }
+
+    // A field just added: the block's own saved field once, beside its built-in ones.
+    await click(document.body.querySelector('.c-add .ik-row__main'))
+    await rename(2, 'Batch')
+    expect((await openSource(1)).groups.Details).toEqual([
+      'Details → Firmware',
+      'Details → Manufacturer',
+      'Details → Model',
+      'Details → Serial number',
+    ])
+    await click(button('Cancel'))
+
+    const { from, groups } = await openSource(0)
+    expect(groups.Gadget).toEqual(['Gadget → Shop'])
+    from.value = [...from.options].find((option) => option.text === 'Gadget → Shop')?.value ?? ''
+    from.dispatchEvent(new Event('change'))
+    await flushPromises()
+    for (const name of ['Copy values now', 'Follow'])
+      await click(
+        [...document.body.querySelectorAll('.ik-toggle-field')]
+          .find(
+            (node) => node.querySelector('.ik-toggle-field__label')?.textContent?.trim() === name,
+          )
+          ?.querySelector('input'),
+      )
+    await click(button('Done'))
+    await click(button('Save changes'))
+    expect(api.updateBuiltinClass.mock.calls[0]?.[1].fields[0]).toMatchObject({
+      id: 'f-firmware',
+      follows: { field_id: 'f-shop', column: null },
+      copy_values_from: { field_id: 'f-shop', column: null },
+    })
+  })
 })
