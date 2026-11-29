@@ -868,7 +868,6 @@ export function topTerms(
   return out
 }
 
-/** `text` without `terms`, its spaces closed up. */
 /**
  * `text` with each run of spaces between its terms made one, trimmed. A
  * quoted value is one token, so the spaces in it stay as typed: two in
@@ -885,6 +884,7 @@ export function tidied(text: string): string {
   return (out + text.slice(at)).trim()
 }
 
+/** `text` without `terms`, the spaces between its terms closed up (`tidied`). */
 export function withoutTerms(text: string, terms: readonly KeyTerm[]): string {
   let out = text
   // Back to front, so each term's indices still hold.

@@ -20,7 +20,9 @@ import {
   withQueryTerm,
   withoutLayout,
   withPlacesOnly,
+  withQuerySorts,
 } from '../../src/lib/thingQuery'
+import { withQueryRange } from '../../src/lib/queryFilters'
 
 /** The query's pieces as `kind:text`, spaces left out. */
 function colours(text: string): string[] {
@@ -442,6 +444,13 @@ describe('spaces in a quoted value', () => {
     expect(withQueryTerm('tag:"x  y"  status:gone', 'status', null)).toBe('tag:"x  y"')
     expect(withQueryAny('name:"a  b"', 'status')).toBe('name:"a  b" status:any')
     expect(withQueryPlaces('-is:place  name:"a  b"', 'only')).toBe('name:"a  b" is:place')
+    // A sort picked, and a range set (Rei, #476 r1: these two had no case).
+    expect(withQuerySorts('name:"a  b"  sort:price', [{ key: 'name', direction: 'desc' }])).toBe(
+      'name:"a  b" sort:name:desc',
+    )
+    expect(withQueryRange('name:"a  b"  price>=5', 'price', { from: '10', to: '' })).toBe(
+      'name:"a  b" price>=10',
+    )
   })
 
   it("stay in the default search's part of what Places only sends, and in what is typed", () => {
