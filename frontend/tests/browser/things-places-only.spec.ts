@@ -335,6 +335,22 @@ describe('Places only', () => {
     expect(listed().map((query) => query.q)).toContain('is:place status:owned name:"a  b"')
   })
 
+  // Rei, #474 r2: the box's room was counted from what the page sends without
+  // Places only, so a search typed to its end went over the server's limit
+  // by the `is:place ` Places only puts first.
+  it("leaves the box the room the server's limit leaves after what Places only sends first", async () => {
+    await page.viewport(1280, 800)
+    const field = () =>
+      document.querySelector<HTMLInputElement>('input[aria-label="Search things"]')!
+    await open('/things?q=layout:tree&default=1')
+    const off = field().maxLength
+    button().click()
+    await settle()
+    expect(router.currentRoute.value.query.places).toBe('all')
+    // With no default search here, `is:place` and its space come first.
+    expect(field().maxLength).toBe(off - 'is:place '.length)
+  })
+
   it('off, is the tree of the matches in their places; the button and the address go together', async () => {
     await page.viewport(1280, 800)
     await open('/things?q=layout:tree&default=1')

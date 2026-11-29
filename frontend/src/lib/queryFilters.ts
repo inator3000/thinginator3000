@@ -3,7 +3,14 @@
 // each read from the query's own top-level terms and written back as one
 // term, so the panel and the search field say the same (docs/thing-query.md).
 // Apart from thingQuery so that only the Things page loads it.
-import { type KeyTerm, type QueryToken, tokenize, topTerms, withoutTerms } from './thingQuery'
+import {
+  type KeyTerm,
+  type QueryToken,
+  tidied,
+  tokenize,
+  topTerms,
+  withoutTerms,
+} from './thingQuery'
 
 /** The query's top-level `key:value` terms (`is:incomplete`, `has:photo`): one value, any case. */
 function flagTerms(text: string, key: string, value: string): KeyTerm[] {
@@ -208,5 +215,5 @@ export function withQueryRange(text: string, key: string, range: QueryRange): st
     const found = terms[index] as KeyTerm
     out = `${out.slice(0, found.start)}${index === 0 ? term : ''}${out.slice(found.end)}`
   }
-  return out.replace(/\s{2,}/gu, ' ').trim()
+  return tidied(out)
 }

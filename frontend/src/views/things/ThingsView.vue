@@ -462,11 +462,13 @@ async function exportCsv() {
     csvBusy.value = false
   }
 }
-// The server reads at most QUERY_MAX_LENGTH of the default and what is typed
-// together: the box holds what is left.
+// The server reads at most QUERY_MAX_LENGTH of what is sent: the default and
+// what is typed together, and under the tree's Places only its `is:place` too.
+// The box holds what is left.
 const typedRoom = computed(() => {
   const typed = query.value.trim()
-  const kept = sentQuery.value.length - typed.length - (typed && sentQuery.value !== typed ? 1 : 0)
+  const asked = askedQuery.value
+  const kept = asked.length - typed.length - (typed && asked !== typed ? 1 : 0)
   return QUERY_MAX_LENGTH - (kept ? kept + 1 : 0)
 })
 // A filter cleared over the default search undoes the default's term on its

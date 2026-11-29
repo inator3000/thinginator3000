@@ -869,12 +869,28 @@ export function topTerms(
 }
 
 /** `text` without `terms`, its spaces closed up. */
+/**
+ * `text` with each run of spaces between its terms made one, trimmed. A
+ * quoted value is one token, so the spaces in it stay as typed: two in
+ * `name:"a  b"` are part of what it looks for.
+ */
+export function tidied(text: string): string {
+  let out = ''
+  let at = 0
+  for (const token of tokenize(text)) {
+    out += text.slice(at, token.start)
+    out += token.kind === 'space' ? ' ' : text.slice(token.start, token.end)
+    at = token.end
+  }
+  return (out + text.slice(at)).trim()
+}
+
 export function withoutTerms(text: string, terms: readonly KeyTerm[]): string {
   let out = text
   // Back to front, so each term's indices still hold.
   for (const found of [...terms].sort((a, b) => b.start - a.start))
     out = `${out.slice(0, found.start)}${out.slice(found.end)}`
-  return out.replace(/\s{2,}/gu, ' ').trim()
+  return tidied(out)
 }
 
 /** What a filter beside the field shows for `key`: the value of the query's
@@ -916,7 +932,7 @@ export function withQueryTerm(
     const put = inPlace && index === 0 ? term : ''
     out = `${out.slice(0, found.start)}${put}${out.slice(found.end)}`
   }
-  out = out.replace(/\s{2,}/gu, ' ').trim()
+  out = tidied(out)
   if (!term || inPlace) return out
   if (key === 'class') return out ? `${term} ${out}` : term
   return out ? `${out} ${term}` : term
@@ -1219,7 +1235,7 @@ export function withQuerySorts(text: string, sorts: readonly QuerySort[]): strin
     const found = terms[index] as KeyTerm
     out = `${out.slice(0, found.start)}${index === 0 ? put : ''}${out.slice(found.end)}`
   }
-  return out.replace(/\s{2,}/gu, ' ').trim()
+  return tidied(out)
 }
 
 /**
