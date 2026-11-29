@@ -312,7 +312,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   opened shows all it holds at once; under one, a place on the way shows its
   matches and how many more it holds. "Open all" opens every level down to
   the last part (what each level holds loading together, a request per
-  hundred), "Close all" closes every level. "All places" in the results' head
+  hundred), "Close all" closes every level; the tree first shows with every
+  level open, and the browser keeps the last of the two for next time. A
+  sort keeps what is open, and what a Thing holds comes in the order the
+  search sorts by (`q` on `GET /things/children` reads its `sort:` terms; by
+  name without). "All places" in the results' head
   (`places=all`) shows every place, the empty ones too; the old Places page
   (`/places`) and the dashboard's Places card open there, with
   `layout:tree` in the search. A place's menu adds a Thing inside it. A view saved
