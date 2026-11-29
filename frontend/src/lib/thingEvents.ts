@@ -172,14 +172,15 @@ function changeLine(
   from: unknown,
   to: unknown,
   shown: (raw: unknown) => string,
+  shownFrom: (raw: unknown) => string = shown,
 ): FieldLine {
   const line = { kind: 'edited' as const, field: label }
   if (blank(to)) {
-    const title = blank(from) ? `Cleared ${label}` : `Cleared ${label} (was ${shown(from)})`
+    const title = blank(from) ? `Cleared ${label}` : `Cleared ${label} (was ${shownFrom(from)})`
     return { ...line, title, meta: '' }
   }
   if (blank(from)) return { ...line, title: `Set ${label}: ${shown(to)}`, meta: '' }
-  return { ...line, title: `Changed ${label}`, meta: `${shown(from)} → ${shown(to)}` }
+  return { ...line, title: `Changed ${label}`, meta: `${shownFrom(from)} → ${shown(to)}` }
 }
 
 /** Whether a history entry is a field edit, which History groups by save. */
@@ -231,12 +232,23 @@ export function fieldEditLines(
   const payload = event.payload as Record<string, unknown>
   if (event.event_type === 'fields_changed') {
     const changes =
-      (payload.changes as { field: string; type?: string; from: unknown; to: unknown }[]) ?? []
+      (payload.changes as {
+        field: string
+        type?: string
+        from_type?: string
+        from: unknown
+        to: unknown
+      }[]) ?? []
     // A date as the account writes dates, a yes/no as Yes or No (an entry
-    // from before the type was written down reads as it was stored).
+    // from before the type was written down reads as it was stored); the old
+    // value of a field whose type changed, as its old type.
     return changes.map((change) =>
-      changeLine(change.field, change.from, change.to, (raw) =>
-        fieldValueText(change.type ?? 'text', String(raw)),
+      changeLine(
+        change.field,
+        change.from,
+        change.to,
+        (raw) => fieldValueText(change.type ?? 'text', String(raw)),
+        (raw) => fieldValueText(change.from_type ?? change.type ?? 'text', String(raw)),
       ),
     )
   }
@@ -268,6 +280,8 @@ const FILLED_BECAUSE: Record<string, string> = {
   builtin_added: 'defaults of the block',
   default: 'the field’s default',
   copied: 'copied from another field',
+  type_changed: 'the field’s type changed',
+  option_renamed: 'an option was renamed',
 }
 
 /** Field edits as one row: the field's own line when it is one, else how many and which. */

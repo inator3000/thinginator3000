@@ -19,7 +19,7 @@ import {
   fieldErrors,
   valueText,
 } from '../../src/lib/classes'
-import { fieldEditLines } from '../../src/lib/thingEvents'
+import { describeEvent, fieldEditLines } from '../../src/lib/thingEvents'
 import { suggestions } from '../../src/lib/thingQuery'
 import { type BlockField, refusedField } from '../../src/lib/thingFormBlocks'
 import { cellText, classFieldColumns, sortLine } from '../../src/lib/thingTable'
@@ -336,6 +336,28 @@ describe('the values as pages, tables, cards and History show them', () => {
       payload: { changes: [{ field: 'Sealed', type: 'boolean', from: 'false', to: 'true' }] },
     })
     expect(lines?.[0]).toMatchObject({ title: 'Changed Sealed', meta: 'No → Yes' })
+  })
+
+  it('History says why a class save changed a value: its type, or an option renamed', () => {
+    const retyped = describeEvent({
+      event_type: 'fields_changed',
+      payload: {
+        reason: 'type_changed',
+        changes: [{ field: 'Sealed', from_type: 'boolean', type: 'text', from: 'true', to: 'Yes' }],
+      },
+    })
+    expect(retyped).toMatchObject({
+      title: 'Changed Sealed',
+      meta: 'Yes → Yes · the field’s type changed',
+    })
+    const renamed = describeEvent({
+      event_type: 'fields_changed',
+      payload: {
+        reason: 'option_renamed',
+        changes: [{ field: 'Mount', type: 'choice', from: 'EF', to: 'Canon EF' }],
+      },
+    })
+    expect(renamed).toMatchObject({ meta: 'EF → Canon EF · an option was renamed' })
   })
 })
 
