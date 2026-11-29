@@ -27,7 +27,7 @@ from inator_backend_kit.notifications import (
     NotificationPreferenceMixin,
     NotificationSettingsMixin,
 )
-from inator_backend_kit.oidc import UUIDv7OidcIdentityMixin
+from inator_backend_kit.oidc import OidcIdentityPictureMixin, UUIDv7OidcIdentityMixin
 from inator_backend_kit.preferences import UUIDv7UserPreferencesMixin
 from inator_backend_kit.push import UUIDv7PushSubscriptionMixin
 from inator_backend_kit.workspace_avatars import WorkspaceAvatarMixin
@@ -185,9 +185,11 @@ class InviteCode(UUIDv7InviteCodeMixin, InviteCodeHintMixin, Base):
     __tablename__ = "invite_codes"
 
 
-class OidcIdentity(UUIDv7OidcIdentityMixin, Base):
+class OidcIdentity(UUIDv7OidcIdentityMixin, OidcIdentityPictureMixin, Base):
     # Which single sign-on account signs which user in, by (issuer, subject)
     # only; `email` is shown in Settings → Account and never looked up.
+    # `picture_url`/`picture_sha256`: the provider's picture that became the
+    # account's avatar (backend-kit 2.23); an uploaded avatar is never replaced.
     __tablename__ = "oidc_identities"
 
 

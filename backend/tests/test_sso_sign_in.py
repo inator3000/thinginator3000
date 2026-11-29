@@ -1,15 +1,23 @@
 """Single sign-on on Thinginator: the kit tests the protocol and the lockout
 guard; these hold Thinginator's wiring to it (off without the environment,
-its identity table, the personal workspace an account made by sign-on gets).
+its identity table, the personal workspace an account made by sign-on gets,
+the provider's picture as the account's avatar).
 
 The provider is the kit's FakeOidcProvider (a local JWKS, no network).
 """
 
 from __future__ import annotations
 
+import ipaddress
+import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 from uuid import uuid4
 
 import pytest
+from inator_backend_kit.outbound_targets import OutboundTargetPolicy
+from PIL import Image
 from httpx import ASGITransport, AsyncClient
 from inator_backend_kit.oidc import ProviderSettings
 from inator_backend_kit.oidc.provider import OidcProviderClient
@@ -127,3 +135,63 @@ async def test_an_account_made_by_sign_on_gets_its_personal_workspace(
             .all()
         )
         assert len(personal) == 1
+
+
+@pytest.fixture
+def picture_url() -> Iterator[str]:
+    """A provider's picture (a blue PNG) on a local server."""
+
+    out = BytesIO()
+    Image.new("RGB", (120, 80), (30, 30, 220)).save(out, "PNG")
+    body = out.getvalue()
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args: object) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}/me.png"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+async def test_the_provider_picture_becomes_the_avatar_of_an_account_made_by_sign_on(
+    api_database, configured, picture_url, monkeypatch
+) -> None:
+    idp = configured
+    # The local server is plain http on loopback, which production refuses.
+    monkeypatch.setattr(main.sso, "picture_allow_http", True)
+    monkeypatch.setattr(
+        main.sso,
+        "picture_policy",
+        OutboundTargetPolicy(allowed_networks=(ipaddress.ip_network("127.0.0.1/32"),)),
+    )
+    idp.id_token_claims["picture"] = picture_url
+    async with browser("admin") as http:
+        await _admin(api_database, http)
+    async with browser("pictured") as http:
+        started = await http.get("/api/auth/oidc/sso/start")
+        done = await http.get(
+            idp.authorize(started.headers["location"], subject="asuka", preferred_username="asuka")
+        )
+        assert done.status_code == 303
+        refreshed = await http.post("/api/auth/refresh")
+        headers = {"Authorization": f"Bearer {refreshed.json()['access_token']}"}
+        me = (await http.get("/api/auth/me", headers=headers)).json()
+        assert me["avatar"] is not None
+        served = await http.get(me["avatar"], headers=headers)
+        assert served.status_code == 200
+        image = Image.open(BytesIO(served.content)).convert("RGB")
+        red, green, blue = image.getpixel((image.width // 2, image.height // 2))
+        assert blue > 150 and red < 100 and green < 100
