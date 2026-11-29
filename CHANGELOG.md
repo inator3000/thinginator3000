@@ -310,19 +310,21 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   row ("Office › Rack", "Show each level" in its menu unfolds it), and what is
   inside each opened a level at a time. With no search or filter a node
   opened shows all it holds at once; under one, a place on the way shows its
-  matches and how many more it holds. "Open all" opens every level down to
-  the last part (what each level holds loading together, a request per
-  hundred), "Close all" closes every level; the tree first shows with every
-  level open, and the browser keeps the last of the two for next time. A
-  sort keeps what is open, and what a Thing holds comes in the order the
-  search sorts by (`q` on `GET /things/children` reads its `sort:` terms; by
-  name without). "Places only" in the results' head (`places=all`) shows the
-  places and nothing else: every place, the empty ones too, as nested as they
-  are, each with how many Things it holds (its own page lists them); a search
-  narrows them to the places it finds, with the places they are in, as
-  `is:place` would, though neither the box nor the filters say it. Off, the
-  tree shows the matches in their places. The old Places page (`/places`)
-  and the dashboard's Places card open Places only, with `layout:tree` in the
+  matches and how many more it holds. Every search (none typed too) first
+  shows every level open: the way to the matches, the matches and what is
+  inside them, what each level holds loading together, a request per
+  hundred. "Close all" closes every level, "Open all" opens them again, down
+  to the last part; neither is remembered, and a new search is all open
+  again. A sort and a page more keep what is open, the nodes opened or
+  closed by hand too, and what a Thing holds comes in the order the search
+  sorts by (`q` on `GET /things/children` reads its `sort:` terms; by name
+  without). A search for `is:place` (over the default search's `-is:place`
+  too) draws the places alone: every place the search finds, the empty ones
+  too, as nested as they are, each with how many Things it holds (its own
+  page lists them), and the count says places; `-is:place`, or an
+  `is:place` under OR or in a group, is a search like any other. The old
+  Places page (`/places`), the dashboard's Places card and an older link
+  with `places=all` open it, `is:place layout:tree` in the
   search. A place's menu adds a Thing inside it. A view saved
   as rows opens as the tree; a list's own page and its public link keep rows.
   "N inside" counts what the Thing's Inside lists, gone Things left out.
@@ -1036,7 +1038,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   other icon-only actions stay unframed (UI kit 2.17.0).
 - **Triggers in a heading or a bar have no frame.** The saved-search
   switcher over the Things list ("Custom search ▾", All things, a list's
-  name), the tree view's Places only and Open all beside it, and the
+  name), the tree view's Open all beside it, and the
   selection bar's "Select all 312" read as part of their line again: no frame or fill at rest, a fill under the pointer and while the
   menu is open. Actions in a row or a card keep the quiet frame (UI kit
   2.24.0).
