@@ -45,7 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application import errors
 from app.application.classes import follow, state
 from app.application.settings.commands import default_currency
-from app.application.things import bulk_search, presenters, tree
+from app.application.things import auto_names, bulk_search, presenters, tree
 from app.application.things.builtin import BLOCK_BY_FLAG, BLOCKS, PURCHASE
 from app.application.things.field_values import parse_number
 from app.application.things.tags import tag_ids_for
@@ -634,6 +634,10 @@ class _Prepared:
     refollowed: list[tuple[UUID, UUID]]
     events: list[dict]
     kept: list[dict]
+    # The Things it names by hand, and the others it changes (their auto
+    # names follow their values).
+    named: list[UUID]
+    changed: list[UUID]
 
 
 def _prepare(plans: list[_Plan], workspace: OperationContext) -> _Prepared:
@@ -692,6 +696,8 @@ def _prepare(plans: list[_Plan], workspace: OperationContext) -> _Prepared:
             for kind, payload, save_id in _entries(plan)
         ],
         kept=[_kept(plan) for plan in plans],
+        named=[plan.id for plan in plans if "name" in plan.columns],
+        changed=[plan.id for plan in plans if "name" not in plan.columns],
     )
 
 
@@ -751,6 +757,19 @@ async def _apply(db: AsyncSession, workspace: OperationContext, prepared: _Prepa
             insert(ThingEvent.__table__),
             [{**row, "created_at": now} for row in prepared.events],
         )
+    for start in range(0, len(prepared.named), 1000):
+        await db.execute(
+            update(Thing)
+            .where(
+                Thing.workspace_id == workspace_id,
+                Thing.id.in_(prepared.named[start : start + 1000]),
+            )
+            .values(name_is_auto=False, name_stale=False, updated_at=Thing.updated_at)
+            .execution_options(synchronize_session=False)
+        )
+    # A few renamed at once, the rest in the background.
+    await auto_names.refresh(db, workspace_id, prepared.changed[: auto_names.BATCH])
+    await auto_names.mark_stale(db, workspace_id, prepared.changed[auto_names.BATCH :])
 
 
 async def _delete_pairs(

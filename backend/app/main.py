@@ -26,6 +26,7 @@ from app import config
 from app.application.accounts.rules import account_row
 from app.application.imports import runner as import_runner
 from app.application.maintenance import digest as maintenance_digest
+from app.application.things import auto_names
 from app.infrastructure import notifications
 from app.infrastructure.file_store import get_file_store
 from app.infrastructure.import_archives import get_import_archives
@@ -74,6 +75,19 @@ async def import_worker() -> None:
             await asyncio.sleep(IMPORT_POLL_SECONDS)
 
 
+# Seconds between two looks for Things a class change may have renamed.
+AUTO_NAMES_POLL_SECONDS = 2.0
+
+
+async def auto_names_worker() -> None:
+    """Rename the auto-named Things a class change marked, a batch at a time."""
+
+    while True:
+        handled = await auto_names.refresh_stale(get_session())
+        if handled < auto_names.BATCH:
+            await asyncio.sleep(AUTO_NAMES_POLL_SECONDS)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # Compose mounts the directory; a local run gets it created. A failure
@@ -84,7 +98,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         pass
     wired = notifications.installation()
     # The kit's notification-delivery (every 10 s) and notification-prune (daily).
-    jobs = {"imports": import_worker, **wired.periodic_jobs()}
+    jobs = {"imports": import_worker, "auto-names": auto_names_worker, **wired.periodic_jobs()}
 
     async def store_notices() -> None:
         await maintenance_digest.run_digest(get_session(), wired.notifier)

@@ -288,6 +288,7 @@ def _classes_out(classes: list[ThingClass], ids: _ClassIds) -> list[dict]:
                 "id": ids.classes[row.id],
                 "name": row.name,
                 "description": row.description,
+                "name_template": row.name_template,
                 "fields": [_field_out(item, ids) for item in row.fields],
             }
         )
@@ -462,6 +463,8 @@ class _Writer:
                     # A slot of the parent's class: only with the parent in the export.
                     "slot": self.ids.fields.get(thing.slot_field_id) if parent else None,
                     "name": thing.name,
+                    # Named by its class's template: an import names it so too.
+                    "name_is_auto": True if thing.name_is_auto else None,
                     "notes": thing.notes,
                     "status": thing.status,
                     "quantity": thing.quantity,

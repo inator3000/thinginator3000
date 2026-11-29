@@ -184,7 +184,8 @@ async def _duplicate(
             workspace_id=workspace_id,
             parent_id=source.parent_id,
             asset_id=await asset_ids.next_free(db, workspace_id),
-            name=copy_name(source.name),
+            # Named by its template, the copy is too: the same name until its values differ.
+            name=source.name if source.name_is_auto else copy_name(source.name),
             **copied_columns(source),
         )
         db.add(copy)

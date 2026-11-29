@@ -37,7 +37,7 @@ from sqlalchemy.orm import selectinload
 from app.application import builtin_fields, errors
 from app.application.classes import commands, follow, queries, state
 from app.application.thing_query.sections import reserved_section
-from app.application.things import builtin, tree
+from app.application.things import auto_names, builtin, tree
 from app.contracts.class_files import (
     CLASS_FILE_MAX_CLASSES,
     BuiltinFieldChoice,
@@ -188,6 +188,7 @@ async def export_classes(
             key=ref_key(cls.name),
             name=cls.name,
             description=cls.description,
+            name_template=cls.name_template,
             fields=[field_out(item) for item in cls.fields],
         )
         for cls in classes
@@ -554,7 +555,10 @@ async def import_classes(
             if how in ("create", ClassConflict.KEEP_BOTH.value):
                 name = plan.keep_both_names.get(source.key, source.name)
                 cls = ThingClass(
-                    workspace_id=workspace_id, name=name, description=source.description
+                    workspace_id=workspace_id,
+                    name=name,
+                    description=source.description,
+                    name_template=source.name_template,
                 )
                 new.append(cls)
             else:
@@ -588,7 +592,9 @@ async def import_classes(
             if target.how == ClassConflict.REPLACE.value:
                 target.cls.name = target.source.name
                 target.cls.description = target.source.description
+                target.cls.name_template = target.source.name_template
                 target.cls.updated_at = utc_now()
+                await auto_names.mark_class_stale(db, workspace_id, [target.cls.id])
                 await commands.replace_fields(db, workspace_id, target.cls, specs)
             else:
                 items = []

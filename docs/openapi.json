@@ -3085,6 +3085,19 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "name_template": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Template"
           }
         },
         "required": [
@@ -3121,6 +3134,17 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "name_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Template"
           }
         },
         "required": [
@@ -3771,6 +3795,19 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "name_template": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Template"
           }
         },
         "required": [
@@ -3831,6 +3868,24 @@
             "title": "Name",
             "type": "string"
           },
+          "name_template": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Template"
+          },
+          "name_template_unknown": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Name Template Unknown",
+            "type": "array"
+          },
           "things_count": {
             "title": "Things Count",
             "type": "integer"
@@ -3845,6 +3900,8 @@
           "id",
           "name",
           "description",
+          "name_template",
+          "name_template_unknown",
           "fields",
           "things_count",
           "created_at",
@@ -3922,6 +3979,19 @@
             "minLength": 1,
             "title": "Name",
             "type": "string"
+          },
+          "name_template": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name Template"
           },
           "updated_at": {
             "format": "date-time",
@@ -11494,10 +11564,17 @@
             "title": "Model"
           },
           "name": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
           },
           "notes": {
             "anyOf": [
@@ -11631,9 +11708,6 @@
             "title": "Warranty Until"
           }
         },
-        "required": [
-          "name"
-        ],
         "title": "ThingIn",
         "type": "object"
       },
@@ -11766,6 +11840,10 @@
             "title": "Name",
             "type": "string"
           },
+          "name_is_auto": {
+            "title": "Name Is Auto",
+            "type": "boolean"
+          },
           "parent_id": {
             "anyOf": [
               {
@@ -11867,6 +11945,7 @@
           "id",
           "parent_id",
           "name",
+          "name_is_auto",
           "asset_id",
           "asset_label",
           "is_place",
@@ -12134,6 +12213,10 @@
             "title": "Name",
             "type": "string"
           },
+          "name_is_auto": {
+            "title": "Name Is Auto",
+            "type": "boolean"
+          },
           "notes": {
             "anyOf": [
               {
@@ -12275,6 +12358,7 @@
           "id",
           "parent_id",
           "name",
+          "name_is_auto",
           "asset_id",
           "asset_label",
           "is_place",
@@ -13183,6 +13267,10 @@
             "title": "Name",
             "type": "string"
           },
+          "name_is_auto": {
+            "title": "Name Is Auto",
+            "type": "boolean"
+          },
           "parent_id": {
             "anyOf": [
               {
@@ -13284,6 +13372,7 @@
           "id",
           "parent_id",
           "name",
+          "name_is_auto",
           "asset_id",
           "asset_label",
           "is_place",

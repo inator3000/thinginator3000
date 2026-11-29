@@ -64,6 +64,7 @@ from app.application.imports.reading import whole_quantity as _quantity
 from app.application.things.tags import TagSpec, with_ancestors
 from app.contracts.asset_ids import MAX_ASSET_ID
 from app.contracts.maintenance import MAINTENANCE_MAX
+from app.contracts.name_templates import UNTITLED
 from app.contracts.things import (
     NAME_MAX_LENGTH,
     NOTES_MAX_LENGTH,
@@ -500,11 +501,14 @@ def _map_entity(
         counts.missing_asset_ids += 1
     cut, joined = fitted.cut, fitted.joined
     attachments = details.attachments
+    name = _short(raw.get("name"), NAME_MAX_LENGTH, cut, joined)
     entity = Entity(
         ref=ref,
         parent_ref=_id(raw.get("entity_children")),
         is_place=bool(entity_type and _flag(entity_type.get("is_location"))),
-        name=_short(raw.get("name"), NAME_MAX_LENGTH, cut, joined) or "Unnamed",
+        name=name or UNTITLED,
+        # With no name: named by its class's template (Homebox's have none: by its maker and model).
+        name_is_auto=not name,
         notes=_short(_notes(raw, details.fields_of.get(ref, []), currency), NOTES_MAX_LENGTH, cut),
         status="gone" if _flag(raw.get("archived")) or _sale(raw, None) else "owned",
         quantity=_quantity(raw.get("quantity", 1), fitted.odd_quantities),

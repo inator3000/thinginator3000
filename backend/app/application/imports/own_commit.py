@@ -60,6 +60,7 @@ from app.application.imports.preview import imported_refs
 from app.application.imports.run_state import ImportJob, RunProgress
 from app.application.thing_query.catalog import ref_key
 from app.application.thing_query.sections import reserved_section
+from app.application.things import auto_names
 from app.application.things.builtin import BLOCKS, PURCHASE
 from app.application.things.history import event
 from db.models import (
@@ -632,7 +633,10 @@ async def _resolve_custom(
                 making.extras.extend((name, spec, None, cls.ref) for spec in cls.fields)
                 continue
             row = ThingClass(
-                workspace_id=making.workspace_id, name=name, description=cls.description
+                workspace_id=making.workspace_id,
+                name=name,
+                description=cls.description,
+                name_template=cls.name_template,
             )
             db.add(row)
             await db.flush()
@@ -969,6 +973,7 @@ async def add_thing(
         asset_id=asset_id,
         import_ref=entity.import_ref,
         name=entity.name,
+        name_is_auto=entity.name_is_auto,
         notes=entity.notes,
         is_place=entity.is_place,
         status=entity.status,
@@ -1003,6 +1008,7 @@ async def add_thing(
     dropped = _add_values(db, workspace_id, entity, thing, plan, applied)
     if dropped:
         progress.warn("value_left_out", f"{entity.name}: {dropped} of its values left out")
+    await auto_names.refresh(db, workspace_id, [thing.id])
     series = {}
     for row in entity.maintenance_series:
         added = MaintenanceSeries(

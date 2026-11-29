@@ -4577,6 +4577,8 @@ export interface components {
             key?: string | null;
             /** Name */
             name: string;
+            /** Name Template */
+            name_template?: string | null;
         };
         /** ClassFileClassOut */
         ClassFileClassOut: {
@@ -4588,6 +4590,8 @@ export interface components {
             key: string;
             /** Name */
             name: string;
+            /** Name Template */
+            name_template?: string | null;
         };
         /**
          * ClassFileFieldIn
@@ -4807,6 +4811,8 @@ export interface components {
             fields?: components["schemas"]["ClassFieldIn"][];
             /** Name */
             name: string;
+            /** Name Template */
+            name_template?: string | null;
         };
         /** ClassListOut */
         ClassListOut: {
@@ -4831,6 +4837,10 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+            /** Name Template */
+            name_template: string | null;
+            /** Name Template Unknown */
+            name_template_unknown: string[];
             /** Things Count */
             things_count: number;
             /**
@@ -4878,6 +4888,8 @@ export interface components {
             fields?: components["schemas"]["ClassFieldIn"][];
             /** Name */
             name: string;
+            /** Name Template */
+            name_template?: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -7479,7 +7491,7 @@ export interface components {
             /** Model */
             model?: string | null;
             /** Name */
-            name: string;
+            name?: string | null;
             /** Notes */
             notes?: string | null;
             /** Parent Id */
@@ -7549,6 +7561,8 @@ export interface components {
             model: string | null;
             /** Name */
             name: string;
+            /** Name Is Auto */
+            name_is_auto: boolean;
             /** Parent Id */
             parent_id: string | null;
             /** Path */
@@ -7660,6 +7674,8 @@ export interface components {
             model: string | null;
             /** Name */
             name: string;
+            /** Name Is Auto */
+            name_is_auto: boolean;
             /** Notes */
             notes: string | null;
             /** Parent Id */
@@ -7974,6 +7990,8 @@ export interface components {
             model: string | null;
             /** Name */
             name: string;
+            /** Name Is Auto */
+            name_is_auto: boolean;
             /** Parent Id */
             parent_id: string | null;
             /** Path */

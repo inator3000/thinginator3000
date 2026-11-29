@@ -675,7 +675,9 @@ async def test_a_hostile_export_is_made_to_fit_and_stays_editable(api_database, 
     names = {item["name"] for item in after["items"]}
     assert "list id" not in names and "path id" not in names and "duplicate id" not in names
     assert {"loop one", "loop two", "orphan", "in slot", "over the slot's max"} <= names
-    assert "Unnamed" in names
+    # One with no name is named as a Thing nobody named: by its class's template.
+    assert "Untitled thing" in names
+    assert next(i for i in after["items"] if i["name"] == "Untitled thing")["name_is_auto"]
     # Every Thing it made can be saved back exactly as the form would send it.
     for item in after["items"]:
         thing = await bob.ok("GET", f"/api/things/{item['id']}")

@@ -23,8 +23,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm.attributes import flag_modified
 
 from app.application.classes import state
-from app.application.things import name_templates, tree
-from app.application.things.name_templates import FieldSpec, token_key
+from app.application.things import tree
+from app.contracts import name_templates
+from app.contracts.name_templates import FieldSpec, token_key
 from db.models import Thing, ThingClass, ThingClassLink
 
 BATCH = 200
@@ -71,11 +72,14 @@ async def refresh(
     things = list(
         (
             await db.execute(
-                select(Thing).where(
+                select(Thing)
+                .where(
                     Thing.workspace_id == workspace_id,
                     Thing.id.in_(ids),
                     Thing.name_is_auto.is_(True),
                 )
+                # Read as written: a set-based write (a bulk edit) bypasses the session.
+                .execution_options(populate_existing=True)
             )
         ).scalars()
     )

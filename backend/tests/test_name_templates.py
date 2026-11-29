@@ -11,13 +11,14 @@ import pytest
 from sqlalchemy import select
 
 from app.application.things import auto_names
-from app.application.things.name_templates import (
+from app.contracts.name_templates import (
     FieldSpec,
-    render,
     rename_tokens,
+    render,
     unknown_tokens,
 )
 from db.models import Thing
+from tests.export_support import fetch_export, import_own
 from tests.things_support import member
 
 COLUMNS = {"manufacturer": "WD", "model": "Red", "serial_number": None}
@@ -277,3 +278,34 @@ async def test_stored_auto_names_are_plain_names(api_database) -> None:
         row = (await db.execute(select(Thing).where(Thing.name == "Bosch"))).scalar_one()
         assert (row.name_is_auto, row.name_stale, str(row.id)) == (True, False, thing["id"])
         assert row.name_key == "bosch"
+
+
+@pytest.mark.asyncio
+async def test_an_export_keeps_templates_and_auto_names_through_an_import(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    hdd = await _hdd(alice)
+    capacity = _field_id(hdd, "Capacity")
+    await alice.ok(
+        "POST",
+        "/api/things",
+        {
+            "manufacturer": "WD",
+            "class_ids": [hdd["id"]],
+            "field_values": [{"field_id": capacity, "value": "4"}],
+        },
+    )
+    await alice.ok("POST", "/api/things", {"name": "Spare disk", "class_ids": [hdd["id"]]})
+    await import_own(api_database, bob, (await fetch_export(alice)).raw)
+
+    (imported,) = [c for c in (await bob.ok("GET", "/api/classes"))["items"] if c["name"] == "HDD"]
+    assert imported["name_template"] == "{class} {maker} {model} {capacity}"
+    things = {i["name"]: i for i in (await bob.ok("GET", "/api/things", limit=50))["items"]}
+    assert things["HDD WD 4 TB"]["name_is_auto"] is True
+    assert things["Spare disk"]["name_is_auto"] is False
+    # Still named by the template there: a change of its values renames it.
+    thing = things["HDD WD 4 TB"]
+    renamed = await bob.ok("PATCH", f"/api/things/{thing['id']}", {"model": "Red"})
+    assert renamed["name"] == "HDD WD Red 4 TB"

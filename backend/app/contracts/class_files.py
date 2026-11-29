@@ -36,12 +36,14 @@ from app.contracts.classes import (
     ClassName,
     FieldName,
     FieldType,
+    NameTemplate,
     OptionalDescription,
     OptionalUnit,
     SlotMax,
     SlotMin,
     ref_key,
 )
+from app.contracts.name_templates import field_names, unknown_tokens
 from app.contracts.things import BuiltinBlock
 
 CLASS_FILE_KIND = "classes"
@@ -130,6 +132,9 @@ class ClassFileClassIn(StrictRequestModel):
     key: Key | None = None
     name: ClassName
     description: OptionalDescription = None
+    # As ``ClassIn.name_template``: a token naming none of the file's fields
+    # (nor ``{class}``, ``{maker}``, ``{model}``, ``{serial}``) answers 422.
+    name_template: NameTemplate = None
     fields: Annotated[list[ClassFileFieldIn], bounded_collection(max_length=CLASS_FIELDS_MAX)] = (
         Field(default_factory=list)
     )
@@ -137,6 +142,11 @@ class ClassFileClassIn(StrictRequestModel):
     @model_validator(mode="after")
     def _fit(self) -> ClassFileClassIn:
         self.key = _key_of(self.name, self.key, "class")
+        if self.name_template is not None:
+            unknown = unknown_tokens(self.name_template, field_names(self.fields))
+            if unknown:
+                named = ", ".join("{" + token + "}" for token in unknown)
+                raise ValueError(f"{self.key}: the name template names no field {named}")
         keys = [item.key for item in self.fields]
         twice = sorted({key for key in keys if keys.count(key) > 1})
         if twice:
@@ -255,6 +265,7 @@ class ClassFileClassOut(StrictResponseModel):
     key: str
     name: str
     description: str | None = None
+    name_template: str | None = None
     fields: list[ClassFileFieldOut]
 
 

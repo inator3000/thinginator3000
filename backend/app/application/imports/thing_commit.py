@@ -21,7 +21,7 @@ from app.application.files.presenters import PHOTO
 from app.application.imports import homebox
 from app.application.imports.file_staging import StagedFile
 from app.application.imports.run_state import ImportJob, RunProgress
-from app.application.things import builtin, presenters
+from app.application.things import auto_names, builtin, presenters
 from app.application.things.history import event
 from app.application.things.tags import tag_ids_for
 from app.contracts.asset_ids import MAX_ASSET_ID
@@ -116,6 +116,7 @@ async def add_thing(
         asset_id=asset_id,
         import_ref=entity.import_ref,
         name=entity.name,
+        name_is_auto=entity.name_is_auto,
         notes=entity.notes,
         is_place=entity.is_place,
         status=entity.status,
@@ -138,6 +139,7 @@ async def add_thing(
         setattr(thing, flag, shown)
     db.add(thing)
     await db.flush()
+    await auto_names.refresh(db, workspace_id, [thing.id])
 
     tags = await add_tags(db, job, entity, thing, progress)
     photos, documents = add_files(db, workspace_id, thing, stored)

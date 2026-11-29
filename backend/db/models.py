@@ -546,7 +546,7 @@ class ThingClass(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMix
     name: Mapped[str] = mapped_column(String(120))
     name_key: Mapped[str] = mapped_column(String(360))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # How its Things nobody named are named (``application.things.name_templates``);
+    # How its Things nobody named are named (``app.contracts.name_templates``);
     # ``NULL``: the default, ``{class} {maker} {model}``.
     name_template: Mapped[str | None] = mapped_column(String(300), nullable=True)
     # Set on a workspace's row of a built-in class (``app.application.things.builtin``):

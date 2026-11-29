@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.classes import follow, state
-from app.application.things import presenters, tree
+from app.application.things import auto_names, presenters, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing, reloaded_thing
 from app.contracts.links import web_link
@@ -122,6 +122,7 @@ async def set_values(
             db.add(event(workspace_id, thing.id, "fields_changed", {"changes": changes}))
             thing.updated_at = utc_now()
             await db.flush()
+            await auto_names.refresh(db, workspace_id, [thing.id])
         result = await reloaded_thing(db, workspace_id, thing.id)
         await uow.commit()
         return result

@@ -25,13 +25,13 @@ from app.application.thing_query.sections import reserved_section
 from app.application.things import (
     auto_names,
     class_links,
-    name_templates,
     presenters,
     slot_queries,
     slots,
     tree,
 )
 from app.application.things.history import event
+from app.contracts import name_templates
 from app.contracts.classes import (
     ClassDeletedOut,
     ClassFieldIn,

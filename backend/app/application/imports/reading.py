@@ -336,6 +336,8 @@ class Entity:
     # Without an asset id: gets the next free one. A source whose Things may
     # have none says which of them lost theirs.
     wants_number: bool = True
+    # It came without a name: its class's name template names it.
+    name_is_auto: bool = False
 
     @property
     def import_ref(self) -> str:

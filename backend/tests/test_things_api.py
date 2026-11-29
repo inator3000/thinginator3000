@@ -69,7 +69,6 @@ async def test_create_validates_and_normalises_its_fields(api_database) -> None:
     alice = await member(api_database, "alice")
 
     for bad in (
-        {"name": "   "},
         {"name": "x", "quantity": 0},
         {"name": "x", "status": "lost"},
         {"name": "x", "currency": "euro"},
@@ -96,7 +95,8 @@ async def test_create_validates_and_normalises_its_fields(api_database) -> None:
     hryvnia = await alice.thing("Pixel 8", price="14999", currency="uah")
     assert hryvnia["currency"] == "UAH"
 
-    status, body, _ = await alice.call("PATCH", f"/api/things/{priced['id']}", {"name": None})
+    # A field a Thing always has cannot be cleared (a name can: the template names it then).
+    status, body, _ = await alice.call("PATCH", f"/api/things/{priced['id']}", {"status": None})
     assert status == 422, body
 
 

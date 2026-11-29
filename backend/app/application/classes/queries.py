@@ -8,7 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application.classes import follow, state
-from app.application.things import class_links, name_templates, slot_queries
+from app.application.things import class_links, slot_queries
+from app.contracts import name_templates
 from db.models import ThingClass, ThingClassLink
 
 

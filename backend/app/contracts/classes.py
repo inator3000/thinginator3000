@@ -17,6 +17,8 @@ from inator_backend_kit import (
 )
 from pydantic import BeforeValidator, Field, field_validator, model_validator
 
+from app.contracts.name_templates import TEMPLATE_MAX_LENGTH
+
 
 class FieldType(StrEnum):
     TEXT = "text"
@@ -164,8 +166,7 @@ def _distinct_fields(fields: list[ClassFieldIn]) -> list[ClassFieldIn]:
     return fields
 
 
-# A class's name template, one line (``app.application.things.name_templates``).
-TEMPLATE_MAX_LENGTH = 300
+# A class's name template, one line (``app.contracts.name_templates``).
 NameTemplate = Annotated[
     Annotated[
         str,

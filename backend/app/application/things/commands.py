@@ -33,10 +33,10 @@ from app.application.things import (
     tree,
 )
 from app.application.things.field_values import write_values
-from app.application.things.name_templates import UNTITLED
 from app.application.things.history import carry_quantity, event
 from app.application.things.queries import get_owned_thing, reloaded_thing
 from app.application.things.tags import tag_ids_for
+from app.contracts.name_templates import UNTITLED
 from app.contracts.things import (
     ChildrenPolicy,
     ThingDeletedOut,

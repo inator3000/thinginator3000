@@ -543,6 +543,20 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   it); the editor says the changes were not saved and shows the class as it
   is now. A built-in class's page works the same way, and an import that
   adds fields to a built-in class counts as such a change.
+- **Names from the class.** A Thing's name may be left empty: its class's
+  name template names it (`{class} {maker} {model} {Capacity}`, any class
+  field by its name; a number with its unit, `HDD WD Red 4 TB`) and keeps
+  the name up to date as its values, the class's name or the template
+  change. A typed name stays as typed; clearing it names the Thing from the
+  template again. A class with no template uses `{class} {maker} {model}`;
+  with nothing filled in, the Thing is `Untitled HDD`
+  ([`docs/name-templates.md`](docs/name-templates.md)). The API: `name` is
+  optional on `POST /things` and `PATCH /things/{id}` (`null` or blank: named
+  by the template), every Thing has `name_is_auto`, and a class has
+  `name_template` and `name_template_unknown` (422
+  `class.name_template_unknown` for a token naming nothing the class has).
+  Exports and class files carry the templates; an imported Thing without a
+  name is named by its template.
 - **Built-in classes.** Details (quantity, manufacturer, model, serial
   number) and Purchase & warranty (bought on, warranty until, shop, link,
   price) work like classes (the link, `link` on a Thing, is where it was bought

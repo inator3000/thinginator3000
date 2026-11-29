@@ -62,6 +62,7 @@ from app.contracts.lists import (
     ListIn,
 )
 from app.contracts.maintenance import MAINTENANCE_MAX, MAINTENANCE_SERIES_MAX
+from app.contracts.name_templates import TEMPLATE_MAX_LENGTH, UNTITLED
 from app.contracts.things import (
     NAME_MAX_LENGTH,
     NOTES_MAX_LENGTH,
@@ -138,6 +139,7 @@ class OwnClass:
     name: str
     description: str | None
     fields: list[OwnField]
+    name_template: str | None = None
 
 
 @dataclass
@@ -412,6 +414,9 @@ def _read_classes(rows: Any, seen: set[str], left: _Left) -> list[OwnClass]:
                 name=name,
                 description=short_text(raw.get("description"), DESCRIPTION_MAX, left.cut),
                 fields=_read_fields(raw.get("fields"), seen, left, FIELD_TYPES),
+                name_template=short_text(
+                    raw.get("name_template"), TEMPLATE_MAX_LENGTH, left.cut, left.joined
+                ),
             )
         )
     return classes
@@ -827,11 +832,14 @@ def _read_thing(
     # A series lives in its entries: one no imported entry names is left out.
     used = {entry.series for entry in maintenance if entry.series is not None}
     left.details += sum(row.ref not in used for row in series)
+    name = short_text(raw.get("name"), NAME_MAX_LENGTH, cut, joined)
     entity = OwnEntity(
         ref=ref,
         parent_ref=str_id(raw.get("parent")),
         is_place=raw.get("is_place") is True,
-        name=short_text(raw.get("name"), NAME_MAX_LENGTH, cut, joined) or "Unnamed",
+        name=name or UNTITLED,
+        # Named by its class's template there, or with no name: named so here.
+        name_is_auto=raw.get("name_is_auto") is True or not name,
         notes=short_text(raw.get("notes"), NOTES_MAX_LENGTH, cut),
         status=status if status in THING_STATUSES else "owned",
         quantity=whole_quantity(raw.get("quantity", 1), left.quantities),
