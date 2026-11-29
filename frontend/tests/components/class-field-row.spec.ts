@@ -1,6 +1,7 @@
 // One field of a class in its editor, on the kit's v2 controls: the type
 // picker resets what the other type kept, a cleared Required count stays
-// empty in the field and saves as 0, and Accepts stores the class id.
+// empty in the field and saves as 0, Accepts stores the class id, and an
+// item slot's Required switch says what its count asks and sets it.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
@@ -76,6 +77,42 @@ describe('a class field row', () => {
     expect(field.value.min).toBeNull()
     const payload = classPayload({ name: 'Board', description: '', fields: [field.value] })
     expect(payload.fields[0]).toMatchObject({ min: 0, max: null })
+  })
+
+  // Misaka, 2026-11-29: the slot's switch stood shut beside "Required 2",
+  // "Slots are optional" under it. It is the count's now, both ways.
+  it("an item slot's Required switch is on while its count asks for any, and sets it", async () => {
+    const field = open({ type: 'item', min: 2 })
+    const toggle = () =>
+      document.body.querySelector<HTMLInputElement>('.c-field__slot [role="switch"]')!
+    const words = () => toggle().closest('.ik-toggle-field')?.textContent ?? ''
+    const count = () => control<HTMLInputElement>('Required count')
+    expect(toggle().disabled).toBe(false)
+    expect(toggle().getAttribute('aria-checked')).toBe('true')
+    expect(words()).toContain('Needs 2 or more')
+
+    // The count down to none turns it off; cleared, the same.
+    await enter(count(), '0')
+    expect(toggle().getAttribute('aria-checked')).toBe('false')
+    expect(words()).toContain('May stay empty')
+    await enter(count(), '')
+    expect(toggle().getAttribute('aria-checked')).toBe('false')
+
+    // Switched on: at least one. Off: none.
+    toggle().click()
+    await flushPromises()
+    expect(field.value.min).toBe(1)
+    expect(count().value).toBe('1')
+    expect(words()).toContain('Needs 1 or more')
+    toggle().click()
+    await flushPromises()
+    expect(field.value.min).toBe(0)
+    expect(count().value).toBe('0')
+
+    // A count typed above none turns it on again.
+    await enter(count(), '3')
+    expect(toggle().getAttribute('aria-checked')).toBe('true')
+    expect(words()).toContain('Needs 3 or more')
   })
 
   it('stores the accepted classes in the order picked, and none for any thing', async () => {

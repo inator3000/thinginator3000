@@ -62,6 +62,8 @@ const props = withDefaults(
   },
 )
 const field = defineModel<FieldDraft>('field', { required: true })
+// A slot is required while its count asks for any (a cleared count is none).
+const slotRequired = computed(() => (field.value.min ?? 0) > 0)
 const emit = defineEmits<{
   menu: [key: FieldMenuKey]
   /** A key on the handle (↑ ↓ move the field); the kit's reorder hears its press. */
@@ -225,15 +227,16 @@ function setType(type: FieldType | null) {
           "
         />
       </Field>
-      <!-- A value field's Required switch, in its place and shut: a slot is
-           required by its count, so the row keeps the height and the end it
-           had as a value field. -->
+      <!-- A value field's Required switch, in its place: a slot is required
+           by its count, and the switch is the count's, both ways. On while it
+           asks for any; switched on it asks for one, off for none. The row
+           keeps the height and the end it had as a value field. -->
       <ToggleField
-        :model-value="false"
-        disabled
+        :model-value="slotRequired"
         label="Required"
-        description="Slots are optional"
-        class="c-field__required c-field__required--off"
+        :description="slotRequired ? `Needs ${field.min} or more` : 'May stay empty'"
+        class="c-field__required"
+        @update:model-value="(on: boolean) => (field.min = on ? 1 : 0)"
       />
     </div>
     <div v-else class="c-field__value">
@@ -379,15 +382,6 @@ function setType(type: FieldType | null) {
 }
 .c-field__slot .c-field__required {
   flex: 1 1 170px;
-}
-/* The kit dims a disabled ToggleField whole, words too: here only its name
-   and the switch, and why it is shut reads as the other notes do. */
-.c-field__required--off {
-  opacity: 1;
-}
-.c-field__required--off :deep(.ik-toggle-field__label),
-.c-field__required--off :deep(.ik-toggle) {
-  opacity: 0.6;
 }
 .c-field__value {
   display: flex;

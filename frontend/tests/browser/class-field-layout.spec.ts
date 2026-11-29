@@ -1,9 +1,10 @@
 // How a class's field rows sit, in Chromium with the kit's and the app's
 // styles at a desktop's width: a field turned into an item slot keeps its
-// row's height (the Required switch stays where it was, shut, saying slots
-// are optional), the rows' ⋮ menus are frameless at rest as a row's icon
-// action is, and in a built-in class's Order card Alt+↑ / Alt+↓ move a field
-// with the focus going along. A slot's Required count shows its digits whole.
+// row's height (the Required switch stays where it was, on while the
+// Required count asks for any), the rows' ⋮ menus are frameless at rest
+// as a row's icon action is, and in a built-in class's Order card Alt+↑ /
+// Alt+↓ move a field with the focus going along. A slot's Required count
+// shows its digits whole.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -77,7 +78,7 @@ describe.each([
     words.remove()
   })
 
-  it('keeps its height as an item slot, the Required switch shut in its place', async () => {
+  it('keeps its height as an item slot, the Required switch in its place, on for its count', async () => {
     await page.viewport(1280, 900)
     fieldsCard(
       [
@@ -98,11 +99,11 @@ describe.each([
     const toggle = slot?.querySelector<HTMLElement>('[role="switch"]')
     expect(toggle).not.toBeNull()
     expect(toggle?.closest('.ik-toggle-field')?.textContent).toContain('Required')
-    expect(toggle?.closest('.ik-toggle-field')?.textContent).toContain('Slots are optional')
-    expect((toggle as HTMLButtonElement | HTMLInputElement | null)?.disabled).toBe(true)
+    expect(toggle?.closest('.ik-toggle-field')?.textContent).toContain('Needs 1 or more')
+    expect((toggle as HTMLButtonElement | HTMLInputElement | null)?.disabled).toBe(false)
     expect(
       toggle?.getAttribute('aria-checked') ?? String((toggle as HTMLInputElement).checked),
-    ).toBe('false')
+    ).toBe('true')
     // The switch stands at the row's end, as a value field's does.
     const end = (node: Element | null | undefined) => node?.getBoundingClientRect().right ?? 0
     const valueToggle = text?.querySelector('.ik-toggle-field')
