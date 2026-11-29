@@ -23,6 +23,7 @@ from app.application.settings import workspace_defaults
 from app.application.settings.commands import default_currency
 from app.application.things import (
     asset_ids,
+    auto_names,
     builtin,
     class_links,
     file_copies,
@@ -32,6 +33,7 @@ from app.application.things import (
     tree,
 )
 from app.application.things.field_values import write_values
+from app.application.things.name_templates import UNTITLED
 from app.application.things.history import carry_quantity, event
 from app.application.things.queries import get_owned_thing, reloaded_thing
 from app.application.things.tags import tag_ids_for
@@ -142,6 +144,10 @@ async def create_thing(
                 shown[flag] = getattr(payload, flag)
         if fields["price"] is not None and fields["currency"] is None:
             fields["currency"] = await default_currency(db, workspace_id)
+        # Nobody named it: named once its classes and values are in (below).
+        fields["name_is_auto"] = fields["name"] is None
+        if fields["name_is_auto"]:
+            fields["name"] = UNTITLED
         thing = Thing(
             workspace_id=workspace_id,
             parent_id=payload.parent_id,
@@ -162,9 +168,9 @@ async def create_thing(
         }
         if slot is not None:
             created["slot"] = presenters.field_ref(*slot)
-        db.add(event(workspace_id, thing.id, "created", created))
+        named = [event(workspace_id, thing.id, "created", created)]
         if slot is not None:
-            db.add(
+            named.append(
                 event(
                     workspace_id,
                     parent.id,
@@ -172,6 +178,7 @@ async def create_thing(
                     {"field": presenters.field_ref(*slot), "child": presenters.ref(thing)},
                 )
             )
+        db.add_all(named)
         # The custom fields of the blocks it shows, with their defaults and sources.
         db.add_all(await builtin.fill_shown(db, workspace_id, thing, list(builtin.BLOCKS.values())))
         for cls in classes:
@@ -185,6 +192,12 @@ async def create_thing(
             changes += await follow.propagate(db, workspace_id, thing, changed)
             if changes:
                 db.add(event(workspace_id, thing.id, "fields_changed", {"changes": changes}))
+        if thing.name_is_auto:
+            await auto_names.refresh(db, workspace_id, [thing.id])
+            # Its History says the name it was given.
+            named[0].payload = {**named[0].payload, "name": thing.name}
+            if len(named) > 1:
+                named[1].payload = {**named[1].payload, "child": presenters.ref(thing)}
         await db.flush()
         # Validated before the commit: a projection that fails rolls the change back.
         result = await reloaded_thing(db, workspace_id, thing.id)
@@ -234,6 +247,14 @@ async def update_thing(
         ):
             patch["currency"] = await default_currency(db, workspace_id)
 
+        # ``null``: named by its class's template from now on (below).
+        name_was = thing.name
+        named_now = False
+        if "name" in patch:
+            named_now = patch["name"] is None and not thing.name_is_auto
+            thing.name_is_auto = patch["name"] is None
+            if thing.name_is_auto:
+                del patch["name"]
         changes = {}
         notes_changed = False
         for field, value in patch.items():
@@ -277,7 +298,8 @@ async def update_thing(
         carried = stepped and await carry_quantity(
             db, workspace_id, thing.id, workspace.actor_id, changes["quantity"]["to"]
         )
-        if (changes or notes_changed or tag_change) and not carried:
+        updated_event = None
+        if (changes or notes_changed or tag_change or named_now) and not carried:
             fields = [
                 *changes,
                 *(["notes"] if notes_changed else []),
@@ -286,7 +308,8 @@ async def update_thing(
             payload_out: dict = {"fields": fields, "changes": changes}
             if tag_change:
                 payload_out["tags"] = tag_change
-            db.add(event(workspace_id, thing.id, "updated", payload_out, save_id))
+            updated_event = event(workspace_id, thing.id, "updated", payload_out, save_id)
+            db.add(updated_event)
         if status_change:
             db.add(event(workspace_id, thing.id, "status_changed", status_change))
         marked_inside = 0
@@ -342,6 +365,20 @@ async def update_thing(
                 )
             )
             classes_changed = True
+        if thing.name_is_auto:
+            await auto_names.refresh(db, workspace_id, [thing.id])
+            if named_now and updated_event is not None and thing.name != name_was:
+                # Named by its template from this save: History says the name it took.
+                name_change = {"name": {"from": name_was, "to": thing.name}}
+                updated_event.payload = {
+                    **updated_event.payload,
+                    "fields": ["name", *updated_event.payload["fields"]],
+                    "changes": {**name_change, **updated_event.payload["changes"]},
+                }
+                changes["name"] = name_change["name"]
+            elif named_now and updated_event is not None and not updated_event.payload["fields"]:
+                # Nothing to say: the name it had is the one its template gives.
+                await db.delete(updated_event)
         if (
             changes
             or notes_changed

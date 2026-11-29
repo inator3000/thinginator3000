@@ -18,7 +18,7 @@ from sqlalchemy.orm import selectinload
 
 from app.application import errors
 from app.application.classes import follow, state
-from app.application.things import presenters, tree
+from app.application.things import auto_names, presenters, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing, reloaded_thing
 from app.contracts.things import ThingOut
@@ -216,7 +216,7 @@ async def _apply(db: AsyncSession, workspace_id: UUID, thing_id: UUID, class_id:
     if not await link_class(db, workspace_id, thing, cls):
         return False
     thing.updated_at = utc_now()
-    await db.flush()
+    await auto_names.refresh(db, workspace_id, [thing.id])
     return True
 
 
@@ -237,7 +237,7 @@ async def remove_class(
             raise errors.class_not_applied()
         await unlink_class(db, workspace_id, thing.id, cls, None)
         thing.updated_at = utc_now()
-        await db.flush()
+        await auto_names.refresh(db, workspace_id, [thing.id])
         result = await reloaded_thing(db, workspace_id, thing.id)
         await uow.commit()
         return result

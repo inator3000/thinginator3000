@@ -289,6 +289,13 @@ class Thing(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, B
         Index("ix_things_workspace_created", "workspace_id", "created_at", "id"),
         Index("ix_things_workspace_updated", "workspace_id", "updated_at", "id"),
         Index("ix_things_workspace_warranty", "workspace_id", "warranty_until"),
+        Index(
+            "ix_things_name_stale",
+            "workspace_id",
+            "id",
+            postgresql_where=text("name_stale"),
+            sqlite_where=text("name_stale"),
+        ),
         # The class field (an ``item`` field of a class applied to the parent)
         # this Thing fills. No ON DELETE action: a composite SET NULL would
         # clear the workspace too, so the application clears slots before it
@@ -339,6 +346,11 @@ class Thing(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, B
     # ``name_key(name)``, kept in step by ``_set_name_key``: lists sort by it.
     # Casefolding can lengthen a name (``ß`` → ``ss``) up to three times.
     name_key: Mapped[str] = mapped_column(String(600))
+    # Nobody typed the name: its first class's name template gives it, kept in
+    # step with the Thing's values (``application.things.auto_names``).
+    name_is_auto: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # An auto name a class change may have changed, renamed in the background.
+    name_stale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     is_place: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     status: Mapped[str] = mapped_column(String(16), default="owned", server_default="owned")
@@ -534,6 +546,9 @@ class ThingClass(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMix
     name: Mapped[str] = mapped_column(String(120))
     name_key: Mapped[str] = mapped_column(String(360))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # How its Things nobody named are named (``application.things.name_templates``);
+    # ``NULL``: the default, ``{class} {maker} {model}``.
+    name_template: Mapped[str | None] = mapped_column(String(300), nullable=True)
     # Set on a workspace's row of a built-in class (``app.application.things.builtin``):
     # its fields are the custom fields Things showing the block fill. Never a
     # custom class: never listed, applied or accepted by a slot.

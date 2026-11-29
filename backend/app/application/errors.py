@@ -232,6 +232,7 @@ CLASS_NOT_FOUND = "class.not_found"
 CLASS_NAME_TAKEN = "class.name_taken"
 CLASS_NAME_RESERVED = "class.name_reserved"
 CLASS_FIELD_UNKNOWN = "class.field_unknown"
+CLASS_NAME_TEMPLATE_UNKNOWN = "class.name_template_unknown"
 CLASS_FIELD_TYPE_IN_USE = "class.field_type_in_use"
 CLASS_IN_USE = "class.in_use"
 CLASS_USE_CHANGED = "class.use_changed"
@@ -279,6 +280,16 @@ def class_name_reserved(section: str) -> InvalidInputError:
         CLASS_NAME_RESERVED,
         f"Reserved for the built-in {section} section",
         params={"field": "name"},
+    )
+
+
+def class_name_template_unknown(tokens: list[str]) -> InvalidInputError:
+    named = ", ".join("{" + token + "}" for token in tokens)
+    return InvalidInputError(
+        CLASS_NAME_TEMPLATE_UNKNOWN,
+        f"The name template names what this class does not have: {named}",
+        # As written, one ", " apart.
+        params={"field": "name_template", "tokens": ", ".join(tokens)},
     )
 
 

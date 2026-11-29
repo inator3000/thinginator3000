@@ -164,11 +164,30 @@ def _distinct_fields(fields: list[ClassFieldIn]) -> list[ClassFieldIn]:
     return fields
 
 
+# A class's name template, one line (``app.application.things.name_templates``).
+TEMPLATE_MAX_LENGTH = 300
+NameTemplate = Annotated[
+    Annotated[
+        str,
+        bounded_string(
+            min_length=1, max_length=TEMPLATE_MAX_LENGTH, strip_whitespace=True, single_line=True
+        ),
+    ]
+    | None,
+    BeforeValidator(_blank_to_none),
+]
+
+
 class ClassIn(StrictRequestModel):
     """A whole class (fields in order, see ``ClassFieldIn.id``)."""
 
     name: ClassName
     description: OptionalDescription = None
+    # How the class names its Things nobody named (docs/name-templates.md):
+    # ``{class} {maker} {model} {Capacity}``. ``null`` or blank: the default,
+    # ``{class} {maker} {model}``; left out of a ``PUT``: kept as it is. A
+    # token naming nothing the class has answers 422 ``class.name_template_unknown``.
+    name_template: NameTemplate = None
     fields: ClassFields = Field(default_factory=list)
 
     @field_validator("fields")
@@ -299,6 +318,11 @@ class ClassOut(StrictResponseModel):
     id: UUID
     name: str
     description: str | None
+    # ``null``: the default, ``{class} {maker} {model}``.
+    name_template: str | None
+    # Its tokens that name nothing the class has (a field deleted since, as
+    # written): they name nothing, and the class editor asks to fix them.
+    name_template_unknown: list[str]
     fields: list[ClassFieldOut]
     # Things the class is applied to.
     things_count: int

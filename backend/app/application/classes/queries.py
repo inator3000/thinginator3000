@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application.classes import follow, state
-from app.application.things import class_links, slot_queries
+from app.application.things import class_links, name_templates, slot_queries
 from db.models import ThingClass, ThingClassLink
 
 
@@ -85,6 +85,10 @@ async def present(db: AsyncSession, workspace_id: UUID, classes: list[ThingClass
             "id": cls.id,
             "name": cls.name,
             "description": cls.description,
+            "name_template": cls.name_template,
+            "name_template_unknown": name_templates.unknown_tokens(
+                cls.name_template or "", name_templates.field_names(cls.fields)
+            ),
             "fields": [field_out(item) for item in cls.fields],
             "things_count": counts[cls.id],
             "created_at": cls.created_at,

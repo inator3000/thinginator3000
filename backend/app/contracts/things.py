@@ -111,6 +111,9 @@ ThingName = Annotated[
         min_length=1, max_length=NAME_MAX_LENGTH, strip_whitespace=True, single_line=True
     ),
 ]
+# Left out, ``null`` or blank: nobody named the Thing, its class's name
+# template names it and keeps the name in step with its values.
+AutoThingName = Annotated[ThingName | None, BeforeValidator(_blank_to_none)]
 Text200 = Annotated[str, bounded_string(max_length=TEXT_MAX_LENGTH, single_line=True)]
 OptionalText200 = Annotated[Text200 | None, BeforeValidator(_blank_to_none)]
 Notes = Annotated[str, bounded_string(max_length=NOTES_MAX_LENGTH)]
@@ -221,7 +224,7 @@ class _ThingFields(StrictRequestModel):
 
 
 class ThingIn(_ThingFields):
-    name: ThingName
+    name: AutoThingName = None
     parent_id: UUID | None = None
     # The parent's slot (an item field of a class applied to it) the new Thing fills.
     slot_field_id: UUID | None = None
@@ -264,7 +267,8 @@ class ThingPatch(_ThingFields):
     meanwhile stays. A request that hides a block cannot set its fields.
     """
 
-    name: ThingName | None = None
+    # ``null`` or blank: the class's name template names it from now on.
+    name: AutoThingName = None
     is_place: bool | None = None
     status: ThingStatus | None = None
     # Why ``status`` changes; written on the ``status_changed`` history entry,
@@ -285,7 +289,6 @@ class ThingPatch(_ThingFields):
     field_values: FieldValues | None = None
 
     @field_validator(
-        "name",
         "is_place",
         "status",
         "quantity",
@@ -375,6 +378,8 @@ class ThingSummaryOut(StrictResponseModel):
     id: UUID
     parent_id: UUID | None
     name: str
+    # Nobody typed ``name``: its first class's name template gives it.
+    name_is_auto: bool
     asset_id: int | None
     # ``asset_id`` as Homebox prints it: ``000-001``.
     asset_label: str | None

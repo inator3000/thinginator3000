@@ -22,7 +22,15 @@ from sqlalchemy.orm import selectinload
 from app.application import errors
 from app.application.classes import follow, queries
 from app.application.thing_query.sections import reserved_section
-from app.application.things import class_links, presenters, slot_queries, slots, tree
+from app.application.things import (
+    auto_names,
+    class_links,
+    name_templates,
+    presenters,
+    slot_queries,
+    slots,
+    tree,
+)
 from app.application.things.history import event
 from app.contracts.classes import (
     ClassDeletedOut,
@@ -217,7 +225,10 @@ async def create_class(
         await _accepted_classes_exist(db, workspace_id, payload.fields, None)
         await check_sources(db, workspace_id, payload.fields)
         cls = ThingClass(
-            workspace_id=workspace_id, name=payload.name, description=payload.description
+            workspace_id=workspace_id,
+            name=payload.name,
+            description=payload.description,
+            name_template=checked_template(payload.name_template, payload.fields),
         )
         db.add(cls)
         await flush_name(db)
@@ -248,14 +259,51 @@ async def update_class(
         await _name_free(db, workspace_id, payload.name, cls.id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, cls.id)
         await check_sources(db, workspace_id, payload.fields, cls.fields)
+        template = kept_template(cls, payload)
         await replace_fields(db, workspace_id, cls, payload.fields)
         cls.name = payload.name
         cls.description = payload.description
+        cls.name_template = template
+        # Its name, template or fields may rename the Things it names.
+        await auto_names.mark_class_stale(db, workspace_id, [cls.id])
         cls.updated_at = utc_now()
         await flush_name(db)
         result = await _result(db, workspace_id, cls.id)
         await uow.commit()
         return result
+
+
+def checked_template(template: str | None, fields: list[ClassFieldIn]) -> str | None:
+    """``template`` as sent, refused if a token names nothing ``fields`` has."""
+
+    if template is None:
+        return None
+    unknown = name_templates.unknown_tokens(template, name_templates.field_names(fields))
+    if unknown:
+        raise errors.class_name_template_unknown(unknown)
+    return template
+
+
+def kept_template(cls: ThingClass, payload: ClassUpdateIn) -> str | None:
+    """The template a ``PUT`` leaves the class with: the one sent (checked)
+    or, left out, the class's own; either way a token naming a field this
+    save renames names it by its new name."""
+
+    sent = "name_template" in payload.model_fields_set
+    template = payload.name_template if sent else cls.name_template
+    if template is None:
+        return None
+    new_names = {name_templates.token_key(spec.name) for spec in payload.fields}
+    old_names = {item.id: item.name for item in cls.fields}
+    renamed = {
+        old_names[spec.id]: spec.name
+        for spec in payload.fields
+        if spec.id in old_names
+        and old_names[spec.id] != spec.name
+        and name_templates.token_key(old_names[spec.id]) not in new_names
+    }
+    template = name_templates.rename_tokens(template, renamed)
+    return checked_template(template, payload.fields) if sent else template
 
 
 async def replace_fields(
@@ -373,6 +421,8 @@ async def delete_class(
         # Detached from as many Things as the person was shown, or none.
         if detach and expected_things is not None and expected_things != len(thing_ids):
             raise errors.class_use_changed(len(thing_ids))
+        # Named by the class, they are named by their next one (in the background).
+        await auto_names.mark_stale(db, workspace_id, thing_ids)
         for thing_id in thing_ids:
             await class_links.unlink_class(db, workspace_id, thing_id, cls, "class_deleted")
         # Slots that asked for this class keep their other classes; asking

@@ -59,6 +59,7 @@ def _summary(
         "id": thing.id,
         "parent_id": thing.parent_id,
         "name": thing.name,
+        "name_is_auto": thing.name_is_auto,
         "asset_id": thing.asset_id,
         "asset_label": asset_label(thing.asset_id),
         "is_place": thing.is_place,
