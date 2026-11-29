@@ -680,12 +680,24 @@ async def test_a_classes_file_keeps_a_name_template_without_the_choice_it_leaves
             ],
         },
     )
+    # A choice named like a built-in token leaves that token in: it names the model.
+    await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Cap",
+            "name_template": "{class} {model}",
+            "fields": [{"name": "Model", "type": "choice", "options": ["A", "B"]}],
+        },
+    )
     file = await alice.ok("GET", "/api/classes/export")
-    (lens,) = file["classes"]
-    assert lens["name_template"] == "{class} {Serviced}"
+    templates = {item["name"]: item["name_template"] for item in file["classes"]}
+    assert templates == {"Cap": "{class} {model}", "Lens": "{class} {Serviced}"}
     await bob.ok("POST", "/api/classes/import", {"file": file})
-    (imported,) = (await bob.ok("GET", "/api/classes"))["items"]
-    assert imported["name_template"] == "{class} {Serviced}"
+    imported = {
+        c["name"]: c["name_template"] for c in (await bob.ok("GET", "/api/classes"))["items"]
+    }
+    assert imported == templates
 
 
 async def test_a_thing_named_by_a_choice_takes_the_renamed_option(api_database) -> None:
@@ -770,3 +782,6 @@ async def test_a_template_without_a_fields_tokens_keeps_no_brackets_or_separator
     assert without_tokens("{class} ({Mount})", ["mount"]) == "{class}"
     assert without_tokens("{Mount} - {class}", ["Mount"]) == "{class}"
     assert without_tokens("{Mount}", ["Mount"]) is None
+    # A built-in token wins over a field of the same name: it stays.
+    assert without_tokens("{class} {model} {serial}", ["Model"]) == "{class} {model} {serial}"
+    assert without_tokens("{class} {maker}", ["Class"]) == "{class} {maker}"

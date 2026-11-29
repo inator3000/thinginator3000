@@ -118,7 +118,11 @@ def without_tokens(template: str, names: Iterable[str]) -> str | None:
     keys = {token_key(name) for name in names}
 
     def drop(match: re.Match) -> str:
-        return "" if token_key(match.group(1)) in keys else match.group(0)
+        key = token_key(match.group(1))
+        # A built-in token wins over a field of the same name: it stays.
+        if key in BUILTIN_TOKENS or key == CLASS_TOKEN or key not in keys:
+            return match.group(0)
+        return ""
 
     return _tidy(_TOKEN.sub(drop, template)) or None
 
