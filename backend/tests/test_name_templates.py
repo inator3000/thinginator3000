@@ -367,6 +367,24 @@ async def test_undoing_a_bulk_rename_names_the_auto_named_things_by_their_templa
 
 
 @pytest.mark.asyncio
+async def test_undoing_a_bulk_rename_names_the_thing_by_its_template_as_it_is_now(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    hdd = await _hdd(alice)
+    auto = await _auto_hdd(alice, hdd)
+    edit = await alice.ok(
+        "POST", "/api/things:bulk-edit", {"ids": [auto["id"]], "edit": {"name": "Disk"}}
+    )
+    # The template changes while the Thing has the typed name: it is not renamed then.
+    await _put_class(alice, hdd, name_template="{maker} {class}")
+    await alice.ok("POST", f"/api/things:bulk-edit/{edit['edit_id']}/undo")
+
+    back = await alice.ok("GET", f"/api/things/{auto['id']}")
+    assert (back["name"], back["name_is_auto"]) == ("WD HDD", True)
+
+
+@pytest.mark.asyncio
 async def test_a_deleted_class_leaves_its_things_named_without_it(api_database) -> None:
     alice = await member(api_database, "alice")
     hdd = await _hdd(alice)
