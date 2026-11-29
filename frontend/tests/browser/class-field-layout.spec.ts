@@ -29,6 +29,7 @@ function fieldsCard(
   fields: FieldDraft[],
   width: number,
   acceptsOptions: { label: string; value: string }[] = [],
+  readonly = false,
 ) {
   const model = ref(fields)
   const Host = defineComponent({
@@ -40,6 +41,7 @@ function fieldsCard(
           errors: {},
           empty: 'No fields',
           acceptsOptions,
+          readonly,
         }),
       ]),
   })
@@ -211,6 +213,36 @@ describe.each([850, 390])('a field’s copy and follow notes, %ipx wide', (width
       expect(words && box.left - words.right).toBeGreaterThanOrEqual(0)
       expect(words && box.top - words.bottom).toBeLessThan(0)
     }
+  })
+})
+
+describe('a read-only field’s copy and follow notes', () => {
+  it('give each note the full width of the words’ column', async () => {
+    await page.viewport(1280, 900)
+    const source = { field_id: null, column: 'model', name: 'Motherboard → BIOS Version' }
+    fieldsCard(
+      [
+        {
+          ...emptyField('text'),
+          name: 'BIOS',
+          follows: source,
+          copyFrom: source,
+          copyValues: true,
+        },
+      ],
+      850,
+      [],
+      true,
+    )
+    await flushPromises()
+    const notes = [...(rows()[0]?.querySelectorAll<HTMLElement>('span') ?? [])].filter((span) =>
+      /^(Copies values from|Follows) /.test(span.textContent?.trim() ?? ''),
+    )
+    expect(notes).toHaveLength(2)
+    const [copy, follow] = notes.map((note) => note.getBoundingClientRect())
+    expect(Math.abs(copy.left - follow.left)).toBeLessThan(0.5)
+    expect(Math.abs(copy.width - follow.width)).toBeLessThan(0.5)
+    expect(copy.width).toBeGreaterThan(600)
   })
 })
 

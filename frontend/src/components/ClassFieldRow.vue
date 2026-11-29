@@ -247,7 +247,8 @@ function setType(type: FieldType | null) {
     />
     <!-- Where its values come from, in a line each: set in its ⋮'s Copy or follow.
          One grid for both notes: the words wrap in the first column, the
-         buttons share the second, never wrap and line up with each other. -->
+         buttons share the second and line up with each other (a kit button
+         keeps to one line). -->
     <div v-if="field.type !== 'item' && (copies || field.follows)" class="c-field__sources">
       <p v-if="copies" class="c-field__follows">
         <span>
@@ -377,11 +378,6 @@ function setType(type: FieldType | null) {
 .c-field__follows > span {
   grid-column: 1;
   min-width: 0;
-}
-.c-field__follows > :deep(.ik-button) {
-  grid-column: 2;
-  justify-self: stretch;
-  white-space: nowrap;
 }
 @media (max-width: 600px) {
   .c-field__top {
