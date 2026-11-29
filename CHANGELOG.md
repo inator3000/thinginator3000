@@ -952,7 +952,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   across than the label, the print card, Printer settings and the template
   editor say how much of it is left blank ("B21 prints 48 mm across: the
   outer 12 mm of this 60 mm label are not printed"), as does the editor
-  for an item past its printhead; with none connected nothing is said.
+  for an item past its printhead; with none connected nothing is said, and
+  the previews (the print card's, the template editor's, the test label's)
+  draw the whole label, built-in templates laid out across all of it, as a
+  printer as wide would print it; once one connects they are what it
+  prints. A printer whose model the app does not know is printed for as a
+  D11_H, and the warning says so ("This app does not know N9-4021's model
+  and prints for a D11_H, 12 mm across: …") instead of giving it the
+  D11_H's 12 mm as its own.
   `repeat: N` (1–4) splits a label along its length into N slots, a
   Thing in each with a dashed cut line between: N Things print on
   ceil(N/repeat) labels, every copy a slot of its own (Print 7 labels on 3),
