@@ -287,13 +287,6 @@ describe('class values in the edit form', () => {
   it('sends only the values that changed, with the rest of the edit', async () => {
     api.updateThing.mockResolvedValue({ ...camera })
     await openForm()
-    // The slots by name; how they work is behind the ⓘ beside them, not in the form.
-    const slots = document.querySelector('.t-form__slots')
-    expect(slots?.textContent).toContain('Stand')
-    expect(slots?.querySelector('[aria-label="About slots"]')).not.toBeNull()
-    const form = document.querySelector('form')!.cloneNode(true) as HTMLElement
-    for (const tip of form.querySelectorAll('[role="tooltip"]')) tip.remove()
-    expect(form.textContent).not.toContain('Filled on the thing')
     await type('Size', ' 32 ')
     await press('Save')
 
@@ -302,6 +295,33 @@ describe('class values in the edit form', () => {
       field_values: [{ field_id: 'f-size', value: '32' }],
     })
   })
+
+  // Misaka, 2026-11-29: a class's slots are one line under its fields,
+  // "+ 10 slots ⓘ". Which they are and how they work is in its tip, so the
+  // form shows no list of slot names in each class.
+  it.each([
+    [[], '+ 1 slot', 'Stand'],
+    [['Mount', 'Strap'], '+ 3 slots', 'Stand, Mount, Strap'],
+  ])(
+    "says a class's slots %j as one line, with the names in its tip",
+    async (more, line, names) => {
+      const [size, stand] = display.fields
+      const fields = [size, stand, ...more.map((name) => ({ ...stand, id: `f-${name}`, name }))]
+      await openForm({ ...camera, applied_classes: [{ ...display, fields }] })
+
+      const trigger = document.querySelector<HTMLButtonElement>('.t-form__slots button')
+      expect(trigger?.textContent?.trim()).toBe(line)
+      const tip = document.querySelector('.t-form__slots [role="tooltip"]')
+      expect(tip?.textContent).toContain(names)
+      expect(tip?.textContent).toContain("Filled on the thing's page")
+      // The form's own text has none of it.
+      const form = document.querySelector('form')!.cloneNode(true) as HTMLElement
+      for (const one of form.querySelectorAll('[role="tooltip"]')) one.remove()
+      expect(form.textContent).toContain(line)
+      expect(form.textContent).not.toContain('Stand')
+      expect(form.textContent).not.toContain('Filled on the thing')
+    },
+  )
 })
 
 describe('the add form', () => {

@@ -25,6 +25,7 @@ defineProps<{
   lit: boolean
 }>()
 const emit = defineEmits<{ remove: []; undo: []; limits: [] }>()
+const slotCount = (count: number) => `${count} ${count === 1 ? 'slot' : 'slots'}`
 </script>
 
 <template>
@@ -54,20 +55,23 @@ const emit = defineEmits<{ remove: []; undo: []; limits: [] }>()
           :error="fieldErrors[field.id]"
         />
       </FormGrid>
-      <!-- The slots by name; how they work is behind the ⓘ, not in the form's way. -->
-      <p v-if="block.slots.length" class="t-form__slots">
-        <span class="t-form__slots-title">Slots</span>
-        <span>{{ block.slots.join(', ') }}</span>
-        <InfoTip class="t-form__slots-tip" aria-label="About slots">
+      <!-- The slots it brings, as one short line ("+ 10 slots ⓘ") under the
+           fields: which they are and how they work is in the tip, so a class
+           with many slots adds no paragraph to the form. The line stays for a
+           class added in this form, whose slots button is not there yet. -->
+      <div v-if="block.slots.length" class="t-form__slots">
+        <InfoTip>
           <template #trigger>
+            <span class="t-form__slots-count">+ {{ slotCount(block.slots.length) }}</span>
             <Icon name="info" :size="15" />
           </template>
+          <span class="t-form__slots-names">{{ block.slots.join(', ') }}</span>
           Filled on the thing's page<template v-if="block.applied"
             >; how many this thing has is set from the slots button above and saved on its
             own</template
           >.
         </InfoTip>
-      </p>
+      </div>
     </FormStack>
   </FormSection>
 </template>
@@ -75,18 +79,16 @@ const emit = defineEmits<{ remove: []; undo: []; limits: [] }>()
 <style scoped>
 .t-form__slots {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 6px;
-  margin: 0;
   color: var(--color-text-muted);
   font-size: 13px;
 }
-.t-form__slots-title {
+.t-form__slots-count {
+  margin-right: 6px;
+}
+.t-form__slots-names {
+  display: block;
+  margin-bottom: 4px;
   color: var(--color-text);
   font-weight: 600;
-}
-.t-form__slots-tip {
-  color: var(--color-text-muted);
 }
 </style>
