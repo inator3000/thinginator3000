@@ -388,7 +388,9 @@ async def start_following(
 # -- on a Thing -----------------------------------------------------------------
 
 
-async def _unfollowed(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> set[UUID]:
+async def unfollowed(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> set[UUID]:
+    """The following fields changed by hand on the Thing, which no longer follow there."""
+
     return set(
         (
             await db.execute(
@@ -410,7 +412,7 @@ async def mark_unfollowed(
     ids = set(field_ids)
     if not ids:
         return
-    ids -= await _unfollowed(db, workspace_id, thing_id)
+    ids -= await unfollowed(db, workspace_id, thing_id)
     for field_id in ids:
         db.add(
             ThingFieldUnfollowed(workspace_id=workspace_id, thing_id=thing_id, field_id=field_id)
@@ -490,7 +492,7 @@ async def propagate(
         return []
     await db.flush()
     classes = (await state.load(db, workspace_id, [thing.id]))[thing.id]
-    own = await _unfollowed(db, workspace_id, thing.id)
+    own = await unfollowed(db, workspace_id, thing.id)
     changes = []
     for item in followers:
         found = classes.field(item.id)

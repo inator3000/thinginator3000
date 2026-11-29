@@ -878,3 +878,79 @@ async def test_a_class_and_a_built_in_block_copy_and_follow_each_others_fields(
         {"field_values": [{"field_id": shop["id"], "value": "Online"}]},
     )
     assert builtin_value(await alice.ok("GET", f"/api/things/{tool['id']}"), "Batch") == "Online"
+
+
+def _field(thing: dict, class_name: str, field_name: str) -> dict:
+    block = next(block for block in thing["applied_classes"] if block["name"] == class_name)
+    return next(f for f in block["fields"] if f["name"] == field_name)
+
+
+async def test_a_thing_says_which_fields_follow_and_which_it_changed_by_hand(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    box = await _box(alice)
+    height = box["fields"][0]
+    shelf = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Shelf",
+            "fields": [
+                {"name": "Depth", "type": "number", "follows": {"field_id": height["id"]}},
+                {"name": "Paid", "type": "number", "follows": {"column": "price"}},
+            ],
+        },
+    )
+    details = await alice.edit_class_ok(
+        "/api/classes/builtin/details",
+        {
+            "hidden_fields": [],
+            "fields": [{"name": "Batch", "type": "number", "follows": {"field_id": height["id"]}}],
+        },
+    )
+    (batch,) = details["custom_fields"]
+    values = [{"field_id": height["id"], "value": "30"}]
+    unit = await alice.thing(
+        "Unit",
+        price="10",
+        details_shown=True,
+        class_ids=[box["id"], shelf["id"]],
+        field_values=values,
+    )
+    other = await alice.thing("Other", class_ids=[box["id"], shelf["id"]], field_values=values)
+
+    def state(field: dict) -> tuple:
+        return (field["follows"] and field["follows"]["name"], field["unfollowed"])
+
+    depth = _field(unit, "Shelf", "Depth")
+    assert state(depth) == ("Box → Height", False)
+    assert state(_field(unit, "Shelf", "Paid")) == ("Purchase & warranty → Price", False)
+    assert state(_field(unit, "Box", "Height")) == (None, False)
+    (batch_out,) = unit["builtin_fields"]["details"]
+    assert state(batch_out) == ("Box → Height", False)
+
+    # Changed by hand on Unit: it no longer follows there, and still does on Other.
+    unit = await alice.ok(
+        "PATCH",
+        f"/api/things/{unit['id']}",
+        {
+            "field_values": [
+                {"field_id": depth["id"], "value": "45"},
+                {"field_id": batch["id"], "value": "7"},
+            ]
+        },
+    )
+    assert state(_field(unit, "Shelf", "Depth")) == ("Box → Height", True)
+    assert state(unit["builtin_fields"]["details"][0]) == ("Box → Height", True)
+    assert state(_field(unit, "Shelf", "Paid")) == ("Purchase & warranty → Price", False)
+    other = await alice.ok("GET", f"/api/things/{other['id']}")
+    assert state(_field(other, "Shelf", "Depth")) == ("Box → Height", False)
+
+    # The class stops following: the field follows nothing, changed by hand or not.
+    await alice.edit_class_ok(
+        f"/api/classes/{shelf['id']}",
+        {"name": "Shelf", "fields": [_spec(f, follows=None) for f in shelf["fields"]]},
+    )
+    unit = await alice.ok("GET", f"/api/things/{unit['id']}")
+    assert state(_field(unit, "Shelf", "Depth")) == (None, False)

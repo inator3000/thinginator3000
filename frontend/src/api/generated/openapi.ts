@@ -7426,6 +7426,7 @@ export interface components {
         };
         /** ThingFieldOut */
         ThingFieldOut: {
+            follows: components["schemas"]["FieldSourceOut"] | null;
             /**
              * Id
              * Format: uuid
@@ -7439,6 +7440,8 @@ export interface components {
             required: boolean;
             slot: components["schemas"]["SlotStateOut"] | null;
             type: components["schemas"]["FieldType"];
+            /** Unfollowed */
+            unfollowed: boolean;
             /** Unit */
             unit: string | null;
             /** Value */

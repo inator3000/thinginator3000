@@ -11296,6 +11296,16 @@
       "ThingFieldOut": {
         "additionalProperties": false,
         "properties": {
+          "follows": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldSourceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -11325,6 +11335,10 @@
           },
           "type": {
             "$ref": "#/components/schemas/FieldType"
+          },
+          "unfollowed": {
+            "title": "Unfollowed",
+            "type": "boolean"
           },
           "unit": {
             "anyOf": [
@@ -11357,7 +11371,9 @@
           "required",
           "value",
           "missing",
-          "slot"
+          "slot",
+          "follows",
+          "unfollowed"
         ],
         "title": "ThingFieldOut",
         "type": "object"

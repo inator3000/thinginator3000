@@ -193,8 +193,41 @@ async def _slot_children(
     return result
 
 
+async def _sources(
+    db: AsyncSession, workspace_id: UUID, fields: Iterable[ClassField]
+) -> dict[UUID, dict]:
+    """What each of ``fields`` that follows a source follows, named as the
+    class editor names it ("Motherboard → BIOS Version"). A field whose source
+    is gone follows nothing."""
+
+    # follow presents its changes with this module: imported once needed.
+    from app.application.classes import follow
+
+    out = {}
+    for item in fields:
+        if item.follows_column is not None:
+            name = follow.source_name_of_column(item.follows_column)
+            out[item.id] = {"field_id": None, "column": item.follows_column, "name": name}
+        elif item.follows_field_id is not None:
+            name = await follow.source_name(db, workspace_id, item.follows_field_id, None)
+            if name:
+                out[item.id] = {"field_id": item.follows_field_id, "column": None, "name": name}
+    return out
+
+
+def _follow_out(item: ClassField, sources: dict[UUID, dict], unfollowed: set[UUID]) -> dict:
+    """What the field follows, and whether it was changed by hand on the Thing."""
+
+    source = sources.get(item.id)
+    return {"follows": source, "unfollowed": source is not None and item.id in unfollowed}
+
+
 async def _applied_classes(
-    db: AsyncSession, workspace_id: UUID, thing: Thing, classes: state.ThingClasses
+    db: AsyncSession,
+    workspace_id: UUID,
+    thing: Thing,
+    classes: state.ThingClasses,
+    unfollowed: set[UUID],
 ) -> list[dict]:
     accepts = await _accepts_refs(db, workspace_id, classes.classes)
     slot_ids = [
@@ -206,6 +239,7 @@ async def _applied_classes(
         summary["id"]: summary for summary in await summaries(db, workspace_id, all_children)
     }
     child_classes = await state.class_ids_of(db, workspace_id, [c.id for c in all_children])
+    sources = await _sources(db, workspace_id, (i for cls in classes.classes for i in cls.fields))
 
     def field_out(item: ClassField) -> dict:
         out = {
@@ -217,6 +251,7 @@ async def _applied_classes(
             "value": None,
             "missing": classes.is_missing(item),
             "slot": None,
+            **_follow_out(item, sources, unfollowed),
         }
         if item.field_type != "item":
             out["value"] = classes.value_text(item)
@@ -253,12 +288,17 @@ async def _applied_classes(
 
 
 async def _builtin_fields(
-    db: AsyncSession, workspace_id: UUID, thing: Thing, classes: state.ThingClasses
+    db: AsyncSession,
+    workspace_id: UUID,
+    thing: Thing,
+    classes: state.ThingClasses,
+    unfollowed: set[UUID],
 ) -> dict:
     """The custom fields of each built-in class with the Thing's values; a
     block it hides has none, and nothing in it is missing."""
 
     rows = await state.builtin_rows(db, workspace_id)
+    sources = await _sources(db, workspace_id, (i for row in rows.values() for i in row.fields))
     out = {}
     for key, flag in state.BUILTIN_FLAGS.items():
         shown = getattr(thing, flag)
@@ -273,6 +313,7 @@ async def _builtin_fields(
                 "value": classes.value_text(item) if shown else None,
                 "missing": shown and classes.is_missing(item),
                 "slot": None,
+                **_follow_out(item, sources, unfollowed),
             }
             for item in (row.fields if row is not None else [])
         ]
@@ -329,6 +370,10 @@ async def detail(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict:
     contents = await value.contents_values(
         db, workspace_id, [thing.id], first_currency={thing.id: first}
     )
+    # follow presents its changes with this module: imported once needed.
+    from app.application.classes import follow
+
+    unfollowed = await follow.unfollowed(db, workspace_id, thing.id)
     return {
         **summary,
         "notes": thing.notes,
@@ -339,8 +384,8 @@ async def detail(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict:
         "link": thing.link,
         "descendants_count": descendants[thing.id],
         "contents_value": contents[thing.id],
-        "applied_classes": await _applied_classes(db, workspace_id, thing, classes),
-        "builtin_fields": await _builtin_fields(db, workspace_id, thing, classes),
+        "applied_classes": await _applied_classes(db, workspace_id, thing, classes, unfollowed),
+        "builtin_fields": await _builtin_fields(db, workspace_id, thing, classes, unfollowed),
         "builtin_order": await _builtin_order(db, workspace_id),
         "slot": await _own_slot(db, workspace_id, thing),
         **await files.file_counts(db, workspace_id, thing.id),

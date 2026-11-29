@@ -20,7 +20,7 @@ from pydantic import AfterValidator, BeforeValidator, Field, field_validator, mo
 from pydantic_core import PydanticCustomError
 
 from app.contracts.asset_ids import MAX_ASSET_ID, parse_asset_id
-from app.contracts.classes import ClassFieldOut, ClassRefOut, FieldType
+from app.contracts.classes import ClassFieldOut, ClassRefOut, FieldSourceOut, FieldType
 from app.contracts.currencies import is_currency
 from app.contracts.files import ThingCoverOut
 from app.contracts.links import OptionalLink
@@ -441,6 +441,11 @@ class ThingFieldOut(StrictResponseModel):
     # A required field left empty, or a slot short of its minimum.
     missing: bool
     slot: SlotStateOut | None
+    # The source the field follows (``null``: none), as its class says.
+    follows: FieldSourceOut | None
+    # It follows a source but was changed by hand on this Thing: the
+    # source's changes are no longer written into it here.
+    unfollowed: bool
 
 
 class AppliedClassOut(StrictResponseModel):

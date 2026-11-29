@@ -167,6 +167,8 @@ async def test_a_thing_page_shows_values_slots_and_what_is_missing(api_database)
         "value": "SN-1",
         "missing": False,
         "slot": None,
+        "follows": None,
+        "unfollowed": False,
     }
     ram_slot = _field(page, "Server", "RAM")["slot"]
     assert (ram_slot["min"], ram_slot["max"], ram_slot["count"]) == (0, 2, 1)
