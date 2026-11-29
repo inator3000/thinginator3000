@@ -4,7 +4,7 @@
 // Things it holds, and the count says places; `-is:place`, an `is:place`
 // under OR or in a group, is the tree of the matches in their places. The
 // old /places, the dashboard's Places card and an old `?places=all`
-// bookmark open it.
+// bookmark open it on every place, the wanted and gone ones too.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -309,17 +309,43 @@ describe('is:place', () => {
 })
 
 describe('the links to the places', () => {
-  it('/places opens the tree of is:place', async () => {
+  // A place given away and one still wanted, both at the top level: found by
+  // a search unless it says `status:owned`, as the server reads it.
+  const NOT_OWNED = [
+    { ...thing('Garage'), id: uuid(8), name: 'Old shelf', status: 'gone' },
+    { ...thing('Garage'), id: uuid(9), name: 'New rack', status: 'wanted' },
+  ]
+  const EVERY_STATUS = [...EVERY_PLACE, '1 Old shelf (empty)', '1 New rack (empty)']
+  beforeEach(() => {
+    const listing = api.listThings.getMockImplementation()!
+    api.listThings.mockImplementation(async (query: { q?: string; parent_id?: string }) => {
+      const found = await listing(query)
+      const terms = (query.q ?? '').split(' ')
+      if (query.parent_id || !terms.includes('is:place') || terms.includes('status:owned')) {
+        return found
+      }
+      const words = terms.filter((one) => !one.includes(':'))
+      const others = NOT_OWNED.filter((one) =>
+        words.every((word) => one.name.toLowerCase().includes(word)),
+      )
+      const items = [...found.items, ...others]
+      return { ...found, items, total: items.length }
+    })
+  })
+
+  it('/places opens the tree of every place, the wanted and gone ones too', async () => {
     await page.viewport(1280, 800)
     overDefault()
     await open('/places')
     expect(router.currentRoute.value.path).toBe('/things')
     expect(router.currentRoute.value.query.places).toBeUndefined()
-    expect(shape()).toEqual(EVERY_PLACE)
-    expect(listed().at(-1)?.q).toBe('status:owned is:place layout:tree')
+    expect(listed().at(-1)?.q).toBe('is:place status:any layout:tree')
+    expect(shape()).toEqual(EVERY_STATUS)
+    expect(count()).toMatch(/^8 places\b/)
+    expect(item('Old shelf')?.querySelector('.t-tree__gone')).toBeTruthy()
   })
 
-  it("the dashboard's Places card opens the tree of is:place", async () => {
+  it("the dashboard's Places card opens the tree of every place", async () => {
     await page.viewport(1280, 800)
     overDefault()
     makeRouter()
@@ -339,19 +365,48 @@ describe('the links to the places', () => {
     const href = card.find<HTMLAnchorElement>('a[aria-label="Open Places"]').attributes('href')
     card.unmount()
     await open(href)
-    expect(shape()).toEqual(EVERY_PLACE)
-    expect(listed().at(-1)?.q).toBe('status:owned is:place layout:tree')
+    expect(listed().at(-1)?.q).toBe('is:place status:any layout:tree')
+    expect(shape()).toEqual(EVERY_STATUS)
   })
 
   it('an old ?places=all bookmark opens it, is:place in the search and places out of the address', async () => {
     await page.viewport(1280, 800)
     overDefault()
+    // As the old /places sent it: every place, as it showed them.
     await open('/things?q=layout:tree&default=1&places=all')
-    expect(router.currentRoute.value.query).toEqual({ q: 'layout:tree is:place', default: '1' })
-    expect(shape()).toEqual(EVERY_PLACE)
+    expect(router.currentRoute.value.query).toEqual({
+      q: 'is:place status:any layout:tree',
+      default: '1',
+    })
+    expect(shape()).toEqual(EVERY_STATUS)
     expect(
       document.querySelector<HTMLInputElement>('input[aria-label="Search things"]')?.value,
-    ).toBe('layout:tree is:place')
+    ).toBe('is:place status:any layout:tree')
+
+    // An order is nothing to find: every place, in it.
+    wrapper?.unmount()
+    document.body.innerHTML = ''
+    await open('/things?q=layout:tree+sort:name:desc&default=1&places=all')
+    expect(router.currentRoute.value.query.q).toBe('is:place status:any layout:tree sort:name:desc')
+
+    // One with a search of its own: the places that search finds, the
+    // default's status:owned kept.
+    wrapper?.unmount()
+    document.body.innerHTML = ''
+    await open('/things?q=layout:tree+rack&default=1&places=all')
+    expect(router.currentRoute.value.query).toEqual({
+      q: 'layout:tree rack is:place',
+      default: '1',
+    })
+    expect(listed().at(-1)?.q).toBe('status:owned layout:tree rack is:place')
+    expect(item('Rack')).toBeTruthy()
+    expect(item('New rack')).toBeUndefined()
+
+    // One searching within a place: the places in it its search finds.
+    wrapper?.unmount()
+    document.body.innerHTML = ''
+    await open(`/things?q=layout:tree&default=1&places=all&place=${uuid(1)}`)
+    expect(router.currentRoute.value.query.q).toBe('layout:tree is:place')
 
     // One that says is:place already keeps it once.
     wrapper?.unmount()

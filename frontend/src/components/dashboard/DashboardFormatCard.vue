@@ -25,6 +25,7 @@ import { formatMoney } from '../../lib/currency'
 import { defaultCardIcon } from '../../lib/cardIcon'
 import { type Format, thingsLink } from '../../lib/dashboard'
 import { dueChip } from '../../lib/maintenance'
+import { EVERY_PLACE } from '../../lib/thingQuery'
 import {
   addedText,
   daysUntil,
@@ -159,12 +160,12 @@ const action = computed(() => {
     }
   }
   if (props.format === 'classes') return { label: 'All classes', to: '/classes' }
-  // Places opens the tree of every place, as the Places page did: the
-  // default search with is:place and layout:tree typed over it.
+  // Places opens the tree of every place, the wanted and gone ones too, as
+  // the Places page did and the Counts group counts them.
   if (props.format === 'places') {
     return {
       label: `Open ${props.title}`,
-      to: { path: '/things', query: { q: 'is:place layout:tree', default: '1' } },
+      to: { path: '/things', query: { q: `${EVERY_PLACE} layout:tree`, default: '1' } },
     }
   }
   // Warranties ending opens its search in the workspace's window it lists,

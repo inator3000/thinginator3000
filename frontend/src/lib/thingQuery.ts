@@ -20,6 +20,12 @@ export const QUERY_MAX_LENGTH = 500
  * workspace sets its own default search: what one owns, without the places. */
 export const DEFAULT_SEARCH = 'status:owned -is:place'
 
+/** Every place, the wanted and gone ones too, as the Places page listed them
+ * and the dashboard counts them: what /places and the dashboard's Places card
+ * search for, typed over the default search, whose `-is:place` and
+ * `status:owned` these take the place of. */
+export const EVERY_PLACE = 'is:place status:any'
+
 /** The keys of one part and what each searches. */
 const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'class', detail: 'Things of a class' },

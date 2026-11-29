@@ -89,6 +89,7 @@ import {
   builtinSections,
   refName,
   DEFAULT_SEARCH,
+  EVERY_PLACE,
   QUERY_MAX_LENGTH,
   defaultFilters,
   hiddenByLabel,
@@ -382,9 +383,17 @@ if (layoutAsked && !queryLayout(query.value)) {
   query.value = withQueryLayout(query.value, layoutAsked)
 }
 // And one from the tree's All places and Places only (`?places=all`): the
-// places alone, which `is:place` asks for now.
+// places alone, which `is:place` asks for now. With nothing to find of its
+// own (an order is none), as the old /places and the dashboard's Places had
+// it, every place it showed, the wanted and gone ones too; else the places
+// its search finds.
 if (firstQueryValue(route.query.places) === 'all' && queryPlaces(query.value) !== 'only') {
-  query.value = withQueryPlaces(query.value, 'only')
+  const findsNothing =
+    !withQueryTerm(withQueryLayout(query.value, null), 'sort', null) &&
+    !UUID.test(firstQueryValue(route.query.place) ?? '')
+  query.value = findsNothing
+    ? `${EVERY_PLACE} ${query.value}`.trim()
+    : withQueryPlaces(query.value, 'only')
 }
 if (
   route.query.sort !== undefined ||

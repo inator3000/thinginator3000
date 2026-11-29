@@ -323,9 +323,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   too, as nested as they are, each with how many Things it holds (its own
   page lists them), and the count says places; `-is:place`, or an
   `is:place` under OR or in a group, is a search like any other. The old
-  Places page (`/places`), the dashboard's Places card and an older link
-  with `places=all` open it, `is:place layout:tree` in the
-  search. A place's menu adds a Thing inside it. A view saved
+  Places page (`/places`) and the dashboard's Places card open it on every
+  place, the wanted and gone ones too, as the dashboard counts them
+  (`is:place status:any layout:tree` in the search); so does an older link
+  with `places=all`, or, with a search of its own, on the places that
+  search finds. A place's menu adds a Thing inside it. A view saved
   as rows opens as the tree; a list's own page and its public link keep rows.
   "N inside" counts what the Thing's Inside lists, gone Things left out.
 - **Dashboard:** how many Things (places are counted as places, not as
