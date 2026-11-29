@@ -307,6 +307,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   click outside, the ×, a swipe or Cancel throws them away, and the browser
   asks before a reload or a closed tab. The class editor asks «Leave without
   saving?» before another page or another class replaces its changes.
+  A window resized past a phone's width and back while a dialog is open
+  keeps it open with everything typed in it: only the card turns into a
+  sheet and back.
 - **Things as a tree:** the Things page's first view (Tree, Cards, Table)
   shows the matches in the places they are in, from the top level down: only
   the branches that lead to a match, a chain of single places folded into one
