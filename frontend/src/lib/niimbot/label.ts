@@ -53,13 +53,20 @@ export interface PrinterGeometry {
 /** The D11_H's: what the app prints for on a printer whose model it does not know. */
 export const D11_H: PrinterGeometry = { dpi: 300, printheadPixels: 142 }
 /**
- * No printer connected: the whole label is drawn, across as along (any
- * printer may come), at the D11_H's 300 dpi, a resolution to draw at and no
- * limit; no printhead bounds what crosses the tape.
+ * The widest printhead of a printer the app can drive, in mm: niimbluelib's
+ * widest, the ET10's, 1600 dots at 203 dpi.
+ */
+const WIDEST_PRINTHEAD_MM = (1600 * 25.4) / 203
+/**
+ * No printer connected: the label is drawn whole (any printer may come), at
+ * the D11_H's 300 dpi, a resolution to draw at, across as far as the widest
+ * printhead of a printer the app can drive ({@link WIDEST_PRINTHEAD_MM}): a
+ * label wider than that no printer here prints, and drawn whole a 1000 mm
+ * square would be 11,811 × 11,811 dots, half a gigabyte a preview.
  */
 export const NO_PRINTER: PrinterGeometry = {
   dpi: D11_H.dpi,
-  printheadPixels: Number.POSITIVE_INFINITY,
+  printheadPixels: Math.ceil((WIDEST_PRINTHEAD_MM * D11_H.dpi) / 25.4),
 }
 /** A printer connected: its own geometry, and the name the app shows it by. */
 export interface ConnectedPrinter extends PrinterGeometry {

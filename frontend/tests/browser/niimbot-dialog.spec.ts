@@ -833,6 +833,27 @@ describe('the label size', () => {
     )
   })
 
+  it('previews a label wider than any printer here prints only as wide as the widest, with no printer connected', async () => {
+    withBluetooth(true)
+    // 300 mm across: drawn whole it would be 3543 dots; a 1000 mm square, 11,811 a side.
+    Object.assign(useNiimbotSettings().settings, {
+      sizeId: 'custom',
+      customAcross: 300,
+      customAlong: 40,
+    })
+    await sizePage()
+    await openDialog()
+    // The ET10's 200.2 mm head, the widest the app drives, at 300 dpi: 2365 dots.
+    await vi.waitFor(() =>
+      expect(drawn()).toEqual([
+        [472, 2365],
+        [472, 2365],
+        [472, 2365],
+      ]),
+    )
+    expect(tooWide()).toBeUndefined()
+  })
+
   it('says of a printer whose model the app does not know that it prints for a D11_H, and previews what it sends', async () => {
     withBluetooth(true)
     Object.assign(printer.state, { meta: false, deviceName: 'N9-4021' })
