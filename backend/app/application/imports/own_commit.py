@@ -295,20 +295,43 @@ async def _earlier_extras(
     return None
 
 
-def _extras_field_names(sent: list[tuple[str, OwnField]]) -> list[str]:
+def _extras_field_names(
+    sent: list[tuple[str, OwnField]], here: dict[str, ClassField] | None = None
+) -> list[str]:
     """Each field sent to Imported extras named after where it came from
-    (``Server · RAM``); two the search would read as one get a number."""
+    (``Server · RAM``); two the search would read as one get a number, and so
+    does one whose name the class has (``here``, by ``ref_key``) for a field of
+    another kind: an earlier import's text RAM beside this one's RAM in MB
+    would otherwise leave this one's values out."""
 
+    here = here or {}
     taken: set[str] = set()
     names: list[str] = []
     for owner, spec in sent:
         for attempt in count(1):
             name = numbered(f"{owner} · {spec.name}", attempt, FIELD_NAME_MAX)
-            if ref_key(name) not in taken:
+            found = here.get(ref_key(name))
+            if ref_key(name) not in taken and (found is None or _same_kind(found, spec)):
                 break
         taken.add(ref_key(name))
         names.append(name)
     return names
+
+
+def _extras_room(row: ThingClass | None, sent: list[tuple[str, OwnField]]) -> int:
+    """How many fields Imported extras can still take: what an earlier import's
+    leaves (``row``), the ones of it that fields of this export would go into
+    again counted as room, so the same export again fits as it did."""
+
+    if row is None:
+        return FIELDS_MAX
+    here = {ref_key(item.name): item for item in row.fields}
+    again = {
+        ref_key(name)
+        for name, (_owner, spec) in zip(_extras_field_names(sent, here), sent, strict=True)
+        if ref_key(name) in here
+    }
+    return max(0, FIELDS_MAX - len(row.fields) + len(again))
 
 
 # --- The preview --------------------------------------------------------------
@@ -427,13 +450,25 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
             )
     earlier = await _earlier_extras(db, workspace_id)
     names = [row.name for row in existing] + [step.name for step in steps]
+    # Every field that could go to Imported extras, named as the run would.
+    could = [
+        (step.name, spec) for step in steps if step.row is None for spec in step.cls.fields
+    ] + [
+        (step.row.name, spec) for step in steps if step.row is not None for spec, _ in step.missing
+    ]
+    could += [
+        (_block_of(key).name, item.spec)
+        for key, section in export.builtin.items()
+        for item in _placed_fields(_block_of(key), rows.get(key), section, empty, held)
+        if item.new
+    ]
     return {
         "classes": plan,
         "builtin": blocks,
         "app_version": export.app_version,
         "additions": additions,
         "extras_name": (earlier.name if earlier is not None else _extras_name(names)),
-        "extras_fields_max": FIELDS_MAX,
+        "extras_fields_max": _extras_room(earlier, could),
     }
 
 
@@ -706,7 +741,7 @@ async def _resolve_extras(
         }
         making.extras_made = made
     here = {ref_key(item.name): item for item in row.fields}
-    wanted = _extras_field_names([(owner, spec) for owner, spec, _b, _o in making.extras])
+    wanted = _extras_field_names([(owner, spec) for owner, spec, _b, _o in making.extras], here)
     adding: list[tuple[OwnField, str]] = []
     targets: list[tuple[OwnField, str, str | None, str | None]] = []
     room = FIELDS_MAX - len(row.fields)
@@ -718,8 +753,6 @@ async def _resolve_extras(
                 continue
             room -= 1
             adding.append((spec, name))
-        elif not _same_kind(found, spec):
-            continue
         targets.append((spec, name, block, origin))
     if adding:
         # Required, a field would mark every Thing that came for another one.

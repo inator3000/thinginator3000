@@ -303,3 +303,62 @@ async def test_the_same_export_again_adds_no_class_and_no_field(api_database, st
         name: [item["name"] for item in cls["fields"]]
         for name, cls in (await _classes(bob)).items()
     } == {name: [item["name"] for item in cls["fields"]] for name, cls in classes.items()}
+
+
+async def test_an_extras_field_of_another_kind_comes_beside_the_earlier_one(
+    api_database, storage
+) -> None:
+    """The same field again in another type or unit goes to Imported extras
+    beside the one an earlier import put there, numbered, its values kept;
+    and the preview counts the room Imported extras has left."""
+
+    bob, _server = await _bob_with_a_server(api_database)
+    # Bob's RAM is a number in GB: the export's text RAM goes to Imported extras.
+    await import_own(api_database, bob, _export())
+    extras = (await _classes(bob))["Imported extras"]
+    assert [item["name"] for item in extras["fields"]] == ["Server · RAM"]
+
+    # The same export again: its RAM would go into that field again, no room taken.
+    again = own_zip(
+        [{**thing, "id": f"again-{thing['id']}"} for thing in THINGS],
+        classes=CLASSES,
+        builtin=BUILTIN,
+    )
+    status, created = await upload_own(bob, again)
+    assert status == 201
+    assert created["preview"]["extras_name"] == "Imported extras"
+    assert created["preview"]["extras_fields_max"] == 64
+    await bob.ok("DELETE", f"/api/imports/{created['id']}")
+
+    # Another export's RAM is a number in MB: neither Bob's GB nor the text one.
+    in_mb = [
+        {**cls, "fields": [{"id": "f-ram", "name": "RAM", "type": "number", "unit": "MB"}]}
+        if cls["id"] == "c-server"
+        else cls
+        for cls in CLASSES
+    ]
+    eva = {
+        "id": "t9",
+        "name": "eva-03",
+        "classes": ["c-server"],
+        "values": [{"field": "f-ram", "number": "16384"}],
+    }
+    data = own_zip([eva], classes=in_mb, builtin=BUILTIN)
+    status, created = await upload_own(bob, data)
+    assert status == 201
+    rows = {(row["class_name"], row["field_name"]): row for row in created["preview"]["additions"]}
+    assert rows[("Server", "RAM")]["why"] == "type"
+    # One of the 64 is taken by the earlier RAM, which this one does not go into.
+    assert created["preview"]["extras_fields_max"] == 63
+    await bob.ok("POST", f"/api/imports/{created['id']}/start", {})
+    assert await run_queued_import(api_database)
+    done = await bob.ok("GET", f"/api/imports/{created['id']}")
+
+    assert [item["code"] for item in done["result"]["warnings"]] == []
+    extras = (await _classes(bob))["Imported extras"]
+    assert [(item["name"], item["type"], item["unit"]) for item in extras["fields"]] == [
+        ("Server · RAM", "text", None),
+        ("Server · RAM (2)", "number", "MB"),
+    ]
+    after = await things_by_name(bob)
+    assert _values(after["eva-03"])["Imported extras"]["Server · RAM (2)"] == "16384"
