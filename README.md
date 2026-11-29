@@ -158,6 +158,8 @@ sign-on only shows the settings and has a **Test** button.
 | `OIDC_AUTO_REGISTER` | `off` | `on` makes an account on the first sign-in of an identity nobody has linked |
 | `PASSWORD_LOGIN` | `on` | `off` turns password sign-in off for everyone, but only once an admin has linked their own account |
 | `PASSWORD_LOGIN_BREAK_GLASS` | `off` | emergency only, see below |
+| `OIDC_SYNC_PICTURE` | `on` | the provider's picture becomes your avatar when you sign in, unless you uploaded one; `off` turns this off |
+| `OIDC_PICTURE_ALLOWED_NETWORKS` | unset | networks the picture may come from besides the internet, e.g. `192.168.1.0/24` when the provider runs on your LAN |
 
 If a value cannot be used, the app does not start, and the log names the
 variable.
@@ -182,6 +184,17 @@ In Authentik:
 5. Then go to Settings → Account → Link. This asks for your current password.
 
 Accounts are matched by the provider's subject only, never by e-mail.
+
+The provider's picture: when the provider sends one (`picture`), it becomes
+the account's avatar at sign-in, unless the account has a picture someone
+uploaded; that one is never replaced, and removing it brings the provider's
+picture back at the next sign-in. Thinginator fetches it itself, from
+`https://` addresses on the internet only (or the networks in
+`OIDC_PICTURE_ALLOWED_NETWORKS`), at most 5 MB and 5 seconds; if that fails,
+the sign-in goes on and the log says why. Authentik sends no picture by
+default: add a scope mapping for `profile` that returns
+`{"picture": request.user.avatar}` and pick it on the provider (backend-kit
+docs/oidc.md, "The provider's picture").
 
 An account made with `OIDC_AUTO_REGISTER=on` has no password. Its username
 comes from `preferred_username`:

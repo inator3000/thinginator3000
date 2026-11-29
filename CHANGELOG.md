@@ -1082,6 +1082,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   initials without a picture), the name, "you", and a disabled account
   greyed with a Disabled mark; a pending member invite shows an envelope
   where the avatar would be, under the Pending group's title (UI kit 2.14.0).
+  With single sign-on, the provider's picture (the `picture` the provider
+  sends) becomes your avatar when you sign in, unless you uploaded one:
+  your own picture is never replaced, and removing it brings the provider's
+  back at your next sign-in. A picture that cannot be fetched changes
+  nothing and never stops the sign-in. `OIDC_SYNC_PICTURE=off` turns it
+  off (README «Single sign-on»). Migration `0054_oidc_identity_picture` adds
+  two empty columns to `oidc_identities` (backend-kit 2.23.0).
 - **Workspace pictures.** Settings → Workspace → General has a Picture row:
   a workspace's owners and editors upload one (cropped square, re-encoded,
   metadata gone), change or remove it (Remove asks first); a viewer sees it and why they can't
