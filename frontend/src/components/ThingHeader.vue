@@ -244,8 +244,8 @@ const fixText = computed(() => {
   min-width: 0;
 }
 /* A list chip is a link: a long name is cut inside the chip (the title has it
-   whole), a mouse's hover rings it in the brand's colour, and its tap area
-   reaches 26 px tall without spacing the row out: 2px up and 4px down, as the
+   whole), a mouse's hover lights it up as a tag's chip in the Notes card
+   (no ring: that is the keyboard's focus), and its tap area reaches 26 px tall without spacing the row out: 2px up and 4px down, as the
    Asset ID chip's, so it leaves the crumbs above their own. Its 1px margins
    make any line holding it as tall as the Asset ID chip (22px): a 20px line
    would put it 1px nearer the crumbs, where both press areas cannot fit. The kit has no link chip
@@ -265,9 +265,14 @@ const fixText = computed(() => {
   position: absolute;
   inset: -2px 0 -4px;
 }
+.t-head__list .ik-chip,
+.t-head__off .ik-chip {
+  transition: filter 0.15s ease;
+}
 @media (hover: hover) and (pointer: fine) {
-  .t-head__list:hover {
-    box-shadow: 0 0 0 1px var(--color-brand);
+  .t-head__list:hover .ik-chip,
+  .t-head__off:hover .ik-chip {
+    filter: brightness(1.25);
   }
 }
 .t-head__list:focus-visible {
@@ -279,10 +284,10 @@ const fixText = computed(() => {
 .t-head__in {
   max-width: 100%;
 }
-/* The "not a …" chip as a button for an editor: the kit's warning chip, a
-   ring under a mouse and for the keyboard, and a tap area 26 px tall without
-   spacing the row out (as the list chips). The kit has no chip that is a
-   control yet (ui-kit #286). */
+/* The "not a …" chip as a button for an editor: the kit's warning chip, lit
+   up under a mouse as the list chips, a ring for the keyboard, and a tap area
+   26 px tall without spacing the row out (as the list chips). The kit has no
+   chip that is a control yet (ui-kit #286). */
 .t-head__off {
   position: relative;
   display: inline-flex;
@@ -298,11 +303,6 @@ const fixText = computed(() => {
   content: '';
   position: absolute;
   inset: -2px 0 -4px;
-}
-@media (hover: hover) and (pointer: fine) {
-  .t-head__off:hover {
-    box-shadow: 0 0 0 1px var(--color-warning);
-  }
 }
 .t-head__off:focus-visible {
   outline: 2px solid var(--color-brand);
