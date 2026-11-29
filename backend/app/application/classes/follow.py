@@ -154,18 +154,6 @@ def source_name_of_column(column: str) -> str:
     return f"{_block_of(column).name} → {spec.name}" if spec else column
 
 
-async def source_name(
-    db: AsyncSession, workspace_id: UUID, field_id: UUID | None, column: str | None
-) -> str | None:
-    """How the class editor names a source: "Server → Price"."""
-
-    if column is not None:
-        return source_name_of_column(column)
-    if field_id is None:
-        return None
-    return (await source_names(db, workspace_id, [field_id])).get(field_id)
-
-
 async def source_names(
     db: AsyncSession, workspace_id: UUID, field_ids: Collection[UUID]
 ) -> dict[UUID, str]:
