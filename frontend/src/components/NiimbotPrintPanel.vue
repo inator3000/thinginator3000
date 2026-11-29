@@ -311,12 +311,12 @@ async function printThese(items: readonly LabelThing[]) {
     if (result === 'cancelled') {
       const printed = thingsPrinted(pagesOut * slots, items.length, copies)
       unfinished.value = {
-        reason: 'Printing was cancelled.',
+        reason: 'Printing was canceled.',
         printed,
         total: items.length,
         missing: items.slice(printed),
       }
-      toast.info('Printing cancelled.')
+      toast.info('Printing canceled.')
     } else toast.success(`Printed ${done}.`)
   } catch (error) {
     const reason = niimbotErrorMessage(error)

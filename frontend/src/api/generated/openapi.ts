@@ -2425,7 +2425,7 @@ export interface paths {
          * List Tags
          * @description The tags at least one Thing carries and every tag above one of them,
          *     by name: each with the tag it sits under (``parent_id``), its icon and
-         *     colour. ``things_count`` counts the Things of the tag itself; filtering
+         *     color. ``things_count`` counts the Things of the tag itself; filtering
          *     by a tag (``?tag=``, ``tag:``) finds those of the tags below it too.
          */
         get: operations["list_tags_api_things_tags_get"];
@@ -2433,7 +2433,7 @@ export interface paths {
         /**
          * Create Tag
          * @description The workspace's tag of that name, whatever its case, made when there
-         *     is none (as a Thing's tags are), with the parent, icon and colour given
+         *     is none (as a Thing's tags are), with the parent, icon and color given
          *     set on it. A tag no Thing carries and none sits under is not listed.
          */
         post: operations["create_tag_api_things_tags_post"];
@@ -2460,7 +2460,7 @@ export interface paths {
          * Update Tag
          * @description Put the tag under another (``parent_id``; ``null``: at the top), five
          *     levels deep at most and never under itself or a tag below it, or set its
-         *     icon (a name of the app's icon set or one emoji) or colour; ``null``
+         *     icon (a name of the app's icon set or one emoji) or color; ``null``
          *     clears one, a key left out stays as it is.
          */
         patch: operations["update_tag_api_things_tags__tag_id__patch"];
@@ -7935,7 +7935,7 @@ export interface components {
         /**
          * TileIn
          * @description A group's tile: the Things ``query`` finds, counted, or added up or
-         *     averaged by ``field``; ``brand`` draws its figure in the brand colour.
+         *     averaged by ``field``; ``brand`` draws its figure in the brand color.
          *     ``note`` is a line under the figure; ``{n}`` in it stands for the count
          *     of ``note_query`` ("+{n} this week").
          */

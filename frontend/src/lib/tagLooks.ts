@@ -22,7 +22,7 @@ export const TAG_COLORS: readonly { value: TagColor; label: string; css: string 
   { value: 'blue', label: 'Blue', css: '#3e7bfa' },
   { value: 'purple', label: 'Purple', css: '#8e4ec6' },
   { value: 'pink', label: 'Pink', css: '#d6409f' },
-  { value: 'grey', label: 'Grey', css: '#8b8d98' },
+  { value: 'grey', label: 'Gray', css: '#8b8d98' },
 ]
 
 /** The CSS colour a tag's chip is drawn in; '' (the chip's own) for none. */

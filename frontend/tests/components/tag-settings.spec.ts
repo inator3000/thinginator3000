@@ -226,6 +226,16 @@ describe('Settings: Tags', () => {
     expect(underField().props('modelValue')).toBe(id(1))
   })
 
+  // American English, as everywhere in the app: the swatches are a "Color"
+  // group, the empty one "No color".
+  it('names the swatches Color, the empty one No color', async () => {
+    await open()
+    button('Edit Garden').click()
+    await flushPromises()
+    const group = swatch('No color').closest('fieldset')
+    expect(group?.querySelector('legend')?.textContent).toContain('Color')
+  })
+
   it('saves a colour and an icon, and only what changed', async () => {
     await open()
     button('Edit Garden').click()
@@ -238,7 +248,7 @@ describe('Settings: Tags', () => {
     const preview = dialog().querySelector<HTMLElement>('.t-tag-preview .ik-chip')
     expect(preview?.style.getPropertyValue('--ik-chip-color')).toBe('#30a46c')
     expect(swatch('Green').checked).toBe(true)
-    expect(swatch('No colour').checked).toBe(false)
+    expect(swatch('No color').checked).toBe(false)
     button('Save', dialog()).click()
     await flushPromises()
 
@@ -256,7 +266,7 @@ describe('Settings: Tags', () => {
     await open()
     button('Edit Electronics').click()
     await flushPromises()
-    swatch('No colour').click()
+    swatch('No color').click()
     await flushPromises()
     button('Save', dialog()).click()
     await flushPromises()

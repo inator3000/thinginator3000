@@ -80,7 +80,7 @@ async function print() {
       { labels: [label], copies: 1, density: settings.density, offset: { ...settings.offset } },
       { signal: controller.signal, onProgress: (next) => (progress.value = next) },
     )
-    if (result === 'cancelled') toast.info('Printing cancelled.')
+    if (result === 'cancelled') toast.info('Printing canceled.')
     else toast.success('Printed the test label.')
   } catch (error) {
     const message = niimbotErrorMessage(error)
@@ -133,13 +133,13 @@ onBeforeUnmount(() => abort?.abort())
           <strong>Corner squares</strong>
           the same distance from every edge: the label sits square under the printhead.
         </li>
-        <li><strong>Ruler</strong>: a tick a millimetre, every fifth longer, for its length.</li>
+        <li><strong>Ruler</strong>: a tick a millimeter, every fifth longer, for its length.</li>
         <li>
           <strong>Lines</strong>
           1 to 4 dots, down and across: the thinnest one that stays whole.
         </li>
         <li>
-          <strong>Checker</strong>: even grey at the right density, blotted when too dark, white
+          <strong>Checker</strong>: even gray at the right density, blotted when too dark, white
           streaks when too light (or a printhead dot that no longer prints).
         </li>
         <li

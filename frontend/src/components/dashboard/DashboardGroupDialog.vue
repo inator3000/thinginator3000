@@ -435,7 +435,7 @@ async function save() {
               />
             </Field>
           </div>
-          <Checkbox v-model="tile.brand">In the brand colour</Checkbox>
+          <Checkbox v-model="tile.brand">In the brand color</Checkbox>
         </li>
       </ol>
       <Button :disabled="tiles.length >= MAX_TILES" @click="addTile">

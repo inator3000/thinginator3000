@@ -13121,7 +13121,7 @@
       },
       "TileIn": {
         "additionalProperties": false,
-        "description": "A group's tile: the Things ``query`` finds, counted, or added up or\naveraged by ``field``; ``brand`` draws its figure in the brand colour.\n``note`` is a line under the figure; ``{n}`` in it stands for the count\nof ``note_query`` (\"+{n} this week\").",
+        "description": "A group's tile: the Things ``query`` finds, counted, or added up or\naveraged by ``field``; ``brand`` draws its figure in the brand color.\n``note`` is a line under the figure; ``{n}`` in it stands for the count\nof ``note_query`` (\"+{n} this week\").",
         "properties": {
           "aggregate": {
             "default": "count",
@@ -68021,7 +68021,7 @@
     },
     "/api/things/tags": {
       "get": {
-        "description": "The tags at least one Thing carries and every tag above one of them,\nby name: each with the tag it sits under (``parent_id``), its icon and\ncolour. ``things_count`` counts the Things of the tag itself; filtering\nby a tag (``?tag=``, ``tag:``) finds those of the tags below it too.",
+        "description": "The tags at least one Thing carries and every tag above one of them,\nby name: each with the tag it sits under (``parent_id``), its icon and\ncolor. ``things_count`` counts the Things of the tag itself; filtering\nby a tag (``?tag=``, ``tag:``) finds those of the tags below it too.",
         "operationId": "list_tags_api_things_tags_get",
         "parameters": [
           {
@@ -68376,7 +68376,7 @@
         ]
       },
       "post": {
-        "description": "The workspace's tag of that name, whatever its case, made when there\nis none (as a Thing's tags are), with the parent, icon and colour given\nset on it. A tag no Thing carries and none sits under is not listed.",
+        "description": "The workspace's tag of that name, whatever its case, made when there\nis none (as a Thing's tags are), with the parent, icon and color given\nset on it. A tag no Thing carries and none sits under is not listed.",
         "operationId": "create_tag_api_things_tags_post",
         "parameters": [
           {
@@ -68910,7 +68910,7 @@
     },
     "/api/things/tags/{tag_id}": {
       "patch": {
-        "description": "Put the tag under another (``parent_id``; ``null``: at the top), five\nlevels deep at most and never under itself or a tag below it, or set its\nicon (a name of the app's icon set or one emoji) or colour; ``null``\nclears one, a key left out stays as it is.",
+        "description": "Put the tag under another (``parent_id``; ``null``: at the top), five\nlevels deep at most and never under itself or a tag below it, or set its\nicon (a name of the app's icon set or one emoji) or color; ``null``\nclears one, a key left out stays as it is.",
         "operationId": "update_tag_api_things_tags__tag_id__patch",
         "parameters": [
           {

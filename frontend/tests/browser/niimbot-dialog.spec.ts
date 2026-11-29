@@ -464,7 +464,7 @@ describe('Print on Niimbot', () => {
       ),
     )
     button('Cancel')!.click()
-    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printing cancelled.'))
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printing canceled.'))
     expect(document.querySelector('[data-testid="niimbot-progress"]')).toBeNull()
     // The printer said one was out: the other two did not print.
     const left = document.querySelector('[data-testid="niimbot-unfinished"]')!.textContent
@@ -501,7 +501,7 @@ describe('Print on Niimbot', () => {
     button('Stop printing')!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBe('templates'))
     await vi.waitFor(() => expect(button('Stop printing')).toBeUndefined())
-    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printing cancelled.'))
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printing canceled.'))
     // Stopped: back on Print nothing asks, nothing warns, and it prints again.
     tabNamed('Print')!.click()
     await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBeUndefined())

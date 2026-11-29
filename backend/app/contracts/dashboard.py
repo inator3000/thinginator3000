@@ -289,7 +289,7 @@ class ChartCardIn(ChartContentIn):
 
 class TileIn(StrictRequestModel):
     """A group's tile: the Things ``query`` finds, counted, or added up or
-    averaged by ``field``; ``brand`` draws its figure in the brand colour.
+    averaged by ``field``; ``brand`` draws its figure in the brand color.
     ``note`` is a line under the figure; ``{n}`` in it stands for the count
     of ``note_query`` ("+{n} this week")."""
 

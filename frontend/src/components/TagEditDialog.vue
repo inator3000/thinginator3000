@@ -161,16 +161,16 @@ async function save() {
         </Field>
         <!-- A fieldset, not a label: a click on a swatch picks that swatch only.
              Each swatch is a native radio, drawn as the swatch. -->
-        <Field label="Colour" optional group>
+        <Field label="Color" optional group>
           <div class="t-tag-colors">
-            <label class="t-tag-color t-tag-color--none" title="No colour">
+            <label class="t-tag-color t-tag-color--none" title="No color">
               <input
                 v-model="color"
                 class="t-tag-color__input"
                 type="radio"
                 :name="colorGroup"
                 :value="null"
-                aria-label="No colour"
+                aria-label="No color"
               >
             </label>
             <label
