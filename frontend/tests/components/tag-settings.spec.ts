@@ -169,6 +169,52 @@ describe('Settings: Tags', () => {
     expect(tagLook('electronics')).toBeNull()
   })
 
+  it('shows no error for a workspace left before its tags failed to load', async () => {
+    let homeFailure: (error: Error) => void = () => undefined
+    let shedAnswer: (tags: Tag[]) => void = () => undefined
+    mocks.api.tags.mockImplementation((init: ReturnType<typeof pinned>) =>
+      init.headers['X-Workspace-ID'] === 'w1'
+        ? new Promise<Tag[]>((_done, fail) => {
+            homeFailure = fail
+          })
+        : new Promise<Tag[]>((done) => {
+            shedAnswer = done
+          }),
+    )
+    await open()
+    workspaceStore.setActiveWorkspace('w2')
+    await wrapper!.setProps({ id: 'w2' })
+    await flushPromises()
+    // The home read fails while the shed's is still on its way.
+    homeFailure(Object.assign(new Error('Network down'), { status: 0 }))
+    await flushPromises()
+    expect(document.body.textContent).not.toContain('Network down')
+    expect(document.body.textContent).not.toContain('Try again')
+
+    shedAnswer([garden])
+    await flushPromises()
+    expect(rows()).toEqual([{ name: 'Garden', depth: '0' }])
+  })
+
+  it('keeps chips off the tags of a workspace switched away from after the page closed', async () => {
+    // A switch replaces Settings' page: the old one is gone when its answer comes.
+    let homeAnswer: (tags: Tag[]) => void = () => undefined
+    mocks.api.tags.mockImplementation(
+      () =>
+        new Promise<Tag[]>((done) => {
+          homeAnswer = done
+        }),
+    )
+    await open()
+    wrapper!.unmount()
+    wrapper = undefined
+    workspaceStore.setActiveWorkspace('w2')
+    homeAnswer([cables, electronics, garden, usb])
+    await flushPromises()
+
+    expect(tagLook('electronics')).toBeNull()
+  })
+
   it('never offers a tag itself or a tag under it to go under', async () => {
     await open()
     button('Edit Cables').click()

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   Button,
   InlineNotice,
@@ -29,24 +29,21 @@ const editOpen = ref(false)
 
 const nodes = computed(() => tagTree(tags.value ?? []))
 
-// Read from the workspace this page is of, never the active one; an answer
-// that arrives after a switch to another workspace (or after the page went) is
-// dropped.
-let gone = false
-onBeforeUnmount(() => {
-  gone = true
-})
+// Read from the workspace this page is of, never the active one. An answer
+// that arrives once the page is of another workspace is dropped; one that
+// arrives after a switch has replaced the page (Settings remounts it) only
+// reaches the chips if its workspace is still the active one (rememberTags).
 
 async function load() {
   const id = props.id
   loadError.value = ''
   try {
     const loaded = await api.tags({ workspace: false, headers: { 'X-Workspace-ID': id } })
-    if (gone || props.id !== id) return
+    if (props.id !== id) return
     tags.value = loaded
     rememberTags(id, loaded)
   } catch (error) {
-    if (gone || props.id !== id) return
+    if (props.id !== id) return
     loadError.value = requestFailureMessage(error, 'The tags could not be loaded')
   }
 }
