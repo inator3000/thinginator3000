@@ -245,12 +245,13 @@ const fixText = computed(() => {
 }
 /* A list chip is a link: a long name is cut inside the chip (the title has it
    whole), a mouse's hover lights it up as a tag's chip in the Notes card
-   (no ring: that is the keyboard's focus), and its tap area reaches 26 px tall without spacing the row out: 2px up and 4px down, as the
-   Asset ID chip's, so it leaves the crumbs above their own. Its 1px margins
-   make any line holding it as tall as the Asset ID chip (22px): a 20px line
-   would put it 1px nearer the crumbs, where both press areas cannot fit. The kit has no link chip
-   yet (ui-kit #286): the link wraps the kit's label chip and styles only
-   itself. */
+   (no ring: that is the keyboard's focus), and its tap area reaches 26 px
+   tall without spacing the row out: 2px up and 4px down, as the Asset ID
+   chip's, so it leaves the crumbs above their own. Its 1px margins make any
+   line holding it as tall as the Asset ID chip (22px): a 20px line would put
+   it 1px nearer the crumbs, where both press areas cannot fit. The kit has
+   no link chip yet (ui-kit #286): the link wraps the kit's label chip and
+   styles only itself. */
 .t-head__list {
   position: relative;
   display: inline-flex;
