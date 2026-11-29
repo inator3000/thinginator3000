@@ -342,3 +342,16 @@ it('two fields given the same name keep their own tokens until one is renamed', 
   await paste(b, 'B2')
   expect(templateInput().value).toBe('{C} {B2} {D}')
 })
+
+it('a field waiting for a name keeps the next one in the chain waiting too', async () => {
+  withFields('{Alpha} {Beta} {Gamma}', 'Alpha', 'Beta', 'Gamma')
+  await open()
+  const [alpha, beta, gamma] = [nameInput('Alpha'), nameInput('Beta'), nameInput('Gamma')]
+  await paste(gamma, '')
+  // Beta waits: Gamma's tokens still carry its new name. So Alpha waits for Beta's.
+  await paste(beta, 'Gamma')
+  await paste(alpha, 'Beta')
+  expect(templateInput().value).toBe('{Alpha} {Beta} {Gamma}')
+  await paste(gamma, 'Delta')
+  expect(templateInput().value).toBe('{Beta} {Gamma} {Delta}')
+})
