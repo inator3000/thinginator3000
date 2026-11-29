@@ -150,7 +150,11 @@ items:
 ```
 
 Places are in mm from the label's top left as it reads: `x` along the tape,
-`y` across it.
+`y` across it. A `size` may be 5 to 1000 mm across and 10 to 1000 along,
+whatever the printer: the label is drawn in the browser at the printer's
+dots, and a canvas holds 32,767 a side (1000 mm up to about 830 dpi). A
+printer prints across only as wide as its printhead; with one connected,
+the editor and the print card say what it leaves blank of a wider label.
 
 `repeat: N` (1–4, 1 when left out) prints N Things on one label: the label
 is split along its length into N equal slots and the items are placed in a

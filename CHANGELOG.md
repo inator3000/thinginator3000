@@ -932,7 +932,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   (three Things a label, on rolls 30 mm and longer), and the workspace's own,
   written in YAML in mm with the Thing's fields (`{name}`, `{place}`,
   `{field:Serial number}`…), previewed as they print and checked line by
-  line. `repeat: N` (1–4) splits a label along its length into N slots, a
+  line. A label may be any printer's: 5 to 1000 mm across the tape and 10 to
+  1000 along (a template's `size`, a size typed in), what the browser can
+  draw at a printer's dots. With a printer connected that prints less
+  across than the label, the print card, Printer settings and the template
+  editor say how much of it is left blank ("B21 prints 48 mm across: the
+  outer 12 mm of this 60 mm label are not printed"), as does the editor
+  for an item past its printhead; with none connected nothing is said.
+  `repeat: N` (1–4) splits a label along its length into N slots, a
   Thing in each with a dashed cut line between: N Things print on
   ceil(N/repeat) labels, every copy a slot of its own (Print 7 labels on 3),
   and a sheet's label holds as many. Owners and editors write them; the template last
