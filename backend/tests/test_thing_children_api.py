@@ -129,3 +129,46 @@ async def test_how_many_parents_one_request_opens_is_bounded(api_database) -> No
     # A parent named twice counts once.
     twice = _children(*most[:50], *most[:50], extra=f"limit={2 * per_parent}")
     assert len((await alice.ok("GET", twice))["parents"]) == 50
+
+
+async def test_each_parent_holds_its_contents_in_the_order_its_search_says(api_database) -> None:
+    alice = await member(api_database, "alice")
+    lab = await _homelab(alice)
+    for name, price in (("SSD", "120"), ("CPU", "300"), ("RAM", "80")):
+        part = next(
+            item
+            for item in (await alice.ok("GET", f"/api/things?parent_id={lab['hulk']['id']}"))[
+                "items"
+            ]
+            if item["name"] == name
+        )
+        await alice.ok("PATCH", f"/api/things/{part['id']}", {"price": price, "currency": "EUR"})
+    ids = [lab["hulk"]["id"], lab["nas"]["id"]]
+    q = "sort:price:desc"
+
+    batch = await alice.ok("GET", _children(*ids, extra=f"{KEPT}&limit=2&q={q}"))
+
+    # The tree's contents follow the page's sort: the dearest first, not by name.
+    hulk, nas = batch["parents"]
+    assert (_names(hulk), hulk["total"], hulk["has_more"]) == (["CPU", "SSD"], 3, True)
+    assert _names(nas) == ["Disk"]
+    # Each the page its single list answers with the same search.
+    single = await alice.ok(
+        "GET", f"/api/things?parent_id={lab['hulk']['id']}&{KEPT}&limit=2&q={q}"
+    )
+    assert hulk["items"] == single["items"]
+    # Its cursor goes on in that list, in that order.
+    rest = await alice.ok(
+        "GET",
+        f"/api/things?parent_id={lab['hulk']['id']}&{KEPT}&limit=2&q={q}"
+        f"&cursor={hulk['next_cursor']}",
+    )
+    assert (_names(rest), rest["has_more"]) == (["RAM"], False)
+    # By name, the other way: as the single list says it too.
+    down = await alice.ok("GET", _children(lab["hulk"]["id"], extra=f"{KEPT}&q=sort:name:desc"))
+    assert _names(down["parents"][0]) == ["SSD", "RAM", "CPU"]
+    # A search that does not read answers as there.
+    status, body, _ = await alice.call(
+        "GET", _children(lab["hulk"]["id"], extra="q=sort:nosuchfield.x(")
+    )
+    assert (status, body["detail"]["code"]) == (422, "thing.query_invalid")

@@ -67241,7 +67241,7 @@
     },
     "/api/things/children": {
       "get": {
-        "description": "What several Things directly hold, in one request: for each parent the\nfirst page ``GET /things?parent_id=…&sort=name&direction=asc`` with the\nsame ``status``, ``slotted`` and ``limit`` answers, its ``next_cursor``\none that request goes on from. The default ``limit`` lets the most\nparents come at once. A parent named twice comes once; one the\nworkspace does not have holds nothing, as there.",
+        "description": "What several Things directly hold, in one request: for each parent the\nfirst page ``GET /things?parent_id=…&sort=name&direction=asc`` with the\nsame ``q``, ``status``, ``slotted`` and ``limit`` answers, its\n``next_cursor`` one that request goes on from. The default ``limit`` lets the most\nparents come at once. A parent named twice comes once; one the\nworkspace does not have holds nothing, as there.",
         "operationId": "list_children_api_things_children_get",
         "parameters": [
           {
@@ -67259,6 +67259,25 @@
               "minItems": 1,
               "title": "Parent Id",
               "type": "array"
+            }
+          },
+          {
+            "description": "A search query, as GET /things reads it: its sort: terms order each parent's contents (sort:price:desc), else by name; its other terms narrow them",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 2000,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A search query, as GET /things reads it: its sort: terms order each parent's contents (sort:price:desc), else by name; its other terms narrow them",
+              "title": "Q"
             }
           },
           {

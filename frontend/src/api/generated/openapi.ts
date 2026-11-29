@@ -2378,8 +2378,8 @@ export interface paths {
          * List Children
          * @description What several Things directly hold, in one request: for each parent the
          *     first page ``GET /things?parent_id=…&sort=name&direction=asc`` with the
-         *     same ``status``, ``slotted`` and ``limit`` answers, its ``next_cursor``
-         *     one that request goes on from. The default ``limit`` lets the most
+         *     same ``q``, ``status``, ``slotted`` and ``limit`` answers, its
+         *     ``next_cursor`` one that request goes on from. The default ``limit`` lets the most
          *     parents come at once. A parent named twice comes once; one the
          *     workspace does not have holds nothing, as there.
          */
@@ -27059,6 +27059,8 @@ export interface operations {
             query: {
                 /** @description The Things whose contents to list (repeat for several, at most 100; more answers 422) */
                 parent_id: string[];
+                /** @description A search query, as GET /things reads it: its sort: terms order each parent's contents (sort:price:desc), else by name; its other terms narrow them */
+                q?: string | null;
                 /** @description Only the Things of these statuses (repeat for several) */
                 status?: components["schemas"]["ThingStatus"][] | null;
                 /** @description true: only Things filling a slot of their parent; false: only the others */

@@ -498,13 +498,7 @@ async def list_things(
         slotted=slotted,
     )
     # The query's own sort comes before the one asked beside it.
-    try:
-        terms = query.sorts() if query else []
-    except thing_query.QueryError as error:
-        raise query_invalid(error.message, error.start, error.end) from None
-    if terms:
-        assert query is not None
-        order = query_order(terms, workspace_id, query.totals)
+    order = _own_order(query, workspace_id) or order
 
     total = (
         await db.execute(select(func.count()).select_from(statement.order_by(None).subquery()))
@@ -539,25 +533,45 @@ async def list_things(
     has_more = len(rows) > limit
     next_cursor = None
     if has_more and items:
-        if by_columns:
-            *found, last_id = rows[limit - 1][1:]
-            firsts = [
-                int(value)
-                if kind in ("rank", "cents")
-                else columns.number_for_cursor(value)
-                if kind == "number"
-                else value
-                for value, kind in zip(found, order.keys.kinds, strict=False)
-            ]
-        else:
-            *firsts, last_id = order.keys.key(items[-1])
-        next_cursor = order.codec.encode(*firsts, UUID(str(last_id)), query=query)
+        next_cursor = _cursor_after(order, rows[limit - 1], query)
     return {
         "items": await presenters.summaries(db, workspace_id, items, field_paths),
         "next_cursor": next_cursor,
         "has_more": has_more,
         "total": total,
     }
+
+
+def _own_order(query: thing_query.Query | None, workspace_id: UUID) -> _Order | None:
+    """How the query's own ``sort:`` terms order Things; None where it has none."""
+
+    try:
+        terms = query.sorts() if query else []
+    except thing_query.QueryError as error:
+        raise query_invalid(error.message, error.start, error.end) from None
+    if not terms:
+        return None
+    assert query is not None
+    return query_order(terms, workspace_id, query.totals)
+
+
+def _cursor_after(order: _Order, row: Any, query: dict) -> str:
+    """The cursor that goes on after ``row`` (the Thing, then the keys an
+    order by columns reads beside it), bound to the filters ``query``."""
+
+    if order.keys.key is None:
+        *found, last_id = row[1:]
+        firsts = [
+            int(value)
+            if kind in ("rank", "cents")
+            else columns.number_for_cursor(value)
+            if kind == "number"
+            else value
+            for value, kind in zip(found, order.keys.kinds, strict=False)
+        ]
+    else:
+        *firsts, last_id = order.keys.key(row[0])
+    return order.codec.encode(*firsts, UUID(str(last_id)), query=query)
 
 
 def _cursor_query(
@@ -597,30 +611,30 @@ MAX_CHILDREN = 2000
 async def list_children(
     *,
     parent_ids: list[UUID],
+    q: str | None = None,
     status: list[ThingStatus] | None,
     slotted: bool | None,
     limit: int,
     workspace: OperationContext,
     db: AsyncSession,
 ) -> dict:
-    """What each of ``parent_ids`` directly holds, each its own first page by
-    name: as ``list_things(parent_id=…)`` lists it, with the same filters,
-    and with a cursor that one goes on from. A parent the workspace does not
-    have holds nothing here, as there. ``limit`` times the parents named
-    (each once) is at most ``MAX_CHILDREN``."""
+    """What each of ``parent_ids`` directly holds, each its own first page:
+    as ``list_things(parent_id=…)`` lists it, with the same search ``q`` (its
+    ``sort:`` terms the order, else by name) and filters, and with a cursor
+    that one goes on from. A parent the workspace does not have holds nothing
+    here, as there. ``limit`` times the parents named (each once) is at most
+    ``MAX_CHILDREN``."""
 
     workspace_id = workspace.workspace_id
     parents = list(dict.fromkeys(parent_ids))
     if len(parents) * limit > MAX_CHILDREN:
         raise children_too_many(MAX_CHILDREN)
     statuses = sorted({item.value for item in status or ()})
-    order = THING_ORDERS[ThingSort.NAME, ASC]
-    statement = await filtered(select(Thing), db, workspace_id, q=None, statuses=statuses)
+    statement, query = await searched(
+        select(Thing), db, workspace_id, q=q, statuses=statuses, slotted=slotted
+    )
+    order = _own_order(query, workspace_id) or THING_ORDERS[ThingSort.NAME, ASC]
     statement = statement.where(Thing.parent_id.in_(parents))
-    if slotted is not None:
-        statement = statement.where(
-            Thing.slot_field_id.is_not(None) if slotted else Thing.slot_field_id.is_(None)
-        )
     matched = statement.subquery()
     totals = dict(
         (
@@ -629,26 +643,29 @@ async def list_children(
             )
         ).all()
     )
-    # Each parent's first ``limit`` in the list's own order, in one query.
-    ranked = statement.with_only_columns(
-        Thing.id,
-        func.row_number()
-        .over(partition_by=Thing.parent_id, order_by=order_by(order))
-        .label("rank"),
-    ).subquery()
-    things = (
-        (
-            await db.execute(
-                select(Thing)
-                .options(selectinload(Thing.tags))
-                .join(ranked, ranked.c.id == Thing.id)
-                .where(Thing.workspace_id == workspace_id, ranked.c.rank <= limit)
-                .order_by(*order_by(order))
-            )
+    # Each parent's first ``limit`` in the list's own order, in one query;
+    # an order by columns reads its keys beside each Thing, for the cursor.
+    ranked = (
+        joined(statement, order)
+        .with_only_columns(
+            Thing.id,
+            func.row_number()
+            .over(partition_by=Thing.parent_id, order_by=order_by(order))
+            .label("rank"),
         )
-        .scalars()
-        .all()
+        .subquery()
     )
+    rows = (
+        await db.execute(
+            joined(select(Thing), order)
+            .add_columns(*(order.keys.columns if order.keys.key is None else ()))
+            .options(selectinload(Thing.tags))
+            .join(ranked, ranked.c.id == Thing.id)
+            .where(Thing.workspace_id == workspace_id, ranked.c.rank <= limit)
+            .order_by(*order_by(order))
+        )
+    ).all()
+    things = [row[0] for row in rows]
     summaries = dict(
         zip(
             (thing.id for thing in things),
@@ -656,25 +673,24 @@ async def list_children(
             strict=True,
         )
     )
-    held: dict[UUID, list[Thing]] = {parent: [] for parent in parents}
-    for thing in things:
-        held[thing.parent_id].append(thing)
+    held: dict[UUID, list[Any]] = {parent: [] for parent in parents}
+    for row in rows:
+        held[row[0].parent_id].append(row)
     out = []
     for parent in parents:
         items, total = held[parent], totals.get(parent, 0)
         has_more = total > len(items)
         next_cursor = None
         if has_more:
-            *firsts, last_id = order.keys.key(items[-1])
-            next_cursor = order.codec.encode(
-                *firsts,
-                last_id,
-                query=_cursor_query(parent_id=parent, statuses=statuses, slotted=slotted),
+            next_cursor = _cursor_after(
+                order,
+                items[-1],
+                _cursor_query(q=q, parent_id=parent, statuses=statuses, slotted=slotted),
             )
         out.append(
             {
                 "parent_id": parent,
-                "items": [summaries[thing.id] for thing in items],
+                "items": [summaries[row[0].id] for row in items],
                 "next_cursor": next_cursor,
                 "has_more": has_more,
                 "total": total,
