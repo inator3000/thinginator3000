@@ -639,7 +639,9 @@ export interface paths {
          *     conflict resolved as ``resolutions`` says, for the class the preview
          *     showed (its ``updated_at``; one changed since is a 409 ``class.stale``). Replace saves the class as the
          *     editor does (a field the file leaves out is deleted with its values, in
-         *     the Things' history); nothing is saved if any part is refused.
+         *     the Things' history). A built-in class's field the workspace's lacks is
+         *     added unless ``builtin_fields`` skips it; then the file's order applies to
+         *     the fields there. Nothing is saved if any part is refused.
          */
         post: operations["import_classes_api_classes_import_post"];
         delete?: never;
@@ -660,8 +662,10 @@ export interface paths {
         /**
          * Preview Class Import
          * @description What importing a classes file would do, saving nothing: the classes it
-         *     adds, and those whose key a class of the workspace has (a conflict, for
-         *     Replace, Keep both or Skip). A file of another version is a 422 naming it.
+         *     adds, those whose key a class of the workspace has (a conflict, for
+         *     Replace, Keep both or Skip), and each field the file gives a built-in
+         *     class: here, new (Add or Skip) or a clash (Skip only, with the reason). A
+         *     file of another version is a 422 naming it.
          */
         post: operations["preview_class_import_api_classes_import_preview_post"];
         delete?: never;
@@ -3797,6 +3801,11 @@ export interface components {
             items: components["schemas"]["BuiltinClassOut"][];
         };
         /**
+         * BuiltinFieldChoice
+         * @enum {string}
+         */
+        BuiltinFieldChoice: "add" | "skip";
+        /**
          * BuiltinFieldIn
          * @description A custom field of a built-in class: ``ClassFieldIn`` without slots.
          */
@@ -3840,6 +3849,11 @@ export interface components {
             /** Type */
             type: string;
         };
+        /**
+         * BuiltinFieldState
+         * @enum {string}
+         */
+        BuiltinFieldState: "here" | "new" | "clash";
         /**
          * BuiltinFieldType
          * @enum {string}
@@ -4533,17 +4547,23 @@ export interface components {
         };
         /**
          * ClassFileBuiltinIn
-         * @description A built-in class's fields in the workspace's order: its own by their
-         *     search key (``maker``, ``price``), its custom fields by key.
+         * @description A built-in class as the workspace has it: the custom fields it added
+         *     (``fields``, as a class's, without slots: a built-in class has none) and
+         *     its fields in the workspace's order, its own by their search key
+         *     (``maker``, ``price``), its custom fields by key.
          */
         ClassFileBuiltinIn: {
             block: components["schemas"]["BuiltinBlock"];
+            /** Fields */
+            fields?: components["schemas"]["ClassFileFieldIn"][];
             /** Order */
             order: string[];
         };
         /** ClassFileBuiltinOut */
         ClassFileBuiltinOut: {
             block: components["schemas"]["BuiltinBlock"];
+            /** Fields */
+            fields?: components["schemas"]["ClassFileFieldOut"][] | null;
             /** Order */
             order: string[];
         };
@@ -4624,7 +4644,7 @@ export interface components {
         };
         /**
          * ClassFileIn
-         * @description A classes file (``kind: classes``, ``version: 1``).
+         * @description A classes file (``kind: classes``, ``version`` 1 or 2).
          */
         ClassFileIn: {
             /** Builtin */
@@ -4638,9 +4658,9 @@ export interface components {
             kind: "classes";
             /**
              * Version
-             * @constant
+             * @enum {integer}
              */
-            version: 1;
+            version: 1 | 2;
         };
         /**
          * ClassFileOut
@@ -4661,13 +4681,26 @@ export interface components {
             /**
              * Version
              * @default 1
-             * @constant
+             * @enum {integer}
              */
-            version?: 1;
+            version?: 1 | 2;
+        };
+        /** ClassImportBuiltinFieldOut */
+        ClassImportBuiltinFieldOut: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Reason */
+            reason?: string | null;
+            state: components["schemas"]["BuiltinFieldState"];
+            type: components["schemas"]["FieldType"];
         };
         /** ClassImportBuiltinOut */
         ClassImportBuiltinOut: {
             block: components["schemas"]["BuiltinBlock"];
+            /** Fields */
+            fields: components["schemas"]["ClassImportBuiltinFieldOut"][];
             /** Name */
             name: string;
             /** Unknown */
@@ -4698,6 +4731,14 @@ export interface components {
              */
             updated_at: string;
         };
+        /** ClassImportFieldAddedOut */
+        ClassImportFieldAddedOut: {
+            block: components["schemas"]["BuiltinBlock"];
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+        };
         /**
          * ClassImportIn
          * @description ``resolutions``: what to do with each class of the file whose key a
@@ -4705,6 +4746,12 @@ export interface components {
          *     every such class needs one.
          */
         ClassImportIn: {
+            /** Builtin Fields */
+            builtin_fields?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["BuiltinFieldChoice"];
+                };
+            };
             /**
              * Builtin Order
              * @default true
@@ -4738,6 +4785,8 @@ export interface components {
         };
         /** ClassImportedOut */
         ClassImportedOut: {
+            /** Added Fields */
+            added_fields: components["schemas"]["ClassImportFieldAddedOut"][];
             /** Builtin */
             builtin: components["schemas"]["BuiltinBlock"][];
             /** Created */
@@ -12545,7 +12594,7 @@ export interface operations {
             query?: {
                 /** @description The classes to export (repeat it), with every class they refer to (a slot's accepted classes, the class of a field one follows). None: every custom class. */
                 class_id?: string[];
-                /** @description Also the order the workspace gave the built-in classes' fields. */
+                /** @description Also the built-in classes as the workspace changed them: the custom fields it added to each (the file is then version 2) and the order of their fields. */
                 builtin_order?: boolean;
             };
             header?: {

@@ -86,9 +86,14 @@ describe('a classes file as text', () => {
   })
 
   it('names a file of another version, or of another kind, before asking the server', () => {
-    const later = readClassFile(codec, 'kind: classes\nversion: 2\nclasses: []\n')
+    const later = readClassFile(codec, 'kind: classes\nversion: 3\nclasses: []\n')
     expect(later).toEqual({
-      problem: 'The file is version 2 of the classes format; this Thinginator reads version 1 only',
+      problem:
+        'The file is version 3 of the classes format; this Thinginator reads versions 1 and 2 only',
+    })
+    // Version 2 carries the built-in classes' fields: read, and the server checks the rest.
+    expect(readClassFile(codec, 'kind: classes\nversion: 2\nclasses: []\n')).toEqual({
+      value: { kind: 'classes', version: 2, classes: [] },
     })
     expect(readClassFile(codec, 'name: Garage\ncards: []\n')).toEqual({
       problem: 'This is not a classes file: it has no “kind: classes”',
@@ -239,18 +244,18 @@ describe('Classes → Export', () => {
     expect(text(document.body)).toContain('Also exported Phone: the selected classes refer to it')
   })
 
-  it('offers YAML only, with the built-in field order as a YAML file too', async () => {
+  it('offers YAML only, with the built-in classes’ fields and order as a YAML file too', async () => {
     await open([{ updated_at: '2026-11-20T10:00:00Z' }])
     const offered = (await menuItems('header')).map(text)
     expect(offered.filter((one) => /yaml|json/i.test(one))).toEqual([
       'YAML file',
-      'YAML file with built-in field order',
+      'YAML file with built-in classes’ fields and order',
     ])
 
     api.exportClasses.mockResolvedValue({ kind: 'classes', version: 1, classes: TRAPS.classes })
     document.body.click()
     await flushPromises()
-    await pick('header', 'YAML file with built-in field order')
+    await pick('header', 'YAML file with built-in classes’ fields and order')
     await vi.waitFor(() => expect(runtime.downloadBlob).toHaveBeenCalled())
     expect(api.exportClasses).toHaveBeenCalledWith([], true)
     const [blob, name] = runtime.downloadBlob.mock.calls.at(-1) as [Blob, string]
@@ -354,6 +359,7 @@ describe('Classes → Import', () => {
       replaced: [],
       skipped: [],
       builtin: [],
+      added_fields: [],
     })
     api.classes.mockClear()
     button('Import', dialog() ?? document).click()
@@ -364,6 +370,7 @@ describe('Classes → Import', () => {
       sent,
       { server: { choice: 'keep_both', updated_at: '2026-11-20T10:00:00Z' } },
       true,
+      {},
     )
     expect(dialog()).toBeNull()
     expect(text(document.body)).toContain('Classes imported: 2 created')
@@ -416,14 +423,91 @@ describe('Classes → Import', () => {
 
     expect(text(dialog())).toContain('These classes changed after the preview')
     expect(text(dialog())).toContain('Replace deletes Old, Serial')
-    api.importClasses.mockResolvedValueOnce({ created: [], replaced: [], skipped: [], builtin: [] })
+    api.importClasses.mockResolvedValueOnce({
+      created: [],
+      replaced: [],
+      skipped: [],
+      builtin: [],
+      added_fields: [],
+    })
     button('Import', dialog() ?? document).click()
     await flushPromises()
     expect(api.importClasses).toHaveBeenLastCalledWith(
       expect.anything(),
       { server: { choice: 'replace', updated_at: '2026-11-25T12:00:00Z' } },
       true,
+      {},
     )
+  })
+
+  it('asks Add or Skip for each new field of a built-in class, and sends the choices', async () => {
+    await open()
+    await paste(PASTED)
+    const field = (key: string, name: string, state: string, reason: string | null = null) => ({
+      key,
+      name,
+      type: 'text',
+      state,
+      reason,
+    })
+    api.previewClassImport.mockResolvedValue({
+      create: [],
+      conflicts: [],
+      builtin: [
+        {
+          block: 'details',
+          name: 'Details',
+          fields: [
+            field('colour', 'Colour', 'here'),
+            field('weight', 'Weight', 'new'),
+            field('tag', 'Tag', 'new'),
+          ],
+          unknown: [],
+        },
+        {
+          block: 'purchase',
+          name: 'Purchase & warranty',
+          fields: [
+            field('receipt', 'Receipt', 'clash', 'Purchase & warranty has a number field Receipt'),
+          ],
+          unknown: [],
+        },
+      ],
+    })
+    button('Preview', dialog() ?? document).click()
+    await flushPromises()
+
+    const details = dialog()?.querySelector('[aria-label="Details: fields"]')
+    expect(text(details as Element)).toContain('Colour')
+    expect(text(details as Element)).toContain('Already here')
+    expect(text(dialog())).toContain('Skipped: Purchase & warranty has a number field Receipt')
+    // Only a new field is asked about, Add first.
+    const asked = (wrapper?.findAllComponents(SegmentedPicker) ?? []).map((one) => [
+      String(one.props('ariaLabel')),
+      one.props('modelValue'),
+      (one.props('options') as { label: string }[]).map((option) => option.label),
+    ])
+    expect(asked).toEqual([
+      ['Details → Weight: add or skip', 'add', ['Add', 'Skip']],
+      ['Details → Tag: add or skip', 'add', ['Add', 'Skip']],
+    ])
+    await choose('Details → Tag: add or skip', 'skip')
+
+    api.importClasses.mockResolvedValue({
+      created: [],
+      replaced: [],
+      skipped: [],
+      builtin: ['details', 'purchase'],
+      added_fields: [{ block: 'details', key: 'weight', name: 'Weight' }],
+    })
+    button('Import', dialog() ?? document).click()
+    await flushPromises()
+
+    expect(api.importClasses).toHaveBeenCalledWith(expect.anything(), {}, true, {
+      details: { weight: 'add', tag: 'skip' },
+      purchase: {},
+    })
+    expect(text(document.body)).toContain('Classes imported: 1 built-in field added')
   })
 
   it('takes YAML only: the field has no YAML ⇄ JSON switch', async () => {

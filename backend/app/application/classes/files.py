@@ -8,6 +8,14 @@ replaced, kept beside it under a free name, or skipped, as the person chose
 from the preview. A reference (``accepts``, ``follows``) names a class of the
 file; one outside it is refused, as the file would not hold together.
 
+With the built-in classes (``builtin``), the file carries the custom fields
+the workspace added to each and the order of its fields. Import adds each
+such field the workspace's class lacks, unless the person skips it; one it has
+(by key, of the type) stays as it is, and one it cannot take (a field of that
+name of another type) is skipped. Then the order applies to the fields the
+class has. A field following one that is skipped is refused, as a field
+following a skipped class's field the workspace's lacks.
+
 An import is one transaction under the workspace's tree lock, as every other
 class save: a replaced class is saved as the class editor saves it (fields
 matched by key keep their values, a field the file leaves out is deleted
@@ -17,6 +25,7 @@ field's source is checked on the workspace as the import leaves it.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from uuid import UUID
 
@@ -31,6 +40,8 @@ from app.application.thing_query.sections import reserved_section
 from app.application.things import builtin, tree
 from app.contracts.class_files import (
     CLASS_FILE_MAX_CLASSES,
+    BuiltinFieldChoice,
+    BuiltinFieldState,
     ClassConflict,
     ClassFileBuiltinIn,
     ClassFileBuiltinOut,
@@ -40,14 +51,17 @@ from app.contracts.class_files import (
     ClassFileFieldOut,
     ClassFileIn,
     ClassFileOut,
+    ClassImportBuiltinFieldOut,
     ClassImportBuiltinOut,
     ClassImportConflictOut,
     ClassImportedOut,
+    ClassImportFieldAddedOut,
     ClassImportIn,
     ClassImportNewOut,
     ClassImportPreviewOut,
 )
 from app.contracts.classes import ClassFieldIn, FieldSourceIn, FieldType, ref_key
+from app.contracts.things import BuiltinBlock
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import ClassField, ThingClass, utc_now
 
@@ -99,7 +113,9 @@ async def export_classes(
 ) -> ClassFileOut:
     """The workspace's custom classes as a file: ``class_ids`` (none: all of
     them) and the classes they refer to, in the Classes page's order; with
-    ``builtin_order``, the built-in classes' field order the workspace set."""
+    ``builtin_order``, the built-in classes as the workspace changed them: the
+    custom fields it added (and the classes those follow a field of) and the
+    order of their fields."""
 
     workspace_id = workspace.workspace_id
     classes = await _custom_classes(db, workspace_id)
@@ -115,6 +131,14 @@ async def export_classes(
             # Another workspace's class answers like one that never existed.
             raise errors.class_not_found()
         chosen, todo = set(), list(dict.fromkeys(class_ids))
+        if builtin_order:
+            # The built-in classes' fields go too: the classes they follow a field of.
+            todo.extend(
+                owner[item.follows_field_id].id
+                for row in rows.values()
+                for item in row.fields
+                if item.follows_field_id in owner
+            )
         while todo:
             cls = by_id[todo.pop()]
             if cls.id in chosen:
@@ -167,7 +191,7 @@ async def export_classes(
     if builtin_order:
         for spec in builtin_fields.BLOCK_SPECS:
             row = rows.get(spec.key)
-            if row is None or not row.field_order:
+            if row is None or not (row.field_order or row.fields):
                 continue
             custom_keys = {str(item.id): ref_key(item.name) for item in row.fields}
             columns = {item.column: item.key for item in spec.fields}
@@ -175,20 +199,33 @@ async def export_classes(
             orders.append(
                 ClassFileBuiltinOut(
                     block=spec.key,
+                    fields=[field_out(item) for item in row.fields] or None,
                     order=[columns.get(entry) or custom_keys[entry] for entry in order],
                 )
             )
     if len(out) > MAX_CLASSES:
         # Import would refuse the file.
         raise errors.class_export_too_many(len(out), MAX_CLASSES)
-    return ClassFileOut(classes=out, builtin=orders or None)
+    # A built-in class's fields are version 2: a Thinginator that reads 1 only
+    # says so by name instead of refusing the key it does not know.
+    version = 2 if any(item.fields for item in orders) else 1
+    return ClassFileOut(version=version, classes=out, builtin=orders or None)
 
 
 # -- reading a file ------------------------------------------------------------
 
 
-def _label(cls: ClassFileClassIn, spec: ClassFileFieldIn) -> str:
-    return f"{cls.name} → {spec.name}"
+def _label(owner: str, spec: ClassFileFieldIn) -> str:
+    return f"{owner} → {spec.name}"
+
+
+def _holders(file: ClassFileIn) -> list[tuple[str, list[ClassFileFieldIn]]]:
+    """Each class of the file, and each built-in class it carries fields of:
+    its name and its fields."""
+
+    return [(cls.name, cls.fields) for cls in file.classes] + [
+        (SECTIONS[entry.block.value].name, entry.fields) for entry in file.builtin
+    ]
 
 
 def _split(reference: str) -> tuple[str, str]:
@@ -198,51 +235,57 @@ def _split(reference: str) -> tuple[str, str]:
 
 def _check_file(file: ClassFileIn) -> None:
     """References inside the file: a slot accepts classes of the file, a field
-    follows a field of the file (or a built-in field) of its type that follows
-    nothing itself."""
+    (a class's or a built-in class's) follows a field of the file (or a
+    built-in field) of its type that follows nothing itself."""
 
     classes = {cls.key: cls for cls in file.classes}
+    carried = {entry.block.value: entry.fields for entry in file.builtin}
     for cls in file.classes:
         for spec in cls.fields:
             for key in spec.accepts:
                 if key not in classes:
-                    raise errors.class_file_outside(_label(cls, spec), key, "accepts")
+                    raise errors.class_file_outside(_label(cls.name, spec), key, "accepts")
+    for owner, fields in _holders(file):
+        for spec in fields:
             if spec.follows is None:
                 continue
+            label = _label(owner, spec)
             head, tail = _split(spec.follows)
             if not tail:
-                raise errors.class_file_reference(
-                    _label(cls, spec), spec.follows, "write it as class.field"
-                )
+                raise errors.class_file_reference(label, spec.follows, "write it as class.field")
             if head in SECTIONS:
                 column = _column_of(SECTIONS[head], tail)
                 if column is not None:
-                    source = FieldSourceIn(column=column)
-                    _column_fits(cls, spec, source)
-                # A built-in class's custom field is the workspace's: checked there.
-                continue
-            source_cls = classes.get(head)
-            if source_cls is None:
-                raise errors.class_file_outside(_label(cls, spec), spec.follows, "follows")
-            source = next((item for item in source_cls.fields if item.key == tail), None)
-            if source is None:
-                raise errors.class_file_reference(
-                    _label(cls, spec), spec.follows, f"{source_cls.name} has no field {tail}"
-                )
+                    _column_fits(label, spec, FieldSourceIn(column=column))
+                    continue
+                source = next((item for item in carried.get(head, []) if item.key == tail), None)
+                if source is None:
+                    # A built-in class's custom field the file does not carry
+                    # is the workspace's: checked there.
+                    continue
+            else:
+                source_cls = classes.get(head)
+                if source_cls is None:
+                    raise errors.class_file_outside(label, spec.follows, "follows")
+                source = next((item for item in source_cls.fields if item.key == tail), None)
+                if source is None:
+                    raise errors.class_file_reference(
+                        label, spec.follows, f"{source_cls.name} has no field {tail}"
+                    )
             if source is spec:
-                raise errors.field_source_invalid(_label(cls, spec), "itself")
+                raise errors.field_source_invalid(label, "itself")
             if source.type is FieldType.ITEM or source.type is not spec.type:
-                raise errors.field_source_invalid(_label(cls, spec), "another type")
+                raise errors.field_source_invalid(label, "another type")
             if source.follows is not None:
-                raise errors.field_source_invalid(_label(cls, spec), "a field that follows another")
+                raise errors.field_source_invalid(label, "a field that follows another")
 
 
-def _column_fits(cls: ClassFileClassIn, spec: ClassFileFieldIn, source: FieldSourceIn) -> None:
+def _column_fits(label: str, spec: ClassFileFieldIn, source: FieldSourceIn) -> None:
     column = source.column or ""
     found = next((i for i in builtin_fields.every_field() if i.column == column), None)
     if found is None or follow.COLUMN_FIELD_TYPES.get(found.type) != spec.type.value:
         raise errors.field_source_invalid(
-            _label(cls, spec), "a date" if found and found.type == "date" else "another type"
+            label, "a date" if found and found.type == "date" else "another type"
         )
 
 
@@ -259,6 +302,59 @@ def _free_name(name: str, taken: set[str]) -> str:
         number += 1
 
 
+# A type as a reason names it: "Details has a number field Colour".
+TYPE_WORDS = {
+    "text": "a text",
+    "number": "a number",
+    "url": "a web address",
+    "item": "a slot",
+    "date": "a date",
+    "money": "a price",
+}
+
+
+@dataclass
+class _Field:
+    """A built-in class's field in the file, as the workspace's class stands."""
+
+    spec: ClassFileFieldIn
+    state: BuiltinFieldState
+    # Why a clash cannot be added.
+    reason: str | None = None
+
+
+def _field_state(
+    block: builtin_fields.BuiltinBlockSpec, row: ThingClass | None, spec: ClassFileFieldIn
+) -> _Field:
+    """Here (the class has a field of its key and type), a clash (one of its
+    key, or one of its own fields of its name, of another type; or the
+    price's currency, a name no field takes, as the class editor says) or new."""
+
+    mine = next(
+        (item for item in (row.fields if row else []) if ref_key(item.name) == spec.key), None
+    )
+    if mine is not None:
+        if mine.field_type == spec.type.value:
+            return _Field(spec, BuiltinFieldState.HERE)
+        kind = TYPE_WORDS.get(mine.field_type, mine.field_type)
+        return _Field(spec, BuiltinFieldState.CLASH, f"{block.name} has {kind} field {mine.name}")
+    folded = spec.name.casefold()
+    own = next((item for item in block.fields if item.name.casefold() == folded), None)
+    if own is not None:
+        if follow.COLUMN_FIELD_TYPES.get(own.type) == spec.type.value:
+            return _Field(spec, BuiltinFieldState.HERE)
+        return _Field(
+            spec,
+            BuiltinFieldState.CLASH,
+            f"{block.name} has a field of its own named {own.name}, {TYPE_WORDS[own.type]}",
+        )
+    if folded == "currency":
+        return _Field(
+            spec, BuiltinFieldState.CLASH, "Currency goes with the price: no field takes its name"
+        )
+    return _Field(spec, BuiltinFieldState.NEW)
+
+
 @dataclass
 class _Plan:
     file: ClassFileIn
@@ -266,6 +362,8 @@ class _Plan:
     rows: dict[str, ThingClass]
     conflicts: list[ClassFileClassIn] = field(default_factory=list)
     keep_both_names: dict[str, str] = field(default_factory=dict)
+    # Each built-in class's fields in the file, by block and key.
+    fields: dict[str, dict[str, _Field]] = field(default_factory=dict)
 
 
 async def _plan(db: AsyncSession, workspace_id: UUID, file: ClassFileIn) -> _Plan:
@@ -276,11 +374,19 @@ async def _plan(db: AsyncSession, workspace_id: UUID, file: ClassFileIn) -> _Pla
         if section is not None:
             raise errors.class_name_reserved(section)
     plan = _Plan(file, existing, await state.builtin_rows(db, workspace_id))
-    for cls in file.classes:
-        for spec in cls.fields:
+    for entry in file.builtin:
+        block = SECTIONS[entry.block.value]
+        row = plan.rows.get(block.key)
+        plan.fields[block.key] = {spec.key: _field_state(block, row, spec) for spec in entry.fields}
+    for owner, fields in _holders(file):
+        for spec in fields:
             head, tail = _split(spec.follows or "")
-            if head in SECTIONS and _column_of(SECTIONS[head], tail) is None:
-                _block_field(plan, cls, spec)
+            if (
+                head in SECTIONS
+                and _column_of(SECTIONS[head], tail) is None
+                and tail not in plan.fields.get(head, {})
+            ):
+                _block_field(plan, owner, spec)
     plan.conflicts = [cls for cls in file.classes if cls.key in existing]
     taken = set(existing) | {cls.key for cls in file.classes}
     for cls in plan.conflicts:
@@ -291,26 +397,30 @@ async def _plan(db: AsyncSession, workspace_id: UUID, file: ClassFileIn) -> _Pla
 
 
 def _builtin_order(
-    plan: _Plan, entry: ClassFileBuiltinIn
+    entry: ClassFileBuiltinIn, row: ThingClass | None, carried: Collection[str] = ()
 ) -> tuple[builtin_fields.BuiltinBlockSpec, list[str], list[str]]:
-    """The block's order as stored (columns, custom field ids) and the file's
-    entries the workspace has no field for."""
+    """The block's order as stored (columns, the ids of ``row``'s custom
+    fields) and the file's entries neither ``row`` nor the file (``carried``,
+    the keys of its fields) has a field for."""
 
     spec = builtin_fields.BLOCK_SPEC[entry.block.value]
-    row = plan.rows.get(spec.key)
     custom = {ref_key(item.name): str(item.id) for item in (row.fields if row else [])}
     stored, unknown = [], []
     for key in entry.order:
         found = _column_of(spec, key) or custom.get(key)
-        (stored if found else unknown).append(found or key)
+        if found:
+            stored.append(found)
+        elif key not in carried:
+            unknown.append(key)
     return spec, stored, unknown
 
 
 async def preview_import(
     file: ClassFileIn, workspace: OperationContext, db: AsyncSession
 ) -> ClassImportPreviewOut:
-    """What importing ``file`` would do: the classes it adds, and those whose
-    key the workspace has, each with what Replace and Keep both would do."""
+    """What importing ``file`` would do: the classes it adds, those whose key
+    the workspace has, each with what Replace and Keep both would do, and the
+    built-in classes' fields, each here, new or a clash."""
 
     workspace_id = workspace.workspace_id
     plan = await _plan(db, workspace_id, file)
@@ -343,8 +453,20 @@ async def preview_import(
         builtin=[
             ClassImportBuiltinOut(
                 block=entry.block,
-                name=builtin_fields.BLOCK_SPEC[entry.block.value].name,
-                unknown=_builtin_order(plan, entry)[2],
+                name=SECTIONS[entry.block.value].name,
+                fields=[
+                    ClassImportBuiltinFieldOut(
+                        key=item.spec.key,
+                        name=item.spec.name,
+                        type=item.spec.type,
+                        state=item.state,
+                        reason=item.reason,
+                    )
+                    for item in plan.fields[entry.block.value].values()
+                ],
+                unknown=_builtin_order(
+                    entry, plan.rows.get(entry.block.value), plan.fields[entry.block.value]
+                )[2],
             )
             for entry in file.builtin
         ],
@@ -386,6 +508,7 @@ async def import_classes(
         ]
         if changed:
             raise errors.class_import_changed(changed)
+        adding = _adding(plan, payload)
 
         targets: dict[str, _Target] = {}
         new: list[ThingClass] = []
@@ -447,26 +570,55 @@ async def import_classes(
             await db.refresh(target.cls, ["fields"])
             target.fields = {ref_key(item.name): item for item in target.cls.fields}
 
+        # The built-in classes' fields to add, after the fields they have.
+        added: list[tuple[str, ClassFileFieldIn, ClassField]] = []
+        for key, specs in adding.items():
+            row = await builtin.own_row(db, workspace_id, builtin.BLOCKS[BuiltinBlock(key)])
+            start = max((item.position for item in row.fields), default=-1) + 1
+            for offset, spec in enumerate(specs):
+                item = ClassField(workspace_id=workspace_id, class_id=row.id, accepts=[])
+                commands.write_field(item, _block_spec(spec), start + offset)
+                added.append((key, spec, item))
+            row.updated_at = utc_now()
+        db.add_all([item for _key, _spec, item in added])
+        await db.flush()
+        block_fields = {
+            key: {ref_key(item.name): item for item in row.fields}
+            for key, row in (await state.builtin_rows(db, workspace_id)).items()
+        }
+
         # What each field follows, then each source checked on the workspace
         # as the import leaves it (``commands.check_sources``).
         for target, specs in written:
             for position, spec in enumerate(target.source.fields):
                 item = target.fields[spec.key]
-                source = _source(plan, targets, target.source, spec)
+                source = _source(plan, targets, block_fields, target.source.name, spec)
                 item.follows_field_id = source.field_id if source else None
                 item.follows_column = source.column if source else None
                 specs[position] = specs[position].model_copy(
                     update={"id": item.id, "follows": source}
                 )
+        block_specs = []
+        for key, spec, item in added:
+            source = _source(plan, targets, block_fields, SECTIONS[key].name, spec)
+            item.follows_field_id = source.field_id if source else None
+            item.follows_column = source.column if source else None
+            block_specs.append(
+                _block_spec(spec).model_copy(update={"id": item.id, "follows": source})
+            )
         await db.flush()
         for target, specs in written:
             await commands.check_sources(db, workspace_id, specs, target.cls.fields)
+        await commands.check_sources(
+            db, workspace_id, block_specs, [item for _key, _spec, item in added]
+        )
 
+        # The file's order, for the fields each built-in class has now.
         blocks = []
         if payload.builtin_order:
             for entry in file.builtin:
-                spec, stored, _unknown = _builtin_order(plan, entry)
                 row = await builtin.own_row(db, workspace_id, builtin.BLOCKS[entry.block])
+                spec, stored, _unknown = _builtin_order(entry, row)
                 ids = [str(item.id) for item in row.fields]
                 row.field_order = builtin_fields.order_of(spec, ids, stored)
                 row.updated_at = utc_now()
@@ -485,18 +637,58 @@ async def import_classes(
             replaced=out((ClassConflict.REPLACE.value,)),
             skipped=[t.cls.name for t in targets.values() if t.how == ClassConflict.SKIP.value],
             builtin=blocks,
+            added_fields=[
+                ClassImportFieldAddedOut(block=BuiltinBlock(key), key=spec.key, name=item.name)
+                for key, spec, item in added
+            ],
         )
         await uow.commit()
         return result
 
 
+def _adding(plan: _Plan, payload: ClassImportIn) -> dict[str, list[ClassFileFieldIn]]:
+    """The fields to add to each built-in class: every new one the person did
+    not skip. Add for one that cannot be added is refused: the preview did not
+    offer it, or the class changed since."""
+
+    adding: dict[str, list[ClassFileFieldIn]] = {}
+    refused = []
+    for entry in plan.file.builtin:
+        choices = payload.builtin_fields.get(entry.block, {})
+        owner = SECTIONS[entry.block.value].name
+        for key, item in plan.fields[entry.block.value].items():
+            choice = choices.get(key)
+            if item.state is BuiltinFieldState.CLASH and choice is BuiltinFieldChoice.ADD:
+                refused.append(f"{_label(owner, item.spec)} ({item.reason})")
+            elif item.state is BuiltinFieldState.NEW and choice is not BuiltinFieldChoice.SKIP:
+                adding.setdefault(entry.block.value, []).append(item.spec)
+    if refused:
+        raise errors.class_import_fields_changed(refused)
+    return adding
+
+
+def _block_spec(spec: ClassFileFieldIn) -> ClassFieldIn:
+    """A built-in class's field of the file as the class editor saves it (what
+    it follows is set once every field has an id)."""
+
+    return ClassFieldIn(
+        name=spec.name,
+        type=spec.type,
+        unit=spec.unit,
+        required=spec.required,
+        default=spec.default,
+    )
+
+
 def _source(
     plan: _Plan,
     targets: dict[str, _Target],
-    cls: ClassFileClassIn,
+    block_fields: dict[str, dict[str, ClassField]],
+    owner: str,
     spec: ClassFileFieldIn,
 ) -> FieldSourceIn | None:
-    """The source ``spec`` follows, as the workspace has it after the import."""
+    """The source ``spec`` (a field of ``owner``) follows, as the workspace has
+    it after the import (``block_fields``: the built-in classes' by key)."""
 
     if spec.follows is None:
         return None
@@ -505,21 +697,33 @@ def _source(
         column = _column_of(SECTIONS[head], tail)
         if column is not None:
             return FieldSourceIn(column=column)
-        found = _block_field(plan, cls, spec)
+        found = block_fields.get(head, {}).get(tail)
+        if found is None:
+            # The file's field was skipped, as a skipped class's: refused.
+            carried = plan.fields.get(head, {}).get(tail)
+            block = SECTIONS[head].name
+            raise errors.class_file_reference(
+                _label(owner, spec),
+                spec.follows,
+                f"{_label(block, carried.spec)} is skipped, and this workspace's {block} "
+                f"has no field {tail}"
+                if carried
+                else f"this workspace's {block} has no field {tail}",
+            )
         return FieldSourceIn(field_id=found.id)
     target = targets[head]
     found = target.fields.get(tail)
     if found is None:
         # Only a skipped class can lack it: the workspace's stayed as it was.
         raise errors.class_file_reference(
-            _label(cls, spec),
+            _label(owner, spec),
             spec.follows,
             f"{target.cls.name} is skipped, and this workspace's has no field {tail}",
         )
     return FieldSourceIn(field_id=found.id)
 
 
-def _block_field(plan: _Plan, cls: ClassFileClassIn, spec: ClassFileFieldIn) -> ClassField:
+def _block_field(plan: _Plan, owner: str, spec: ClassFileFieldIn) -> ClassField:
     """The custom field of a built-in class ``spec`` follows (``purchase.<key>``):
     the workspace's, the file has none."""
 
@@ -528,7 +732,7 @@ def _block_field(plan: _Plan, cls: ClassFileClassIn, spec: ClassFileFieldIn) -> 
     found = next((item for item in (row.fields if row else []) if ref_key(item.name) == tail), None)
     if found is None:
         raise errors.class_file_reference(
-            _label(cls, spec),
+            _label(owner, spec),
             spec.follows or "",
             f"this workspace's {SECTIONS[head].name} has no field {tail}",
         )

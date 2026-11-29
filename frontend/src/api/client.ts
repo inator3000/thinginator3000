@@ -9,6 +9,7 @@ import type {
   BuiltinBlock,
   BuiltinClass,
   BuiltinClassInput,
+  BuiltinFieldChoice,
   ClassResolution,
   ClassFile,
   ClassImported,
@@ -567,16 +568,25 @@ export const api = {
     }),
   /**
    * One transaction; 409 `class.import_unresolved` when a conflict has no
-   * choice, `class.stale` when its class changed since the preview.
+   * choice, `class.stale` when its class changed since the preview (or a
+   * built-in class's field chosen to Add cannot be added now).
+   * `builtinFields`: Add or Skip for the built-in classes' new fields, by
+   * block and key (one left out is added).
    */
   importClasses: (
     file: unknown,
     resolutions: Record<string, ClassResolution>,
     builtinOrder: boolean,
+    builtinFields: Partial<Record<BuiltinBlock, Record<string, BuiltinFieldChoice>>> = {},
   ) =>
     request<ClassImported>('/classes/import', {
       method: 'POST',
-      json: { file, resolutions, builtin_order: builtinOrder },
+      json: {
+        file,
+        resolutions,
+        builtin_order: builtinOrder,
+        builtin_fields: builtinFields,
+      },
     }),
   getClass: (id: string, init: ApiRequestOptions = {}) =>
     request<ThingClass>(path`/classes/${id}`, init),

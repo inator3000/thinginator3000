@@ -122,7 +122,10 @@ async def export_classes(
     ),
     builtin_order: bool = Query(
         default=False,
-        description="Also the order the workspace gave the built-in classes' fields.",
+        description=(
+            "Also the built-in classes as the workspace changed them: the custom fields it "
+            "added to each (the file is then version 2) and the order of their fields."
+        ),
     ),
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
@@ -152,8 +155,10 @@ async def preview_class_import(
     db: AsyncSession = Depends(get_db),
 ):
     """What importing a classes file would do, saving nothing: the classes it
-    adds, and those whose key a class of the workspace has (a conflict, for
-    Replace, Keep both or Skip). A file of another version is a 422 naming it."""
+    adds, those whose key a class of the workspace has (a conflict, for
+    Replace, Keep both or Skip), and each field the file gives a built-in
+    class: here, new (Add or Skip) or a clash (Skip only, with the reason). A
+    file of another version is a 422 naming it."""
 
     return await files.preview_import(file=payload.file, workspace=workspace, db=db)
 
@@ -183,7 +188,9 @@ async def import_classes(
     conflict resolved as ``resolutions`` says, for the class the preview
     showed (its ``updated_at``; one changed since is a 409 ``class.stale``). Replace saves the class as the
     editor does (a field the file leaves out is deleted with its values, in
-    the Things' history); nothing is saved if any part is refused."""
+    the Things' history). A built-in class's field the workspace's lacks is
+    added unless ``builtin_fields`` skips it; then the file's order applies to
+    the fields there. Nothing is saved if any part is refused."""
 
     return await files.import_classes(
         payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)

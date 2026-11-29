@@ -846,6 +846,14 @@
         "title": "BuiltinClassesOut",
         "type": "object"
       },
+      "BuiltinFieldChoice": {
+        "enum": [
+          "add",
+          "skip"
+        ],
+        "title": "BuiltinFieldChoice",
+        "type": "string"
+      },
       "BuiltinFieldIn": {
         "additionalProperties": false,
         "description": "A custom field of a built-in class: ``ClassFieldIn`` without slots.",
@@ -980,6 +988,15 @@
         ],
         "title": "BuiltinFieldOut",
         "type": "object"
+      },
+      "BuiltinFieldState": {
+        "enum": [
+          "here",
+          "new",
+          "clash"
+        ],
+        "title": "BuiltinFieldState",
+        "type": "string"
       },
       "BuiltinFieldType": {
         "enum": [
@@ -2961,10 +2978,18 @@
       },
       "ClassFileBuiltinIn": {
         "additionalProperties": false,
-        "description": "A built-in class's fields in the workspace's order: its own by their\nsearch key (``maker``, ``price``), its custom fields by key.",
+        "description": "A built-in class as the workspace has it: the custom fields it added\n(``fields``, as a class's, without slots: a built-in class has none) and\nits fields in the workspace's order, its own by their search key\n(``maker``, ``price``), its custom fields by key.",
         "properties": {
           "block": {
             "$ref": "#/components/schemas/BuiltinBlock"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/ClassFileFieldIn"
+            },
+            "maxItems": 64,
+            "title": "Fields",
+            "type": "array"
           },
           "order": {
             "items": {
@@ -2989,6 +3014,20 @@
         "properties": {
           "block": {
             "$ref": "#/components/schemas/BuiltinBlock"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ClassFileFieldOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fields"
           },
           "order": {
             "items": {
@@ -3304,7 +3343,7 @@
       },
       "ClassFileIn": {
         "additionalProperties": false,
-        "description": "A classes file (``kind: classes``, ``version: 1``).",
+        "description": "A classes file (``kind: classes``, ``version`` 1 or 2).",
         "properties": {
           "builtin": {
             "items": {
@@ -3328,7 +3367,10 @@
             "type": "string"
           },
           "version": {
-            "const": 1,
+            "enum": [
+              1,
+              2
+            ],
             "title": "Version",
             "type": "integer"
           }
@@ -3372,8 +3414,11 @@
             "type": "string"
           },
           "version": {
-            "const": 1,
             "default": 1,
+            "enum": [
+              1,
+              2
+            ],
             "title": "Version",
             "type": "integer"
           }
@@ -3384,11 +3429,56 @@
         "title": "ClassFileOut",
         "type": "object"
       },
+      "ClassImportBuiltinFieldOut": {
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "state": {
+            "$ref": "#/components/schemas/BuiltinFieldState"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FieldType"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "type",
+          "state"
+        ],
+        "title": "ClassImportBuiltinFieldOut",
+        "type": "object"
+      },
       "ClassImportBuiltinOut": {
         "additionalProperties": false,
         "properties": {
           "block": {
             "$ref": "#/components/schemas/BuiltinBlock"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/ClassImportBuiltinFieldOut"
+            },
+            "title": "Fields",
+            "type": "array"
           },
           "name": {
             "title": "Name",
@@ -3405,6 +3495,7 @@
         "required": [
           "block",
           "name",
+          "fields",
           "unknown"
         ],
         "title": "ClassImportBuiltinOut",
@@ -3464,10 +3555,52 @@
         "title": "ClassImportConflictOut",
         "type": "object"
       },
+      "ClassImportFieldAddedOut": {
+        "additionalProperties": false,
+        "properties": {
+          "block": {
+            "$ref": "#/components/schemas/BuiltinBlock"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "block",
+          "key",
+          "name"
+        ],
+        "title": "ClassImportFieldAddedOut",
+        "type": "object"
+      },
       "ClassImportIn": {
         "additionalProperties": false,
         "description": "``resolutions``: what to do with each class of the file whose key a\nclass of the workspace has (``ClassImportPreviewOut.conflicts``), by key;\nevery such class needs one.",
         "properties": {
+          "builtin_fields": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/BuiltinFieldChoice"
+              },
+              "maxProperties": 64,
+              "propertyNames": {
+                "maxLength": 360,
+                "minLength": 1
+              },
+              "type": "object"
+            },
+            "maxProperties": 2,
+            "propertyNames": {
+              "$ref": "#/components/schemas/BuiltinBlock"
+            },
+            "title": "Builtin Fields",
+            "type": "object"
+          },
           "builtin_order": {
             "default": true,
             "title": "Builtin Order",
@@ -3563,6 +3696,13 @@
       "ClassImportedOut": {
         "additionalProperties": false,
         "properties": {
+          "added_fields": {
+            "items": {
+              "$ref": "#/components/schemas/ClassImportFieldAddedOut"
+            },
+            "title": "Added Fields",
+            "type": "array"
+          },
           "builtin": {
             "items": {
               "$ref": "#/components/schemas/BuiltinBlock"
@@ -3596,7 +3736,8 @@
           "created",
           "replaced",
           "skipped",
-          "builtin"
+          "builtin",
+          "added_fields"
         ],
         "title": "ClassImportedOut",
         "type": "object"
@@ -25353,13 +25494,13 @@
             }
           },
           {
-            "description": "Also the order the workspace gave the built-in classes' fields.",
+            "description": "Also the built-in classes as the workspace changed them: the custom fields it added to each (the file is then version 2) and the order of their fields.",
             "in": "query",
             "name": "builtin_order",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Also the order the workspace gave the built-in classes' fields.",
+              "description": "Also the built-in classes as the workspace changed them: the custom fields it added to each (the file is then version 2) and the order of their fields.",
               "title": "Builtin Order",
               "type": "boolean"
             }
@@ -25715,7 +25856,7 @@
     },
     "/api/classes/import": {
       "post": {
-        "description": "Import a classes file in one transaction: new classes are added, each\nconflict resolved as ``resolutions`` says, for the class the preview\nshowed (its ``updated_at``; one changed since is a 409 ``class.stale``). Replace saves the class as the\neditor does (a field the file leaves out is deleted with its values, in\nthe Things' history); nothing is saved if any part is refused.",
+        "description": "Import a classes file in one transaction: new classes are added, each\nconflict resolved as ``resolutions`` says, for the class the preview\nshowed (its ``updated_at``; one changed since is a 409 ``class.stale``). Replace saves the class as the\neditor does (a field the file leaves out is deleted with its values, in\nthe Things' history). A built-in class's field the workspace's lacks is\nadded unless ``builtin_fields`` skips it; then the file's order applies to\nthe fields there. Nothing is saved if any part is refused.",
         "operationId": "import_classes_api_classes_import_post",
         "parameters": [
           {
@@ -26251,7 +26392,7 @@
     },
     "/api/classes/import/preview": {
       "post": {
-        "description": "What importing a classes file would do, saving nothing: the classes it\nadds, and those whose key a class of the workspace has (a conflict, for\nReplace, Keep both or Skip). A file of another version is a 422 naming it.",
+        "description": "What importing a classes file would do, saving nothing: the classes it\nadds, those whose key a class of the workspace has (a conflict, for\nReplace, Keep both or Skip), and each field the file gives a built-in\nclass: here, new (Add or Skip) or a clash (Skip only, with the reason). A\nfile of another version is a 422 naming it.",
         "operationId": "preview_class_import_api_classes_import_preview_post",
         "parameters": [
           {

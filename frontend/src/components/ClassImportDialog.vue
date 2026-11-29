@@ -16,14 +16,22 @@ import {
 } from '@inator/ui-kit/v2'
 import { isApiError } from '@inator/ui-kit/api'
 import { api } from '../api/client'
-import type { ClassConflictChoice, ClassImported, ClassImportPreview } from '../api/contracts'
+import type {
+  BuiltinBlock,
+  BuiltinFieldChoice,
+  ClassConflictChoice,
+  ClassImported,
+  ClassImportPreview,
+} from '../api/contracts'
 import { CLASS_FILE_ACCEPT, importProblem, readClassFile } from '../lib/classFile'
 import { loadDataFormat } from '../lib/dataFormat'
 import DashboardJsonField from './dashboard/DashboardJsonField.vue'
 
 // Classes → Import: a classes file (YAML, from a file or pasted),
 // then the server's preview: the classes it adds, and each class whose key
-// the workspace has, to Replace, Keep both (under a free name) or Skip.
+// the workspace has, to Replace, Keep both (under a free name) or Skip;
+// and each field the file gives a built-in class: already here (nothing to
+// ask), new (Add or Skip) or one the class cannot take (skipped, with why).
 // Import saves it all in one go, or nothing when the server refuses a part.
 const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{ imported: [result: ClassImported] }>()
@@ -33,6 +41,10 @@ const PLACEHOLDER =
 const CHOICES: { value: ClassConflictChoice; label: string }[] = [
   { value: 'replace', label: 'Replace' },
   { value: 'keep_both', label: 'Keep both' },
+  { value: 'skip', label: 'Skip' },
+]
+const FIELD_CHOICES: { value: BuiltinFieldChoice; label: string }[] = [
+  { value: 'add', label: 'Add' },
   { value: 'skip', label: 'Skip' },
 ]
 
@@ -47,6 +59,8 @@ const picker = ref<HTMLInputElement | null>(null)
 const preview = ref<ClassImportPreview | null>(null)
 const sent = ref<unknown>(null)
 const choices = ref<Record<string, ClassConflictChoice>>({})
+// Add or Skip for each new field of a built-in class, by `block.key`.
+const fieldChoices = ref<Record<string, BuiltinFieldChoice>>({})
 const builtinOrder = ref(true)
 
 const read = computed(() =>
@@ -82,6 +96,7 @@ async function open() {
   preview.value = null
   sent.value = null
   choices.value = {}
+  fieldChoices.value = {}
   builtinOrder.value = true
   loading.value = true
   try {
@@ -106,6 +121,27 @@ async function readFile(event: Event) {
   text.value = await file.text()
 }
 
+function fieldKey(block: BuiltinBlock, key: string) {
+  return `${block}.${key}`
+}
+
+/** Each new field of the preview's built-in classes: its choice kept, else Add. */
+function newFields(
+  shown: ClassImportPreview,
+  kept: Record<string, BuiltinFieldChoice>,
+): Record<string, BuiltinFieldChoice> {
+  return Object.fromEntries(
+    shown.builtin.flatMap((block) =>
+      block.fields
+        .filter((one) => one.state === 'new')
+        .map((one) => {
+          const key = fieldKey(block.block, one.key)
+          return [key, kept[key] ?? ('add' as const)]
+        }),
+    ),
+  )
+}
+
 function refusal(error: unknown, fallback: string) {
   const found = importProblem(error, text.value, codec.value, fallback)
   failure.value = found.message || requestFailureMessage(error, fallback)
@@ -121,6 +157,7 @@ async function look() {
     const shown = await api.previewClassImport(result.value)
     sent.value = result.value
     choices.value = Object.fromEntries(shown.conflicts.map((one) => [one.key, 'skip' as const]))
+    fieldChoices.value = newFields(shown, {})
     preview.value = shown
   } catch (error) {
     refusal(error, 'The file could not be read')
@@ -140,7 +177,17 @@ async function apply() {
         { choice: choices.value[one.key] ?? 'skip', updated_at: one.updated_at },
       ]),
     )
-    const done = await api.importClasses(sent.value, resolutions, builtinOrder.value)
+    const fields = Object.fromEntries(
+      preview.value.builtin.map((block) => [
+        block.block,
+        Object.fromEntries(
+          block.fields
+            .filter((one) => one.state === 'new')
+            .map((one) => [one.key, fieldChoices.value[fieldKey(block.block, one.key)] ?? 'add']),
+        ),
+      ]),
+    )
+    const done = await api.importClasses(sent.value, resolutions, builtinOrder.value, fields)
     emit('imported', done)
     // Imported: nothing left to lose by closing.
     text.value = ''
@@ -153,6 +200,7 @@ async function apply() {
         choices.value = Object.fromEntries(
           again.conflicts.map((one) => [one.key, choices.value[one.key] ?? 'skip']),
         )
+        fieldChoices.value = newFields(again, fieldChoices.value)
         preview.value = again
       } catch {
         // The refusal below says what to do.
@@ -250,6 +298,33 @@ function things(count: number) {
                 size="small"
                 fit="content"
                 :aria-label="`${one.name}: what to do`"
+              />
+            </template>
+          </Row>
+        </CardRows>
+      </section>
+      <section
+        v-for="block in preview.builtin.filter((one) => one.fields.length)"
+        :key="block.block"
+        class="c-import__group"
+        :aria-label="`${block.name}: fields`"
+      >
+        <SectionHeader :title="block.name" :hint="String(block.fields.length)" size="sm" />
+        <CardRows>
+          <Row v-for="one in block.fields" :key="one.key" :interactive="false">
+            <span class="t-line t-strong">{{ one.name }}</span>
+            <span v-if="one.state === 'here'" class="t-meta">Already here</span>
+            <span v-else-if="one.state === 'clash'" class="t-meta c-import__warn">
+              Skipped: {{ one.reason }}
+            </span>
+            <span v-else class="t-meta">New field</span>
+            <template v-if="one.state === 'new'" #trailing>
+              <SegmentedPicker
+                v-model="fieldChoices[fieldKey(block.block, one.key)]"
+                :options="FIELD_CHOICES"
+                size="small"
+                fit="content"
+                :aria-label="`${block.name} → ${one.name}: add or skip`"
               />
             </template>
           </Row>

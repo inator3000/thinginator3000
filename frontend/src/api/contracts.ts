@@ -162,12 +162,14 @@ export type ClassDeleted = SuccessJson<'/api/classes/{class_id}', 'delete'>
 export type AppliedClass = Component<'AppliedClassOut'>
 export type BuiltinBlock = Component<'BuiltinBlock'>
 export type BuiltinClass = Component<'BuiltinClassOut'>
-/** A classes file as Export writes it (`kind: classes`, `version: 1`), by key, no ids. */
+/** A classes file as Export writes it (`kind: classes`, `version` 1, or 2 with the built-in classes' fields), by key, no ids. */
 export type ClassFile = Component<'ClassFileOut'>
 export type ClassFileInput = Component<'ClassFileIn'>
 export type ClassImportPreview = Component<'ClassImportPreviewOut'>
 export type ClassImportConflict = Component<'ClassImportConflictOut'>
 export type ClassConflictChoice = Component<'ClassConflict'>
+export type ClassImportBuiltinField = Component<'ClassImportBuiltinFieldOut'>
+export type BuiltinFieldChoice = Component<'BuiltinFieldChoice'>
 export type ClassResolution = Component<'ClassResolutionIn'>
 export type ClassImported = Component<'ClassImportedOut'>
 export type BuiltinClassInput = Component<'BuiltinClassIn'>

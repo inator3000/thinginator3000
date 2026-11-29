@@ -403,6 +403,16 @@ def class_import_changed(names: list[str]) -> ConflictError:
     )
 
 
+def class_import_fields_changed(fields: list[str]) -> ConflictError:
+    # Add chosen for a built-in class's field that cannot be added: the class
+    # has one of its name now (or the preview never offered Add).
+    return ConflictError(
+        CLASS_STALE,
+        "These fields cannot be added to the built-in classes now: look at the preview again",
+        params={"fields": "; ".join(fields)},
+    )
+
+
 def class_export_too_many(count: int, most: int) -> InvalidInputError:
     return InvalidInputError(
         CLASS_EXPORT_TOO_MANY,

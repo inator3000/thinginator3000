@@ -7,8 +7,13 @@ by its class's key and its own (``server.cpu``), a built-in field by its
 section (``purchase.price``). The browser writes and reads it as YAML; the
 server takes and returns it as JSON (the browser converts).
 
-``kind: classes`` and ``version: 1`` come first: a later format raises the
+``kind: classes`` and its version come first: a later format raises the
 version, and a server that does not read it says so instead of guessing.
+Version 2 adds the custom fields a workspace gave the built-in classes
+(``builtin[].fields``); a file without them is version 1, as before, so a
+Thinginator that reads version 1 only still reads it. A server refuses keys
+it does not know, so a version 1 reader would refuse a file with them: the
+version says so by name instead.
 """
 
 from __future__ import annotations
@@ -39,7 +44,9 @@ from app.contracts.classes import (
 from app.contracts.things import BuiltinBlock
 
 CLASS_FILE_KIND = "classes"
-CLASS_FILE_VERSION = 1
+# Every version this server reads: Export writes the lowest that holds what
+# the file has (``ClassFileOut.version``).
+CLASS_FILE_VERSIONS = (1, 2)
 # The most classes a file holds: what Export writes and Import reads (a
 # workspace with more exports them in parts).
 CLASS_FILE_MAX_CLASSES = 500
@@ -140,11 +147,35 @@ class ClassFileClassIn(StrictRequestModel):
 
 
 class ClassFileBuiltinIn(StrictRequestModel):
-    """A built-in class's fields in the workspace's order: its own by their
-    search key (``maker``, ``price``), its custom fields by key."""
+    """A built-in class as the workspace has it: the custom fields it added
+    (``fields``, as a class's, without slots: a built-in class has none) and
+    its fields in the workspace's order, its own by their search key
+    (``maker``, ``price``), its custom fields by key."""
 
     block: BuiltinBlock
+    fields: Annotated[list[ClassFileFieldIn], bounded_collection(max_length=64)] = Field(
+        default_factory=list
+    )
     order: Annotated[list[Key], bounded_collection(max_length=96)]
+
+    @model_validator(mode="after")
+    def _fit(self) -> ClassFileBuiltinIn:
+        for item in self.fields:
+            if item.type is FieldType.ITEM:
+                raise ValueError(f"{self.block.value}.{item.key}: a built-in class has no slots")
+        keys = [item.key for item in self.fields]
+        twice = sorted({key for key in keys if keys.count(key) > 1})
+        if twice:
+            raise ValueError(
+                f"{self.block.value}: two fields have the key {twice[0]} (their names differ "
+                "in no more than case, spaces and punctuation)"
+            )
+        return self
+
+
+def _versions() -> str:
+    *head, last = CLASS_FILE_VERSIONS
+    return f"versions {', '.join(map(str, head))} and {last}" if head else f"version {last}"
 
 
 def _known_format(data: object) -> object:
@@ -160,23 +191,22 @@ def _known_format(data: object) -> object:
             else "this is not a classes file: it has no kind: classes"
         )
     version = data.get("version")
-    if version != CLASS_FILE_VERSION or isinstance(version, bool):
+    if version not in CLASS_FILE_VERSIONS or isinstance(version, bool):
         raise ValueError(
             f"the file is version {version!r} of the classes format; this Thinginator reads "
-            f"version {CLASS_FILE_VERSION} only (export it again from a Thinginator of this "
+            f"{_versions()} only (export it again from a Thinginator of this "
             "version, or update this one)"
             if version is not None
-            else f"the file has no version: version {CLASS_FILE_VERSION} is the one this "
-            "Thinginator reads"
+            else f"the file has no version: {_versions()} are the ones this Thinginator reads"
         )
     return data
 
 
 class ClassFileIn(StrictRequestModel):
-    """A classes file (``kind: classes``, ``version: 1``)."""
+    """A classes file (``kind: classes``, ``version`` 1 or 2)."""
 
     kind: Literal["classes"]
-    version: Literal[1]
+    version: Literal[1, 2]
     classes: Annotated[
         list[ClassFileClassIn], bounded_collection(max_length=CLASS_FILE_MAX_CLASSES)
     ] = Field(default_factory=list)
@@ -229,6 +259,8 @@ class ClassFileClassOut(StrictResponseModel):
 
 class ClassFileBuiltinOut(StrictResponseModel):
     block: BuiltinBlock
+    # The custom fields the workspace added to it (none: left out).
+    fields: list[ClassFileFieldOut] | None = None
     order: list[str]
 
 
@@ -237,7 +269,8 @@ class ClassFileOut(StrictResponseModel):
     response leaves out what is ``null``), so the file reads short."""
 
     kind: Literal["classes"] = CLASS_FILE_KIND
-    version: Literal[1] = CLASS_FILE_VERSION
+    # 2 when a built-in class carries fields (``builtin[].fields``), else 1.
+    version: Literal[1, 2] = 1
     classes: list[ClassFileClassOut]
     builtin: list[ClassFileBuiltinOut] | None = None
 
@@ -252,6 +285,13 @@ class ClassConflict(StrEnum):
     # The file's class is added under a free name ("Server 2").
     KEEP_BOTH = "keep_both"
     # The workspace's class stays; the file's refer to it.
+    SKIP = "skip"
+
+
+class BuiltinFieldChoice(StrEnum):
+    # The file's field is added to the built-in class.
+    ADD = "add"
+    # It is not: the class stays as it is.
     SKIP = "skip"
 
 
@@ -280,6 +320,30 @@ class ClassImportIn(StrictRequestModel):
     ] = Field(default_factory=dict)
     # Set the built-in classes' field order the file has (``builtin``).
     builtin_order: bool = True
+    # Add or Skip for each field of a built-in class in the file the
+    # workspace's lacks (``ClassImportBuiltinFieldOut``, ``new``), by block and
+    # key. One without a choice is added, as the preview's first choice; one
+    # the workspace has (``here``) is never added, and Add for one that cannot
+    # be (``clash``) is refused (409 ``class.stale``: it changed since the
+    # preview, or the preview never offered it).
+    builtin_fields: Annotated[
+        dict[
+            BuiltinBlock,
+            Annotated[dict[Key, BuiltinFieldChoice], bounded_collection(max_length=64)],
+        ],
+        bounded_collection(max_length=2),
+    ] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _chosen_in_file(self) -> ClassImportIn:
+        carried = {entry.block: {item.key for item in entry.fields} for entry in self.file.builtin}
+        for block, choices in self.builtin_fields.items():
+            outside = sorted(set(choices) - carried.get(block, set()))
+            if outside:
+                raise ValueError(
+                    f"builtin_fields: the file's {block.value} has no field {outside[0]}"
+                )
+        return self
 
 
 class ClassImportNewOut(StrictResponseModel):
@@ -303,10 +367,31 @@ class ClassImportConflictOut(StrictResponseModel):
     updated_at: datetime
 
 
+class BuiltinFieldState(StrEnum):
+    # The built-in class has a field of its key and type: nothing to ask.
+    HERE = "here"
+    # It has none: Add (first) or Skip.
+    NEW = "new"
+    # It cannot be added (a field of its name of another type, or a name the
+    # class's own fields keep): Skip only, ``reason`` says why.
+    CLASH = "clash"
+
+
+class ClassImportBuiltinFieldOut(StrictResponseModel):
+    key: str
+    name: str
+    type: FieldType
+    state: BuiltinFieldState
+    reason: str | None = None
+
+
 class ClassImportBuiltinOut(StrictResponseModel):
     block: BuiltinBlock
     name: str
-    # Entries of the file's order this workspace has no field for: left out.
+    # The file's custom fields of the class, in its order.
+    fields: list[ClassImportBuiltinFieldOut]
+    # Entries of the file's order neither this workspace nor the file has a
+    # field for: left out.
     unknown: list[str]
 
 
@@ -316,8 +401,17 @@ class ClassImportPreviewOut(StrictResponseModel):
     builtin: list[ClassImportBuiltinOut]
 
 
+class ClassImportFieldAddedOut(StrictResponseModel):
+    block: BuiltinBlock
+    key: str
+    name: str
+
+
 class ClassImportedOut(StrictResponseModel):
     created: list[ClassImportNewOut]
     replaced: list[ClassImportNewOut]
     skipped: list[str]
+    # The blocks whose field order was set.
     builtin: list[BuiltinBlock]
+    # The fields added to built-in classes.
+    added_fields: list[ClassImportFieldAddedOut]

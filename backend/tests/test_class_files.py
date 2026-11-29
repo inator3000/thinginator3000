@@ -238,10 +238,10 @@ async def test_a_reference_outside_the_file_is_refused_and_nothing_is_saved(api_
 
 async def test_a_file_of_another_version_or_kind_is_refused_by_name(api_database) -> None:
     alice = await member(api_database, "alice")
-    file = {"kind": "classes", "version": 2, "classes": [{"name": "Server", "shiny": True}]}
+    file = {"kind": "classes", "version": 3, "classes": [{"name": "Server", "shiny": True}]}
     status, body, _ = await alice.call("POST", "/api/classes/import/preview", {"file": file})
     assert status == 422
-    assert "version 2" in json.dumps(body) and "version 1" in json.dumps(body)
+    assert "version 3" in json.dumps(body) and "versions 1 and 2" in json.dumps(body)
 
     file = {"kind": "dashboard", "version": 1, "classes": []}
     status, body, _ = await alice.call("POST", "/api/classes/import", {"file": file})
@@ -442,31 +442,41 @@ async def test_a_key_that_is_not_the_name_s_is_refused(api_database) -> None:
 async def test_the_built_in_classes_field_order_goes_with_the_file_when_asked(
     api_database,
 ) -> None:
+    """A workspace that moved the built-in classes' fields and added none
+    writes their order only, as version 1; such a file (an old one too, whose
+    order names a field this workspace lacks) imports as it always did."""
+
     alice = await member(api_database, "alice")
     await alice.edit_class_ok(
         "/api/classes/builtin/details",
-        {
-            "fields": [{"name": "Colour", "type": "text"}],
-            "order": ["serial_number", 0, "quantity", "manufacturer", "model"],
-        },
+        {"order": ["serial_number", "quantity", "manufacturer", "model"]},
     )
     assert (await alice.ok("GET", "/api/classes/export"))["classes"] == []
     assert "builtin" not in await alice.ok("GET", "/api/classes/export")
     file = await alice.ok("GET", "/api/classes/export", builtin_order="true")
+    assert file["version"] == 1
     assert file["builtin"] == [
-        {"block": "details", "order": ["serial", "colour", "quantity", "maker", "model"]}
+        {"block": "details", "order": ["serial", "quantity", "maker", "model"]}
     ]
 
+    old = _file()
+    old["builtin"] = [
+        {"block": "details", "order": ["serial", "colour", "quantity", "maker", "model"]}
+    ]
     bob = await member(api_database, "bob")
-    preview = await bob.ok("POST", "/api/classes/import/preview", {"file": file})
-    assert preview["builtin"] == [{"block": "details", "name": "Details", "unknown": ["colour"]}]
-    await bob.ok("POST", "/api/classes/import", {"file": file})
+    preview = await bob.ok("POST", "/api/classes/import/preview", {"file": old})
+    assert preview["builtin"] == [
+        {"block": "details", "name": "Details", "fields": [], "unknown": ["colour"]}
+    ]
+    done = await bob.ok("POST", "/api/classes/import", {"file": old})
+    assert (done["builtin"], done["added_fields"]) == (["details"], [])
     details = next(
         item
         for item in (await bob.ok("GET", "/api/classes/builtin"))["items"]
         if item["key"] == "details"
     )
     assert details["order"] == ["serial_number", "quantity", "manufacturer", "model"]
+    assert details["custom_fields"] == []
 
 
 async def test_replace_refuses_a_class_changed_since_the_preview(api_database) -> None:

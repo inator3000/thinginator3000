@@ -95,8 +95,9 @@ async function load() {
 
 // Import and Export in one ⋮ beside New class (the kit puts it last).
 // Export: all custom classes, or the ones picked (Select classes…), each
-// with the classes it refers to; as a YAML file, with the order the
-// workspace gave the built-in classes' fields when it gave one and it is asked.
+// with the classes it refers to; as a YAML file, with the built-in classes
+// as the workspace changed them (the fields it added to each and their order)
+// when it changed one and it is asked.
 const toast = useToast()
 const phone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const sel = useRowSelection(shownClasses, shownClasses)
@@ -118,7 +119,11 @@ function exportOptions(picked: boolean, header: boolean): ActionMenuOption[] {
   const off = !exportable.value
   const files: ActionMenuItem[] = [{ key: 'yaml', label: 'YAML file', disabled: off, ...glyph }]
   if (builtinOrdered.value)
-    files.push({ key: 'builtin', label: 'YAML file with built-in field order', ...glyph })
+    files.push({
+      key: 'builtin',
+      label: 'YAML file with built-in classes’ fields and order',
+      ...glyph,
+    })
   const options: ActionMenuOption[] = [
     {
       type: 'group',
@@ -194,6 +199,11 @@ function imported(result: ClassImported) {
     ...(result.created.length ? [`${result.created.length} created`] : []),
     ...(result.replaced.length ? [`${result.replaced.length} replaced`] : []),
     ...(result.skipped.length ? [`${result.skipped.length} skipped`] : []),
+    ...(result.added_fields.length
+      ? [
+          `${result.added_fields.length} built-in ${result.added_fields.length === 1 ? 'field' : 'fields'} added`,
+        ]
+      : []),
   ]
   toast.success(`Classes imported: ${said.join(', ') || 'field order set'}`)
   void load()
