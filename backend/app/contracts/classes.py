@@ -79,7 +79,7 @@ OptionRenames = Annotated[
 ]
 
 
-def _options_fit(field_type: str, options: list[str], renames: dict[str, str]) -> None:
+def options_fit(field_type: str, options: list[str], renames: dict[str, str]) -> None:
     if field_type == "choice":
         if not options:
             raise ValueError("a choice field needs at least one option")
@@ -90,7 +90,7 @@ def _options_fit(field_type: str, options: list[str], renames: dict[str, str]) -
         raise ValueError("only choice fields have options")
 
 
-def _distinct_options(options: list[str]) -> list[str]:
+def distinct_options(options: list[str]) -> list[str]:
     keys = [option.casefold() for option in options]
     if len(set(keys)) != len(keys):
         raise ValueError("each option may appear once (in any case)")
@@ -164,11 +164,11 @@ class ClassFieldIn(StrictRequestModel):
     @field_validator("options")
     @classmethod
     def _options_once(cls, options: list[str]) -> list[str]:
-        return _distinct_options(options)
+        return distinct_options(options)
 
     @model_validator(mode="after")
     def _settings_fit_the_type(self) -> ClassFieldIn:
-        _options_fit(self.type.value, self.options, self.option_renames)
+        options_fit(self.type.value, self.options, self.option_renames)
         if self.type is FieldType.ITEM:
             if self.unit is not None or self.required:
                 raise ValueError("an item field has min and max, not unit or required")
@@ -288,13 +288,13 @@ class BuiltinFieldIn(StrictRequestModel):
     @field_validator("options")
     @classmethod
     def _options_once(cls, options: list[str]) -> list[str]:
-        return _distinct_options(options)
+        return distinct_options(options)
 
     @model_validator(mode="after")
     def _unit_of_numbers(self) -> BuiltinFieldIn:
         if self.type is not BuiltinFieldType.NUMBER and self.unit is not None:
             raise ValueError("only number fields have a unit")
-        _options_fit(self.type.value, self.options, self.option_renames)
+        options_fit(self.type.value, self.options, self.option_renames)
         return self
 
     def as_class_field(self) -> ClassFieldIn:

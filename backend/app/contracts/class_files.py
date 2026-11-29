@@ -11,7 +11,8 @@ server takes and returns it as JSON (the browser converts).
 version, and a server that does not read it says so instead of guessing.
 Version 2 adds the custom fields a workspace gave the built-in classes
 (``builtin[].fields``); a file without them is version 1, as before, so a
-Thinginator that reads version 1 only still reads it. A server refuses keys
+Thinginator that reads version 1 only still reads it. Version 3 adds a choice
+field's ``options``: a file without a choice is 1 or 2, as before. A server refuses keys
 it does not know, so a version 1 reader would refuse a file with them: the
 version says so by name instead.
 """
@@ -29,10 +30,11 @@ from inator_backend_kit import (
     bounded_collection,
     bounded_string,
 )
-from pydantic import BeforeValidator, Field, model_validator
+from pydantic import BeforeValidator, Field, field_validator, model_validator
 
 from app.contracts.classes import (
     CLASS_FIELDS_MAX,
+    ChoiceOptions,
     ClassName,
     FieldName,
     FieldType,
@@ -41,6 +43,8 @@ from app.contracts.classes import (
     OptionalUnit,
     SlotMax,
     SlotMin,
+    distinct_options,
+    options_fit,
     ref_key,
 )
 from app.contracts.name_templates import field_names, unknown_tokens
@@ -49,7 +53,7 @@ from app.contracts.things import BuiltinBlock
 CLASS_FILE_KIND = "classes"
 # Every version this server reads: Export writes the lowest that holds what
 # the file has (``ClassFileOut.version``).
-CLASS_FILE_VERSIONS = (1, 2)
+CLASS_FILE_VERSIONS = (1, 2, 3)
 # The most classes a file holds: what Export writes and Import reads (a
 # workspace with more exports them in parts).
 CLASS_FILE_MAX_CLASSES = 500
@@ -108,6 +112,13 @@ class ClassFileFieldIn(StrictRequestModel):
     # ``class.field`` (a field of a class in the file) or a built-in field
     # (``purchase.price``).
     follows: FieldRef | None = None
+    # ``choice``: the values it takes, in the order its menu shows them (version 3).
+    options: ChoiceOptions = Field(default_factory=list)
+
+    @field_validator("options")
+    @classmethod
+    def _options_once(cls, options: list[str]) -> list[str]:
+        return distinct_options(options)
 
     @model_validator(mode="before")
     @classmethod
@@ -122,9 +133,10 @@ class ClassFileFieldIn(StrictRequestModel):
     @model_validator(mode="after")
     def _fit(self) -> ClassFileFieldIn:
         self.key = _key_of(self.name, self.key, "field")
-        if self.type is FieldType.CHOICE:
-            # A choice's options are not in the file: it would come without them.
-            raise ValueError(f"{self.key}: a classes file does not take choice fields yet")
+        try:
+            options_fit(self.type.value, self.options, {})
+        except ValueError as error:
+            raise ValueError(f"{self.key}: {error}") from None
         if self.type is FieldType.ITEM:
             if self.unit is not None or self.required:
                 raise ValueError(f"{self.key}: an item field has min and max, not unit or required")
@@ -228,10 +240,10 @@ def _known_format(data: object) -> object:
 
 
 class ClassFileIn(StrictRequestModel):
-    """A classes file (``kind: classes``, ``version`` 1 or 2)."""
+    """A classes file (``kind: classes``, ``version`` 1, 2 or 3)."""
 
     kind: Literal["classes"]
-    version: Literal[1, 2]
+    version: Literal[1, 2, 3]
     classes: Annotated[
         list[ClassFileClassIn], bounded_collection(max_length=CLASS_FILE_MAX_CLASSES)
     ] = Field(default_factory=list)
@@ -273,6 +285,7 @@ class ClassFileFieldOut(StrictResponseModel):
     accepts: list[str] | None = None
     default: str | None = None
     follows: str | None = None
+    options: list[str] | None = None
 
 
 class ClassFileClassOut(StrictResponseModel):
@@ -295,8 +308,9 @@ class ClassFileOut(StrictResponseModel):
     response leaves out what is ``null``), so the file reads short."""
 
     kind: Literal["classes"] = CLASS_FILE_KIND
-    # 2 when a built-in class carries fields (``builtin[].fields``), else 1.
-    version: Literal[1, 2] = 1
+    # 3 when a field is a choice (``options``); else 2 when a built-in class
+    # carries fields (``builtin[].fields``); else 1.
+    version: Literal[1, 2, 3] = 1
     classes: list[ClassFileClassOut]
     builtin: list[ClassFileBuiltinOut] | None = None
 

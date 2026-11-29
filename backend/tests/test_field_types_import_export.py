@@ -202,3 +202,99 @@ async def test_an_import_keeps_the_names_a_template_made_from_a_field_it_leaves_
     (imported,) = (await bob.ok("GET", "/api/classes"))["items"]
     assert imported["name_template"] == "{class} {Notes}"
     assert (await things_by_name(bob))["EF Lens kept"]["name_is_auto"] is False
+
+
+# -- Classes → Export and Import -------------------------------------------------
+
+
+async def test_a_classes_file_brings_choices_with_their_options(api_database) -> None:
+    """A file with a choice is version 3 (an older Thinginator names it rather
+    than refusing ``options``); one without stays 1 or 2."""
+
+    alice = await member(api_database, "file-choice")
+    bob = await member(api_database, "file-choice-bob")
+    await alice.ok(
+        "POST", "/api/classes", {"name": "Box", "fields": [{"name": "Size", "type": "text"}]}
+    )
+    assert (await alice.ok("GET", "/api/classes/export"))["version"] == 1
+    await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Lens",
+            "name_template": "{Mount} {class}",
+            "fields": [
+                {"name": "Got", "type": "date", "follows": {"column": "purchased_at"}},
+                {"name": "Serviced", "type": "date", "default": "2026-01-02"},
+                {"name": "Mount", "type": "choice", "options": ["EF", "RF"], "default": "RF"},
+                {"name": "Sealed", "type": "boolean", "required": True, "default": "true"},
+            ],
+        },
+    )
+    await _with_field(alice, "details", "Grade", type="choice", options=["A", "B"])
+    file = await alice.ok("GET", "/api/classes/export", builtin_order="true")
+    assert file["version"] == 3
+
+    await bob.ok("POST", "/api/classes/import", {"file": file, "builtin_order": True})
+    classes = {c["name"]: c for c in (await bob.ok("GET", "/api/classes"))["items"]}
+    lens = classes["Lens"]
+    assert lens["name_template"] == "{Mount} {class}"
+    assert [(f["name"], f["type"], f["default"], f["options"]) for f in lens["fields"]] == [
+        ("Got", "date", None, []),
+        ("Serviced", "date", "2026-01-02", []),
+        ("Mount", "choice", "RF", ["EF", "RF"]),
+        ("Sealed", "boolean", "true", []),
+    ]
+    assert lens["fields"][0]["follows"]["column"] == "purchased_at"
+    builtin = (await bob.ok("GET", "/api/classes/builtin"))["items"]
+    details = next(item for item in builtin if item["key"] == "details")
+    assert [(f["name"], f["options"]) for f in details["custom_fields"]] == [("Grade", ["A", "B"])]
+    # Read back, the file is the one it came from.
+    assert await bob.ok("GET", "/api/classes/export", builtin_order="true") == file
+
+
+async def test_a_built_in_choice_here_is_the_files_when_it_has_all_its_options(
+    api_database,
+) -> None:
+    alice = await member(api_database, "file-grade")
+    await _with_field(alice, "details", "Grade", type="choice", options=["A", "B"])
+    file = await alice.ok("GET", "/api/classes/export", builtin_order="true")
+
+    async def state(name: str, options: list[str]) -> tuple:
+        here = await member(api_database, name)
+        await _with_field(here, "details", "Grade", type="choice", options=options)
+        preview = await here.ok("POST", "/api/classes/import/preview", {"file": file})
+        details = next(e for e in preview["builtin"] if e["block"] == "details")
+        (grade,) = [f for f in details["fields"] if f["name"] == "Grade"]
+        return grade["state"], grade["reason"]
+
+    assert (await state("file-grade-more", ["c", "b", "a"]))[0] == "here"
+    assert await state("file-grade-fewer", ["A"]) == (
+        "clash",
+        "Details has a choice field Grade without B",
+    )
+
+
+async def test_a_hand_made_classes_file_gives_a_choice_its_options_once(api_database) -> None:
+    bob = await member(api_database, "file-choice-bad")
+
+    def one(field: dict) -> dict:
+        return {"kind": "classes", "version": 3, "classes": [{"name": "Cap", "fields": [field]}]}
+
+    for field in (
+        {"name": "Mount", "type": "choice"},
+        {"name": "Mount", "type": "choice", "options": []},
+        {"name": "Mount", "type": "choice", "options": ["EF", "ef"]},
+        {"name": "Mount", "type": "choice", "options": [f"o{n}" for n in range(101)]},
+        {"name": "Mount", "type": "choice", "options": ["x" * 65]},
+        {"name": "Mount", "type": "choice", "options": ["EF"], "default": "RF"},
+        {"name": "Size", "type": "text", "options": ["S"]},
+    ):
+        status, _body, _ = await bob.call("POST", "/api/classes/import", {"file": one(field)})
+        assert status == 422, field
+    assert (await bob.ok("GET", "/api/classes"))["items"] == []
+
+    field = {"name": "Mount", "type": "choice", "options": [" EF ", "RF"], "default": "rf"}
+    await bob.ok("POST", "/api/classes/import", {"file": one(field)})
+    (cap,) = (await bob.ok("GET", "/api/classes"))["items"]
+    assert [(f["options"], f["default"]) for f in cap["fields"]] == [(["EF", "RF"], "RF")]

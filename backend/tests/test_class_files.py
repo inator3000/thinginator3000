@@ -238,10 +238,10 @@ async def test_a_reference_outside_the_file_is_refused_and_nothing_is_saved(api_
 
 async def test_a_file_of_another_version_or_kind_is_refused_by_name(api_database) -> None:
     alice = await member(api_database, "alice")
-    file = {"kind": "classes", "version": 3, "classes": [{"name": "Server", "shiny": True}]}
+    file = {"kind": "classes", "version": 4, "classes": [{"name": "Server", "shiny": True}]}
     status, body, _ = await alice.call("POST", "/api/classes/import/preview", {"file": file})
     assert status == 422
-    assert "version 3" in json.dumps(body) and "versions 1 and 2" in json.dumps(body)
+    assert "version 4" in json.dumps(body) and "versions 1, 2 and 3" in json.dumps(body)
 
     file = {"kind": "dashboard", "version": 1, "classes": []}
     status, body, _ = await alice.call("POST", "/api/classes/import", {"file": file})

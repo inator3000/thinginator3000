@@ -38,7 +38,6 @@ from app.application import builtin_fields, errors
 from app.application.classes import commands, follow, queries, state
 from app.application.thing_query.sections import reserved_section
 from app.application.things import auto_names, builtin, tree
-from app.contracts import name_templates
 from app.contracts.class_files import (
     CLASS_FILE_MAX_CLASSES,
     BuiltinFieldChoice,
@@ -115,13 +114,6 @@ def _column_of(block: builtin_fields.BuiltinBlockSpec, key: str) -> str | None:
 # -- export --------------------------------------------------------------------
 
 
-def _in_file(item: ClassField) -> bool:
-    """Whether a field goes into the file: a choice does not, as Import does
-    not read one (its options are not in the file yet)."""
-
-    return item.field_type != FieldType.CHOICE
-
-
 async def export_classes(
     class_ids: list[UUID], builtin_order: bool, workspace: OperationContext, db: AsyncSession
 ) -> ClassFileOut:
@@ -189,6 +181,7 @@ async def export_classes(
             accepts=[ref_key(by_id[i].name) for i in item.accepts_class_ids if i in by_id] or None,
             default=item.default_value,
             follows=follows(item),
+            options=list(item.options or []) if item.field_type == FieldType.CHOICE else None,
         )
 
     out = [
@@ -196,12 +189,8 @@ async def export_classes(
             key=ref_key(cls.name),
             name=cls.name,
             description=cls.description,
-            # Without the fields the file leaves out: Import refuses a token naming none.
-            name_template=cls.name_template
-            and name_templates.without_tokens(
-                cls.name_template, [item.name for item in cls.fields if not _in_file(item)]
-            ),
-            fields=[field_out(item) for item in cls.fields if _in_file(item)],
+            name_template=cls.name_template,
+            fields=[field_out(item) for item in cls.fields],
         )
         for cls in classes
         if cls.id in chosen
@@ -212,15 +201,13 @@ async def export_classes(
             row = rows.get(spec.key)
             if row is None or not (row.field_order or row.fields):
                 continue
-            custom_keys = {
-                str(item.id): ref_key(item.name) for item in row.fields if _in_file(item)
-            }
+            custom_keys = {str(item.id): ref_key(item.name) for item in row.fields}
             columns = {item.column: item.key for item in spec.fields}
             order = builtin_fields.order_of(spec, list(custom_keys), row.field_order)
             orders.append(
                 ClassFileBuiltinOut(
                     block=spec.key,
-                    fields=[field_out(item) for item in row.fields if _in_file(item)] or None,
+                    fields=[field_out(item) for item in row.fields] or None,
                     order=[
                         columns.get(entry) or custom_keys[entry]
                         for entry in order
@@ -231,9 +218,15 @@ async def export_classes(
     if len(out) > MAX_CLASSES:
         # Import would refuse the file.
         raise errors.class_export_too_many(len(out), MAX_CLASSES)
-    # A built-in class's fields are version 2: a Thinginator that reads 1 only
-    # says so by name instead of refusing the key it does not know.
-    version = 2 if any(item.fields for item in orders) else 1
+    # A built-in class's fields are version 2, a choice's options 3: a
+    # Thinginator that reads only the lower ones says so by name instead of
+    # refusing the key it does not know.
+    written = [item for cls in out for item in cls.fields]
+    written += [item for row in orders for item in row.fields or ()]
+    if any(item.options for item in written):
+        version = 3
+    else:
+        version = 2 if any(item.fields for item in orders) else 1
     return ClassFileOut(version=version, classes=out, builtin=orders or None)
 
 
@@ -334,6 +327,8 @@ TYPE_WORDS = {
     "url": "a web address",
     "item": "a slot",
     "date": "a date",
+    "choice": "a choice",
+    "boolean": "a yes/no",
     "money": "a price",
 }
 
@@ -351,8 +346,9 @@ class _Field:
 def _field_state(
     block: builtin_fields.BuiltinBlockSpec, row: ThingClass | None, spec: ClassFileFieldIn
 ) -> _Field:
-    """Here (the class has a field of its key and type), a clash (one of its
-    key, or one of its own fields of its name, of another type; or the
+    """Here (the class has a field of its key and type, a choice with every
+    option of the file's), a clash (one of its key, or one of its own fields
+    of its name, of another type or a choice without them; or the
     price's currency, a name no field takes, as the class editor says) or new."""
 
     mine = next(
@@ -360,7 +356,16 @@ def _field_state(
     )
     if mine is not None:
         if mine.field_type == spec.type.value:
-            return _Field(spec, BuiltinFieldState.HERE)
+            have = {option.casefold() for option in mine.options or ()}
+            missing = [option for option in spec.options if option.casefold() not in have]
+            if not missing:
+                return _Field(spec, BuiltinFieldState.HERE)
+            # Its values would name options this one has not.
+            return _Field(
+                spec,
+                BuiltinFieldState.CLASH,
+                f"{block.name} has a choice field {mine.name} without {', '.join(missing)}",
+            )
         kind = TYPE_WORDS.get(mine.field_type, mine.field_type)
         return _Field(spec, BuiltinFieldState.CLASH, f"{block.name} has {kind} field {mine.name}")
     folded = spec.name.casefold()
@@ -604,6 +609,7 @@ async def import_classes(
                     max=spec.max,
                     accepts_class_ids=[targets[key].cls.id for key in spec.accepts],
                     default=spec.default,
+                    options=spec.options,
                 )
                 for spec in target.source.fields
             ]
@@ -734,6 +740,7 @@ def _block_spec(spec: ClassFileFieldIn) -> ClassFieldIn:
         unit=spec.unit,
         required=spec.required,
         default=spec.default,
+        options=spec.options,
     )
 
 
