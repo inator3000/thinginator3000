@@ -1,7 +1,7 @@
 """date, choice and boolean fields: three more types a class field may have
 
-Revision ID: 0054_date_choice_boolean_fields
-Revises: 0053_import_choices
+Revision ID: 0055_date_choice_boolean_fields
+Revises: 0054_oidc_identity_picture
 Create Date: 2026-11-29 20:30:00
 
 ``class_fields.field_type`` takes ``date``, ``choice`` and ``boolean`` as
@@ -21,8 +21,8 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
-revision: str = "0054_date_choice_boolean_fields"
-down_revision: Union[str, Sequence[str], None] = "0053_import_choices"
+revision: str = "0055_date_choice_boolean_fields"
+down_revision: Union[str, Sequence[str], None] = "0054_oidc_identity_picture"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

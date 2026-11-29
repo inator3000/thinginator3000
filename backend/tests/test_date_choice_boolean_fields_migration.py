@@ -1,4 +1,4 @@
-"""0054: a class field may be a date, a choice (with its options) or a yes/no.
+"""0055: a class field may be a date, a choice (with its options) or a yes/no.
 Every field from before keeps its type and has no options; the downgrade
 stops while a field of a new type is left, and goes through once none is.
 
@@ -20,7 +20,7 @@ from tests.test_maintenance_records_migration import _alembic
 
 pytestmark = pytest.mark.asyncio
 
-BEFORE = "0053_import_choices"
+BEFORE = "0054_oidc_identity_picture"
 WORKSPACE = "INSERT INTO workspaces (id, name, kind) VALUES (:id, :name, 'shared')"
 CLASS = (
     "INSERT INTO thing_classes (id, workspace_id, name, name_key) VALUES (:id, :w, 'Lens', 'lens')"
