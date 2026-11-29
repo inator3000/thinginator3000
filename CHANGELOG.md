@@ -622,12 +622,19 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   ones picked with Select classes… (with every class they refer to), as a
   `.classes.yaml` file (YAML only): names, fields in order with their
   settings, defaults and what they follow, by key; no Things, no values, no
-  ids, and the built-in classes' field order only when asked. Import takes
+  ids, and, when asked ("YAML file with built-in classes' fields and
+  order"), the built-in classes as the workspace changed them: the fields it
+  added to each, written as a class's are, and their order. Import takes
   such a file (chosen or pasted), previews what it adds and which classes
   the workspace already has (by key), each to Replace, Keep both (under a
-  free name, "Server 2") or Skip, and saves it all at once or nothing. A
-  reference to a class outside the file, or a file of another version, is
-  refused with a message.
+  free name, "Server 2") or Skip, and each built-in class's field: already
+  here (nothing asked), new (Add or Skip, Add first) or one the class cannot
+  take, a field of that name of another type (skipped, saying why); it saves
+  it all at once or nothing, the order then applying to the fields the class
+  has. A file with built-in classes' fields is version 2 (an older
+  Thinginator says the file is newer), any other still version 1, and both
+  are read. A reference to a class outside the file, a field following one
+  that is skipped, or a file of another version is refused with a message.
 - **Default classes for new things** (Settings → General, owners and
   editors): the add form starts with them picked, and a Thing made without
   naming its classes gets them; a place gets none.
@@ -1387,10 +1394,14 @@ revokes, the account's tokens of every workspace it is in, each with its
   /things` when it names no `class_ids` (migration
   `0040_field_defaults_follow`).
   `GET /classes/export` (`class_id` repeated, `builtin_order`) answers a
-  classes file (`kind: classes`, `version: 1`, `classes`, `builtin`);
+  classes file (`kind: classes`, `version: 1`, or 2 when `builtin` carries
+  `fields`; `classes`, `builtin`);
   `POST /classes/import/preview` (`{file}`) says what an import would do
-  (`create`, `conflicts`, `builtin`) and `POST /classes/import` (`{file,
-  resolutions, builtin_order}`, `resolutions` by class key: `{choice:
+  (`create`, `conflicts`, `builtin`, each block's `fields` with `state`
+  `here|new|clash` and a `reason`) and `POST /classes/import` (`{file,
+  resolutions, builtin_order, builtin_fields}`, `builtin_fields` by block
+  and field key `add|skip`, a new field left out added, Add for a clash 409
+  `class.stale`; it answers `added_fields`), `resolutions` by class key: `{choice:
   replace|keep_both|skip, updated_at}` with the conflict's `updated_at` from
   the preview) imports it in one transaction: 422
   `class.file_reference_outside` or `class.file_reference_invalid` for a
