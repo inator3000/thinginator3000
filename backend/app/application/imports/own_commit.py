@@ -328,18 +328,14 @@ def _extras_room(row: ThingClass | None) -> int:
 def _extras_reused(row: ThingClass | None, owner: str, specs: list[OwnField]) -> int:
     """Of ``specs`` sent to Imported extras, how many go into a field ``row``
     (the class an earlier import made) has already, of their kind: they take
-    no new room. The run names each as ``owner · field``."""
+    no new room. Named as the run names them (``_extras_field_names``), so a
+    field it put in as ``Server · RAM (2)`` is found there too."""
 
     if row is None:
         return 0
     here = {ref_key(item.name): item for item in row.fields}
-    return sum(
-        1
-        for spec in specs
-        if (found := here.get(ref_key(numbered(f"{owner} · {spec.name}", 1, FIELD_NAME_MAX))))
-        is not None
-        and _same_kind(found, spec)
-    )
+    names = _extras_field_names([(owner, spec) for spec in specs], here)
+    return sum(1 for name in names if ref_key(name) in here)
 
 
 # --- The preview --------------------------------------------------------------
@@ -526,6 +522,9 @@ class ClassPlan:
     # The fields that went to Imported extras, as a query names them: the
     # export's ``server.ram`` → ``imported_extras.server_ram``.
     moved: dict[tuple[str, str], tuple[str, str]] = field(default_factory=dict)
+    # The fields left out whose path the class here has for a field of another
+    # kind: a list naming ``server.ram`` finds this workspace's own one now.
+    skipped_here: set[tuple[str, str]] = field(default_factory=set)
 
 
 def _new_field(
@@ -655,6 +654,8 @@ async def _resolve_custom(
             choice = choices.of_field(spec.ref, why is None)
             if choice == SKIP:
                 making.skip([spec])
+                if why == "type":
+                    plan.skipped_here.add((ref_key(cls.name), ref_key(spec.name)))
             elif choice == EXTRAS:
                 making.extras.append((row.name, spec, None, cls.ref))
             else:

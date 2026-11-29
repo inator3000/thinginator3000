@@ -367,6 +367,15 @@ async def test_an_extras_field_of_another_kind_comes_beside_the_earlier_one(
     after = await things_by_name(bob)
     assert _values(after["eva-03"])["Imported extras"]["Server · RAM (2)"] == "16384"
 
+    # The MB export once more: its RAM goes into "Server · RAM (2)" again, a
+    # field Imported extras holds, so it takes no new room.
+    again = own_zip([{**eva, "id": "t10", "name": "eva-04"}], classes=in_mb, builtin=BUILTIN)
+    status, created = await upload_own(bob, again)
+    assert status == 201
+    rows = {(row["class_name"], row["field_name"]): row for row in created["preview"]["additions"]}
+    assert rows[("Server", "RAM")]["extras_reused"] == 1
+    assert created["preview"]["extras_fields_max"] == 62
+
 
 async def test_a_full_imported_extras_takes_no_new_field_and_the_preview_says_so(
     api_database, storage

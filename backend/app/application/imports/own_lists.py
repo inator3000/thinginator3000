@@ -128,6 +128,38 @@ def _moved_path(path: str, moved: Moved | None) -> str | None:
     return None
 
 
+def _path_key(path: str | None) -> tuple[str, str] | None:
+    """The class and field ``server.ram`` (in ``sum(...)`` too) names, as keys."""
+
+    total = TOTAL.fullmatch(path or "")
+    if total is not None:
+        return _path_key(total.group(1))
+    class_name, dot, field_name = (path or "").partition(".")
+    return (ref_key(class_name), ref_key(field_name)) if dot else None
+
+
+def _named_paths(spec: OwnList) -> list[tuple[str, str]]:
+    """Every class's field the list names: in its search (a term, a sort by
+    one), its columns, pins and sort field."""
+
+    named = [_path_key(column) for column in [*spec.columns, *spec.pins, spec.sort_field]]
+    try:
+        node = parse(spec.q or "")
+    except QueryError:
+        node = None
+    for item in walk(node) if node is not None else ():
+        if not isinstance(item, Condition):
+            continue
+        if len(item.key) == 2:
+            named.append((ref_key(item.key[0]), ref_key(item.key[1])))
+        elif item.key[0].casefold() == "sort" and item.value:
+            path, colon, direction = item.value.rpartition(":")
+            if not colon or direction.casefold() not in ("asc", "desc"):
+                path = item.value
+            named.append(_path_key(path))
+    return [one for one in dict.fromkeys(named) if one is not None]
+
+
 def _renamed_query(
     text: str,
     renamed: dict[str, str],
@@ -232,6 +264,7 @@ def _wanted(
     fields: dict[str, frozenset[str]],
     progress: RunProgress,
     moved: Moved | None = None,
+    skipped_here: set[tuple[str, str]] | None = None,
 ):
     """The list as it comes here, and its Things with their notes, in order.
     A class it names that came under another name is named by that one, and
@@ -283,6 +316,15 @@ def _wanted(
             "list_field_moved",
             f"{spec.name}: a field it names went to Imported extras, and it names it there",
         )
+    # A field left out whose path the class here has for one of another kind:
+    # the list finds this workspace's field now, not the export's.
+    left = [f"{one[0]}.{one[1]}" for one in _named_paths(spec) if one in (skipped_here or set())]
+    if left:
+        progress.warn(
+            "list_field_skipped",
+            f"{spec.name}: it names {', '.join(left)}, which was left out: it finds this "
+            "workspace's own field of that name",
+        )
     row.place_id = None
     if spec.place_ref is not None or spec.place_gone:
         row.place_id = ids.get(spec.place_ref) if spec.place_ref else None
@@ -319,7 +361,14 @@ async def add_lists(
     created = handled = 0
     for spec in export.lists:
         row, items = _wanted(
-            spec, export.export_id, ids, plan.renamed, plan.renamed_fields, progress, plan.moved
+            spec,
+            export.export_id,
+            ids,
+            plan.renamed,
+            plan.renamed_fields,
+            progress,
+            plan.moved,
+            plan.skipped_here,
         )
         wanted = _signature(row, items)
         for attempt in count(1):

@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import pytest
 
-from tests.export_support import fetch_export, import_own
+from tests.export_support import fetch_export, import_own, upload_own
+from tests.homebox_support import run_queued_import
 from tests.test_csv_export import _get_rows
 from tests.test_lists_export import _lists, _server
 from tests.test_things_query_api import _invalid
@@ -262,3 +263,71 @@ async def test_a_list_too_long_to_follow_a_moved_field_says_which_and_keeps_its_
     assert set(said) == {"Long", "Fits"}
     assert "server.ram" in said["Long"] and "too long to name it there" in said["Long"]
     assert "too long" not in said["Fits"]
+
+
+async def test_a_list_naming_a_skipped_field_of_another_kind_here_says_so(
+    api_database, storage
+) -> None:
+    """Alice's RAM is a number in MB, Bob's in GB: skipped, Alice's list's
+    server.ram means Bob's own RAM now, and the import says so. A skipped
+    field Bob's class has none of finds nothing, and is not said."""
+
+    alice = await member(api_database, "alice")
+    server = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Server",
+            "fields": [
+                {"name": "RAM", "type": "number", "unit": "MB"},
+                {"name": "Rack unit", "type": "text"},
+            ],
+        },
+    )
+    ram, rack = (item["id"] for item in server["fields"])
+    await alice.thing(
+        "Eva",
+        class_ids=[server["id"]],
+        field_values=[{"field_id": ram, "value": "16384"}, {"field_id": rack, "value": "U3"}],
+    )
+    for name, q, columns in (
+        ("Big", "server.ram>=1000", ["name", "server.ram"]),
+        ("Racks", "server.rack_unit:U3", ["name"]),
+    ):
+        await alice.ok(
+            "POST", "/api/lists", {"name": name, "q": q, "view": "table", "columns": columns}
+        )
+    bob = await member(api_database, "bob")
+    mine = await bob.ok(
+        "POST",
+        "/api/classes",
+        {"name": "server", "fields": [{"name": "RAM", "type": "number", "unit": "GB"}]},
+    )
+    await bob.thing(
+        "Bob box",
+        class_ids=[mine["id"]],
+        field_values=[{"field_id": mine["fields"][0]["id"], "value": "2048"}],
+    )
+
+    status, created = await upload_own(bob, (await fetch_export(alice)).raw)
+    assert status == 201
+    rows = {row["field_name"]: row for row in created["preview"]["additions"]}
+    assert (rows["RAM"]["why"], rows["Rack unit"]["why"]) == ("type", None)
+    choices = {"fields": {rows["RAM"]["ref"]: "skip", rows["Rack unit"]["ref"]: "skip"}}
+    await bob.ok("POST", f"/api/imports/{created['id']}/start", {"choices": choices})
+    assert await run_queued_import(api_database)
+    done = await bob.ok("GET", f"/api/imports/{created['id']}")
+
+    lists = await _lists(bob)
+    assert lists["Big"]["q"] == "server.ram>=1000"
+    said = [
+        item["message"]
+        for item in done["result"]["warnings"]
+        if item["code"] == "list_field_skipped"
+    ]
+    assert said == [
+        (
+            "Big: it names server.ram, which was left out: it finds this workspace's own field "
+            "of that name"
+        )
+    ]

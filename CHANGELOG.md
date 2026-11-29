@@ -856,7 +856,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   went to Imported extras (its search, a `sort:`, its columns) names it
   there (`sum(server.ram)` → `sum(imported_extras.server_ram)`), and the
   import says so; a search that would grow past 500 characters doing it
-  stays as it was, and the import names the field it no longer means. A
+  stays as it was, and the import names the field it no longer means; so
+  does a list naming a field that was skipped where the class here has one
+  of that name of another kind (it finds that one now). A
   field Imported extras holds already takes none of its room, and the
   preview says which rows find no room left there (it holds 64 fields at
   most) and are left out. On a phone each row's choice sits under what it says. The choices are kept with the import: a run that stopped carries on
