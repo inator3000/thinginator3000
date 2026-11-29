@@ -31,7 +31,7 @@ export function tagColorCss(color: TagColor | null | undefined): string {
 }
 
 /** A tag's name as the server matches it: whatever its case. */
-export function tagKey(name: string): string {
+function tagKey(name: string): string {
   return name.trim().toLowerCase()
 }
 
@@ -46,9 +46,13 @@ function workspaceKey(): string {
   return String(workspaceStore.activeWorkspaceId ?? '')
 }
 
-/** What a page that read the workspace's tags learned: every chip draws it. */
-export function rememberTags(tags: readonly Tag[]) {
-  lookedFor = workspaceKey()
+/**
+ * What a page that read a workspace's tags learned: every chip draws it, as
+ * long as that workspace is the active one (tags of another are ignored).
+ */
+export function rememberTags(workspaceId: string, tags: readonly Tag[]) {
+  if (workspaceId !== workspaceKey()) return
+  lookedFor = workspaceId
   looks.value = new Map(
     tags.map((tag) => [tagKey(tag.name), { icon: tag.icon ?? null, color: tag.color ?? null }]),
   )
@@ -63,7 +67,7 @@ export function loadTagLooks(): Promise<void> {
   const read = api
     .tags(key ? { workspace: false, headers: { 'X-Workspace-ID': key } } : {})
     .then((tags) => {
-      if (lookedFor === key) rememberTags(tags)
+      if (lookedFor === key) rememberTags(key, tags)
     })
     .catch(() => undefined)
     .finally(() => {

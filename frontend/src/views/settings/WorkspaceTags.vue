@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   Button,
   InlineNotice,
@@ -29,13 +29,24 @@ const editOpen = ref(false)
 
 const nodes = computed(() => tagTree(tags.value ?? []))
 
+// Read from the workspace this page is of, never the active one; an answer
+// that arrives after a switch to another workspace (or after the page went) is
+// dropped.
+let gone = false
+onBeforeUnmount(() => {
+  gone = true
+})
+
 async function load() {
+  const id = props.id
   loadError.value = ''
   try {
-    const loaded = await api.tags()
+    const loaded = await api.tags({ workspace: false, headers: { 'X-Workspace-ID': id } })
+    if (gone || props.id !== id) return
     tags.value = loaded
-    rememberTags(loaded)
+    rememberTags(id, loaded)
   } catch (error) {
+    if (gone || props.id !== id) return
     loadError.value = requestFailureMessage(error, 'The tags could not be loaded')
   }
 }
@@ -105,7 +116,13 @@ function thingsText(count: number): string {
       </Button>
     </SettingsRow>
   </SettingsGroup>
-  <TagEditDialog v-model:show="editOpen" :tag="editing" :tags="tags ?? []" @saved="load" />
+  <TagEditDialog
+    v-model:show="editOpen"
+    :tag="editing"
+    :tags="tags ?? []"
+    :workspace="id"
+    @saved="load"
+  />
 </template>
 
 <style scoped>

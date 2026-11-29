@@ -28,10 +28,11 @@ import NotificationSettings from './NotificationSettings.vue'
 import WorkspaceGeneral from './WorkspaceGeneral.vue'
 import { GENERAL_ANCHORS } from '../../lib/settingsLinks'
 import WorkspaceMembers from './WorkspaceMembers.vue'
-import WorkspaceTags from './WorkspaceTags.vue'
 
 // Preferences loads as it opens (its own chunk, as the page it was), not with the app.
 const PreferencesSettings = defineAsyncComponent(() => import('./PreferencesSettings.vue'))
+// Tags too: its Edit dialog (the icon picker) stays out of the app's first load.
+const WorkspaceTags = defineAsyncComponent(() => import('./WorkspaceTags.vue'))
 
 // Settings as a dialog over the page, each page one flat URL (/settings/<key>)
 // in the kit's groups: Account (Account, Preferences: how dates and times are

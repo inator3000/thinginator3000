@@ -1,8 +1,5 @@
 import type { Tag } from '../api/contracts'
 
-/** How deep tags go, as the server allows: a tag at the top is level 1. */
-export const TAG_DEPTH_MAX = 5
-
 export interface TagNode {
   tag: Tag
   /** 0 at the top. */

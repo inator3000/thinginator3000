@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import {
   Button,
   ComboBox,
@@ -23,7 +23,8 @@ import TagChip from './TagChip.vue'
 // typed in; none: at the top), its icon and its colour (none: the chip's own
 // grey). A tag never goes under itself or a tag under it, so those are not
 // offered; the server refuses a sixth level and says so here.
-const props = defineProps<{ tag: Tag | null; tags: readonly Tag[] }>()
+// ``workspace``: the workspace the tags are of; every write goes to it, whichever is active.
+const props = defineProps<{ tag: Tag | null; tags: readonly Tag[]; workspace: string }>()
 const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{ saved: [] }>()
 const toast = useToast()
@@ -87,9 +88,8 @@ const dirty = computed(
       color.value !== (props.tag.color ?? null)),
 )
 
-function pickColor(value: TagColor | null) {
-  color.value = value
-}
+// One radio group per dialog: Tab reaches the picked colour, the arrow keys move along.
+const colorGroup = `t-tag-color-${useId()}`
 
 function pickParent(value: string | string[] | null) {
   parent.value = Array.isArray(value) ? (value[0] ?? null) : value
@@ -101,16 +101,17 @@ async function save() {
   busy.value = true
   failure.value = ''
   try {
+    const pinned = { workspace: false, headers: { 'X-Workspace-ID': props.workspace } }
     let parentId = parent.value
     // Typed in, not one of the tags: a new tag to put this one under.
     if (parentId && !knownIds.value.has(parentId)) {
-      parentId = (await api.createTag({ name: parentId })).id
+      parentId = (await api.createTag({ name: parentId }, pinned)).id
     }
     const patch: TagPatch = {}
     if (parentId !== (tag.parent_id ?? null)) patch.parent_id = parentId
     if (icon.value !== (tag.icon ?? null)) patch.icon = icon.value
     if (color.value !== (tag.color ?? null)) patch.color = color.value
-    if (Object.keys(patch).length) await api.updateTag(tag.id, patch)
+    if (Object.keys(patch).length) await api.updateTag(tag.id, patch, pinned)
     toast.success('Tag saved')
     emit('saved')
     show.value = false
@@ -158,30 +159,36 @@ async function save() {
             label="Icon"
           />
         </Field>
-        <!-- A fieldset, not a label: a click on a swatch picks that swatch only. -->
+        <!-- A fieldset, not a label: a click on a swatch picks that swatch only.
+             Each swatch is a native radio, drawn as the swatch. -->
         <Field label="Colour" optional group>
-          <div class="t-tag-colors" role="radiogroup" aria-label="Colour">
-            <button
-              type="button"
-              role="radio"
-              class="t-tag-color t-tag-color--none"
-              :aria-checked="color === null"
-              aria-label="No colour"
-              title="No colour"
-              @click="pickColor(null)"
-            />
-            <button
+          <div class="t-tag-colors">
+            <label class="t-tag-color t-tag-color--none" title="No colour">
+              <input
+                v-model="color"
+                class="t-tag-color__input"
+                type="radio"
+                :name="colorGroup"
+                :value="null"
+                aria-label="No colour"
+              >
+            </label>
+            <label
               v-for="one in TAG_COLORS"
               :key="one.value"
-              type="button"
-              role="radio"
               class="t-tag-color"
               :style="{ '--t-tag-color': one.css }"
-              :aria-checked="color === one.value"
-              :aria-label="one.label"
               :title="one.label"
-              @click="pickColor(one.value)"
-            />
+            >
+              <input
+                v-model="color"
+                class="t-tag-color__input"
+                type="radio"
+                :name="colorGroup"
+                :value="one.value"
+                :aria-label="one.label"
+              >
+            </label>
           </div>
         </Field>
         <div class="t-tag-preview">
@@ -208,6 +215,7 @@ async function save() {
 }
 
 .t-tag-color {
+  position: relative;
   box-sizing: border-box;
   width: 28px;
   height: 28px;
@@ -219,11 +227,20 @@ async function save() {
   cursor: pointer;
 }
 
-.t-tag-color[aria-checked='true'] {
+/* The radio covers its swatch, unseen: the swatch takes its clicks and shows its state. */
+.t-tag-color__input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.t-tag-color:has(.t-tag-color__input:checked) {
   border-color: var(--color-text);
 }
 
-.t-tag-color:focus-visible {
+.t-tag-color:has(.t-tag-color__input:focus-visible) {
   outline: 2px solid var(--color-brand-ring, var(--color-brand));
 }
 

@@ -2,7 +2,8 @@
 // tag it sits under, its chip as a Thing shows it. Edit puts a tag under
 // another (never under itself or a tag under it), or under a new tag typed
 // in, and gives it an icon and a colour; a viewer has no Edit. What the
-// server refuses (a sixth level) is said in the dialog.
+// server refuses (a sixth level) is said in the dialog. The page reads and
+// writes the workspace it is of, and drops an answer for one left meanwhile.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -19,6 +20,7 @@ vi.mock('@inator/ui-kit/v2', async (original) => ({
   useToast: () => ({ success: mocks.success, error: vi.fn(), warning: vi.fn() }),
 }))
 
+import { workspaceStore } from '../../src/api/client'
 import type { Tag } from '../../src/api/contracts'
 import { resetTagLooks, tagLook } from '../../src/lib/tagLooks'
 import WorkspaceTags from '../../src/views/settings/WorkspaceTags.vue'
@@ -59,7 +61,21 @@ const garden: Tag = {
 
 let wrapper: ReturnType<typeof mount> | undefined
 
+// Every read and write of the page goes to its workspace, whichever is active.
+const pinned = (workspace = 'w1') => ({
+  workspace: false,
+  headers: { 'X-Workspace-ID': workspace },
+})
+
 beforeEach(() => {
+  workspaceStore.sync({
+    workspaces: [
+      { id: 'w1', name: 'Home', kind: 'shared', role: 'owner' },
+      { id: 'w2', name: 'Shed', kind: 'shared', role: 'owner' },
+    ],
+    default_workspace_id: 'w1',
+  })
+  workspaceStore.setActiveWorkspace('w1')
   resetTagLooks()
   mocks.api.tags.mockResolvedValue([cables, electronics, garden, usb])
   mocks.api.updateTag.mockImplementation(async (tagId: string, patch: Partial<Tag>) => ({
@@ -69,6 +85,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  workspaceStore.clear()
   wrapper?.unmount()
   wrapper = undefined
   document.body.innerHTML = ''
@@ -96,6 +113,15 @@ function button(label: string, within: ParentNode = document.body): HTMLButtonEl
   return found
 }
 
+// A colour of the Edit dialog: a native radio, named by its colour.
+function swatch(label: string): HTMLInputElement {
+  const found = dialog().querySelector<HTMLInputElement>(
+    `input[type="radio"][aria-label="${label}"]`,
+  )
+  if (!found) throw new Error(`no colour ${label}`)
+  return found
+}
+
 const dialog = () => {
   const open = [...document.body.querySelectorAll<HTMLElement>('dialog[open]')].at(-1)
   if (!open) throw new Error('no dialog is open')
@@ -117,6 +143,30 @@ describe('Settings: Tags', () => {
     ])
     // What the page read, every chip of the workspace draws.
     expect(tagLook('electronics')).toEqual({ icon: 'laptop', color: 'blue' })
+    expect(mocks.api.tags).toHaveBeenCalledWith(pinned())
+  })
+
+  it('drops the tags of a workspace left while they load', async () => {
+    const shedTool: Tag = { ...garden, id: id(8), name: 'Shed tools', icon: 'tools', color: 'red' }
+    let homeAnswer: (tags: Tag[]) => void = () => undefined
+    mocks.api.tags.mockImplementation((init: ReturnType<typeof pinned>) =>
+      init.headers['X-Workspace-ID'] === 'w1'
+        ? new Promise<Tag[]>((done) => {
+            homeAnswer = done
+          })
+        : Promise.resolve([shedTool]),
+    )
+    await open()
+    // Switched to the shed before the home tags came back.
+    workspaceStore.setActiveWorkspace('w2')
+    await wrapper!.setProps({ id: 'w2' })
+    await flushPromises()
+    homeAnswer([cables, electronics, garden, usb])
+    await flushPromises()
+
+    expect(rows()).toEqual([{ name: 'Shed tools', depth: '0' }])
+    expect(tagLook('shed tools')).toEqual({ icon: 'tools', color: 'red' })
+    expect(tagLook('electronics')).toBeNull()
   })
 
   it('never offers a tag itself or a tag under it to go under', async () => {
@@ -136,17 +186,21 @@ describe('Settings: Tags', () => {
     await flushPromises()
     wrapper!.findComponent({ name: 'IconPicker' }).vm.$emit('update:modelValue', 'tools')
     await flushPromises()
-    button('Green', dialog()).click()
+    swatch('Green').click()
     await flushPromises()
     // The chip in the dialog shows it before it is saved.
     const preview = dialog().querySelector<HTMLElement>('.t-tag-preview .ik-chip')
     expect(preview?.style.getPropertyValue('--ik-chip-color')).toBe('#30a46c')
-    expect(button('Green', dialog()).getAttribute('aria-checked')).toBe('true')
-    expect(button('No colour', dialog()).getAttribute('aria-checked')).toBe('false')
+    expect(swatch('Green').checked).toBe(true)
+    expect(swatch('No colour').checked).toBe(false)
     button('Save', dialog()).click()
     await flushPromises()
 
-    expect(mocks.api.updateTag).toHaveBeenCalledWith(id(4), { icon: 'tools', color: 'green' })
+    expect(mocks.api.updateTag).toHaveBeenCalledWith(
+      id(4),
+      { icon: 'tools', color: 'green' },
+      pinned(),
+    )
     expect(mocks.success).toHaveBeenCalledWith('Tag saved')
     // The list is read again.
     expect(mocks.api.tags).toHaveBeenCalledTimes(2)
@@ -156,11 +210,11 @@ describe('Settings: Tags', () => {
     await open()
     button('Edit Electronics').click()
     await flushPromises()
-    button('No colour', dialog()).click()
+    swatch('No colour').click()
     await flushPromises()
     button('Save', dialog()).click()
     await flushPromises()
-    expect(mocks.api.updateTag).toHaveBeenCalledWith(id(1), { color: null })
+    expect(mocks.api.updateTag).toHaveBeenCalledWith(id(1), { color: null }, pinned())
 
     button('Edit Cables').click()
     await flushPromises()
@@ -168,7 +222,7 @@ describe('Settings: Tags', () => {
     await flushPromises()
     button('Save', dialog()).click()
     await flushPromises()
-    expect(mocks.api.updateTag).toHaveBeenLastCalledWith(id(2), { parent_id: null })
+    expect(mocks.api.updateTag).toHaveBeenLastCalledWith(id(2), { parent_id: null }, pinned())
   })
 
   it('puts a tag under a new tag typed in', async () => {
@@ -183,8 +237,8 @@ describe('Settings: Tags', () => {
     button('Save', dialog()).click()
     await flushPromises()
 
-    expect(mocks.api.createTag).toHaveBeenCalledWith({ name: 'Outdoor' })
-    expect(mocks.api.updateTag).toHaveBeenCalledWith(id(4), { parent_id: id(9) })
+    expect(mocks.api.createTag).toHaveBeenCalledWith({ name: 'Outdoor' }, pinned())
+    expect(mocks.api.updateTag).toHaveBeenCalledWith(id(4), { parent_id: id(9) }, pinned())
   })
 
   it('says what the server refused and keeps the dialog open', async () => {

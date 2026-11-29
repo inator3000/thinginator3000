@@ -1,14 +1,14 @@
 // Settings → Tags in Chromium: each level of the tree starts one step (20px)
 // right of the tag it sits under; the Edit dialog's colours stand on one line,
 // each a 28px target, at 1280 and on a 390px phone, and the chosen one is
-// marked.
+// marked; the arrow keys move the pick from one colour to the next.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import '../../src/styles/things.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import type { Tag } from '../../src/api/contracts'
 
 const tags: Tag[] = [
@@ -77,7 +77,17 @@ describe.each([
       const box = one.getBoundingClientRect()
       expect([Math.round(box.width), Math.round(box.height)]).toEqual([28, 28])
     }
-    const green = swatches.find((one) => one.getAttribute('aria-label') === 'Green')!
+    const green = swatches.find((one) => one.title === 'Green')!
     expect(getComputedStyle(green).borderTopColor).not.toBe('rgba(0, 0, 0, 0)')
+
+    // The colours are one radio group: the arrow keys move the pick along.
+    const greenRadio = green.querySelector<HTMLInputElement>('input[type="radio"]')!
+    greenRadio.focus()
+    await userEvent.keyboard('{ArrowRight}')
+    await flushPromises()
+    const picked = document.activeElement as HTMLInputElement
+    expect(picked.getAttribute('aria-label')).toBe('Teal')
+    expect(picked.checked).toBe(true)
+    expect(greenRadio.checked).toBe(false)
   })
 })
