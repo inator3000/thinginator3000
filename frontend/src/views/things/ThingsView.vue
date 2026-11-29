@@ -96,6 +96,7 @@ import {
   withQueryAny,
   withQueryClass,
   withQueryLayout,
+  withPlacesOnly,
   withQueryPlaces,
   withQuerySort,
   withQuerySorts,
@@ -433,9 +434,12 @@ const placesAsked = computed(() => firstQueryValue(route.query.places) === 'all'
 const placesOnly = computed(() => treeOn.value && placesAsked.value)
 // The tree's Places only: the list is the places the search finds, as with
 // `is:place` (and none of the default's `-is:place`), though neither the box
-// nor the filters say it. First, so what is typed keeps its place at the end.
+// nor the filters say it. What is typed goes last as it was typed, so the
+// server's complaint about it marks the box where it should (`typedProblem`).
 const askedQuery = computed(() =>
-  placesOnly.value ? `is:place ${withQueryPlaces(sentQuery.value, '')}`.trim() : sentQuery.value,
+  placesOnly.value
+    ? withPlacesOnly(overDefault.value ? baseSearch.value : '', query.value, vocabulary.value)
+    : sentQuery.value,
 )
 // Export CSV (the list switcher's menu): every Thing the list finds, as the
 // search was sent (the default search in it) and in its order, with the
@@ -1192,8 +1196,9 @@ function added(thing: Thing) {
   void router.push(`/things/${thing.id}`)
 }
 
-function counted(count: number, matching: boolean): string {
-  const words = `${count} ${count === 1 ? 'thing' : 'things'}`
+// "12 things"; under the tree's Places only, where the list is the places, "6 places".
+function counted(count: number, matching: boolean, noun = 'thing'): string {
+  const words = `${count} ${count === 1 ? noun : `${noun}s`}`
   return matching ? `${words} match` : words
 }
 // Over a default search that filters: the count says so, its query in the
@@ -1209,7 +1214,9 @@ const defaultTitle = computed(() =>
     : `Default search: ${settings.defaultSearch}`,
 )
 const subtitle = computed(() =>
-  typeof total.value === 'number' ? counted(total.value, filtered.value) : '',
+  typeof total.value === 'number'
+    ? counted(total.value, filtered.value, placesOnly.value ? 'place' : 'thing')
+    : '',
 )
 // The count on a narrow screen: the number alone, "248", "2 match".
 const shortSubtitle = computed(() =>

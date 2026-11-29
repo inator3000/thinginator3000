@@ -9,7 +9,7 @@ import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { createMemoryHistory, createRouter, type RouteRecordRaw, type Router } from 'vue-router'
 
@@ -33,6 +33,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
+import { ApiError } from '@inator/ui-kit/api'
 import { workspaceStore } from '../../src/api/client'
 import DashboardFormatCard from '../../src/components/dashboard/DashboardFormatCard.vue'
 import { router as appRouter } from '../../src/router'
@@ -236,6 +237,8 @@ describe('Places only', () => {
     await page.viewport(1280, 800)
     await open()
     expect(shape()).toEqual(EVERY_PLACE)
+    // The count says what the list is: places (Rei, #474 r1).
+    expect(document.querySelector('.t-results__count')?.textContent?.trim()).toMatch(/^6 places\b/)
     // The places alone are asked for, not the Things inside them.
     expect(listed().at(-1)?.q).toMatch(/(^| )is:place( |$)/)
     expect(listed().at(-1)?.q).not.toContain('-is:place')
@@ -279,6 +282,57 @@ describe('Places only', () => {
     expect(
       document.querySelector<HTMLInputElement>('input[aria-label="Search things"]')?.value,
     ).toBe('rack')
+  })
+
+  // Rei, #474 r1: the place terms were taken out of the whole query, the
+  // typed part too, and its spaces closed up. The server's span on the typed
+  // text then marked other letters, and a quoted value went other than typed.
+  it('sends what is typed as typed, and marks in the box what the server could not read', async () => {
+    await page.viewport(1280, 800)
+    const answer = api.listThings.getMockImplementation()!
+    api.listThings.mockImplementation(async (query: { q?: string; parent_id?: string }) => {
+      const at = query.parent_id ? -1 : (query.q ?? '').indexOf('>zz')
+      if (at < 0) return answer(query)
+      throw new ApiError(
+        new Response(null, { status: 422 }),
+        'invalid',
+        {
+          detail: {
+            code: 'thing.query_invalid',
+            message: 'Not a price: "zz"',
+            // Of what was sent, as the server reads it.
+            params: { start: at + 1, end: at + 3 },
+          },
+        },
+        'GET',
+      )
+    })
+    // Under the workspace's own default search, which hides the places.
+    const settings = api.settings.getMockImplementation()!
+    api.settings.mockImplementation(async () => ({
+      ...(await settings()),
+      default_search: 'status:owned -is:place',
+    }))
+    onTestFinished(() => {
+      api.settings.mockImplementation(settings)
+    })
+    const typed = 'price:>zz is:place'
+    await open(`/things?q=${encodeURIComponent(typed)}&default=1&places=all`)
+    expect(listed().at(-1)?.q).toBe(`is:place status:owned ${typed}`)
+    expect(document.querySelector('.t-query__problem')?.textContent?.trim()).toBe(
+      'Not a price: "zz"',
+    )
+    const marked = [...document.querySelectorAll('.t-q-wrong')].map((one) => one.textContent)
+    expect(marked.join('')).toBe('zz')
+
+    // A quoted value goes as it was typed, its two spaces too; of the default
+    // search, its -is:place goes and the rest stays, before it.
+    wrapper?.unmount()
+    document.body.innerHTML = ''
+    await open(`/things?q=${encodeURIComponent('name:"a  b"')}&default=1&places=all`)
+    // (It finds nothing here, so the page then asks what the default search
+    // hid: the list's own request is the one with is:place.)
+    expect(listed().map((query) => query.q)).toContain('is:place status:owned name:"a  b"')
   })
 
   it('off, is the tree of the matches in their places; the button and the address go together', async () => {
