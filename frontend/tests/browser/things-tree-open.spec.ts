@@ -398,6 +398,72 @@ describe('the Tree as the sort changes', () => {
     ])
   })
 
+  // Rei, #473 r1: only the first page's late answer was dropped. A next page
+  // asked in the old order and answered after the sort changed was merged
+  // into the contents asked again, its rows and its cursor in the old order.
+  it('drops a next page asked in the old order and answered after the sort changed', async () => {
+    await page.viewport(1280, 800)
+    // srv1 holds three, a page of one each: the first comes with the others,
+    // the next ones as its row for more comes into view. A cursor carries the
+    // order it was asked in, as the server binds it.
+    const srv1 = stepOf('srv1').id
+    const pageAt = (q: string | undefined, at: number) => {
+      const all = sorted(inside('srv1').map(thing), q)
+      const more = at + 1 < all.length
+      return {
+        items: all.slice(at, at + 1),
+        total: all.length,
+        has_more: more,
+        next_cursor: more ? `${q ?? ''}|${at + 1}` : null,
+      }
+    }
+    const batch = api.listChildren.getMockImplementation()!
+    api.listChildren.mockImplementation(async (query) => {
+      const out = await batch(query)
+      return {
+        parents: out.parents.map((one: { parent_id: string }) =>
+          one.parent_id === srv1 ? { parent_id: srv1, ...pageAt(query.q, 0) } : one,
+        ),
+      }
+    })
+    // Each next page is held until let go, in the order asked.
+    const held: (() => void)[] = []
+    const single = api.listThings.getMockImplementation()!
+    api.listThings.mockImplementation((query: { cursor?: string }) => {
+      if (!query.cursor) return single(query)
+      const [q, at] = query.cursor.split('|')
+      return new Promise((resolve) => held.push(() => resolve(pageAt(q || undefined, Number(at)))))
+    })
+    const next = () => document.querySelector<HTMLElement>('.t-tree__row--next')
+    await open()
+    if (!held.length) {
+      next()?.scrollIntoView({ block: 'end' })
+      await settle()
+    }
+    // srv1's second page, asked by name, has no answer yet.
+    expect(held).toHaveLength(1)
+    await sortBy('sort:price:desc')
+    // Every answer let go as it was asked, the row for more brought into view
+    // until none is left.
+    for (let round = 0; round < 12; round++) {
+      const answer = held.shift()
+      if (answer) answer()
+      else if (next()) next()!.scrollIntoView({ block: 'end' })
+      else break
+      await settle()
+    }
+    expect(shape()).toEqual([
+      '1 Home › Rack +',
+      '2 srv2 +',
+      '3 ram',
+      '3 nic',
+      '2 srv1 +',
+      '3 cpu',
+      '3 ssd',
+      '3 psu',
+    ])
+  })
+
   it('keeps Places only, its Close all and Open all, the places in the new order', async () => {
     await page.viewport(1280, 800)
     // With is:place the list is the places, in the query's order.
