@@ -150,6 +150,7 @@ import {
   type ThingSortDirection,
   type ThingView,
   useStoredThingsView,
+  useStoredTreeSweep,
   viewLayout,
 } from '../../lib/view'
 import { useSettingsStore } from '../../stores/settings'
@@ -858,6 +859,25 @@ useListKeys(useTemplateRef<HTMLElement>('tilesGrid'), {
   layout: 'grid',
 })
 const openAllLabel = computed(() => (thingTree.value?.allOpen ? 'Close all' : 'Open all'))
+// The tree's last Open all or Close all, remembered: every level open before
+// either was picked. A new search draws the tree so again; the same one in
+// another order (`treeSearch` the same) keeps what is open as it is, and a
+// node's contents come in the page's order (`treeOrder`) too.
+const treeSweep = useStoredTreeSweep()
+function sweepTree() {
+  const tree = thingTree.value
+  if (!tree) return
+  treeSweep.value = tree.allOpen ? 'closed' : 'open'
+  if (tree.allOpen) tree.closeAll()
+  else tree.openAll()
+}
+const treeSearch = computed(() => `${withQueryTerm(sentQuery.value, 'sort', null)}\n${place.value}`)
+// By name, the tree's own way (`10` after `9`), unless the page sorts otherwise.
+const treeOrder = computed(() => {
+  const sorts = searchSorts.value
+  const byName = sorts.length === 1 && sorts[0]?.key === 'name' && sorts[0].direction === 'asc'
+  return sorts.length && !byName ? withQuerySorts('', sorts) : ''
+})
 function toggleAllPlaces() {
   void router.replace({
     query: { ...route.query, places: allPlaces.value ? undefined : 'all' },
@@ -1453,9 +1473,12 @@ onMounted(() => {
             :icon-only="phone"
             :aria-label="phone ? openAllLabel : undefined"
             :title="thingTree?.allOpen ? 'Close every level' : 'Open every level, down to the last part'"
-            @click="thingTree?.allOpen ? thingTree.closeAll() : thingTree?.openAll()"
+            @click="sweepTree"
           >
-            <template #icon><Icon name="expand" /></template>
+            <!-- Close all: the arrow turned up, the way the rows fold. -->
+            <template #icon>
+              <Icon name="expand" :class="{ 't-open-all__icon--close': thingTree?.allOpen }" />
+            </template>
             {{ openAllLabel }}
           </Button>
           <!-- Select acts on the list, so it ends the list's head: its icon
@@ -1567,6 +1590,9 @@ onMounted(() => {
           :figure="figure"
           :sorted="line"
           :appended="appended"
+          :search="treeSearch"
+          :order="treeOrder"
+          :swept="treeSweep"
           @add-inside="addThing"
           @press="treePress"
           @hold="(event, thing) => press(thing, event)"
@@ -1644,6 +1670,9 @@ onMounted(() => {
 .t-all-places[aria-pressed='true'] {
   background: color-mix(in srgb, var(--color-brand) 16%, transparent);
   color: var(--color-text-strong);
+}
+.t-open-all__icon--close {
+  transform: rotate(180deg);
 }
 .t-results__count {
   flex: 0 1 auto;

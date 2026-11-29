@@ -128,7 +128,17 @@ beforeEach(() => {
     has_more: false,
     total: MATCHES.length,
   })
+  // Every level opens at first: what the matches hold comes, empty here.
   api.listChildren.mockReset()
+  api.listChildren.mockImplementation(async ({ parent_id }: { parent_id: string[] }) => ({
+    parents: parent_id.map((id) => ({
+      parent_id: id,
+      items: [],
+      total: 0,
+      next_cursor: null,
+      has_more: false,
+    })),
+  }))
   api.placeTree.mockResolvedValue({ items: PLACES })
   api.tags.mockResolvedValue([])
   api.builtinClasses.mockResolvedValue({ items: [] })
@@ -207,7 +217,11 @@ describe('the Tree view', () => {
     expect(focused()).toBe('Rack')
     await userEvent.keyboard('{ArrowDown}')
     expect(focused()).toBe('hulk')
-    // Left from a closed row goes up to its parent; Left again closes it.
+    // Every level is open at first: Left closes the row, then from a closed
+    // row goes up to its parent; Left again closes it.
+    await userEvent.keyboard('{ArrowLeft}')
+    expect(item('hulk')?.getAttribute('aria-expanded')).toBe('false')
+    expect(focused()).toBe('hulk')
     await userEvent.keyboard('{ArrowLeft}')
     expect(focused()).toBe('Rack')
     expect(item('Rack')?.getAttribute('aria-expanded')).toBe('true')
@@ -363,7 +377,7 @@ describe('the Tree view', () => {
     [1280, 800],
     [390, 844],
   ]) {
-    it(`at ${width}px Open all shows what every match holds, in one request, and Close all closes all`, async () => {
+    it(`at ${width}px the tree opens showing what every match holds, in one request; Close all closes all, Open all opens them again`, async () => {
       await page.viewport(width, height)
       api.listChildren.mockImplementation(async ({ parent_id }: { parent_id: string[] }) => ({
         parents: parent_id.map((id, n) => ({
@@ -376,9 +390,6 @@ describe('the Tree view', () => {
       }))
       await open()
       const button = document.querySelector<HTMLButtonElement>('.t-open-all')!
-      expect(button.getAttribute('aria-label') ?? button.textContent?.trim()).toBe('Open all')
-      button.click()
-      await settle()
       // hulk and nas hold Things; pve-2 and old-optiplex hold none.
       expect(api.listChildren).toHaveBeenCalledTimes(1)
       expect(api.listChildren.mock.calls[0]?.[0].parent_id).toEqual([uuid(101), uuid(102)])
@@ -393,6 +404,11 @@ describe('the Tree view', () => {
       expect(item('Home')?.getAttribute('aria-expanded')).toBe('false')
       expect(item('hulk')).toBeUndefined()
       expect(button.getAttribute('aria-label') ?? button.textContent?.trim()).toBe('Open all')
+      // Open all again: what came shows with no request.
+      button.click()
+      await settle()
+      expect(item('part 0')?.getAttribute('aria-level')).toBe('4')
+      expect(api.listChildren).toHaveBeenCalledTimes(1)
     })
   }
 })

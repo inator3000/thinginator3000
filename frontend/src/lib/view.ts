@@ -50,6 +50,17 @@ export function useStoredThingsView() {
   return useStoredChoice<ThingView>(THINGS_VIEW_KEY, THING_VIEWS, 'rows')
 }
 
+/**
+ * Where the Things page's tree remembers its last Open all or Close all:
+ * drawn so when it shows again, and every level open before any was picked.
+ */
+const TREE_SWEEP_KEY = 'thinginator.tree.sweep'
+
+/** The Things page's tree as last opened or closed whole (Open all, Close all). */
+export function useStoredTreeSweep() {
+  return useStoredChoice<'open' | 'closed'>(TREE_SWEEP_KEY, ['open', 'closed'], 'open')
+}
+
 /** A `layout:` term's view on the Things page. */
 export function layoutView(layout: Layout): ThingView {
   return shownView(layout, { tree: true })

@@ -53,6 +53,24 @@ const props = withDefaults(
     sorted?: (thing: ThingListItem) => string
     /** `matches` is the list drawn before with a page more after it: draw it on from what was drawn. */
     appended?: (matches: readonly ThingListItem[]) => boolean
+    /**
+     * What the list finds, its order left out (the search, the place): a new
+     * list of the same one is the same Things in another order, drawn in it
+     * with what is open kept. None: every other list is drawn anew.
+     */
+    search?: string
+    /**
+     * The page's sort as its `sort:` terms (`sort:price:desc`): a node's
+     * contents come in it, those the sort says nothing of by name, as the
+     * page's list. None: by name.
+     */
+    order?: string
+    /**
+     * The last Open all or Close all, remembered: the tree is drawn so at
+     * first, and again for a new search. None: a node opens by itself only
+     * on the way to a match.
+     */
+    swept?: 'open' | 'closed' | null
     /** A hand-picked list: `matches` are the top level, in their order, with no places above them. */
     roots?: boolean
     /**
@@ -85,6 +103,9 @@ const props = withDefaults(
     figure: () => '',
     sorted: () => '',
     appended: () => false,
+    search: undefined,
+    order: '',
+    swept: null,
     roots: false,
     browse: false,
     label: 'Things by where they are',
@@ -179,8 +200,11 @@ function loadQueued() {
     void loadSome(ids.slice(at, at + CONTENTS_BATCH))
   }
 }
+// The contents in the page's order (`order`, its `sort:` terms); its
+// cursors go on in it. Another order asks again for what came (below).
 const pageOf = (id: string, cursor?: string) =>
   api.listThings({
+    q: props.order || undefined,
     parent_id: id,
     status: KEPT,
     sort: 'name',
@@ -188,13 +212,20 @@ const pageOf = (id: string, cursor?: string) =>
     limit: CONTENTS_PAGE,
     cursor,
   })
+const sortedAs = (items: readonly ThingListItem[]) =>
+  contentsOrder(items, props.slotOrder, { byName: !props.order })
+// Which order the contents were asked in: an answer for one the page has left is not drawn.
+let asked = 0
 async function loadSome(ids: string[]) {
   const limit = Math.min(CONTENTS_PAGE, Math.floor(CONTENTS_ALL / ids.length))
+  const at = asked
   try {
+    const q = props.order || undefined
     const pages =
       ids.length === 1
         ? [{ parent_id: ids[0] as string, ...(await pageOf(ids[0] as string)) }]
-        : (await api.listChildren({ parent_id: ids, status: KEPT, limit })).parents
+        : (await api.listChildren({ parent_id: ids, q, status: KEPT, limit })).parents
+    if (at !== asked) return
     const byParent = new Map(pages.map((page) => [page.parent_id, page]))
     const again: string[] = []
     for (const id of ids) {
@@ -208,7 +239,7 @@ async function loadSome(ids: string[]) {
       if (short) again.push(id)
       contents.set(id, {
         state: 'done',
-        items: contentsOrder(page.items, props.slotOrder),
+        items: sortedAs(page.items),
         total: page.total,
         again: short,
         next: more && !short ? page.next_cursor : null,
@@ -217,6 +248,7 @@ async function loadSome(ids: string[]) {
     const each = Math.floor(CONTENTS_ALL / CONTENTS_PAGE)
     for (let at = 0; at < again.length; at += each) void loadSome(again.slice(at, at + each))
   } catch {
+    if (at !== asked) return
     for (const id of ids) contents.set(id, { state: 'failed', items: [], total: 0 })
   }
 }
@@ -226,9 +258,11 @@ async function loadMore(id: string) {
   const had = contents.get(id)
   if (had?.state !== 'done' || !had.next || had.loadingMore) return
   const cursor = had.next
+  const at = asked
   contents.set(id, { ...had, loadingMore: true, moreFailed: false })
   try {
     const page = await pageOf(id, cursor)
+    if (at !== asked) return
     const now = contents.get(id) ?? had
     const seen = new Set(now.items.map((item) => item.id))
     const fresh = page.items.filter((item) => !seen.has(item.id))
@@ -237,11 +271,12 @@ async function loadMore(id: string) {
       page.has_more && fresh.length > 0 && items.length < page.total && page.next_cursor !== cursor
     contents.set(id, {
       state: 'done',
-      items: contentsOrder(items, props.slotOrder),
+      items: sortedAs(items),
       total: page.total,
       next: on ? page.next_cursor : null,
     })
   } catch {
+    if (at !== asked) return
     contents.set(id, { ...(contents.get(id) ?? had), loadingMore: false, moreFailed: true })
   }
 }
@@ -262,12 +297,38 @@ function pagerOf(id: string): PageAutoLoadPager {
   return one
 }
 
+// Another order: what came is asked for again in it, together as it came,
+// and shows as it is until the answer, "Loading…" where more follows; an
+// answer in the order left is not drawn. What failed stays so, to try again.
+watch(
+  () => props.order,
+  () => {
+    asked++
+    const again = [...contents.keys()].filter(
+      (id) => contents.get(id)?.state !== 'failed' && !queued.includes(id),
+    )
+    for (const id of again) {
+      const one = contents.get(id) as Contents
+      if (one.state === 'done') {
+        contents.set(id, { ...one, again: true, next: null, loadingMore: false })
+      }
+    }
+    for (let at = 0; at < again.length; at += CONTENTS_BATCH) {
+      void loadSome(again.slice(at, at + CONTENTS_BATCH))
+    }
+  },
+)
+
 // A page more of matches adds to the tree and moves nothing already drawn:
 // each row drawn keeps its parent, its level, its fold, its place among its
 // siblings and whether it is open. What came is drawn where it belongs,
 // after what was there. Any other list (a new search, the same one again
 // after a change) or All places draws the tree anew: the page says which
-// lists are a page more (`appended`), as its pager made them.
+// lists are a page more (`appended`), as its pager made them. The same
+// search in another order (`search` as it was) is drawn in its order, and
+// what is open stays open: the last Open all or Close all, the nodes opened
+// or closed by hand since. A new search starts from the remembered Open all
+// or Close all (`swept`), with nothing toggled by hand.
 interface Held {
   /** The row's chain, folded places first: the row id last. */
   chain: string[]
@@ -278,14 +339,21 @@ interface Held {
 const held = reactive(new Map<string, Held>())
 let drawn: { chain: string[]; open: boolean }[] = []
 // The last Open all or Close all: every node opened or closed, but those
-// toggled by hand since. A page more keeps it; a new list ends it.
-const sweep = ref<'open' | 'closed' | null>(null)
+// toggled by hand since. A page more and another order keep it; a new
+// search goes back to the one remembered.
+const sweep = ref<'open' | 'closed' | null>(props.swept)
+let listed = props.search
 watch(
   () => props.matches,
   (now) => {
     if (!props.appended(now)) {
       held.clear()
-      sweep.value = null
+      const reordered = props.search !== undefined && props.search === listed
+      listed = props.search
+      if (reordered) return
+      sweep.value = props.swept
+      // A tree with none remembered keeps its toggles, as it always did.
+      if (props.swept) toggled.clear()
       return
     }
     drawn.forEach(({ chain, open }, order) => {

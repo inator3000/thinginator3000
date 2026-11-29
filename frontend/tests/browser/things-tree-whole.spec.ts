@@ -233,62 +233,55 @@ const shape = () =>
   })
 const button = () => document.querySelector<HTMLButtonElement>('.t-open-all')!
 const label = () => button().getAttribute('aria-label') ?? button().textContent?.trim()
+const toggle = (name: string) =>
+  item(name)!.querySelector<HTMLButtonElement>('.t-tree__chevron')!.click()
+// Close all, picked on an earlier visit: the tree shows every level closed.
+const closedBefore = () => localStorage.setItem('thinginator.tree.sweep', 'closed')
+const ALL_OPEN = [
+  '1 Home +',
+  '2 Rack +',
+  '3 srv1 +',
+  '4 mb1 +',
+  '5 cpu1',
+  '5 ram1',
+  '3 srv2 +',
+  '4 mb2 +',
+  '5 ram2',
+  '2 Shelf +',
+  '3 cable',
+  '3 lamp',
+]
 
 describe('the Tree view with no search', () => {
-  it('shows all each open node holds at once, in one request, with no "more inside" rows', async () => {
+  it('opens every level at first, each node showing all it holds, with no "more inside" rows', async () => {
     await page.viewport(1280, 800)
     await open('/things')
-    expect(shape()).toEqual([
-      '1 Home +',
-      '2 Rack +',
-      '3 srv1 +',
-      '4 mb1 +',
-      '5 cpu1',
-      '5 ram1',
-      '3 srv2 -',
-      '2 Shelf +',
-      '3 cable',
-      '3 lamp',
-    ])
+    expect(shape()).toEqual(ALL_OPEN)
     expect(document.querySelector('.t-tree__row--more')).toBeNull()
-    expect(asked()).toHaveLength(1)
-    expect(new Set(asked()[0])).toEqual(new Set(['Home', 'Rack', 'srv1', 'mb1', 'Shelf']))
+    expect(label()).toBe('Close all')
+    // A level at a time, each level's contents together, each Thing's once.
+    const each = asked().flat()
+    expect(new Set(each).size).toBe(each.length)
+    expect(asked().length).toBeLessThanOrEqual(3)
   })
 
   it('a node opened by hand shows all it holds', async () => {
     await page.viewport(1280, 800)
+    closedBefore()
     await open('/things')
-    item('srv2')!.querySelector<HTMLButtonElement>('.t-tree__chevron')!.click()
-    await settle()
-    expect(shape().slice(6, 8)).toEqual(['3 srv2 +', '4 mb2 -'])
+    expect(shape()).toEqual(['1 Home -'])
+    for (const name of ['Home', 'Rack', 'srv2']) {
+      toggle(name)
+      await settle()
+    }
+    expect(shape().slice(2, 5)).toEqual(['3 srv1 -', '3 srv2 +', '4 mb2 -'])
     expect(document.querySelector('.t-tree__row--more')).toBeNull()
   })
 
-  it('Open all opens every level down to what holds nothing; Close all closes them all', async () => {
+  it('Close all closes every level; Open all opens them again down to what holds nothing', async () => {
     await page.viewport(1280, 800)
     await open('/things')
-    expect(label()).toBe('Open all')
-    button().click()
-    await settle()
-    expect(shape()).toEqual([
-      '1 Home +',
-      '2 Rack +',
-      '3 srv1 +',
-      '4 mb1 +',
-      '5 cpu1',
-      '5 ram1',
-      '3 srv2 +',
-      '4 mb2 +',
-      '5 ram2',
-      '2 Shelf +',
-      '3 cable',
-      '3 lamp',
-    ])
-    expect(label()).toBe('Close all')
-    // A level at a time, each Thing's contents asked for once.
-    const each = asked().flat()
-    expect(new Set(each).size).toBe(each.length)
-    expect(asked().length).toBeLessThanOrEqual(3)
+    expect(shape()).toEqual(ALL_OPEN)
 
     button().click()
     await settle()
@@ -354,8 +347,6 @@ describe('the Tree view with no search', () => {
   it('says Open all again once a node is closed by hand', async () => {
     await page.viewport(1280, 800)
     await open('/things')
-    button().click()
-    await settle()
     expect(label()).toBe('Close all')
     item('mb2')!.querySelector<HTMLButtonElement>('.t-tree__chevron')!.click()
     await settle()
@@ -369,9 +360,13 @@ describe('the Tree view with no search', () => {
 })
 
 describe('the Tree view with a search', () => {
-  it('keeps to the matches until opened: their contents load when asked', async () => {
+  it('after Close all, keeps to the matches until opened: their contents load when asked', async () => {
     await page.viewport(1280, 800)
+    closedBefore()
     await open('/things?q=srv')
+    expect(shape()).toEqual(['1 Home › Rack -'])
+    toggle('Rack')
+    await settle()
     expect(shape()).toEqual(['1 Home › Rack +', '2 srv1 -', '2 srv2 -'])
     expect(asked()).toHaveLength(0)
   })
@@ -379,20 +374,26 @@ describe('the Tree view with a search', () => {
   it('narrows again what the tree showed whole before it', async () => {
     await page.viewport(1280, 800)
     await open('/things')
-    button().click()
-    await settle()
+    expect(shape()).toEqual(ALL_OPEN)
     await router.push('/things?q=srv')
     await settle()
-    expect(shape()).toEqual(['1 Home › Rack +', '2 srv1 -', '2 srv2 -'])
-    expect(label()).toBe('Open all')
+    // The Shelf leads to no server: gone, and every level under the servers open.
+    expect(shape()).toEqual([
+      '1 Home › Rack +',
+      '2 srv1 +',
+      '3 mb1 +',
+      '4 cpu1',
+      '4 ram1',
+      '2 srv2 +',
+      '3 mb2 +',
+      '4 ram2',
+    ])
+    expect(label()).toBe('Close all')
   })
 
-  it('Open all opens every level under each match; Close all closes the places too', async () => {
+  it('opens every level under each match at first; Close all closes the places too', async () => {
     await page.viewport(1280, 800)
     await open('/things?q=srv')
-    expect(label()).toBe('Open all')
-    button().click()
-    await settle()
     expect(shape()).toEqual([
       '1 Home › Rack +',
       '2 srv1 +',
@@ -417,7 +418,10 @@ describe('the Tree view with a search', () => {
 
   it('`*` opens a row and its siblings, their contents in one request', async () => {
     await page.viewport(1280, 800)
+    closedBefore()
     await open('/things?q=srv')
+    toggle('Rack')
+    await settle()
     item('srv1')!.focus()
     await userEvent.keyboard('*')
     await settle()

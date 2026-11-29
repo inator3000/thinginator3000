@@ -143,18 +143,22 @@ export function foldedChain(
   return chain
 }
 
-/** Slotted Things first, in their slot's order; then places; then by name. */
+/**
+ * Slotted Things first, in their slot's order; then places; then the rest:
+ * each by name, or (`byName` false) in the order they came, the page's sort.
+ */
 export function contentsOrder(
   items: readonly ThingListItem[],
   slotOrder: ReadonlyMap<string, number>,
+  { byName = true } = {},
 ): ThingListItem[] {
   const rank = (thing: ThingListItem) =>
     thing.slot_field_id
       ? (slotOrder.get(thing.slot_field_id) ?? 0)
       : 1000 + (thing.is_place ? 0 : 1)
-  return [...items].sort(
-    (a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true }),
-  )
+  const names = (a: ThingListItem, b: ThingListItem) =>
+    byName ? a.name.localeCompare(b.name, undefined, { numeric: true }) : 0
+  return [...items].sort((a, b) => rank(a) - rank(b) || names(a, b))
 }
 
 /** A slot's name by its field id (CPU, RAM), from the workspace's classes. */

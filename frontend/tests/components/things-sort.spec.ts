@@ -16,6 +16,7 @@ const api = vi.hoisted(() => ({
     default_search: 'status:owned -is:place',
   })),
   listThings: vi.fn(),
+  listChildren: vi.fn(async () => ({ parents: [] })),
   placeTree: vi.fn(),
   tags: vi.fn(),
   builtinClasses: vi.fn(),
@@ -129,7 +130,10 @@ async function open(url = '/things') {
   return { router, view: wrapper }
 }
 
-const lastAsked = () => api.listThings.mock.lastCall?.[0]
+// The page's list as last asked for: not what an open node of its tree holds.
+const listAsked = () =>
+  api.listThings.mock.calls.map((call) => call[0]).filter((query) => !query?.parent_id)
+const lastAsked = () => listAsked().at(-1)
 // A filter writes the query, which searches once typing stops.
 const settled = async () => {
   await new Promise((resolve) => setTimeout(resolve, 300))
@@ -592,7 +596,7 @@ describe('what the page opens on', () => {
     })
     const { view } = await open()
     // Once: reading the setting is no change of it to search again for.
-    expect(api.listThings.mock.calls.map((call) => call[0]?.q)).toEqual(['tag:lab'])
+    expect(listAsked().map((query) => query?.q)).toEqual(['tag:lab'])
     expect(hint()?.title).toBe('Default search: tag:lab')
     await type('tag:old')
     expect(lastAsked()).toMatchObject({ q: 'tag:old' })
