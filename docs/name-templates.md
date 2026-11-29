@@ -6,6 +6,9 @@ the template uses, rename the class or change its template, and the name changes
 
 Type a name and it stays as typed. Clear it again and the template names the thing once more.
 
+Renaming things with **Edit N things** types their names. Undo that edit and a thing its
+template named before is named by the template again.
+
 ## Templates
 
 A class's template is a line of text with tokens in braces:

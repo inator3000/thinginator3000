@@ -343,6 +343,30 @@ async def test_a_bulk_edit_renames_the_auto_named_things_it_changes(api_database
 
 
 @pytest.mark.asyncio
+async def test_undoing_a_bulk_rename_names_the_auto_named_things_by_their_template_again(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    hdd = await _hdd(alice)
+    auto = await _auto_hdd(alice, hdd)
+    typed = await alice.ok("POST", "/api/things", {"name": "Spare", "class_ids": [hdd["id"]]})
+    ids = [auto["id"], typed["id"]]
+    edit = await alice.ok(
+        "POST", "/api/things:bulk-edit", {"ids": ids, "edit": {"name": "Disk {n}"}}
+    )
+    await alice.ok("POST", f"/api/things:bulk-edit/{edit['edit_id']}/undo")
+
+    back = [await alice.ok("GET", f"/api/things/{i}") for i in ids]
+    assert [(t["name"], t["name_is_auto"]) for t in back] == [
+        ("HDD WD 4 TB", True),
+        ("Spare", False),
+    ]
+    # Named by its template again: it follows its values.
+    await alice.ok("PATCH", f"/api/things/{auto['id']}", {"manufacturer": "Seagate"})
+    assert (await alice.ok("GET", f"/api/things/{auto['id']}"))["name"] == "HDD Seagate 4 TB"
+
+
+@pytest.mark.asyncio
 async def test_a_deleted_class_leaves_its_things_named_without_it(api_database) -> None:
     alice = await member(api_database, "alice")
     hdd = await _hdd(alice)

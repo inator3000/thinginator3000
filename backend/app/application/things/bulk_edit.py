@@ -161,6 +161,7 @@ async def _load(
     statement = select(
         Thing.id,
         Thing.name,
+        Thing.name_is_auto,
         Thing.asset_id,
         Thing.status,
         Thing.updated_at,
@@ -247,8 +248,12 @@ class _Plan:
     # Before the change.
     name: str
     asset_id: int | None
+    was_auto: bool
     # Every column, flag, name and status after the change.
     after: dict[str, Any]
+    # A changed name is its class's (``name_is_auto``) after the change: a
+    # bulk rename types it; its undo gives a Thing named by its template that back.
+    name_auto: bool = False
     # The name and the columns that change: (was, will be).
     columns: dict[str, tuple[Any, Any]] = field(default_factory=dict)
     status: tuple[str, str] | None = None
@@ -291,7 +296,9 @@ def _start(row: Any) -> _Plan:
         **{flag: getattr(row, flag) for flag in FLAGS},
         **{column: getattr(row, column) for column in COLUMNS},
     }
-    return _Plan(id=row.id, name=row.name, asset_id=row.asset_id, after=after)
+    return _Plan(
+        id=row.id, name=row.name, asset_id=row.asset_id, was_auto=row.name_is_auto, after=after
+    )
 
 
 class _After:
@@ -500,6 +507,7 @@ def _plan_undo(kept: list[dict], loaded: _Loaded) -> tuple[list[_Plan], Applicat
             changed |= getattr(row, column) != will
             plan.columns[column] = (will, was)
             after[column] = was
+        plan.name_auto = bool(entry.get("name_was_auto"))
         if entry.get("status"):
             was, will = entry["status"]
             changed |= row.status != will
@@ -638,9 +646,10 @@ class _Prepared:
     refollowed: list[tuple[UUID, UUID]]
     events: list[dict]
     kept: list[dict]
-    # The Things it names by hand, and the others it changes (their auto
-    # names follow their values).
+    # The Things it names by hand, the ones its undo gives their template
+    # back, and the others it changes (their auto names follow their values).
     named: list[UUID]
+    auto_again: list[UUID]
     changed: list[UUID]
 
 
@@ -700,8 +709,9 @@ def _prepare(plans: list[_Plan], workspace: OperationContext) -> _Prepared:
             for kind, payload, save_id in _entries(plan)
         ],
         kept=[_kept(plan) for plan in plans],
-        named=[plan.id for plan in plans if "name" in plan.columns],
-        changed=[plan.id for plan in plans if "name" not in plan.columns],
+        named=[plan.id for plan in plans if "name" in plan.columns and not plan.name_auto],
+        auto_again=[plan.id for plan in plans if "name" in plan.columns and plan.name_auto],
+        changed=[plan.id for plan in plans if "name" not in plan.columns or plan.name_auto],
     )
 
 
@@ -771,6 +781,16 @@ async def _apply(db: AsyncSession, workspace: OperationContext, prepared: _Prepa
             .values(name_is_auto=False, name_stale=False, updated_at=Thing.updated_at)
             .execution_options(synchronize_session=False)
         )
+    for start in range(0, len(prepared.auto_again), 1000):
+        await db.execute(
+            update(Thing)
+            .where(
+                Thing.workspace_id == workspace_id,
+                Thing.id.in_(prepared.auto_again[start : start + 1000]),
+            )
+            .values(name_is_auto=True, updated_at=Thing.updated_at)
+            .execution_options(synchronize_session=False)
+        )
     # A few renamed at once, the rest in the background.
     await auto_names.refresh(db, workspace_id, prepared.changed[: auto_names.BATCH])
     await auto_names.mark_stale(db, workspace_id, prepared.changed[auto_names.BATCH :])
@@ -800,6 +820,8 @@ def _kept(plan: _Plan) -> dict:
     entry: dict = {"id": plan.id}
     if plan.columns:
         entry["columns"] = {column: list(pair) for column, pair in plan.columns.items()}
+    if "name" in plan.columns and plan.was_auto:
+        entry["name_was_auto"] = True
     if plan.status:
         entry["status"] = list(plan.status)
     if plan.tags_added:
