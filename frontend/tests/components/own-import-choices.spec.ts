@@ -37,6 +37,7 @@ function row(overrides: Partial<ImportAddition>): ImportAddition {
     values: 0,
     things: 0,
     fields: 0,
+    extras_reused: 0,
     accepts: [],
     ...overrides,
   }
@@ -185,15 +186,37 @@ describe('what a Thinginator import adds', () => {
     })
   })
 
-  it('warns when Imported extras would get more fields than it holds', async () => {
+  it('warns when Imported extras would get more fields than it has room for', async () => {
     await open(withAdditions(ADDITIONS, 2))
-    expect(text()).not.toContain('holds 2 fields')
+    expect(text()).not.toContain('has room for')
 
     await choose('Cable', 'Imported extras')
     await choose('Server · Rack unit', 'Imported extras')
 
     expect(text()).toContain(
-      'Imported extras (2) holds 2 fields: the other 1 and their values are left out.',
+      'Imported extras (2) has room for 2 more fields: the other 1 and their values are left out.',
     )
+    // The room goes in the rows' order: RAM and Cable get it, Rack unit does not.
+    expect(text()).toContain('Imported extras (2) has no room for it: left out')
+  })
+
+  it('says a field sent to a full Imported extras is left out, and one it holds goes there still', async () => {
+    const rows = ADDITIONS.map((one) =>
+      one.ref === 'f-firmware' ? { ...one, extras_reused: 1 } : one,
+    )
+    await open(withAdditions(rows, 0))
+
+    // RAM cannot be added: it would go to Imported extras, which has no room.
+    expect(checked('Server · RAM')).toBe('Imported extras')
+    expect(text()).toContain('Imported extras (2) has no room for it: left out')
+    expect(text()).not.toContain('Goes to Imported extras (2)')
+    expect(text()).toContain(
+      'Imported extras (2) has no room for another field: the 1 field sent there and their values are left out.',
+    )
+
+    // Firmware's field is in Imported extras already: it takes no room, it goes there.
+    await choose('Details · Firmware', 'Imported extras')
+    expect(text()).toContain('Goes to Imported extras (2)')
+    expect(text()).toContain('the 1 field sent there')
   })
 })

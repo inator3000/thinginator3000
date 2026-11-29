@@ -318,20 +318,28 @@ def _extras_field_names(
     return names
 
 
-def _extras_room(row: ThingClass | None, sent: list[tuple[str, OwnField]]) -> int:
-    """How many fields Imported extras can still take: what an earlier import's
-    leaves (``row``), the ones of it that fields of this export would go into
-    again counted as room, so the same export again fits as it did."""
+def _extras_room(row: ThingClass | None) -> int:
+    """How many new fields Imported extras can still take: what the class an
+    earlier import made (``row``) leaves of the 64."""
+
+    return FIELDS_MAX if row is None else max(0, FIELDS_MAX - len(row.fields))
+
+
+def _extras_reused(row: ThingClass | None, owner: str, specs: list[OwnField]) -> int:
+    """Of ``specs`` sent to Imported extras, how many go into a field ``row``
+    (the class an earlier import made) has already, of their kind: they take
+    no new room. The run names each as ``owner · field``."""
 
     if row is None:
-        return FIELDS_MAX
+        return 0
     here = {ref_key(item.name): item for item in row.fields}
-    again = {
-        ref_key(name)
-        for name, (_owner, spec) in zip(_extras_field_names(sent, here), sent, strict=True)
-        if ref_key(name) in here
-    }
-    return max(0, FIELDS_MAX - len(row.fields) + len(again))
+    return sum(
+        1
+        for spec in specs
+        if (found := here.get(ref_key(numbered(f"{owner} · {spec.name}", 1, FIELD_NAME_MAX))))
+        is not None
+        and _same_kind(found, spec)
+    )
 
 
 # --- The preview --------------------------------------------------------------
@@ -413,6 +421,9 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
     carried = _carried(export, [e for e in export.entities if e.import_ref not in already])
     existing = await _custom_classes(db, workspace_id)
     steps = _class_steps(export.classes, existing)
+    # The Imported extras the run would send fields to: what each row would
+    # find there already is no new room (``extras_reused``).
+    earlier = await _earlier_extras(db, workspace_id)
     plan = [
         {
             "exported_name": step.cls.name,
@@ -424,10 +435,19 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
     additions = []
     for step in steps:
         if step.row is None:
-            additions.append(_class_row(step, carried))
+            additions.append(
+                {
+                    **_class_row(step, carried),
+                    "extras_reused": _extras_reused(earlier, step.name, step.cls.fields),
+                }
+            )
             continue
         additions.extend(
-            _field_row(spec, step.row.name, carried, why) for spec, why in step.missing
+            {
+                **_field_row(spec, step.row.name, carried, why),
+                "extras_reused": _extras_reused(earlier, step.row.name, [spec]),
+            }
+            for spec, why in step.missing
         )
     empty = await _workspace_is_empty(db, workspace_id)
     held = _held_fields(export)
@@ -438,7 +458,10 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
         row = rows.get(key)
         placed = [item for item in _placed_fields(block, row, section, empty, held) if item.new]
         additions.extend(
-            _field_row(item.spec, block.name, carried, None if item.fits else "full", True)
+            {
+                **_field_row(item.spec, block.name, carried, None if item.fits else "full", True),
+                "extras_reused": _extras_reused(earlier, block.name, [item.spec]),
+            }
             for item in placed
         )
         fields = [item.name for item in placed if item.fits]
@@ -448,27 +471,14 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
             blocks.append(
                 {"block": block.name, "fields": fields, "hidden": [names[item] for item in hidden]}
             )
-    earlier = await _earlier_extras(db, workspace_id)
     names = [row.name for row in existing] + [step.name for step in steps]
-    # Every field that could go to Imported extras, named as the run would.
-    could = [
-        (step.name, spec) for step in steps if step.row is None for spec in step.cls.fields
-    ] + [
-        (step.row.name, spec) for step in steps if step.row is not None for spec, _ in step.missing
-    ]
-    could += [
-        (_block_of(key).name, item.spec)
-        for key, section in export.builtin.items()
-        for item in _placed_fields(_block_of(key), rows.get(key), section, empty, held)
-        if item.new
-    ]
     return {
         "classes": plan,
         "builtin": blocks,
         "app_version": export.app_version,
         "additions": additions,
         "extras_name": (earlier.name if earlier is not None else _extras_name(names)),
-        "extras_fields_max": _extras_room(earlier, could),
+        "extras_fields_max": _extras_room(earlier),
     }
 
 

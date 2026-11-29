@@ -855,7 +855,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   says it no longer does. A list of the export that names a field which
   went to Imported extras (its search, a `sort:`, its columns) names it
   there (`sum(server.ram)` → `sum(imported_extras.server_ram)`), and the
-  import says so. On a phone each row's choice sits under what it says. The choices are kept with the import: a run that stopped carries on
+  import says so; a search that would grow past 500 characters doing it
+  stays as it was, and the import names the field it no longer means. A
+  field Imported extras holds already takes none of its room, and the
+  preview says which rows find no room left there (it holds 64 fields at
+  most) and are left out. On a phone each row's choice sits under what it says. The choices are kept with the import: a run that stopped carries on
   with them, and the same export imported again adds no class and no field,
   its extras going to the Imported extras it made before. Migration
   `0053_import_choices` adds an empty `choices` column to `thing_imports`. You choose the place it goes into; taken label numbers get the next free

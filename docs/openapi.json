@@ -5933,6 +5933,11 @@
             "title": "Class Name",
             "type": "string"
           },
+          "extras_reused": {
+            "default": 0,
+            "title": "Extras Reused",
+            "type": "integer"
+          },
           "field_name": {
             "anyOf": [
               {

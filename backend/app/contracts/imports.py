@@ -102,6 +102,10 @@ class ImportAdditionOut(StrictResponseModel):
     things: int
     # A class's fields: how many it would send to Imported extras.
     fields: int = 0
+    # Of the fields it would send to Imported extras, how many Imported extras
+    # (the class an earlier import made) has already, of their kind: they take
+    # none of ``extras_fields_max``.
+    extras_reused: int = 0
     # The export's ids of the classes its slots accept: one that is not added
     # is left out of what they accept.
     accepts: list[str] = Field(default_factory=list)
@@ -143,7 +147,8 @@ class ImportPreviewOut(StrictResponseModel):
     app_version: str | None = None
     # Every class and field it would add, in the export's order, built-in
     # blocks last; and the name the class of Imported extras would get, with
-    # how many fields it can hold.
+    # how many new fields it can still take (0: it is full; what a row finds
+    # there already, ``extras_reused``, takes none).
     additions: list[ImportAdditionOut] = Field(default_factory=list)
     extras_name: str | None = None
     extras_fields_max: int = 0

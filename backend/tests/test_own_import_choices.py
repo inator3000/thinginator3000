@@ -318,7 +318,8 @@ async def test_an_extras_field_of_another_kind_comes_beside_the_earlier_one(
     extras = (await _classes(bob))["Imported extras"]
     assert [item["name"] for item in extras["fields"]] == ["Server · RAM"]
 
-    # The same export again: its RAM would go into that field again, no room taken.
+    # The same export again: its RAM would go into that field again, taking
+    # none of the 63 fields Imported extras can still take.
     again = own_zip(
         [{**thing, "id": f"again-{thing['id']}"} for thing in THINGS],
         classes=CLASSES,
@@ -327,7 +328,9 @@ async def test_an_extras_field_of_another_kind_comes_beside_the_earlier_one(
     status, created = await upload_own(bob, again)
     assert status == 201
     assert created["preview"]["extras_name"] == "Imported extras"
-    assert created["preview"]["extras_fields_max"] == 64
+    assert created["preview"]["extras_fields_max"] == 63
+    rows = {(row["class_name"], row["field_name"]): row for row in created["preview"]["additions"]}
+    assert rows[("Server", "RAM")]["extras_reused"] == 1
     await bob.ok("DELETE", f"/api/imports/{created['id']}")
 
     # Another export's RAM is a number in MB: neither Bob's GB nor the text one.
@@ -350,6 +353,7 @@ async def test_an_extras_field_of_another_kind_comes_beside_the_earlier_one(
     assert rows[("Server", "RAM")]["why"] == "type"
     # One of the 64 is taken by the earlier RAM, which this one does not go into.
     assert created["preview"]["extras_fields_max"] == 63
+    assert rows[("Server", "RAM")]["extras_reused"] == 0
     await bob.ok("POST", f"/api/imports/{created['id']}/start", {})
     assert await run_queued_import(api_database)
     done = await bob.ok("GET", f"/api/imports/{created['id']}")
@@ -362,3 +366,34 @@ async def test_an_extras_field_of_another_kind_comes_beside_the_earlier_one(
     ]
     after = await things_by_name(bob)
     assert _values(after["eva-03"])["Imported extras"]["Server · RAM (2)"] == "16384"
+
+
+async def test_a_full_imported_extras_takes_no_new_field_and_the_preview_says_so(
+    api_database, storage
+) -> None:
+    """An earlier Imported extras with its 64 fields: the preview says it can
+    take none, so a field the class here cannot take is told it will not fit,
+    not "Goes to Imported extras"; one it holds already still goes there."""
+
+    bob, _server = await _bob_with_a_server(api_database)
+    await import_own(api_database, bob, _export())
+    extras = (await _classes(bob))["Imported extras"]
+    await bob.edit_class_ok(
+        f"/api/classes/{extras['id']}",
+        {
+            "name": "Imported extras",
+            "fields": [
+                {"id": item["id"], "name": item["name"], "type": item["type"]}
+                for item in extras["fields"]
+            ]
+            + [{"name": f"Spare {n}", "type": "text"} for n in range(63)],
+        },
+    )
+
+    status, created = await upload_own(bob, _export())
+
+    assert status == 201
+    assert created["preview"]["extras_fields_max"] == 0
+    rows = {(row["class_name"], row["field_name"]): row for row in created["preview"]["additions"]}
+    # Its text RAM is there already: it takes no new room.
+    assert rows[("Server", "RAM")]["extras_reused"] == 1

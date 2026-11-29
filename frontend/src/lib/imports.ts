@@ -103,12 +103,39 @@ export function choicesSummary(
     .join(' · ')
 }
 
-/** How many fields the choices send to Imported extras. */
+/** The new fields a row sends to Imported extras: one Imported extras holds
+ * already, of its kind (`extras_reused`), takes no room. */
+function extrasNew(row: ImportAddition): number {
+  const sent = row.kind === 'class' ? (row.fields ?? 0) : 1
+  return Math.max(0, sent - (row.extras_reused ?? 0))
+}
+
+/** How many new fields the choices send to Imported extras. */
 export function extrasFieldCount(
   rows: ImportAddition[],
   choiceOf: (row: ImportAddition) => ImportChoice,
 ): number {
   return rows
     .filter((row) => choiceOf(row) === 'extras')
-    .reduce((sum, row) => sum + (row.kind === 'class' ? (row.fields ?? 0) : 1), 0)
+    .reduce((sum, row) => sum + extrasNew(row), 0)
+}
+
+/** Of each row sent to Imported extras, how many of its new fields find room
+ * there (`room`, what it can still take) and how many it has: the run gives
+ * the room in the rows' order, the export's. */
+export function extrasFit(
+  rows: ImportAddition[],
+  choiceOf: (row: ImportAddition) => ImportChoice,
+  room: number,
+): Map<ImportAddition, { fit: number; wanted: number }> {
+  const out = new Map<ImportAddition, { fit: number; wanted: number }>()
+  let left = room
+  for (const row of rows) {
+    if (choiceOf(row) !== 'extras') continue
+    const wanted = extrasNew(row)
+    const fit = Math.min(wanted, left)
+    left -= fit
+    out.set(row, { fit, wanted })
+  }
+  return out
 }

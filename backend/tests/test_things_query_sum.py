@@ -227,3 +227,38 @@ async def test_an_imported_list_follows_a_field_inside_sum_to_imported_extras(
     page = await _page(bob, q=mine["q"], fields=mine["columns"][1:], limit=50)
     assert _names(page["items"]) == ["Eva"]
     assert page["items"][0]["fields"]["sum(imported_extras.server_ram)"] == "32"
+
+
+async def test_a_list_too_long_to_follow_a_moved_field_says_which_and_keeps_its_search(
+    api_database, storage
+) -> None:
+    """A search that would grow past 500 naming its field in Imported extras
+    stays as it was, and the import names the field it no longer means: it
+    finds this workspace's own field of that path now."""
+
+    alice = await member(api_database, "alice")
+    await _server(alice, "Server", "number", "Eva")
+    head = "sum(server.ram)>=16 "
+    # The rename adds 16 characters: this one fits at 500 as it is, not after.
+    long = head + "x" * (500 - len(head))
+    fits = head + "x" * (500 - len(head) - 16)
+    for name, q in (("Long", long), ("Fits", fits)):
+        await alice.ok("POST", "/api/lists", {"name": name, "q": q, "view": "table"})
+    bob = await member(api_database, "bob")
+    await _server(bob, "server", "text", "Bob's box")
+
+    done = await import_own(api_database, bob, (await fetch_export(alice)).raw)
+
+    lists = await _lists(bob)
+    assert lists["Long"]["q"] == long
+    assert lists["Fits"]["q"] == "sum(imported_extras.server_ram)>=16 " + "x" * (
+        500 - len(head) - 16
+    )
+    said = {
+        item["message"].split(":")[0]: item["message"]
+        for item in done["result"]["warnings"]
+        if item["code"] == "list_field_moved"
+    }
+    assert set(said) == {"Long", "Fits"}
+    assert "server.ram" in said["Long"] and "too long to name it there" in said["Long"]
+    assert "too long" not in said["Fits"]

@@ -116,29 +116,44 @@ def _renamed_sort(value: str, *rename) -> str:
     return f"{_renamed_path(path, *rename)}{colon}{direction}"
 
 
+def _moved_path(path: str, moved: Moved | None) -> str | None:
+    """``server.ram`` (in ``sum(...)`` too) when that field went to Imported extras."""
+
+    total = TOTAL.fullmatch(path)
+    if total is not None:
+        return _moved_path(total.group(1), moved)
+    class_name, dot, field_name = path.partition(".")
+    if dot and (ref_key(class_name), ref_key(field_name)) in (moved or {}):
+        return f"{ref_key(class_name)}.{ref_key(field_name)}"
+    return None
+
+
 def _renamed_query(
     text: str,
     renamed: dict[str, str],
     fields: dict[str, frozenset[str]],
     moved: Moved | None = None,
-) -> tuple[str, bool]:
+) -> tuple[str, bool, list[str]]:
     """The query with each class it names (``class:server``, ``server.ram``,
     a ``sort:`` by one) by the name that class has here, and each field that
     went to Imported extras by its path there; as it was when it cannot be
-    read. True when it names such a class and stays as it was: too long to
-    rename."""
+    read. True when it names such a class or field and stays as it was: too
+    long to rename. And the paths it names of fields that went to Imported
+    extras (``server.ram``), renamed or not."""
 
     try:
         node = parse(text)
     except QueryError:
-        return text, False
+        return text, False, []
     changes: list[tuple[Span, str]] = []
+    named: list[str] = []
     for item in walk(node) if node is not None else ():
         if not isinstance(item, Condition):
             continue
         if len(item.key) == 2:
             went = (moved or {}).get((ref_key(item.key[0]), ref_key(item.key[1])))
             if went is not None:
+                named.append(f"{ref_key(item.key[0])}.{ref_key(item.key[1])}")
                 changes.append((item.key_spans[0], went[0]))
                 changes.append((item.key_spans[1], went[1]))
                 continue
@@ -148,6 +163,10 @@ def _renamed_query(
         elif item.key[0].casefold() == "sort" and item.value and item.value_span:
             span = item.value_span
             if span.end - span.start == len(item.value):
+                path = item.value.rpartition(":")[0] or item.value
+                went_to = _moved_path(path, moved) or _moved_path(item.value, moved)
+                if went_to is not None:
+                    named.append(went_to)
                 sort = _renamed_sort(item.value, renamed, fields, moved)
                 if sort != item.value:
                     changes.append((span, sort))
@@ -167,10 +186,11 @@ def _renamed_query(
     out = text
     for span, new in sorted(changes, key=lambda change: change[0].start, reverse=True):
         out = out[: span.start] + new + out[span.end :]
+    named = list(dict.fromkeys(named))
     # `` (2)`` makes a name longer: one that no longer fits stays as it was.
     if len(out) > QUERY_MAX_LENGTH:
-        return text, True
-    return out, False
+        return text, True, named
+    return out, False, named
 
 
 def _signature(row, items: tuple) -> tuple:
@@ -223,36 +243,42 @@ def _wanted(
     # An export from before layout:tree says the tree as layout:rows.
     q = tree_for_rows(spec.q)
 
-    def renamed_all(*kept):
-        """The list's search, columns, pins and sort field as ``kept`` renames them."""
+    def paths(*kept):
+        """The list's columns, pins and sort field as ``kept`` renames them."""
 
-        query, too_long = _renamed_query(q, *kept)
-        paths = [
+        return (
             [_renamed_path(column, *kept) for column in spec.columns],
             [_renamed_path(column, *kept) for column in spec.pins],
             _renamed_path(spec.sort_field, *kept),
-        ]
-        return query, too_long, paths
+        )
 
-    by_class = renamed_all(renamed, fields)
-    row.q, too_long, (row.columns, row.pins, row.sort_field) = renamed_all(renamed, fields, moved)
+    class_q, class_too_long, _named = _renamed_query(q, renamed, fields)
+    class_columns, _pins, class_sort = paths(renamed, fields)
+    all_q, all_too_long, moved_named = _renamed_query(q, renamed, fields, moved)
+    row.columns, row.pins, row.sort_field = paths(renamed, fields, moved)
+    # Too long once the moved fields are named there: the classes' new names
+    # alone, when they fit, else the search as it was.
+    row.q = class_q if all_too_long else all_q
     view_from_search(row)
-    if too_long:
+    if class_too_long and all_too_long:
         progress.warn(
             "list_class_renamed",
             f"{spec.name}: its search names a class that came under another name, "
             "and is too long to rename: it may find this workspace's own class",
         )
-    elif (by_class[0], by_class[2][0], by_class[2][2]) != (q, spec.columns, spec.sort_field):
+    elif (class_q, class_columns, class_sort) != (q, spec.columns, spec.sort_field):
         progress.warn(
             "list_class_renamed",
             f"{spec.name}: a class it names came under another name, and it names that one",
         )
-    if not too_long and (row.q, row.columns, row.sort_field) != (
-        by_class[0],
-        by_class[2][0],
-        by_class[2][2],
-    ):
+    if all_too_long and moved_named:
+        progress.warn(
+            "list_field_moved",
+            f"{spec.name}: its search names {', '.join(moved_named)}, which went to Imported "
+            "extras, and is too long to name it there: it finds this workspace's own field "
+            "of that name",
+        )
+    elif (row.q, row.columns, row.sort_field) != (class_q, class_columns, class_sort):
         progress.warn(
             "list_field_moved",
             f"{spec.name}: a field it names went to Imported extras, and it names it there",

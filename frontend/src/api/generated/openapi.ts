@@ -5591,6 +5591,11 @@ export interface components {
             can_add?: boolean;
             /** Class Name */
             class_name: string;
+            /**
+             * Extras Reused
+             * @default 0
+             */
+            extras_reused?: number;
             /** Field Name */
             field_name?: string | null;
             /**

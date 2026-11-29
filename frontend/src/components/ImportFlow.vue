@@ -28,6 +28,7 @@ import {
   countsText,
   defaultChoice,
   extrasFieldCount,
+  extrasFit,
   isRunning,
   plural,
   progressPercent,
@@ -402,20 +403,32 @@ function additionNote(row: ImportAddition): string {
     .map((ref) => classRows.value.get(ref))
     .filter((other) => other !== undefined && choiceOf(other) !== 'add')
     .map((other) => other?.class_name)
-  const parts = choice === 'extras' ? [`Goes to ${extrasName.value}`] : []
+  const parts = choice === 'extras' ? [extrasNote(row)] : []
   if (dropped.length) {
     parts.push(`${parts.length ? 'its' : 'Its'} slots no longer take ${dropped.join(', ')}`)
   }
   return parts.join('; ')
 }
 
+// How many new fields Imported extras can still take (0: none, it is full;
+// a field it holds already takes none), and how many each row's get.
+const extrasRoom = computed(() => preview.value?.extras_fields_max ?? 0)
+const extrasFits = computed(() => extrasFit(additions.value, choiceOf, extrasRoom.value))
+function extrasNote(row: ImportAddition): string {
+  const { fit, wanted } = extrasFits.value.get(row) ?? { fit: 0, wanted: 0 }
+  if (fit === wanted) return `Goes to ${extrasName.value}`
+  if (!fit) return `${extrasName.value} has no room for it: left out`
+  return `${fit} of its ${wanted} fields go to ${extrasName.value}, the others are left out`
+}
+
 const choiceText = computed(() => choicesSummary(additions.value, choiceOf, extrasName.value))
 const extrasOverflow = computed(() => {
   const sent = extrasFieldCount(additions.value, choiceOf)
-  const room = preview.value?.extras_fields_max ?? 0
-  return room && sent > room
-    ? `${extrasName.value} holds ${room} fields: the other ${sent - room} and their values are left out.`
-    : ''
+  const room = extrasRoom.value
+  if (sent <= room) return ''
+  return room
+    ? `${extrasName.value} has room for ${plural(room, 'more field')}: the other ${sent - room} and their values are left out.`
+    : `${extrasName.value} has no room for another field: the ${plural(sent, 'field')} sent there and their values are left out.`
 })
 
 // The fields a block would get are rows of what it adds, each with its
