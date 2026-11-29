@@ -839,10 +839,24 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   /things.csv`).
 - **Import of a Thinginator export.** Settings → General → Contents → Import
   → Thinginator export brings what an Export made, here or in another Thinginator: the tree,
-  classes (the same class is used, one with other fields or units comes as
-  `Name (2)`),
-  values, slots, photos, documents, maintenance and history, with one "Imported" entry on
-  top. You choose the place it goes into; taken label numbers get the next free
+  classes, values, slots, photos, documents, maintenance and history, with
+  one "Imported" entry on top. A class of a name the workspace has is that
+  class (no more `Server (2)`). The preview lists every class and field the
+  export would add, each with how many values it carries in how many
+  Things: a new class, a field the workspace's class of that name or a
+  built-in class lacks. Each is Add (the default), Skip (its values are left
+  out) or Imported extras: one new class, `Imported extras`, holding every
+  field sent there, named "Server · RAM", which a Thing gets when it holds a
+  value in one of them. A field the class cannot take (one of that name of
+  another type or unit is there, or the class has its 64 fields) offers
+  Skip or Imported extras, and goes to Imported extras unless skipped, so
+  nothing is lost by default. A line under the rows says what the choices
+  leave out and what they move; a slot that would accept a skipped class
+  says it no longer does. On a phone each row's choice sits under what it
+  says. The choices are kept with the import: a run that stopped carries on
+  with them, and the same export imported again adds no class and no field,
+  its extras going to the Imported extras it made before. Migration
+  `0053_import_choices` adds an empty `choices` column to `thing_imports`. You choose the place it goes into; taken label numbers get the next free
   ones; importing the same export again adds nothing. Lists come after the
   Things (the preview says how many): one of the same name and settings is
   used as it is, another of a taken name comes as `Wishlist (2)`; a static
@@ -1457,7 +1471,12 @@ revokes, the account's tokens of every workspace it is in, each with its
   `POST /workspace-invites/{code}/accept`. A workspace you are not a member of
   is 404.
 - `/imports/thinginator` next to `/imports/homebox`; `destination_id` on
-  `/imports/{id}/start`.
+  `/imports/{id}/start`, and `choices` (`{classes, fields}`, each by the
+  export's id: `add|skip|extras`; left out, all added) on a Thinginator
+  export's start, kept for a run that carries on (another choice once it
+  started is 409); its preview's `additions` (`kind`, `ref`, `class_name`,
+  `field_name`, `builtin`, `can_add`, `why`, `values`, `things`, `fields`,
+  `accepts`), `extras_name` and `extras_fields_max`.
 - `/dashboard?today=YYYY-MM-DD`: the caller's calendar day for overdue and
   days-left (without it, the server's UTC day).
 - `GET /things/shop-suggestion?domain=aliexpress.com`: the Shop the
