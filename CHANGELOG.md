@@ -316,10 +316,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   level open, and the browser keeps the last of the two for next time. A
   sort keeps what is open, and what a Thing holds comes in the order the
   search sorts by (`q` on `GET /things/children` reads its `sort:` terms; by
-  name without). "All places" in the results' head
-  (`places=all`) shows every place, the empty ones too; the old Places page
-  (`/places`) and the dashboard's Places card open there, with
-  `layout:tree` in the search. A place's menu adds a Thing inside it. A view saved
+  name without). "Places only" in the results' head (`places=all`) shows the
+  places and nothing else: every place, the empty ones too, as nested as they
+  are, each with how many Things it holds (its own page lists them); a search
+  narrows them to the places it finds, with the places they are in, as
+  `is:place` would, though neither the box nor the filters say it. Off, the
+  tree shows the matches in their places. The old Places page (`/places`)
+  and the dashboard's Places card open Places only, with `layout:tree` in the
+  search. A place's menu adds a Thing inside it. A view saved
   as rows opens as the tree; a list's own page and its public link keep rows.
   "N inside" counts what the Thing's Inside lists, gone Things left out.
 - **Dashboard:** how many Things (places are counted as places, not as
@@ -1028,7 +1032,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   other icon-only actions stay unframed (UI kit 2.17.0).
 - **Triggers in a heading or a bar have no frame.** The saved-search
   switcher over the Things list ("Custom search ▾", All things, a list's
-  name), the tree view's All places and Open all beside it, and the
+  name), the tree view's Places only and Open all beside it, and the
   selection bar's "Select all 312" read as part of their line again: no frame or fill at rest, a fill under the pointer and while the
   menu is open. Actions in a row or a card keep the quiet frame (UI kit
   2.24.0).
