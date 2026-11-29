@@ -96,7 +96,6 @@ import {
   withQueryAny,
   withQueryClass,
   withQueryLayout,
-  withPlacesOnly,
   withQueryPlaces,
   withQuerySort,
   withQuerySorts,
@@ -150,8 +149,8 @@ import {
   sortFigure,
   type ThingSortDirection,
   type ThingView,
+  forgetTreeSweep,
   useStoredThingsView,
-  useStoredTreeSweep,
   viewLayout,
 } from '../../lib/view'
 import { useSettingsStore } from '../../stores/settings'
@@ -178,6 +177,7 @@ const inSearch = computed(() => opened.value !== null && (opened.value.plain || 
 // search that names no layout shows the view last picked here, remembered
 // between visits; one picked in a saved search is that search's alone.
 const storedView = useStoredThingsView()
+forgetTreeSweep()
 const searchLayout = computed(() => queryLayout(sentQuery.value))
 const baseLayout = computed<Layout>(
   () => (overDefault.value ? queryLayout(baseSearch.value) : null) ?? viewLayout(storedView.value),
@@ -381,10 +381,16 @@ const layoutAsked = askedLayout(route.query)
 if (layoutAsked && !queryLayout(query.value)) {
   query.value = withQueryLayout(query.value, layoutAsked)
 }
+// And one from the tree's All places and Places only (`?places=all`): the
+// places alone, which `is:place` asks for now.
+if (firstQueryValue(route.query.places) === 'all' && queryPlaces(query.value) !== 'only') {
+  query.value = withQueryPlaces(query.value, 'only')
+}
 if (
   route.query.sort !== undefined ||
   route.query.direction !== undefined ||
-  route.query.view !== undefined
+  route.query.view !== undefined ||
+  route.query.places !== undefined
 ) {
   const q = query.value.trim()
   void router.replace({
@@ -396,6 +402,7 @@ if (
       sort: undefined,
       direction: undefined,
       view: undefined,
+      places: undefined,
     },
   })
 }
@@ -424,23 +431,6 @@ const sentQuery = computed(() =>
     : query.value.trim(),
 )
 const treeOn = computed(() => view.value === 'tree')
-// The tree's "Places only": the places alone, every one with no search
-// (the empty ones too, what the Places page showed), else those the search
-// finds with the places they are in; a place's own page lists its Things.
-// Off, the matches in only the places on the way to them. In the address
-// (`places=all`, as All places had it before), so a link (the old /places,
-// the dashboard's Places) opens it so.
-const placesAsked = computed(() => firstQueryValue(route.query.places) === 'all')
-const placesOnly = computed(() => treeOn.value && placesAsked.value)
-// The tree's Places only: the list is the places the search finds, as with
-// `is:place` (and none of the default's `-is:place`), though neither the box
-// nor the filters say it. What is typed goes last as it was typed, so the
-// server's complaint about it marks the box where it should (`typedProblem`).
-const askedQuery = computed(() =>
-  placesOnly.value
-    ? withPlacesOnly(overDefault.value ? baseSearch.value : '', query.value, vocabulary.value)
-    : sentQuery.value,
-)
 // Export CSV (the list switcher's menu): every Thing the list finds, as the
 // search was sent (the default search in it) and in its order, with the
 // table's columns as they show.
@@ -451,7 +441,7 @@ async function exportCsv() {
   try {
     await saveCsv(
       await api.exportThingsCsv({
-        q: askedQuery.value || undefined,
+        q: sentQuery.value || undefined,
         within: place.value || undefined,
         columns: shown.value,
       }),
@@ -462,13 +452,11 @@ async function exportCsv() {
     csvBusy.value = false
   }
 }
-// The server reads at most QUERY_MAX_LENGTH of what is sent: the default and
-// what is typed together, and under the tree's Places only its `is:place` too.
-// The box holds what is left.
+// The server reads at most QUERY_MAX_LENGTH of the default and what is typed
+// together: the box holds what is left.
 const typedRoom = computed(() => {
   const typed = query.value.trim()
-  const asked = askedQuery.value
-  const kept = asked.length - typed.length - (typed && asked !== typed ? 1 : 0)
+  const kept = sentQuery.value.length - typed.length - (typed && sentQuery.value !== typed ? 1 : 0)
   return QUERY_MAX_LENGTH - (kept ? kept + 1 : 0)
 })
 // A filter cleared over the default search undoes the default's term on its
@@ -501,6 +489,12 @@ const placesOptions: SelectOption<PlacesShown>[] = [
   { value: 'only', label: 'Only places' },
 ]
 const placesShown = computed(() => queryPlaces(sentQuery.value))
+// A tree of the places alone: the search asks for the places (a top-level
+// `is:place`, the dashboard's Places and the old /places too), so the tree
+// shows each with how many Things it holds and opens only into the places
+// in it; a place's own page lists its Things. One under OR or in a group, or
+// `-is:place`, is a search like any other.
+const placesTree = computed(() => placesShown.value === 'only')
 // The other `is:` terms go with the pick (`is:any` among them); Incomplete stays.
 function pickPlaces(value: PlacesShown) {
   const keep = queryFlag(query.value, 'is', 'incomplete')
@@ -751,7 +745,7 @@ const pager = useCursorPager<ThingListItem>({
     // box may be typed on (or its view switched) before the list loads anew.
     // (A change of place loads it anew at once.)
     const listed = cursor ? listedSearch.value : null
-    let q = listed ? (listed.q ?? '') : askedQuery.value
+    let q = listed ? (listed.q ?? '') : sentQuery.value
     // A class's own columns need the classes: a first page under `class:`
     // waits for them, so that it asks for those columns itself.
     if (!cursor && !classesKnown && queryClass(q)) await classesLoad
@@ -786,7 +780,7 @@ const pager = useCursorPager<ThingListItem>({
         }
         if (found.start >= q.length - typed.length) throw error
         unreadableDefault.value = { text: settings.defaultSearch, message: found.message }
-        q = askedQuery.value
+        q = sentQuery.value
         tableFor(q)
         page = await ask()
       }
@@ -841,7 +835,7 @@ const found = computed(() => (refused.value ? [] : (items.value as ThingListItem
 const sel = useRowSelection(found, found, () => canEdit, {
   total,
   matchAll: true,
-  search: () => `${askedQuery.value}\n${place.value}`,
+  search: () => `${sentQuery.value}\n${place.value}`,
 })
 const { selecting, toggleSelecting, onRow, onRowKey, press, unpress, listKeys } = useSelectionMode(
   sel,
@@ -852,14 +846,6 @@ const { selecting, toggleSelecting, onRow, onRowKey, press, unpress, listKeys } 
 const slotNames = computed(() => slotNamesOf(classList.value))
 const slotOrder = computed(() => slotOrderOf(classList.value))
 const placeNodes = ref<PlaceNode[]>([])
-// Every place, not only those the search finds: Places only with no search
-// (an order alone is none).
-const allPlaces = computed(
-  () =>
-    placesOnly.value &&
-    !withQueryTerm(withQueryLayout(query.value, null), 'sort', null) &&
-    !place.value,
-)
 const thingTree = useTemplateRef<InstanceType<typeof ThingTree>>('thingTree')
 // The keys over the list, the same on the cards, the table and the tree
 // (the kit's `useListKeys`): from anywhere on the page outside a field, the
@@ -889,32 +875,22 @@ useListKeys(useTemplateRef<HTMLElement>('tilesGrid'), {
   layout: 'grid',
 })
 const openAllLabel = computed(() => (thingTree.value?.allOpen ? 'Close all' : 'Open all'))
-// The tree's last Open all or Close all, remembered: every level open before
-// either was picked. A new search draws the tree so again; the same one in
-// another order (`treeSearch` the same) keeps what is open as it is, and a
-// node's contents come in the page's order (`treeOrder`) too.
-const treeSweep = useStoredTreeSweep()
+// Open all or Close all, on the tree as it is: a new search shows every
+// level open again. The same search in another order (`treeSearch` the
+// same) keeps what is open as it is, and a node's contents come in the
+// page's order (`treeOrder`) too.
 function sweepTree() {
   const tree = thingTree.value
-  if (!tree) return
-  treeSweep.value = tree.allOpen ? 'closed' : 'open'
-  if (tree.allOpen) tree.closeAll()
-  else tree.openAll()
+  if (tree?.allOpen) tree.closeAll()
+  else tree?.openAll()
 }
-const treeSearch = computed(
-  () => `${withQueryTerm(askedQuery.value, 'sort', null)}\n${place.value}`,
-)
+const treeSearch = computed(() => `${withQueryTerm(sentQuery.value, 'sort', null)}\n${place.value}`)
 // By name, the tree's own way (`10` after `9`), unless the page sorts otherwise.
 const treeOrder = computed(() => {
   const sorts = searchSorts.value
   const byName = sorts.length === 1 && sorts[0]?.key === 'name' && sorts[0].direction === 'asc'
   return sorts.length && !byName ? withQuerySorts('', sorts) : ''
 })
-function togglePlacesOnly() {
-  void router.replace({
-    query: { ...route.query, places: placesAsked.value ? undefined : 'all' },
-  })
-}
 // One Add dialog: a Thing, or one inside a place (the tree's Add inside).
 const addParent = ref<ThingRef | null>(null)
 // The Thing the search's `in:` or `parent:` names, looked up as Add opens.
@@ -1106,11 +1082,6 @@ watch(overDefault, () => {
   reload()
 })
 watch(place, reload)
-// Places only on or off, or the tree left with it on: another list, at once.
-watch(placesOnly, () => {
-  clearTimeout(searchTimer)
-  reload()
-})
 watch(
   () => tableFields.value.join(','),
   (next) => {
@@ -1204,7 +1175,7 @@ function added(thing: Thing) {
   void router.push(`/things/${thing.id}`)
 }
 
-// "12 things"; under the tree's Places only, where the list is the places, "6 places".
+// "12 things"; under `is:place`, where the list is the places, "6 places".
 function counted(count: number, matching: boolean, noun = 'thing'): string {
   const words = `${count} ${count === 1 ? noun : `${noun}s`}`
   return matching ? `${words} match` : words
@@ -1223,7 +1194,7 @@ const defaultTitle = computed(() =>
 )
 const subtitle = computed(() =>
   typeof total.value === 'number'
-    ? counted(total.value, filtered.value, placesOnly.value ? 'place' : 'thing')
+    ? counted(total.value, filtered.value, placesTree.value ? 'place' : 'thing')
     : '',
 )
 // The count on a narrow screen: the number alone, "248", "2 match".
@@ -1487,24 +1458,9 @@ onMounted(() => {
             @update:model-value="pickColumns"
             @update:pinned="pins = $event"
           />
-          <!-- The tree's map: the matches in their places, or the places alone. Ghosts, as the
-               switcher at the line's start: triggers in a head, not a row's
-               actions (quiet's frame is for those). -->
-          <Button
-            v-if="treeOn"
-            size="small"
-            variant="ghost"
-            class="t-places-only"
-            :icon-only="phone"
-            :aria-pressed="placesAsked"
-            :aria-label="phone ? 'Places only' : undefined"
-            title="Only the places, the empty ones too, each with how many Things it holds"
-            @click="togglePlacesOnly"
-          >
-            <template #icon><Icon name="places" /></template>
-            Places only
-          </Button>
-          <!-- Every level opened at once, down to what holds nothing; again, all closed. -->
+          <!-- Every level opened at once, down to what holds nothing; again, all
+               closed. A ghost, as the switcher at the line's start: a trigger in
+               a head, not a row's action (quiet's frame is for those). -->
           <Button
             v-if="treeOn && thingTree?.canOpenAll"
             size="small"
@@ -1541,9 +1497,7 @@ onMounted(() => {
         </div>
         <Loading v-if="(holding || loading) && !found.length" label="Loading things…" />
         <template v-else-if="refused" />
-        <template
-          v-else-if="!found.length && !loadError && !(treeOn && allPlaces && placeNodes.length)"
-        >
+        <template v-else-if="!found.length && !loadError">
           <EmptyState
             v-if="filtered && !workspaceEmpty"
             title="Nothing matches"
@@ -1615,14 +1569,13 @@ onMounted(() => {
           @release="unpress"
         />
         <ThingTree
-          v-else-if="treeOn && (found.length || (allPlaces && placeNodes.length))"
+          v-else-if="treeOn && found.length"
           ref="thingTree"
           :matches="found"
           :slot-names="slotNames"
           :slot-order="slotOrder"
           :places="placeNodes"
-          :all-places="allPlaces"
-          :places-only="placesOnly"
+          :places-only="placesTree"
           :browse="!filtered"
           :can-add="canEdit"
           :picked="selecting ? sel.picked.value : undefined"
@@ -1633,7 +1586,6 @@ onMounted(() => {
           :appended="appended"
           :search="treeSearch"
           :order="treeOrder"
-          :swept="treeSweep"
           @add-inside="addThing"
           @press="treePress"
           @hold="(event, thing) => press(thing, event)"
@@ -1707,10 +1659,6 @@ onMounted(() => {
   min-height: 48px;
   padding: 6px 12px 6px 6px;
   border-bottom: 1px solid var(--color-border);
-}
-.t-places-only[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--color-brand) 16%, transparent);
-  color: var(--color-text-strong);
 }
 .t-open-all__icon--close {
   transform: rotate(180deg);

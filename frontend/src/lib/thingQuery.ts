@@ -1058,18 +1058,6 @@ export function withDefaultSearch(
   return [...defaultTermsKept(base, typed, vocabulary), typed.trim()].filter(Boolean).join(' ')
 }
 
-/**
- * What the Things page sends with the tree's Places only: `is:place` first,
- * then the default search's terms that what is typed leaves in place without
- * their own `is:place`/`-is:place` (`base` '' when no default applies), then
- * what is typed, as it was typed. Last and whole, so a span the server reports
- * on it maps back into the box, and a typed `-is:place` asks what it says.
- */
-export function withPlacesOnly(base: string, typed: string, vocabulary?: QueryVocabulary): string {
-  const defaults = withQueryPlaces(defaultTermsKept(base, typed, vocabulary).join(' '), '')
-  return ['is:place', defaults, typed.trim()].filter(Boolean).join(' ')
-}
-
 /** The default search's terms that what is typed leaves in place, each as written. */
 function defaultTermsKept(base: string, typed: string, vocabulary?: QueryVocabulary): string[] {
   const said = keysAbout(typed, vocabulary)

@@ -235,8 +235,12 @@ const button = () => document.querySelector<HTMLButtonElement>('.t-open-all')!
 const label = () => button().getAttribute('aria-label') ?? button().textContent?.trim()
 const toggle = (name: string) =>
   item(name)!.querySelector<HTMLButtonElement>('.t-tree__chevron')!.click()
-// Close all, picked on an earlier visit: the tree shows every level closed.
-const closedBefore = () => localStorage.setItem('thinginator.tree.sweep', 'closed')
+// Close all on the tree as it first shows, every level open.
+async function closeAll() {
+  expect(label()).toBe('Close all')
+  button().click()
+  await settle()
+}
 const ALL_OPEN = [
   '1 Home +',
   '2 Rack +',
@@ -267,8 +271,8 @@ describe('the Tree view with no search', () => {
 
   it('a node opened by hand shows all it holds', async () => {
     await page.viewport(1280, 800)
-    closedBefore()
     await open('/things')
+    await closeAll()
     expect(shape()).toEqual(['1 Home -'])
     for (const name of ['Home', 'Rack', 'srv2']) {
       toggle(name)
@@ -362,13 +366,14 @@ describe('the Tree view with no search', () => {
 describe('the Tree view with a search', () => {
   it('after Close all, keeps to the matches until opened: their contents load when asked', async () => {
     await page.viewport(1280, 800)
-    closedBefore()
     await open('/things?q=srv')
+    await closeAll()
+    const before = asked().length
     expect(shape()).toEqual(['1 Home › Rack -'])
     toggle('Rack')
     await settle()
     expect(shape()).toEqual(['1 Home › Rack +', '2 srv1 -', '2 srv2 -'])
-    expect(asked()).toHaveLength(0)
+    expect(asked()).toHaveLength(before)
   })
 
   it('narrows again what the tree showed whole before it', async () => {
@@ -418,14 +423,18 @@ describe('the Tree view with a search', () => {
 
   it('`*` opens a row and its siblings, their contents in one request', async () => {
     await page.viewport(1280, 800)
-    closedBefore()
     await open('/things?q=srv')
+    await closeAll()
     toggle('Rack')
     await settle()
+    const before = asked()
     item('srv1')!.focus()
     await userEvent.keyboard('*')
     await settle()
     expect(shape()).toEqual(['1 Home › Rack +', '2 srv1 +', '3 mb1 -', '2 srv2 +', '3 mb2 -'])
-    expect(asked()).toEqual([expect.arrayContaining(['srv1', 'srv2'])])
+    // Their contents came in one request, as the tree first showed them
+    // open: none is asked for again.
+    expect(before[0]).toEqual(expect.arrayContaining(['srv1', 'srv2']))
+    expect(asked()).toEqual(before)
   })
 })

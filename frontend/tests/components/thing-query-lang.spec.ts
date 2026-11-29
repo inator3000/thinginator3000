@@ -19,7 +19,6 @@ import {
   withQueryPlaces,
   withQueryTerm,
   withoutLayout,
-  withPlacesOnly,
   withQuerySorts,
 } from '../../src/lib/thingQuery'
 import { withQueryRange } from '../../src/lib/queryFilters'
@@ -435,8 +434,8 @@ describe('layout:', () => {
 })
 
 // Rei, #474 r2: taking a term out made every run of spaces one, those in a
-// quoted value too, so a filter picked, the default search's "what it hid"
-// and Places only searched for something other than typed. A quoted value is
+// quoted value too, so a filter picked and the default search's "what it
+// hid" searched for something other than typed. A quoted value is
 // one token: its spaces stay; the ones between terms are still made one.
 describe('spaces in a quoted value', () => {
   it('stay as typed when a term is put in or taken out', () => {
@@ -450,12 +449,6 @@ describe('spaces in a quoted value', () => {
     )
     expect(withQueryRange('name:"a  b"  price>=5', 'price', { from: '10', to: '' })).toBe(
       'name:"a  b" price>=10',
-    )
-  })
-
-  it("stay in the default search's part of what Places only sends, and in what is typed", () => {
-    expect(withPlacesOnly('status:owned -is:place tag:"a  b"', 'rack  "c  d"')).toBe(
-      'is:place status:owned tag:"a  b" rack  "c  d"',
     )
   })
 })

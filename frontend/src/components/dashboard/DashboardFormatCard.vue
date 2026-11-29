@@ -160,11 +160,11 @@ const action = computed(() => {
   }
   if (props.format === 'classes') return { label: 'All classes', to: '/classes' }
   // Places opens the tree of every place, as the Places page did: the
-  // default search with layout:tree typed over it.
+  // default search with is:place and layout:tree typed over it.
   if (props.format === 'places') {
     return {
       label: `Open ${props.title}`,
-      to: { path: '/things', query: { q: 'layout:tree', default: '1', places: 'all' } },
+      to: { path: '/things', query: { q: 'is:place layout:tree', default: '1' } },
     }
   }
   // Warranties ending opens its search in the workspace's window it lists,

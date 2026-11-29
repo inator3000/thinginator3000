@@ -1,7 +1,7 @@
 // The Things page's Tree view in Chromium, with the kit's and the app's
 // styles: a tree the keys walk as a tree (APG), picks in selection mode, the
 // counts in one column whether or not a row has a menu, "N more inside"
-// where its siblings' names start, a place's menu, Places only, Open all in
+// where its siblings' names start, a place's menu, Open all in
 // one request, and a page more that leaves the rows on screen where they were.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
@@ -320,7 +320,7 @@ describe('the Tree view', () => {
     expect([...document.querySelectorAll('button')].map(named)).not.toContain('Add place')
   })
 
-  it("the head's Places only and Open all are ghost triggers like the list switcher: no frame at rest, Places only pressed still filled", async () => {
+  it("the head's Open all is a ghost trigger like the list switcher: no frame at rest", async () => {
     await page.viewport(1280, 800)
     api.listChildren.mockImplementation(async ({ parent_id }: { parent_id: string[] }) => ({
       parents: parent_id.map((id, n) => ({
@@ -334,7 +334,7 @@ describe('the Tree view', () => {
     await open()
     const head = document.querySelector<HTMLElement>('.t-results__head')!
     const transparent = (colour: string) => /^rgba\(.*,\s*0\)$|^transparent$/.test(colour)
-    for (const selector of ['.t-places-only', '.t-open-all', '.ik-action-menu__trigger']) {
+    for (const selector of ['.t-open-all', '.ik-action-menu__trigger']) {
       const button = head.querySelector<HTMLElement>(selector)!
       expect(button, selector).not.toBeNull()
       expect(
@@ -349,14 +349,6 @@ describe('the Tree view', () => {
         true,
       )
     }
-    const toggle = head.querySelector<HTMLButtonElement>('.t-places-only')!
-    toggle.click()
-    await settle()
-    expect(toggle.getAttribute('aria-pressed')).toBe('true')
-    expect(
-      transparent(getComputedStyle(toggle).backgroundColor),
-      'pressed Places only has no fill',
-    ).toBe(false)
   })
 
   for (const [width, height] of [

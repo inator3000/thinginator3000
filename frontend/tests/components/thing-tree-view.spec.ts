@@ -1,7 +1,7 @@
 // The Things page's tree as rows: what each place and Thing holds ("N inside",
 // gone Things left out as its Inside leaves them out), "empty" for a place
-// holding nothing, a folded chain named whole for a screen reader, and the
-// rest of a place's contents loaded when asked for.
+// holding nothing, a folded chain named whole for a screen reader, the rest
+// of a place's contents loaded when asked for, and the places alone.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -59,8 +59,11 @@ function place(
 }
 
 let wrapper: ReturnType<typeof mount> | undefined
+// What a Thing holds, asked for as the tree first shows every level open: nothing here.
+const nothing = { items: [], total: 0, next_cursor: null, has_more: false }
 beforeEach(() => {
   api.listThings.mockReset()
+  api.listThings.mockResolvedValue(nothing)
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -96,14 +99,10 @@ describe('the Things tree', () => {
   it('counts what each holds that is not gone, and says "empty" for a place holding nothing', async () => {
     // hulk holds 3, 2 of them gone; Garage holds only a gone drill.
     const hulk = thing('hulk', [step('Rack')], { children: 3, inside: 1 })
-    await tree({
-      matches: [hulk],
-      allPlaces: true,
-      places: [place('Rack', null, 1, 1), place('Garage', null, 1, 0)],
-    })
+    const garage = thing('Garage', [], { place: true, children: 1, inside: 0 })
+    await tree({ matches: [hulk, garage], places: [place('Rack', null, 1, 1)] })
     expect(texts()).toEqual(['Rack 1 inside', 'hulk 1 inside', 'Garage empty'])
   })
-
   it('names a folded chain whole, with its count, and nests the match a level under it', async () => {
     const hulk = thing('hulk', [step('Office'), step('Rack')])
     await tree({ matches: [hulk], places: [place('Rack', 'Office', 5, 5)] })
@@ -137,20 +136,14 @@ describe('the Things tree', () => {
   it('draws a place inside a Thing in that Thing, each row once, and the keys reach the last', async () => {
     // Garage › Cabinet (a Thing, not a place) › Shelf (a place); tool is in Cabinet.
     const tool = thing('tool', [step('Garage'), step('Cabinet', false)])
+    const shelf = thing('Shelf', [step('Garage'), step('Cabinet', false)], { place: true })
     api.listThings.mockResolvedValue({
-      items: [thing('Shelf', [step('Garage'), step('Cabinet', false)], { place: true }), tool],
+      items: [shelf, tool],
       total: 2,
       next_cursor: null,
       has_more: false,
     })
-    await tree({
-      matches: [tool],
-      allPlaces: true,
-      places: [
-        place('Garage', null, 1, 1),
-        place('Shelf', 'Garage', 0, 0, [step('Garage'), step('Cabinet', false)]),
-      ],
-    })
+    await tree({ matches: [tool, shelf], places: [place('Garage', null, 1, 1)] })
     expect(texts()).toEqual([
       'Garage 1 inside',
       'Cabinet',
@@ -171,6 +164,14 @@ describe('the Things tree', () => {
     expect(document.activeElement).toBe(items().at(-1))
   })
 
+  it('with the places alone, hangs a place inside a Thing in the place the Thing is in', async () => {
+    const garage = thing('Garage', [], { place: true, children: 1, inside: 1 })
+    const shelf = thing('Shelf', [step('Garage'), step('Cabinet', false)], { place: true })
+    await tree({ matches: [garage, shelf], placesOnly: true })
+    expect(texts()).toEqual(['Garage 1 inside', 'Shelf empty'])
+    expect(items()[1]?.getAttribute('aria-level')).toBe('2')
+    expect(api.listThings).not.toHaveBeenCalled()
+  })
   it('sets only the kept matches against what a place holds', async () => {
     // Garage holds 2 kept Things and a gone drill, the search's one match.
     const drill = thing('drill', [step('Garage')], { status: 'gone' })
@@ -186,14 +187,10 @@ describe('the Things tree', () => {
       next_cursor: null,
       has_more: false,
     })
-    await tree({
-      matches: [],
-      allPlaces: true,
-      places: [
-        place('Garage', null, 2, 1),
-        place('Shelf', 'Garage', 0, 0, [step('Garage'), step('OldCabinet', false, 'gone')]),
-      ],
+    const shelf = thing('Shelf', [step('Garage'), step('OldCabinet', false, 'gone')], {
+      place: true,
     })
+    await tree({ matches: [shelf], places: [place('Garage', null, 2, 1)] })
     expect(texts()).toEqual([
       'Garage 1 inside',
       'OldCabinet gone',
@@ -205,38 +202,30 @@ describe('the Things tree', () => {
     await flushPromises()
     expect(texts().slice(0, 2)).toEqual(['Garage 1 inside', 'Box'])
   })
-
   it('marks a gone place, sets it apart from what is inside, and folds nothing through it', async () => {
     // Garage holds a kept Box, a kept place Shelf and a gone place OldShelf.
     await tree({
-      matches: [],
-      allPlaces: true,
-      places: [
-        place('Garage', null, 3, 2),
-        place('OldShelf', 'Garage', 0, 0, [step('Garage')], 'gone'),
-        place('Shelf', 'Garage', 0, 0),
+      matches: [
+        thing('Garage', [], { place: true, children: 3, inside: 2 }),
+        thing('OldShelf', [step('Garage')], { place: true, status: 'gone' }),
+        thing('Shelf', [step('Garage')], { place: true }),
       ],
+      placesOnly: true,
     })
-    expect(texts()).toEqual([
-      'Garage 2 inside',
-      'OldShelf gone empty',
-      'Shelf empty',
-      '1 more inside',
-    ])
+    expect(texts()).toEqual(['Garage 2 inside', 'OldShelf gone empty', 'Shelf empty'])
     // Office › OldRack (gone) › Rack: no row folds a gone place out of sight.
     wrapper?.unmount()
     const hulk = thing('hulk', [step('Office'), step('OldRack', true, 'gone'), step('Rack')])
     await tree({ matches: [hulk] })
     expect(texts().slice(0, 3)).toEqual(['Office', 'OldRack gone', 'Rack'])
   })
-
-  it('under All places folds no place that holds more than the place it leads to', async () => {
-    // Garage holds the place Toolbox and a loose Box, which no search matched.
-    await tree({
-      matches: [],
-      allPlaces: true,
-      places: [place('Garage', null, 2, 2), place('Toolbox', 'Garage', 0, 0)],
-    })
-    expect(texts()).toEqual(['Garage 2 inside', 'Toolbox empty', '1 more inside'])
+  it('with the places alone folds no chain: every place a row of its own', async () => {
+    // Office › Rack › Toolbox, the Toolbox the one place found.
+    const toolbox = thing('Toolbox', [step('Office'), step('Rack')], { place: true })
+    await tree({ matches: [toolbox] })
+    expect(texts()).toEqual(['Office›Rack', 'Toolbox empty', 'Show everything inside'])
+    wrapper?.unmount()
+    await tree({ matches: [toolbox], placesOnly: true })
+    expect(texts()).toEqual(['Office', 'Rack', 'Toolbox empty'])
   })
 })

@@ -22,27 +22,15 @@ export interface TreeForest {
   nodes: Map<string, TreeNode>
 }
 
-/** A place of the workspace's place tree, parents first (`GET /places/tree`). */
-export interface PlaceStep {
-  id: string
-  name: string
-  /** Where it really is, top first: the Things that are not places included. */
-  path: readonly ThingPathStep[]
-  /** A gone place is still listed: it can hold others. */
-  status: ThingPathStep['status']
-}
-
 /**
- * The matches loaded so far as a forest; a page more re-shapes it. `places`:
- * every place of the workspace as well, empty ones too, the matches hung in
- * them (All places), each where it really is: a shelf in a cabinet that is
- * not a place hangs under the cabinet. Every node hangs in one place only.
- * `placesOnly`: the places alone, in the order of the matches (places
- * too), a shelf in a cabinet hung in the place the cabinet is in.
+ * The matches loaded so far as a forest; a page more re-shapes it. Each
+ * hangs where it really is: a match in a Thing that is not a place hangs
+ * under that Thing. Every node hangs in one place only. `placesOnly`: the
+ * matches are places, and a place in a Thing hangs in the place the Thing
+ * is in, so the tree holds places alone.
  */
 export function treeForest(
   matches: readonly ThingListItem[],
-  places: readonly PlaceStep[] = [],
   { placesOnly = false } = {},
 ): TreeForest {
   const nodes = new Map<string, TreeNode>()
@@ -77,7 +65,7 @@ export function treeForest(
     if (parent) parent.branch.push(child)
     else roots.push(child)
   }
-  const hangAlong = (path: PlaceStep['path'], id: string) => {
+  const hangAlong = (path: readonly ThingPathStep[], id: string) => {
     let parent: TreeNode | null = null
     for (const step of path) {
       if (placesOnly && !step.is_place) continue
@@ -87,14 +75,6 @@ export function treeForest(
     }
     hang(parent, id)
   }
-  const hangPlaces = () => {
-    for (const place of places) {
-      hangAlong(place.path, node({ ...place, is_place: true }).id)
-    }
-  }
-  // The places hung first keep the workspace's order; the places alone
-  // (the matches are places) come in the list's, the rest after them.
-  if (!placesOnly) hangPlaces()
   for (const thing of matches) {
     const self = node(thing)
     self.thing = thing
@@ -102,7 +82,6 @@ export function treeForest(
     self.gone = thing.status === 'gone'
   }
   for (const thing of matches) hangAlong(thing.path, thing.id)
-  if (placesOnly) hangPlaces()
   return { roots, nodes }
 }
 

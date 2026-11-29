@@ -1,8 +1,8 @@
 // The Things page's Tree view as it first shows and as its sort changes, in
 // Chromium: every level open at first, the button saying Close all with its
-// arrow turned; the last Open all or Close all remembered; a sort change (the
-// same search in another order) keeps what is open and draws the rows in the
-// new order, a node's contents in it too.
+// arrow turned; a new search open again, Open all or Close all not
+// remembered; a sort change (the same search in another order) keeps what is
+// open and draws the rows in the new order, a node's contents in it too.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -277,26 +277,37 @@ describe('the Tree as it first shows', () => {
     expect(arrow()).toBe(0)
   })
 
-  it('is drawn as the last Open all or Close all left it, when it shows again', async () => {
+  it('does not remember Close all: shown again, every level is open', async () => {
     await page.viewport(1280, 800)
     await open()
     button().click()
     await settle()
     expect(shape()).toEqual(['1 Home › Rack -'])
+    expect(localStorage.getItem('thinginator.tree.sweep')).toBeNull()
 
-    await again()
-    expect(shape()).toEqual(['1 Home › Rack -'])
-    expect(label()).toBe('Open all')
-    expect(arrow()).toBe(0)
-
-    button().click()
-    await settle()
     await again()
     expect(shape()).toEqual(ALL_OPEN)
     expect(label()).toBe('Close all')
   })
 
-  it('draws a new search as the remembered choice says, with nothing kept from the hand', async () => {
+  // Misaka: `class:server` showed one closed "Kitchen › Rack" row, the
+  // matches hidden, because a Close all pressed once was kept and closed
+  // every search after it.
+  it('shows the matches of a new search, the way open, after a Close all pressed before', async () => {
+    await page.viewport(1280, 800)
+    await open()
+    button().click()
+    await settle()
+    toggle('Rack')
+    await settle()
+    expect(shape()).toEqual(['1 Home › Rack +', '2 srv1 -', '2 srv2 -'])
+    await router.push('/things?q=class:server')
+    await settle()
+    expect(shape()).toEqual(ALL_OPEN)
+    expect(label()).toBe('Close all')
+  })
+
+  it('a new search forgets the nodes closed by hand: every level open again', async () => {
     await page.viewport(1280, 800)
     await open()
     toggle('srv1')
@@ -305,6 +316,14 @@ describe('the Tree as it first shows', () => {
     await router.push('/things?q=srv%20class:any')
     await settle()
     expect(shape()).toEqual(ALL_OPEN)
+  })
+
+  it('forgets a Close all an earlier version kept: the tree opens all, and the key goes', async () => {
+    await page.viewport(1280, 800)
+    localStorage.setItem('thinginator.tree.sweep', 'closed')
+    await open('/things?q=class:server')
+    expect(shape()).toEqual(ALL_OPEN)
+    expect(localStorage.getItem('thinginator.tree.sweep')).toBeNull()
   })
 })
 
@@ -363,15 +382,26 @@ describe('the Tree as the sort changes', () => {
 
   it("brings a node opened alone in the page's order too", async () => {
     await page.viewport(1280, 800)
-    // Close all, picked on an earlier visit.
-    localStorage.setItem('thinginator.tree.sweep', 'closed')
-    await open(`/things?q=${encodeURIComponent('srv sort:price:desc')}`)
-    toggle('Rack')
-    await settle()
-    toggle('srv1')
-    await settle()
-    expect(shape()).toEqual(['1 Home › Rack +', '2 srv2 -', '2 srv1 +', '3 cpu', '3 ssd', '3 psu'])
+    // A search for srv1 finds it alone: its contents come by themselves.
+    const answer = api.listThings.getMockImplementation()!
+    api.listThings.mockImplementation(async (query: { q?: string; parent_id?: string }) =>
+      !query.parent_id && query.q?.includes('srv1')
+        ? { items: [thing('srv1')], next_cursor: null, has_more: false, total: 1 }
+        : answer(query),
+    )
+    await open(`/things?q=${encodeURIComponent('srv1 sort:price:desc')}`)
+    expect(shape()).toEqual([
+      '1 Home › Rack +',
+      '2 srv1 +',
+      '3 cpu',
+      '3 ssd',
+      '3 psu',
+      '2 1 more inside',
+    ])
     expect(asked()).toEqual([['srv1']])
+    expect(api.listThings.mock.calls.find(([query]) => query.parent_id)?.[0].q).toBe(
+      'sort:price:desc',
+    )
   })
 
   it('draws the contents in the new order when the answer in the old one comes last', async () => {
@@ -464,7 +494,7 @@ describe('the Tree as the sort changes', () => {
     ])
   })
 
-  it('keeps Places only, its Close all and Open all, the places in the new order', async () => {
+  it('keeps Close all on the places of is:place, Open all showing them in the new order', async () => {
     await page.viewport(1280, 800)
     // With is:place the list is the places, in the query's order.
     const answer = api.listThings.getMockImplementation()!
@@ -478,11 +508,11 @@ describe('the Tree as the sort changes', () => {
           }
         : answer(query),
     )
-    await open('/things?places=all')
+    await open('/things?q=is:place')
     expect(shape()).toEqual(['1 Home +', '2 Rack', '2 Shelf'])
     button().click()
     await settle()
-    await router.push(`/things?q=${encodeURIComponent('sort:name:desc')}&places=all`)
+    await router.push(`/things?q=${encodeURIComponent('is:place sort:name:desc')}`)
     await settle()
     expect(shape()).toEqual(['1 Home -'])
     expect(label()).toBe('Open all')

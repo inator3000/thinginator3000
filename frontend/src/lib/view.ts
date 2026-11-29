@@ -51,14 +51,19 @@ export function useStoredThingsView() {
 }
 
 /**
- * Where the Things page's tree remembers its last Open all or Close all:
- * drawn so when it shows again, and every level open before any was picked.
+ * Where the Things page's tree once remembered its last Open all or Close
+ * all. A Close all kept there closed every search after it, the way to the
+ * matches too: the tree no longer remembers it, and the key goes.
  */
-const TREE_SWEEP_KEY = 'thinginator.tree.sweep'
+const OLD_TREE_SWEEP_KEY = 'thinginator.tree.sweep'
 
-/** The Things page's tree as last opened or closed whole (Open all, Close all). */
-export function useStoredTreeSweep() {
-  return useStoredChoice<'open' | 'closed'>(TREE_SWEEP_KEY, ['open', 'closed'], 'open')
+/** Forgets the Open all or Close all an earlier version kept (`OLD_TREE_SWEEP_KEY`). */
+export function forgetTreeSweep() {
+  try {
+    globalThis.localStorage?.removeItem(OLD_TREE_SWEEP_KEY)
+  } catch {
+    // Storage refused (a private window's): nothing was kept there either.
+  }
 }
 
 /** A `layout:` term's view on the Things page. */

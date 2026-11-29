@@ -62,6 +62,19 @@ async function tree(matches: ThingListItem[], more: Record<string, unknown> = {}
   })
   await flushPromises()
 }
+// The tree after a Close all, before any of `matches` came, so nothing is
+// asked for until a node is opened by hand.
+async function closedTree(matches: ThingListItem[], more: Record<string, unknown> = {}) {
+  await tree([], more)
+  ;(wrapper?.vm as unknown as { closeAll: () => void }).closeAll()
+  await wrapper?.setProps({ matches })
+  await flushPromises()
+}
+const chevron = (key: string) =>
+  items()
+    .find((one) => one.dataset.key === key)
+    ?.querySelector<HTMLElement>('.t-tree__chevron')
+    ?.click()
 const items = () => [...document.querySelectorAll<HTMLElement>('[role="treeitem"]')]
 // Each row: its level, its name as a folded row says it whole, and whether it is open.
 const rowsOf = (rows: HTMLElement[]) =>
@@ -112,7 +125,9 @@ describe('the Things tree, many opened at once', () => {
     api.listChildren.mockResolvedValue({
       parents: [page('hulk', ['CPU', 'RAM']), page('nas', ['Disk'])],
     })
-    await tree([thing('hulk', [rack], 2), thing('nas', [rack], 1), thing('switch', [rack])])
+    await closedTree([thing('hulk', [rack], 2), thing('nas', [rack], 1), thing('switch', [rack])])
+    chevron('Rack')
+    await flushPromises()
     items()[1]?.focus()
     key('*')
     await flushPromises()
@@ -143,15 +158,13 @@ describe('the Things tree, many opened at once', () => {
     api.listChildren.mockImplementation(async ({ parent_id }: { parent_id: string[] }) => ({
       parents: parent_id.map((id) => page(id, [`${id}-part`])),
     }))
+    // Every level open as the tree first shows: the matches' contents together.
     await tree(many)
     const vm = wrapper?.vm as unknown as {
       openAll: () => void
       closeAll: () => void
       allOpen: boolean
     }
-    expect(vm.allOpen).toBe(false)
-    vm.openAll()
-    await flushPromises()
     expect(api.listChildren.mock.calls.map(([query]) => query.parent_id.length)).toEqual([100, 50])
     expect(vm.allOpen).toBe(true)
     expect(drawn().slice(1, 3)).toEqual(['2 t000 true', '3 t000-part '])
@@ -159,6 +172,11 @@ describe('the Things tree, many opened at once', () => {
     await flushPromises()
     expect(drawn()).toEqual(['1 Shelf false'])
     expect(vm.allOpen).toBe(false)
+    // Open all again: what came shows with no request.
+    vm.openAll()
+    await flushPromises()
+    expect(vm.allOpen).toBe(true)
+    expect(api.listChildren).toHaveBeenCalledTimes(2)
   })
 
   it('opens two thousand Things four levels deep a request or two a level', async () => {
@@ -175,7 +193,7 @@ describe('the Things tree, many opened at once', () => {
             : [],
     )
     const racks = Array.from({ length: 20 }, (_, n) => thing(`rack${n}`, [], 10))
-    await tree(racks)
+    await closedTree(racks)
     const vm = wrapper?.vm as unknown as { openAll: () => void; allOpen: boolean }
     vm.openAll()
     await settled()
@@ -205,7 +223,10 @@ describe('the Things tree, many opened at once', () => {
     })
     const shelf = step('Shelf')
     const boxes = Array.from({ length: 100 }, (_, n) => thing(`box${n}`, [shelf], sizes(`box${n}`)))
-    await tree(boxes, { browse: true })
+    await closedTree(boxes, { browse: true })
+    // The shelf opened first, by hand: what it holds comes alone.
+    chevron('Shelf')
+    await settled()
     const vm = wrapper?.vm as unknown as { openAll: () => void }
     vm.openAll()
     await settled()
@@ -223,7 +244,7 @@ describe('the Things tree, many opened at once', () => {
     // What the biggest holds past a page waits for its end to near the
     // screen, or a click on it (happy-dom sees no screen).
     expect(more()).toEqual(['3 Show 250 more '])
-    // (The shelf, open from the start, loaded alone as the tree was drawn.)
+    // (The shelf, opened first, loaded alone.)
     expect(api.listThings.mock.calls.map(([query]) => query.parent_id)).toEqual(['Shelf'])
     let answer: () => void = () => {}
     const page2 = api.listThings.getMockImplementation()!
@@ -258,8 +279,8 @@ describe('the Things tree, many opened at once', () => {
       if (query.cursor && api.listThings.mock.calls.length === 2) throw new Error('offline')
       return listed(query)
     })
-    await tree([thing('box', [], 250)], { browse: true })
-    items()[0]?.querySelector<HTMLElement>('.t-tree__chevron')?.click()
+    await closedTree([thing('box', [], 250)], { browse: true })
+    chevron('box')
     await settled()
     const last = () => rowsOf(items()).at(-1)
     expect(last()).toBe('2 Show 50 more ')
@@ -276,8 +297,8 @@ describe('the Things tree, many opened at once', () => {
 
   it('asks for a next page once however often its row is pressed while it loads', async () => {
     serve((id) => (id === 'box' ? Array.from({ length: 250 }, (_, n) => `part${n}`) : []))
-    await tree([thing('box', [], 250)], { browse: true })
-    items()[0]?.querySelector<HTMLElement>('.t-tree__chevron')?.click()
+    await closedTree([thing('box', [], 250)], { browse: true })
+    chevron('box')
     await settled()
     const listed = api.listThings.getMockImplementation()!
     let answer: () => void = () => {}
@@ -315,8 +336,10 @@ describe('the Things tree, many opened at once', () => {
       const { items } = page(parent_id, parent_id === 'hulk' ? ['CPU', 'RAM'] : ['hulk'])
       return { items, total: 9, has_more: true, next_cursor: 'again' }
     })
-    await tree([thing('hulk', [rack], 9)], { browse: true })
-    items()[1]?.querySelector<HTMLElement>('.t-tree__chevron')?.click()
+    await closedTree([thing('hulk', [rack], 9)], { browse: true })
+    chevron('Rack')
+    await settled()
+    chevron('hulk')
     await settled()
     expect(rowsOf(items()).slice(2)).toEqual([
       '3 CPU ',
@@ -352,7 +375,9 @@ describe('the Things tree, many opened at once', () => {
   it('says each could not be loaded when the request fails', async () => {
     const rack = step('Rack', false)
     api.listChildren.mockRejectedValue(new Error('offline'))
-    await tree([thing('hulk', [rack], 2), thing('nas', [rack], 1)])
+    await closedTree([thing('hulk', [rack], 2), thing('nas', [rack], 1)])
+    chevron('Rack')
+    await flushPromises()
     items()[1]?.focus()
     key('*')
     await flushPromises()

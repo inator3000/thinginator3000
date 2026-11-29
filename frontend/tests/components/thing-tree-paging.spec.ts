@@ -41,9 +41,16 @@ const more = (list: ThingListItem[]) => {
   paged.add(list)
   return list
 }
+// What a node holds: nothing here. Every level is open at first, so the
+// matches that hold something ask for it.
+const nothing = { items: [], total: 0, next_cursor: null, has_more: false }
 beforeEach(() => {
   api.listThings.mockReset()
   api.listChildren.mockReset()
+  api.listThings.mockResolvedValue(nothing)
+  api.listChildren.mockImplementation(async ({ parent_id }: { parent_id: string[] }) => ({
+    parents: parent_id.map((id) => ({ parent_id: id, ...nothing })),
+  }))
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -82,7 +89,7 @@ const rowsOf = (rows: HTMLElement[]) =>
   )
 // The Things drawn, the rows for more left out.
 const drawn = () => rowsOf(items().filter((one) => one.querySelector('.t-tree__name')))
-// More than a short result: matches holding matches stay closed, as under a wide search.
+// More matches in a place of their own.
 const attic = Array.from({ length: 20 }, (_, n) =>
   thing(`f${String(n).padStart(2, '0')}`, [step('Attic')]),
 )
@@ -98,6 +105,12 @@ describe('the Things tree, a page more', () => {
       ...attic,
     ]
     await tree(first)
+    // Closed by hand: a page more keeps it so.
+    items()
+      .find((one) => one.dataset.key === 'hulk')
+      ?.querySelector<HTMLElement>('.t-tree__chevron')
+      ?.click()
+    await flushPromises()
     const before = drawn()
     expect(before.slice(0, 5)).toEqual([
       '1 Office › Rack true',

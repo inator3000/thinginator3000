@@ -87,10 +87,11 @@ export const router = createRouter({
       component: () => import('./views/lists/ListView.vue'),
       meta: { title: 'List', requiresAuth: true },
     },
-    // The places are the Things page's tree now, every place shown.
+    // The places are the Things page's tree of the places alone now: `is:place`
+    // over the default search, whose `-is:place` it takes the place of.
     {
       path: '/places',
-      redirect: { path: '/things', query: { q: 'layout:tree', default: '1', places: 'all' } },
+      redirect: { path: '/things', query: { q: 'is:place layout:tree', default: '1' } },
     },
     {
       path: '/maintenance',

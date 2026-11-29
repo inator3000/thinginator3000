@@ -1,6 +1,6 @@
 // The Things page's tree, from the top: only the places (and Things) that
-// lead to a match, each once, the matches in them; with all places, every
-// place; a chain of single places folds into one row.
+// lead to a match, each once, the matches in them; a chain of single places
+// folds into one row.
 import { describe, expect, it } from 'vitest'
 import type { ThingListItem } from '../../src/api/contracts'
 import { foldedChain, treeForest } from '../../src/lib/thingTree'
@@ -46,36 +46,6 @@ describe('treeForest', () => {
     const { nodes } = treeForest([tub])
     expect(nodes.get('home')?.branch).toEqual(['tray'])
     expect(nodes.get('tray')).toMatchObject({ isPlace: false, match: false, branch: ['tub'] })
-  })
-
-  it('with all places: empty places too, the matches hung in them', () => {
-    const places = [
-      { id: 'home', name: 'home', path: [] },
-      { id: 'rack', name: 'rack', path: [place('home')] },
-      { id: 'closet', name: 'closet', path: [place('home')] },
-      { id: 'shelf', name: 'shelf', path: [place('home')] },
-      { id: 'garage', name: 'garage', path: [] },
-    ]
-    const { roots, nodes } = treeForest([chassis, loose], places)
-    expect(roots).toEqual(['home', 'garage', 'loose'])
-    expect(nodes.get('home')?.branch).toEqual(['rack', 'closet', 'shelf'])
-    expect(nodes.get('rack')?.branch).toEqual(['chassis'])
-    expect(nodes.get('garage')).toMatchObject({ isPlace: true, match: false, branch: [] })
-  })
-
-  it('with all places: a place in a Thing hangs in that Thing, with no match there too', () => {
-    // Garage › Cabinet (not a place) › Shelf: Shelf is in Cabinet, not in Garage.
-    const places = [
-      { id: 'garage', name: 'garage', path: [] },
-      { id: 'shelf', name: 'shelf', path: [place('garage'), ref('cabinet')] },
-    ]
-    for (const found of [[], [match('tool', [place('garage'), ref('cabinet')])]]) {
-      const { roots, nodes } = treeForest(found, places)
-      expect(roots).toEqual(['garage'])
-      expect(nodes.get('garage')?.branch).toEqual(['cabinet'])
-      expect(nodes.get('cabinet')).toMatchObject({ isPlace: false, match: false })
-      expect(nodes.get('cabinet')?.branch[0]).toBe('shelf')
-    }
   })
 })
 

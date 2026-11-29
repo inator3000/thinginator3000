@@ -37,14 +37,12 @@ const props = withDefaults(
     /** A slot's name by its field id (CPU, RAM), for the Things filling one. */
     slotNames: ReadonlyMap<string, string>
     slotOrder: ReadonlyMap<string, number>
-    /** The workspace's places, parents first: their counts, and the map `allPlaces` draws. */
+    /** The workspace's places, parents first: how many Things each holds. */
     places: readonly PlaceNode[]
-    /** Every place, the empty ones too, not only those on the way to a match. */
-    allPlaces?: boolean
     /**
-     * The places alone (the page's Places only): the matches are places, each
-     * row says how many Things it holds and opens only into the places in
-     * it, as nested as they are, no fold; a place's page lists its Things.
+     * The places alone (the page's search for `is:place`): the matches are
+     * places, each row says how many Things it holds and opens only into the
+     * places in it, as nested as they are, no fold; a place's page lists its Things.
      */
     placesOnly?: boolean
     /** A place's menu has "Add inside". */
@@ -62,7 +60,8 @@ const props = withDefaults(
     /**
      * What the list finds, its order left out (the search, the place): a new
      * list of the same one is the same Things in another order, drawn in it
-     * with what is open kept. None: every other list is drawn anew.
+     * with what is open kept; another search shows every level open again.
+     * None (a hand-picked list): what is open stays as it is.
      */
     search?: string
     /**
@@ -71,12 +70,6 @@ const props = withDefaults(
      * page's list. None: by name.
      */
     order?: string
-    /**
-     * The last Open all or Close all, remembered: the tree is drawn so at
-     * first, and again for a new search. None: a node opens by itself only
-     * on the way to a match.
-     */
-    swept?: 'open' | 'closed' | null
     /** A hand-picked list: `matches` are the top level, in their order, with no places above them. */
     roots?: boolean
     /**
@@ -104,7 +97,6 @@ const props = withDefaults(
   {
     picked: undefined,
     pickable: false,
-    allPlaces: false,
     placesOnly: false,
     canAdd: false,
     figure: () => '',
@@ -112,7 +104,6 @@ const props = withDefaults(
     appended: () => false,
     search: undefined,
     order: '',
-    swept: null,
     roots: false,
     browse: false,
     label: 'Things by where they are',
@@ -135,19 +126,11 @@ const router = useRouter()
 const KEPT: ThingStatus[] = ['owned', 'wanted']
 /** Below this many levels a Thing's contents are its own page's. */
 const MAX_LEVEL = 6
-/**
- * A match holding other matches opens by itself only in a short result:
- * under a wide search (the default one finds nearly every part inside its
- * server) everything would open, and the tree would be the whole inventory.
- */
-const AUTO_OPEN_MATCHES = 20
 
 const forest = computed(() =>
   props.roots
     ? listForest(props.matches)
-    : treeForest(props.matches, props.allPlaces ? props.places : [], {
-        placesOnly: props.placesOnly,
-      }),
+    : treeForest(props.matches, { placesOnly: props.placesOnly }),
 )
 // A top-level row of a hand-picked list: one of its Things, with the list's
 // buttons and the list's place for it.
@@ -161,7 +144,10 @@ const attrsOf = (row: TreeRow) =>
 const placeInfo = computed(() => new Map(props.places.map((place) => [place.id, place])))
 // Chains of places folded into one row ("Office › Rack") and unfolded by hand.
 const unfolded = reactive(new Set<string>())
-// Opened or closed by hand; otherwise a node is open when it leads to a match.
+// What is open: every node (`open`, a search's first look and Open all's)
+// or none (Close all's; a hand-picked list's, whose Things open one by one),
+// but those opened or closed by hand since (`toggled`).
+const mode = ref<'open' | 'closed'>(props.roots ? 'closed' : 'open')
 const toggled = reactive(new Map<string, boolean>())
 // Everything inside, asked for: the node's contents load and show with its branch.
 const everything = reactive(new Set<string>())
@@ -329,51 +315,39 @@ watch(
 )
 
 // A page more of matches adds to the tree and moves nothing already drawn:
-// each row drawn keeps its parent, its level, its fold, its place among its
-// siblings and whether it is open. What came is drawn where it belongs,
-// after what was there. Any other list (a new search, the same one again
-// after a change) or All places draws the tree anew: the page says which
-// lists are a page more (`appended`), as its pager made them. The same
-// search in another order (`search` as it was) is drawn in its order, and
-// what is open stays open: the last Open all or Close all, the nodes opened
-// or closed by hand since. A new search starts from the remembered Open all
-// or Close all (`swept`), with nothing toggled by hand.
+// each row drawn keeps its parent, its level, its fold and its place among
+// its siblings. What came is drawn where it belongs, after what was there.
+// Any other list (a new search, the same one again after a change) draws
+// the tree anew: the page says which lists are a page more (`appended`), as
+// its pager made them. What is open stays through a page more and through
+// the same search in another order (`search` as it was), drawn in its order;
+// another search shows every level open, with nothing toggled by hand.
 interface Held {
   /** The row's chain, folded places first: the row id last. */
   chain: string[]
-  open: boolean
   /** Its place in the rows drawn. */
   order: number
 }
 const held = reactive(new Map<string, Held>())
-let drawn: { chain: string[]; open: boolean }[] = []
-// The last Open all or Close all: every node opened or closed, but those
-// toggled by hand since. A page more and another order keep it; a new
-// search goes back to the one remembered.
-const sweep = ref<'open' | 'closed' | null>(props.swept)
+let drawn: string[][] = []
 let listed = props.search
 watch(
   () => props.matches,
   (now) => {
     if (!props.appended(now)) {
       held.clear()
-      const reordered = props.search !== undefined && props.search === listed
+      const another = props.search !== undefined && props.search !== listed
       listed = props.search
-      if (reordered) return
-      sweep.value = props.swept
-      // A tree with none remembered keeps its toggles, as it always did.
-      if (props.swept) toggled.clear()
+      if (another) {
+        mode.value = 'open'
+        toggled.clear()
+      }
       return
     }
-    drawn.forEach(({ chain, open }, order) => {
-      held.set(chain[chain.length - 1] as string, { chain, open, order })
+    drawn.forEach((chain, order) => {
+      held.set(chain[chain.length - 1] as string, { chain, order })
     })
   },
-  { flush: 'sync' },
-)
-watch(
-  () => props.allPlaces,
-  () => held.clear(),
   { flush: 'sync' },
 )
 
@@ -426,12 +400,12 @@ function plain(item: ThingListItem): TreeNode {
 const context = (node: TreeNode) =>
   !node.match && node.branch.length > 0 && forest.value.nodes.get(node.id) === node
 // Whether an open node shows all it holds: with no search, every one; asked
-// for ("Show everything inside", a match opened); after Open all, all but
-// the places on the way to the matches. Places only: none, its Things are
-// on its own page.
+// for ("Show everything inside", a match opened); while every level is open
+// (a search's first look, Open all), all but the places on the way to the
+// matches. The places alone: none, their Things are on their own pages.
 const wants = (node: TreeNode) =>
   !props.placesOnly &&
-  (props.browse || everything.has(node.id) || (sweep.value === 'open' && !context(node)))
+  (props.browse || everything.has(node.id) || (mode.value === 'open' && !context(node)))
 
 const rows = computed<TreeRow[]>(() => {
   const out: TreeRow[] = []
@@ -439,19 +413,8 @@ const rows = computed<TreeRow[]>(() => {
   // What its Inside lists: gone Things left out, as a level opened loads them.
   const countOf = (id: string, item = nodes.get(id)?.thing ?? known.value.get(id) ?? null) =>
     item?.inside_count ?? placeInfo.value.get(id)?.inside_count ?? null
-  // Under All places a place shows all it holds: it folds into the one place
-  // it leads to only when it holds nothing else, so nothing hides in a fold.
-  const holdsMore = (id: string) => {
-    const count = countOf(id)
-    const kept = nodes.get(id)?.branch.filter((one) => !nodes.get(one)?.gone).length ?? 0
-    return count !== null && count > kept
-  }
   const keep = (id: string) =>
-    props.placesOnly ||
-    props.browse ||
-    everything.has(id) ||
-    unfolded.has(id) ||
-    (props.allPlaces && holdsMore(id))
+    props.placesOnly || props.browse || everything.has(id) || unfolded.has(id)
   // The rows drawn before a page more, by the first id each draws.
   const heldBy = new Map([...held.values()].map((one) => [one.chain[0] as string, one]))
   // A fold drawn stays while it still leads where it did, through places no
@@ -524,13 +487,7 @@ const rows = computed<TreeRow[]>(() => {
       const empty = node.isPlace && count === 0 && !leads
       const deep = level >= MAX_LEVEL
       const expandable = leads || (!props.placesOnly && !deep && (count ?? 0) > 0)
-      const swept = sweep.value === null ? undefined : sweep.value === 'open'
-      const open =
-        expandable &&
-        (toggled.get(id) ??
-          swept ??
-          held.get(id)?.open ??
-          (leads && (!node.match || props.matches.length <= AUTO_OPEN_MATCHES)))
+      const open = expandable && (toggled.get(id) ?? mode.value === 'open')
       const slotId = item?.slot_field_id
       const row: NodeRow = {
         kind: 'node',
@@ -585,7 +542,7 @@ const rows = computed<TreeRow[]>(() => {
     })
     const loaded = contents.get(id)
     const branch = branchOrder(row.node.branch)
-    // Places only: the places in it, and nothing said of its Things.
+    // The places alone: the places in it, and nothing said of its Things.
     if (props.placesOnly) return [branch, level, id, []]
     if (!wants(row.node)) {
       // The count leaves gone Things out: so do the ones it is set against.
@@ -688,11 +645,11 @@ const allOpen = computed(
 )
 function openAll() {
   toggled.clear()
-  sweep.value = 'open'
+  mode.value = 'open'
 }
 function closeAll() {
   toggled.clear()
-  sweep.value = 'closed'
+  mode.value = 'closed'
 }
 defineExpose({
   openAll,
@@ -745,7 +702,7 @@ const rowKeys = useListKeys(list, {
 watch(
   rows,
   (now) => {
-    drawn = now.flatMap((row) => (row.kind === 'node' ? [{ chain: row.fold, open: row.open }] : []))
+    drawn = now.flatMap((row) => (row.kind === 'node' ? [row.fold] : []))
     // What the open nodes showing all they hold have not loaded yet:
     // together. Loaded, not asked for: a search after it narrows them again.
     for (const row of now) {
