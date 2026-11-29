@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import pytest
 
-from tests.export_support import fetch_export, import_own, things_by_name
 from tests.things_support import Member, member
 
 pytestmark = pytest.mark.asyncio
@@ -586,31 +585,6 @@ async def test_an_undo_puts_back_no_value_the_field_no_longer_takes(api_database
     assert _value(await alice.ok("GET", f"/api/things/{lens['id']}"), "When") == "2026-11-29"
 
 
-async def test_imports_leave_out_the_fields_they_cannot_bring_whole(api_database) -> None:
-    """Until an import reads a choice's options and these values, it adds none
-    of these fields: a choice without its list would hold anything."""
-
-    alice = await member(api_database, "types-import")
-    bob = await member(api_database, "types-import-bob")
-    cls = await _lens_class(alice)
-    ids = _ids(cls)
-    await alice.thing(
-        "Lens",
-        class_ids=[cls["id"]],
-        field_values=[
-            {"field_id": ids["Mount"], "value": "RF"},
-            {"field_id": ids["Notes"], "value": "kept"},
-        ],
-    )
-    export = await fetch_export(alice)
-    done = await import_own(api_database, bob, export.raw)
-    assert done["status"] == "done"
-    (imported,) = (await bob.ok("GET", "/api/classes"))["items"]
-    assert [item["name"] for item in imported["fields"]] == ["Notes"]
-    lens = (await things_by_name(bob))["Lens"]
-    assert _value(lens, "Notes") == "kept"
-
-
 async def test_a_classes_file_brings_dates_and_yes_nos_and_leaves_choices_out(api_database) -> None:
     """Classes → Export writes what Classes → Import reads: a date or a yes/no
     as it is, a choice not (its options are not in the file yet)."""
@@ -735,49 +709,6 @@ async def test_a_thing_named_by_a_choice_takes_the_renamed_option(api_database) 
     while await auto_names.refresh_stale(api_database.session_factory):
         pass
     assert (await alice.ok("GET", f"/api/things/{lens['id']}"))["name"] == "Canon EF Lens"
-
-
-async def test_an_import_keeps_the_names_a_template_made_from_fields_it_leaves_out(
-    api_database,
-) -> None:
-    """Until an import brings these fields, a template naming them loses those
-    tokens, and a Thing it named keeps the name it came with."""
-
-    alice = await member(api_database, "types-import-names")
-    bob = await member(api_database, "types-import-names-bob")
-    cls = await alice.ok(
-        "POST",
-        "/api/classes",
-        {
-            "name": "Lens",
-            "name_template": "{Mount} {class} ({Serviced}) {Notes}",
-            "fields": [
-                {"name": "Mount", "type": "choice", "options": ["EF", "RF"]},
-                {"name": "Serviced", "type": "date"},
-                {"name": "Notes", "type": "text"},
-            ],
-        },
-    )
-    ids = _ids(cls)
-    lens = await alice.ok(
-        "POST",
-        "/api/things",
-        {
-            "class_ids": [cls["id"]],
-            "field_values": [
-                {"field_id": ids["Mount"], "value": "EF"},
-                {"field_id": ids["Serviced"], "value": "2026-11-29"},
-                {"field_id": ids["Notes"], "value": "kept"},
-            ],
-        },
-    )
-    assert lens["name"] == "EF Lens (2026-11-29) kept"
-    await import_own(api_database, bob, (await fetch_export(alice)).raw)
-    (imported,) = (await bob.ok("GET", "/api/classes"))["items"]
-    assert imported["name_template"] == "{class} {Notes}"
-    assert imported["name_template_unknown"] == []
-    there = (await things_by_name(bob))["EF Lens (2026-11-29) kept"]
-    assert there["name_is_auto"] is False
 
 
 async def test_a_template_without_a_fields_tokens_keeps_no_brackets_or_separators_of_them() -> None:

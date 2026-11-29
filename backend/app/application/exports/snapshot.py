@@ -277,6 +277,7 @@ def _field_out(item, ids: _ClassIds) -> dict:
             "min": item.min_count or None,
             "max": item.max_count,
             "accepts": [ids.classes[i] for i in item.accepts_class_ids if i in ids.classes],
+            "options": list(item.options or []) if item.field_type == "choice" else None,
         }
     )
 

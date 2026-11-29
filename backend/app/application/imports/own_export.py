@@ -17,11 +17,17 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from pydantic import ValidationError
 
+from app.application.classes import values as field_values
 from app.application.classes.state import number_text
-from app.application.errors import import_invalid_archive, import_unsupported_version
+from app.application.errors import (
+    InvalidInputError,
+    import_invalid_archive,
+    import_unsupported_version,
+)
 from app.application.exports import format as export_format
 from app.application.imports.homebox import HomeboxExport
 from app.application.imports.reading import (
@@ -44,13 +50,19 @@ from app.application.imports.reading import (
 )
 from app.application.lists.commands import MAX_LISTS
 from app.application.maintenance.recurrence import ANCHORS, UNITS
+from app.application.text import one_line
 from app.application.things.builtin import BLOCKS
 from app.application.things.field_values import MAX_NUMBER
 from app.application.things.tags import TagSpec, with_ancestors
 from app.contracts import lists as list_contract
 from app.contracts.asset_ids import MAX_ASSET_ID
 from app.contracts.card_icon import ICON_MAX_LENGTH, is_card_icon
-from app.contracts.classes import ref_key
+from app.contracts.classes import (
+    CHOICE_OPTION_LENGTH,
+    CHOICE_OPTIONS_MAX,
+    FieldType,
+    ref_key,
+)
 from app.contracts.currencies import is_currency
 from app.contracts.links import web_link
 from app.contracts.lists import (
@@ -113,10 +125,10 @@ _EVENT_TYPE = re.compile(r"[a-z_]{1,32}")
 _SAVE = re.compile(r"s[1-9][0-9]{0,8}")
 # The history entries one save writes with the same ``save_id``.
 SAVED_KINDS = ("updated", "fields_changed")
-# The class field types an import brings; a field of another (a date, a
-# choice, a yes/no: their options and values are not read here yet) is left
-# out, with its values, as a field of no known type is.
-IMPORTED_TYPES = ("text", "number", "url", "item")
+# The class field types an import brings; a field of another is left out,
+# with its values. A built-in block takes all but slots.
+IMPORTED_TYPES = tuple(kind.value for kind in FieldType)
+BUILTIN_TYPES = tuple(kind for kind in IMPORTED_TYPES if kind != FieldType.ITEM)
 # The history entry Homebox imports wrote per maintenance entry until 0014.
 HISTORY_MAINTENANCE = "maintenance"
 
@@ -140,6 +152,8 @@ class OwnField:
     max_count: int | None = None
     # Older exports name one class (``"accepts": "c3"``), newer ones a list.
     accepts_refs: list[str] = field(default_factory=list)
+    # A choice's options (at least one), as its menu lists them.
+    options: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -149,8 +163,8 @@ class OwnClass:
     description: str | None
     fields: list[OwnField]
     name_template: str | None = None
-    # Its template named a field the import leaves out (a date, a choice, a
-    # yes/no): those tokens are gone, and its Things keep the names they came with.
+    # Its template named a field the import leaves out (one it cannot read):
+    # those tokens are gone, and its Things keep the names they came with.
     names_kept: bool = False
 
 
@@ -383,7 +397,33 @@ def _read_field(
         out.required = raw.get("required") is True
         if kind == "number":
             out.unit = short_text(raw.get("unit"), UNIT_MAX, left.cut, left.joined)
+        if kind == "choice":
+            out.options = _options(raw.get("options"))
+            if not out.options:
+                # A choice without its list would hold anything.
+                left.fields += 1
+                return None
     return out
+
+
+def _options(raw: Any) -> list[str]:
+    """A choice's options as the export lists them; one that is not a line of
+    text a choice takes, or names another again, is left out, never cut: a
+    value naming it then names nothing."""
+
+    options: list[str] = []
+    keys: set[str] = set()
+    for value in raw if isinstance(raw, list) else []:
+        if not isinstance(value, str):
+            continue
+        text = clean_text(value).strip()
+        if not text or len(text) > CHOICE_OPTION_LENGTH or one_line(text) != text:
+            continue
+        if text.casefold() in keys or len(options) >= CHOICE_OPTIONS_MAX:
+            continue
+        keys.add(text.casefold())
+        options.append(text)
+    return options
 
 
 def _read_fields(
@@ -452,9 +492,7 @@ def _read_builtin(raw: Any, seen: set[str], left: _Left) -> dict[str, OwnBuiltin
                 for column in (hidden if isinstance(hidden, list) else [])
                 if isinstance(column, str) and column in hideable
             ],
-            fields=_read_fields(
-                section.get("fields"), seen, left, tuple(t for t in IMPORTED_TYPES if t != "item")
-            ),
+            fields=_read_fields(section.get("fields"), seen, left, BUILTIN_TYPES),
         )
     return out
 
@@ -698,6 +736,15 @@ def _read_values(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[Ow
                 left.values += 1
                 continue
             values.append(OwnValue(item.ref, number_text(number), number))
+        elif item.type in READ_TYPES:
+            # A day, a yes/no, one of the options: as a Thing's form reads it.
+            text = raw.get("text")
+            try:
+                read = field_values.read(_shape(item), text if isinstance(text, str) else "")
+            except InvalidInputError:
+                left.values += 1
+                continue
+            values.append(OwnValue(item.ref, read.text))
         else:
             # A link that is not an http(s) address is left out, never cut:
             # half an address leads somewhere else.
@@ -712,6 +759,14 @@ def _read_values(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[Ow
             values.append(OwnValue(item.ref, text))
         seen.add(item.ref)
     return values
+
+
+READ_TYPES = ("date", "boolean", "choice")
+_NO_ID = UUID(int=0)
+
+
+def _shape(item: OwnField) -> field_values.FieldShape:
+    return field_values.FieldShape(_NO_ID, item.name, item.type, item.options)
 
 
 def _link(value: Any) -> str | None:

@@ -16,8 +16,9 @@ What the import would add (a class, a field of a class or of a block) is the
 preview's ``additions``; the start says, for each, ``add`` (the default),
 ``skip`` (its values are left out) or ``extras``: a field of one class of its
 own, Imported extras, that every Thing holding a value in one of its fields
-gets. A field the workspace's class has with another type or unit, or one its
-class has no room for, cannot be added: it goes to Imported extras unless
+gets. A field the workspace's class has with another type or unit (or as a
+choice without all of the export's options), or one its class has no room
+for, cannot be added: it goes to Imported extras unless
 skipped. A slot accepting a class that is not added accepts it no more.
 
 The choices are kept on the import with the class Imported extras became, and
@@ -43,18 +44,22 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application.classes import state as class_state
+from app.application.classes import values as field_values
+from app.application.errors import InvalidInputError
 from app.application.imports import thing_commit
 from app.application.imports.file_staging import StagedFile
 from app.application.imports.own_export import (
     CLASS_NAME_MAX,
     FIELD_NAME_MAX,
     FIELDS_MAX,
+    READ_TYPES,
     SOURCE,
     OwnBuiltin,
     OwnClass,
     OwnEntity,
     OwnExport,
     OwnField,
+    OwnValue,
 )
 from app.application.imports.preview import imported_refs
 from app.application.imports.run_state import ImportJob, RunProgress
@@ -140,10 +145,21 @@ class _ClassStep:
     missing: list[tuple[OwnField, str | None]] = field(default_factory=list)
 
 
+def _holds(field_type: str, unit: str | None, options: list[str] | None, spec: OwnField) -> bool:
+    """A field of this kind takes ``spec``'s values. 32 GB is not 32 MB, and 5 mW
+    is not 5 MW: another unit, to the letter, is another field. A choice takes
+    them when it has every option of the export's (in any case)."""
+
+    if (field_type, unit) != (spec.type, spec.unit):
+        return False
+    if field_type != "choice":
+        return True
+    have = {option.casefold() for option in options or ()}
+    return all(option.casefold() in have for option in spec.options)
+
+
 def _same_kind(row: ClassField, spec: OwnField) -> bool:
-    # 32 GB is not 32 MB, and 5 mW is not 5 MW: another unit, to the letter, is
-    # another field.
-    return (row.field_type, row.unit) == (spec.type, spec.unit)
+    return _holds(row.field_type, row.unit, row.options, spec)
 
 
 def _class_steps(classes: list[OwnClass], existing: list[ThingClass]) -> list[_ClassStep]:
@@ -233,7 +249,7 @@ def _placed_fields(
     is new and fits. With ``choices``, a new one not added takes no name."""
 
     taken = {
-        name_key(item.name): (item.field_type, item.unit)
+        name_key(item.name): (item.field_type, item.unit, item.options)
         for item in (row.fields if row is not None else [])
     }
     # The Thing's own fields keep their names: a custom one cannot take one.
@@ -242,10 +258,10 @@ def _placed_fields(
     for spec in section.fields:
         if not empty and spec.ref not in held:
             continue
-        kind = (spec.type, spec.unit)
+        kind = (spec.type, spec.unit, spec.options)
         for attempt in count(1):
             name = numbered(spec.name, attempt, FIELD_NAME_MAX)
-            if name.casefold() not in reserved and taken.get(name_key(name), kind) == kind:
+            if name.casefold() not in reserved and _holds(*taken.get(name_key(name), kind), spec):
                 break
         new = name_key(name) not in taken
         fits = not new or len(taken) < FIELDS_MAX
@@ -497,6 +513,20 @@ class FieldTarget:
     origin: str | None = None
     # ``class_id`` is a built-in block's row, which no Thing is given.
     builtin: bool = False
+    name: str = ""
+    # A choice's options here: an existing field's may differ from the export's.
+    options: list[str] = field(default_factory=list)
+
+    def read(self, value: OwnValue) -> OwnValue | None:
+        """``value`` as this field holds it, or ``None`` where it holds no such value."""
+
+        if self.type not in READ_TYPES:
+            return value
+        shape = field_values.FieldShape(self.id, self.name, self.type, self.options)
+        try:
+            return OwnValue(value.field_ref, field_values.read(shape, value.text).text)
+        except InvalidInputError:
+            return None
 
     def usable(self, entity: OwnEntity) -> bool:
         if self.block is not None:
@@ -550,6 +580,7 @@ def _new_field(
         min_count=spec.min_count,
         max_count=spec.max_count,
         accepts=[],
+        options=list(spec.options) if spec.type == "choice" else None,
     )
 
 
@@ -561,7 +592,17 @@ def _target(
     origin: str | None = None,
     builtin: bool = False,
 ) -> FieldTarget:
-    return FieldTarget(row.id, row.field_type, class_id, block, row.max_count, origin, builtin)
+    return FieldTarget(
+        row.id,
+        row.field_type,
+        class_id,
+        block,
+        row.max_count,
+        origin,
+        builtin,
+        row.name,
+        list(row.options or []),
+    )
 
 
 @dataclass
@@ -917,7 +958,8 @@ def _add_values(
         usable = target is not None and target.usable(entity)
         if usable and not target.builtin:
             usable = target.class_id in applied
-        if not usable or target.id in seen:
+        held = target.read(value) if usable and target.id not in seen else None
+        if held is None:
             dropped += 1
             continue
         seen.add(target.id)
@@ -926,8 +968,8 @@ def _add_values(
                 workspace_id=workspace_id,
                 thing_id=thing.id,
                 field_id=target.id,
-                text_value=value.text,
-                number_value=value.number,
+                text_value=held.text,
+                number_value=held.number,
             )
         )
     for limit in entity.slot_limits:
