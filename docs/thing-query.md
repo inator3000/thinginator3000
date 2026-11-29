@@ -8,7 +8,7 @@ every list that takes a query means the same by it.
 
 Plain words find a Thing whose name, maker, model, serial number or label
 number (`000-001`, `000001` or `1`) has them, in any case, or one of whose
-class fields (text, link or number) does. A number word also finds a number
+class fields (text, link, number, date or choice; a yes/no answer is no word) does. A number word also finds a number
 field equal to it (`24` finds a GPU with 24 GB). Each word must match,
 anywhere it can: `asus rog` finds a Thing made by Asus whose motherboard
 field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
@@ -173,7 +173,8 @@ Thing itself.
   `warranty`, `status`, `quantity` (`qty`), `maker`, `model`, `serial`, `shop`, `asset` (the asset id), `class` (the
   first applied) and `place` (the one it is directly in), or a class field
   named as in a field filter: `sort:server.ram:desc` (a number field as a
-  number, text in any case; a slot has no value and is refused).
+  number, a date as a date, a choice in the order of its options, a yes/no
+  No before Yes, text in any case; a slot has no value and is refused).
   A built-in field sorts as its key (`sort:purchase.price` is
   `sort:price`, `sort:details.manufacturer` is `sort:maker`), one added to a
   built-in class as a class field (`sort:details.firmware`); the link and
@@ -264,9 +265,13 @@ the class of that very name.
 | --- | --- | --- |
 | `server.motherboard:asus` | the value has "asus", in any case | text, link |
 | `server.motherboard="ASUS ROG X670"` | the value is exactly that, in any case | text, link |
-| `server.motherboard!=asus` | filled, with another value | text, link, number |
+| `server.motherboard!=asus` | filled, with another value | text, link, number, date, choice |
 | `gpu.vram=12`, `gpu.vram:12` | the number equals 12 | number |
 | `gpu.vram>=12`, `>`, `<`, `<=` | compared as numbers; the field's unit may follow (`12GB`), a comma is a decimal point | number |
+| `lens.serviced:2025`, `:2025-06`, `=2025-06-14` | the date is within that year, month or day | date |
+| `lens.serviced>2025-01-01`, `>=`, `<`, `<=`, `:-30d`, `:2024..2025` | compared as dates, as `bought` is: a period's whole days count, `-30d` is from 30 days ago on | date |
+| `lens.mount:rf`, `lens.mount=RF`, `lens.mount!=RF` | the option is that one, in any case; one the field does not have is refused, naming its options | choice |
+| `lens.stabilised:yes`, `:no`, `!=yes` | answered yes, answered no (`true`/`false` read the same); unanswered is `!lens.stabilised` | yes/no |
 | `server.motherboard:*` | filled | any |
 | `!server.motherboard` | empty: no value at all, or a blank one | any |
 | `server.gpu:*`, `!server.gpu` | a slot with something in it, an empty slot | slot |
@@ -477,7 +482,8 @@ The Things table names its class-field columns the same way
 (`thing_query.find_path(catalog, "server.ram")`): `GET /things?fields=server.ram`
 returns each Thing's value of that field, and `sort=field&sort_field=server.ram`
 (or `sort:server.ram` in the query, `thing_query.sort_terms(node, catalog)`)
-sorts by it (a number field as a number, text in any case, Things without a
+sorts by it (a number field as a number, a date as a date, a choice in its
+options' order, a yes/no No before Yes, text in any case, Things without a
 value last in both directions). `fields=sum(price)` (or `sum(qty)`,
 `sum(server.ram)`; `total(...)` alike, each keyed as asked) returns each Thing's sum as text: `1760.00 EUR`, each
 currency apart as `107.00 EUR + 30.00 USD`, a number without trailing

@@ -501,6 +501,26 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   the code for this list, to copy or as a link carrying it in its fragment
   (`#r=…`, read and taken out of the address on load), and "I reserved
   something — enter code" restores it on another browser.
+- **Date, Choice and Yes/No fields.** A class field may be a `date` (a day,
+  `2026-11-29`, no time), a `choice` (one of the field's `options`: 1–100 of
+  them, each at most 64 characters, one line, once in any case; kept in
+  order, which a sort follows) or a `boolean` (Yes/No: `true`/`false`, `yes`/`no`
+  read the same; left empty it is unanswered, and a required one needs
+  attention until it is answered, No included). A value the field cannot
+  hold is refused with 422 `thing.invalid_field_value` (`params.field`,
+  `params.field_id`, `params.type`), and a default must be one too. A field
+  in use may change to or from these types when every value reads as the
+  new one (text `2026-11-29` becomes a date, a Yes becomes the text Yes);
+  otherwise 409 `class.field_type_in_use` says how many of how many things
+  hold a value that does not (`params.unconverted_count`). An option Things
+  hold stays in the list unless renamed (`option_renames`, old to new,
+  carries their values along; 409 `class.option_in_use` otherwise). A date
+  field may follow a date field or Bought on / Warranty until; a choice field
+  copies another's values (those its list holds) but follows none. The
+  search reads them as `lens.serviced>2025-01-01` (dates as `bought` takes
+  them), `lens.mount:rf` (an option it does not have is refused, naming
+  them) and `lens.stabilised:yes`/`:no`; a yes/no answer is no word of a
+  plain-word search (migration `0054_date_choice_boolean_fields`).
 - **Classes and slots.** A class (Server, Phone, Camera; a workspace being
   created starts with Desktop PC, Laptop, Server, Phone, Display, Memory
   module and Drive, their RAM and storage slots accepting the last two,
