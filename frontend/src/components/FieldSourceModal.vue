@@ -65,13 +65,18 @@ function choiceOf(source: FieldSource | null): string | null {
   return choices.value.find((item) => sameSource(item.source, source))?.value ?? null
 }
 
+// A field such a source names is of another class or a built-in block: this
+// class's own fields are always listed (a field deleted here drops what
+// copied or followed it). A built-in field (`column`) applies to every
+// Thing. Whether it follows a field itself is not known here; the server
+// refuses a chain on Save, so Follow is left to it.
 function keptChoice(source: FieldSource): SourceChoice {
   const group = source.name.split(' → ')[0]?.trim() || 'Set before'
   return {
     value: `kept:${source.field_id ?? ''}:${source.column ?? ''}`,
     source,
     group,
-    otherClass: false,
+    otherClass: source.field_id !== null,
     followable: true,
   }
 }

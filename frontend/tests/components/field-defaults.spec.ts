@@ -393,6 +393,8 @@ describe('Copy or follow, in a field’s ⋮', () => {
 
     expect((await openSource(0)).selectedOptions[0]?.text).toBe('Details → Firmware')
     expect(toggle('Copy values now').checked).toBe(true)
+    // Of another class (here a built-in one): only its Things get a value (Rei, #479 r2).
+    expect(document.body.textContent).toContain('have Details get the value they have there')
     await click(button('Done'))
     expect(sent(list, 0)).toMatchObject({
       copy_values_from: { field_id: 'f-firmware', column: null },
