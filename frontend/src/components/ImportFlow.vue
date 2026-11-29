@@ -519,10 +519,9 @@ const builtinChanges = computed(() => {
         </p>
         <CardRows>
           <Row v-for="row in additions" :key="additionKey(row)" :interactive="false">
-            <span class="t-line t-strong">{{ additionTitle(row) }}</span>
-            <span class="t-meta">
-              <span class="t-line">{{ additionDetail(row) }}</span>
-            </span>
+            <!-- Whole, wrapped when long: what a row carries is what the choice is about. -->
+            <span class="t-strong t-import__addition-title">{{ additionTitle(row) }}</span>
+            <span class="t-meta">{{ additionDetail(row) }}</span>
             <span v-if="additionNote(row)" class="t-meta">{{ additionNote(row) }}</span>
             <template #trailing>
               <SegmentedPicker
@@ -722,6 +721,22 @@ const builtinChanges = computed(() => {
 .t-import__additions {
   display: grid;
   gap: 8px;
+  container: import-additions / inline-size;
+}
+.t-import__addition-title {
+  display: block;
+  overflow-wrap: anywhere;
+}
+/* A narrow list (a phone): the choice goes under what the row says, at its
+   start, instead of beside it, where three choices left the name and what it
+   carries a few letters each. */
+@container import-additions (max-width: 520px) {
+  .t-import__additions :deep(.ik-row--has-trailing .ik-row__main) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .t-import__additions :deep(.ik-row__trailing) {
+    justify-content: flex-start;
+  }
 }
 .t-import__classes {
   display: flex;
