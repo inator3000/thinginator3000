@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   Button,
@@ -21,7 +21,6 @@ import { api, transport, workspaceStore } from '../../api/client'
 import type { WorkspaceDetail } from '../../api/contracts'
 import DeleteWorkspaceModal from '../../components/DeleteWorkspaceModal.vue'
 import ExportModal from '../../components/ExportModal.vue'
-import ImportModal from '../../components/ImportModal.vue'
 import ThingQueryInput from '../../components/ThingQueryInput.vue'
 import { currencyChoices } from '../../lib/currency'
 import {
@@ -33,6 +32,10 @@ import {
 import { contentsSummary, switchWorkspace } from '../../lib/workspaces'
 import { useAuthStore } from '../../stores/auth'
 import { useSettingsStore } from '../../stores/settings'
+
+// Import opens from Settings, which the first page holds: the dialog, its
+// flow and what it reads load with its first use, not with the app.
+const ImportModal = defineAsyncComponent(() => import('../../components/ImportModal.vue'))
 
 // Settings → Workspace → General for the workspace in use: the kit's page
 // (its picture, its name, leaving it) with Thinginator's default currency after the name,
