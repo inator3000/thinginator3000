@@ -398,16 +398,31 @@ describe('the Tree as the sort changes', () => {
     ])
   })
 
-  it('keeps All places and what it opened', async () => {
+  it('keeps Places only, its Close all and Open all, the places in the new order', async () => {
     await page.viewport(1280, 800)
-    await open('/things?q=srv&places=all')
-    const before = shape()
-    expect(before).toContain('2 Shelf +')
-    await router.push(`/things?q=${encodeURIComponent('srv sort:price:desc')}&places=all`)
+    // With is:place the list is the places, in the query's order.
+    const answer = api.listThings.getMockImplementation()!
+    api.listThings.mockImplementation(async (query: { q?: string; parent_id?: string }) =>
+      query.q?.split(' ').includes('is:place')
+        ? {
+            items: sorted([thing('Home'), thing('Rack'), thing('Shelf')], query.q),
+            next_cursor: null,
+            has_more: false,
+            total: 3,
+          }
+        : answer(query),
+    )
+    await open('/things?places=all')
+    expect(shape()).toEqual(['1 Home +', '2 Rack', '2 Shelf'])
+    button().click()
     await settle()
-    const after = shape()
-    expect(after).toContain('2 Shelf +')
-    expect(after.slice(0, 3)).toEqual(['1 Home +', '2 Rack +', '3 srv2 +'])
-    expect([...after].sort()).toEqual([...before].sort())
+    await router.push(`/things?q=${encodeURIComponent('sort:name:desc')}&places=all`)
+    await settle()
+    expect(shape()).toEqual(['1 Home -'])
+    expect(label()).toBe('Open all')
+    button().click()
+    await settle()
+    expect(shape()).toEqual(['1 Home +', '2 Shelf', '2 Rack'])
+    expect(api.listChildren).not.toHaveBeenCalled()
   })
 })

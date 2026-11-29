@@ -422,6 +422,21 @@ const sentQuery = computed(() =>
     ? withDefaultSearch(baseSearch.value, query.value, vocabulary.value)
     : query.value.trim(),
 )
+const treeOn = computed(() => view.value === 'tree')
+// The tree's "Places only": the places alone, every one with no search
+// (the empty ones too, what the Places page showed), else those the search
+// finds with the places they are in; a place's own page lists its Things.
+// Off, the matches in only the places on the way to them. In the address
+// (`places=all`, as All places had it before), so a link (the old /places,
+// the dashboard's Places) opens it so.
+const placesAsked = computed(() => firstQueryValue(route.query.places) === 'all')
+const placesOnly = computed(() => treeOn.value && placesAsked.value)
+// The tree's Places only: the list is the places the search finds, as with
+// `is:place` (and none of the default's `-is:place`), though neither the box
+// nor the filters say it. First, so what is typed keeps its place at the end.
+const askedQuery = computed(() =>
+  placesOnly.value ? `is:place ${withQueryPlaces(sentQuery.value, '')}`.trim() : sentQuery.value,
+)
 // Export CSV (the list switcher's menu): every Thing the list finds, as the
 // search was sent (the default search in it) and in its order, with the
 // table's columns as they show.
@@ -432,7 +447,7 @@ async function exportCsv() {
   try {
     await saveCsv(
       await api.exportThingsCsv({
-        q: sentQuery.value || undefined,
+        q: askedQuery.value || undefined,
         within: place.value || undefined,
         columns: shown.value,
       }),
@@ -726,7 +741,7 @@ const pager = useCursorPager<ThingListItem>({
     if (overDefault.value) await settings.load()
     const typed = query.value.trim()
     if (!cursor) loadedFinds = finds(query.value)
-    let q = sentQuery.value
+    let q = askedQuery.value
     // A class's own columns need the classes: a first page under `class:`
     // waits for them, so that it asks for those columns itself.
     if (!cursor && !classesKnown && queryClass(q)) await classesLoad
@@ -759,7 +774,7 @@ const pager = useCursorPager<ThingListItem>({
         if (!found || !overDefault.value || baseSearch.value === DEFAULT_SEARCH) throw error
         if (found.start >= q.length - typed.length) throw error
         unreadableDefault.value = { text: settings.defaultSearch, message: found.message }
-        q = sentQuery.value
+        q = askedQuery.value
         tableFor(q)
         page = await ask()
       }
@@ -814,7 +829,7 @@ const found = computed(() => (refused.value ? [] : (items.value as ThingListItem
 const sel = useRowSelection(found, found, () => canEdit, {
   total,
   matchAll: true,
-  search: () => `${sentQuery.value}\n${place.value}`,
+  search: () => `${askedQuery.value}\n${place.value}`,
 })
 const { selecting, toggleSelecting, onRow, onRowKey, press, unpress, listKeys } = useSelectionMode(
   sel,
@@ -825,11 +840,14 @@ const { selecting, toggleSelecting, onRow, onRowKey, press, unpress, listKeys } 
 const slotNames = computed(() => slotNamesOf(classList.value))
 const slotOrder = computed(() => slotOrderOf(classList.value))
 const placeNodes = ref<PlaceNode[]>([])
-const treeOn = computed(() => view.value === 'tree')
-// The tree's "All places": every place, the empty ones too, the matches in
-// them (what the Places page showed); off, only the places on the way to a
-// match. In the address, so a link (the old /places) opens it so.
-const allPlaces = computed(() => firstQueryValue(route.query.places) === 'all')
+// Every place, not only those the search finds: Places only with no search
+// (an order alone is none).
+const allPlaces = computed(
+  () =>
+    placesOnly.value &&
+    !withQueryTerm(withQueryLayout(query.value, null), 'sort', null) &&
+    !place.value,
+)
 const thingTree = useTemplateRef<InstanceType<typeof ThingTree>>('thingTree')
 // The keys over the list, the same on the cards, the table and the tree
 // (the kit's `useListKeys`): from anywhere on the page outside a field, the
@@ -871,16 +889,18 @@ function sweepTree() {
   if (tree.allOpen) tree.closeAll()
   else tree.openAll()
 }
-const treeSearch = computed(() => `${withQueryTerm(sentQuery.value, 'sort', null)}\n${place.value}`)
+const treeSearch = computed(
+  () => `${withQueryTerm(askedQuery.value, 'sort', null)}\n${place.value}`,
+)
 // By name, the tree's own way (`10` after `9`), unless the page sorts otherwise.
 const treeOrder = computed(() => {
   const sorts = searchSorts.value
   const byName = sorts.length === 1 && sorts[0]?.key === 'name' && sorts[0].direction === 'asc'
   return sorts.length && !byName ? withQuerySorts('', sorts) : ''
 })
-function toggleAllPlaces() {
+function togglePlacesOnly() {
   void router.replace({
-    query: { ...route.query, places: allPlaces.value ? undefined : 'all' },
+    query: { ...route.query, places: placesAsked.value ? undefined : 'all' },
   })
 }
 // One Add dialog: a Thing, or one inside a place (the tree's Add inside).
@@ -1074,6 +1094,11 @@ watch(overDefault, () => {
   reload()
 })
 watch(place, reload)
+// Places only on or off, or the tree left with it on: another list, at once.
+watch(placesOnly, () => {
+  clearTimeout(searchTimer)
+  reload()
+})
 watch(
   () => tableFields.value.join(','),
   (next) => {
@@ -1447,22 +1472,22 @@ onMounted(() => {
             @update:model-value="pickColumns"
             @update:pinned="pins = $event"
           />
-          <!-- The tree's map: the matches' places, or all of them. Ghosts, as the
+          <!-- The tree's map: the matches in their places, or the places alone. Ghosts, as the
                switcher at the line's start: triggers in a head, not a row's
                actions (quiet's frame is for those). -->
           <Button
             v-if="treeOn"
             size="small"
             variant="ghost"
-            class="t-all-places"
+            class="t-places-only"
             :icon-only="phone"
-            :aria-pressed="allPlaces"
-            :aria-label="phone ? 'All places' : undefined"
-            title="Every place, the empty ones too"
-            @click="toggleAllPlaces"
+            :aria-pressed="placesAsked"
+            :aria-label="phone ? 'Places only' : undefined"
+            title="Only the places, the empty ones too, each with how many Things it holds"
+            @click="togglePlacesOnly"
           >
             <template #icon><Icon name="places" /></template>
-            All places
+            Places only
           </Button>
           <!-- Every level opened at once, down to what holds nothing; again, all closed. -->
           <Button
@@ -1582,6 +1607,7 @@ onMounted(() => {
           :slot-order="slotOrder"
           :places="placeNodes"
           :all-places="allPlaces"
+          :places-only="placesOnly"
           :browse="!filtered"
           :can-add="canEdit"
           :picked="selecting ? sel.picked.value : undefined"
@@ -1667,7 +1693,7 @@ onMounted(() => {
   padding: 6px 12px 6px 6px;
   border-bottom: 1px solid var(--color-border);
 }
-.t-all-places[aria-pressed='true'] {
+.t-places-only[aria-pressed='true'] {
   background: color-mix(in srgb, var(--color-brand) 16%, transparent);
   color: var(--color-text-strong);
 }

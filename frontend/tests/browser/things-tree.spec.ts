@@ -1,7 +1,7 @@
 // The Things page's Tree view in Chromium, with the kit's and the app's
 // styles: a tree the keys walk as a tree (APG), picks in selection mode, the
 // counts in one column whether or not a row has a menu, "N more inside"
-// where its siblings' names start, a place's menu, All places, Open all in
+// where its siblings' names start, a place's menu, Places only, Open all in
 // one request, and a page more that leaves the rows on screen where they were.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
@@ -320,21 +320,7 @@ describe('the Tree view', () => {
     expect([...document.querySelectorAll('button')].map(named)).not.toContain('Add place')
   })
 
-  it('All places shows every place, the empty ones too, and says so in the address', async () => {
-    await page.viewport(1280, 800)
-    await open()
-    expect(item('Garage')).toBeUndefined()
-    const toggle = document.querySelector<HTMLButtonElement>('.t-all-places')!
-    expect(toggle.getAttribute('aria-pressed')).toBe('false')
-    toggle.click()
-    await settle()
-    expect(router.currentRoute.value.query.places).toBe('all')
-    expect(toggle.getAttribute('aria-pressed')).toBe('true')
-    expect(item('Garage')?.querySelector('.t-tree__count')?.textContent?.trim()).toBe('empty')
-    expect(item('hulk')).toBeTruthy()
-  })
-
-  it("the head's All places and Open all are ghost triggers like the list switcher: no frame at rest, All places pressed still filled", async () => {
+  it("the head's Places only and Open all are ghost triggers like the list switcher: no frame at rest, Places only pressed still filled", async () => {
     await page.viewport(1280, 800)
     api.listChildren.mockImplementation(async ({ parent_id }: { parent_id: string[] }) => ({
       parents: parent_id.map((id, n) => ({
@@ -348,7 +334,7 @@ describe('the Tree view', () => {
     await open()
     const head = document.querySelector<HTMLElement>('.t-results__head')!
     const transparent = (colour: string) => /^rgba\(.*,\s*0\)$|^transparent$/.test(colour)
-    for (const selector of ['.t-all-places', '.t-open-all', '.ik-action-menu__trigger']) {
+    for (const selector of ['.t-places-only', '.t-open-all', '.ik-action-menu__trigger']) {
       const button = head.querySelector<HTMLElement>(selector)!
       expect(button, selector).not.toBeNull()
       expect(
@@ -363,13 +349,13 @@ describe('the Tree view', () => {
         true,
       )
     }
-    const toggle = head.querySelector<HTMLButtonElement>('.t-all-places')!
+    const toggle = head.querySelector<HTMLButtonElement>('.t-places-only')!
     toggle.click()
     await settle()
     expect(toggle.getAttribute('aria-pressed')).toBe('true')
     expect(
       transparent(getComputedStyle(toggle).backgroundColor),
-      'pressed All places has no fill',
+      'pressed Places only has no fill',
     ).toBe(false)
   })
 

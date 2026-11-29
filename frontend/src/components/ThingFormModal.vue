@@ -364,7 +364,7 @@ const saveKeys = useSaveShortcut(
             <ToggleField
               v-model="draft.is_place"
               label="It is a place"
-              description="A room, shelf or box: it shows in the tree under All places."
+              description="A room, shelf or box: it shows in the tree under Places only."
             />
             <!-- One list for every photo, the saved ones and those picked here,
                  the first the cover: they go in (and in that order) once the

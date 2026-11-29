@@ -41,6 +41,12 @@ const props = withDefaults(
     places: readonly PlaceNode[]
     /** Every place, the empty ones too, not only those on the way to a match. */
     allPlaces?: boolean
+    /**
+     * The places alone (the page's Places only): the matches are places, each
+     * row says how many Things it holds and opens only into the places in
+     * it, as nested as they are, no fold; a place's page lists its Things.
+     */
+    placesOnly?: boolean
     /** A place's menu has "Add inside". */
     canAdd?: boolean
     /** Selecting: the matches picked. */
@@ -99,6 +105,7 @@ const props = withDefaults(
     picked: undefined,
     pickable: false,
     allPlaces: false,
+    placesOnly: false,
     canAdd: false,
     figure: () => '',
     sorted: () => '',
@@ -138,7 +145,9 @@ const AUTO_OPEN_MATCHES = 20
 const forest = computed(() =>
   props.roots
     ? listForest(props.matches)
-    : treeForest(props.matches, props.allPlaces ? props.places : []),
+    : treeForest(props.matches, props.allPlaces ? props.places : [], {
+        placesOnly: props.placesOnly,
+      }),
 )
 // A top-level row of a hand-picked list: one of its Things, with the list's
 // buttons and the list's place for it.
@@ -418,9 +427,11 @@ const context = (node: TreeNode) =>
   !node.match && node.branch.length > 0 && forest.value.nodes.get(node.id) === node
 // Whether an open node shows all it holds: with no search, every one; asked
 // for ("Show everything inside", a match opened); after Open all, all but
-// the places on the way to the matches.
+// the places on the way to the matches. Places only: none, its Things are
+// on its own page.
 const wants = (node: TreeNode) =>
-  props.browse || everything.has(node.id) || (sweep.value === 'open' && !context(node))
+  !props.placesOnly &&
+  (props.browse || everything.has(node.id) || (sweep.value === 'open' && !context(node)))
 
 const rows = computed<TreeRow[]>(() => {
   const out: TreeRow[] = []
@@ -436,7 +447,11 @@ const rows = computed<TreeRow[]>(() => {
     return count !== null && count > kept
   }
   const keep = (id: string) =>
-    props.browse || everything.has(id) || unfolded.has(id) || (props.allPlaces && holdsMore(id))
+    props.placesOnly ||
+    props.browse ||
+    everything.has(id) ||
+    unfolded.has(id) ||
+    (props.allPlaces && holdsMore(id))
   // The rows drawn before a page more, by the first id each draws.
   const heldBy = new Map([...held.values()].map((one) => [one.chain[0] as string, one]))
   // A fold drawn stays while it still leads where it did, through places no
@@ -508,7 +523,7 @@ const rows = computed<TreeRow[]>(() => {
       const leads = node.branch.length > 0
       const empty = node.isPlace && count === 0 && !leads
       const deep = level >= MAX_LEVEL
-      const expandable = leads || (!deep && (count ?? 0) > 0)
+      const expandable = leads || (!props.placesOnly && !deep && (count ?? 0) > 0)
       const swept = sweep.value === null ? undefined : sweep.value === 'open'
       const open =
         expandable &&
@@ -536,7 +551,7 @@ const rows = computed<TreeRow[]>(() => {
       }
       out.push(row)
       if (open) walk(...childrenOf(row))
-      if (!expandable && deep && (count ?? 0) > 0) {
+      if (!expandable && deep && !props.placesOnly && (count ?? 0) > 0) {
         out.push({
           kind: 'deeper',
           key: `deeper:${id}`,
@@ -570,6 +585,8 @@ const rows = computed<TreeRow[]>(() => {
     })
     const loaded = contents.get(id)
     const branch = branchOrder(row.node.branch)
+    // Places only: the places in it, and nothing said of its Things.
+    if (props.placesOnly) return [branch, level, id, []]
     if (!wants(row.node)) {
       // The count leaves gone Things out: so do the ones it is set against.
       const kept = row.node.branch.filter((one) => !nodes.get(one)?.gone)
@@ -665,7 +682,9 @@ const openable = computed(() =>
 const allOpen = computed(
   () =>
     openable.value.length > 0 &&
-    openable.value.every((row) => row.open && (wants(row.node) || context(row.node))),
+    openable.value.every(
+      (row) => row.open && (props.placesOnly || wants(row.node) || context(row.node)),
+    ),
 )
 function openAll() {
   toggled.clear()
