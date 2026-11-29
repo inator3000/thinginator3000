@@ -3,12 +3,14 @@ import type {
   ClassInput,
   FieldType,
   SlotState,
+  Thing,
   ThingClass,
   ThingField,
 } from '../api/contracts'
 import { BUILTIN_SPEC } from './builtinFields'
 import { fieldValueText } from './fieldValues'
 import { reservedSection } from './thingQuery'
+import { renderName, unknownTokens } from './nameTemplates'
 
 /** What a class page asks before its unsaved changes are left behind. */
 export const LEAVE_PROMPT = {
@@ -186,6 +188,8 @@ export function builtinChoices(
 export type ClassDraft = {
   name: string
   description: string
+  /** How it names its things nobody named; empty: the default (`{class} {maker} {model}`). */
+  name_template: string
   fields: FieldDraft[]
 }
 
@@ -318,7 +322,12 @@ export function valueFieldPayload(field: FieldDraft) {
 }
 
 export function draftFromClass(cls: ThingClass): ClassDraft {
-  return { name: cls.name, description: cls.description ?? '', fields: fieldDrafts(cls.fields) }
+  return {
+    name: cls.name,
+    description: cls.description ?? '',
+    name_template: cls.name_template ?? '',
+    fields: fieldDrafts(cls.fields),
+  }
 }
 
 /** A slot's Max as the save keeps it: never under its Required count, at
@@ -350,6 +359,7 @@ export function classPayload(draft: ClassDraft): ClassInput {
   return {
     name: draft.name.trim(),
     description: draft.description.trim() || null,
+    name_template: draft.name_template?.trim() || null,
     fields: draft.fields.map(fieldPayload),
   }
 }
@@ -396,7 +406,65 @@ export function classDraftErrors(draft: ClassDraft): Record<string, string> {
   if (!draft.name.trim()) errors.name = 'Give the class a name'
   const section = reservedSection(draft.name)
   if (section) errors.name = `Reserved for the built-in ${section} section`
+  const template = templateError(draft)
+  if (template) errors.name_template = template
   return errors
+}
+
+/** What is wrong with the draft's name template: the tokens that name nothing it has. */
+export function templateError(draft: Pick<ClassDraft, 'name_template' | 'fields'>): string {
+  const unknown = unknownTokens(
+    draft.name_template ?? '',
+    draft.fields.map((field) => ({ name: field.name.trim(), type: field.type })),
+  )
+  if (!unknown.length) return ''
+  const named = unknown.map((token) => `{${token}}`).join(', ')
+  return unknown.length === 1
+    ? `${named} is not a field of this class`
+    : `${named} are not fields of this class`
+}
+
+// What the preview fills a template with when the class has no thing yet.
+const SAMPLE_COLUMNS = { manufacturer: 'Acme', model: 'X100', serial_number: 'SN123' }
+const SAMPLE_VALUES: Record<string, (name: string) => string> = {
+  number: () => '2',
+  boolean: () => 'true',
+  date: () => '2026-01-31',
+}
+
+/** The name the draft's template gives `thing` (one of the class's, as saved), or sample values. */
+export function templatePreview(
+  draft: Pick<ClassDraft, 'name' | 'name_template' | 'fields'>,
+  thing: Thing | null,
+  classId: string | null,
+): { label: string; name: string } {
+  const fields = draft.fields.map((field) => ({
+    name: field.name.trim(),
+    type: field.type,
+    unit: field.type === 'number' ? field.unit.trim() || null : null,
+  }))
+  const className = draft.name.trim() || 'New class'
+  if (thing) {
+    const block = thing.applied_classes.find((cls) => cls.id === classId)
+    const stored = new Map((block?.fields ?? []).map((field) => [field.id, field.value]))
+    const values = Object.fromEntries(
+      draft.fields.map((field) => [field.name.trim(), field.id ? stored.get(field.id) : null]),
+    )
+    return {
+      label: `Example, ${thing.name}:`,
+      name: renderName(draft.name_template, className, thing, fields, values),
+    }
+  }
+  const values = Object.fromEntries(
+    fields.map((field) => [
+      field.name,
+      (SAMPLE_VALUES[field.type] ?? ((name) => name))(field.name),
+    ]),
+  )
+  return {
+    label: 'Example:',
+    name: renderName(draft.name_template, className, SAMPLE_COLUMNS, fields, values),
+  }
 }
 
 function plural(count: number, one: string, many = `${one}s`): string {

@@ -28,8 +28,9 @@ import {
 } from '@inator/ui-kit/v2'
 import { apiErrorCode, isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import type { ThingClass, ThingSummary } from '../../api/contracts'
+import type { Thing, ThingClass, ThingSummary } from '../../api/contracts'
 import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
+import NameTemplateInput from '../../components/NameTemplateInput.vue'
 import RemoveFieldsModal from '../../components/RemoveFieldsModal.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import {
@@ -39,7 +40,10 @@ import {
   classPayload,
   draftFromClass,
   LEAVE_PROMPT,
+  templateError,
+  templatePreview,
 } from '../../lib/classes'
+import { DEFAULT_TEMPLATE, renameTokens, tokenSuggestions } from '../../lib/nameTemplates'
 import { refName, withQueryClass } from '../../lib/thingQuery'
 import { revealInvalid } from '../../lib/formFocus'
 import { READ_ONLY_TEXT, saveFailureMessage } from '../../lib/saveFailure'
@@ -62,7 +66,7 @@ const classId = computed(() => {
   return id === 'new' ? null : id
 })
 const original = ref<ThingClass | null>(null)
-const draft = ref<ClassDraft>({ name: '', description: '', fields: [] })
+const draft = ref<ClassDraft>({ name: '', description: '', name_template: '', fields: [] })
 // What the editor last loaded or saved; until the first load, the empty draft
 // (leaving a class that is still loading asks nothing).
 const saved = ref(JSON.stringify(classPayload(draft.value)))
@@ -114,6 +118,30 @@ const acceptsOptions = computed(() => [
 const otherClasses = computed(() => allClasses.value.filter((cls) => cls.id !== classId.value))
 
 const errors = computed(() => (touched.value ? classDraftErrors(draft.value) : {}))
+// A template naming no field of the class is said as it is typed, not only on Save.
+const templateProblem = computed(() => templateError(draft.value))
+const templateTokens = computed(() =>
+  tokenSuggestions(draft.value.fields.map((field) => ({ name: field.name, type: field.type }))),
+)
+// A thing of the class whose values the preview names, else sample values.
+const sample = ref<Thing | null>(null)
+const preview = computed(() => templatePreview(draft.value, sample.value, classId.value))
+
+// A field renamed here: the template names it by its new name (the server does the same).
+watch(
+  () => draft.value.fields.map((field) => [field.key, field.name] as const),
+  (now, before) => {
+    if (!before || !draft.value.name_template) return
+    const was = new Map(before)
+    const renamed: Record<string, string> = {}
+    for (const [key, name] of now) {
+      const old = was.get(key)
+      if (old?.trim() && name.trim() && old !== name) renamed[old] = name.trim()
+    }
+    if (Object.keys(renamed).length)
+      draft.value.name_template = renameTokens(draft.value.name_template, renamed)
+  },
+)
 const dirty = computed(() => JSON.stringify(classPayload(draft.value)) !== saved.value)
 const removedInUse = computed(() => {
   const kept = new Set(draft.value.fields.map((field) => field.id))
@@ -166,7 +194,9 @@ async function load(): Promise<boolean> {
         fields: block.custom_fields,
       }))
     original.value = cls
-    draft.value = cls ? draftFromClass(cls) : { name: '', description: '', fields: [] }
+    draft.value = cls
+      ? draftFromClass(cls)
+      : { name: '', description: '', name_template: '', fields: [] }
     remember()
     if (cls) void loadMembers(cls.id)
     else {
@@ -190,6 +220,8 @@ async function loadMembers(id: string) {
     if (original.value?.id !== id) return
     members.value = page.items
     membersTotal.value = page.total
+    sample.value = page.items[0] ? await api.getThing(page.items[0].id) : null
+    if (original.value?.id !== id) sample.value = null
   } catch {
     if (original.value?.id === id) {
       members.value = []
@@ -243,7 +275,7 @@ watch(
     deleteFailure.value = ''
     staleSave.value = ''
     original.value = null
-    draft.value = { name: '', description: '', fields: [] }
+    draft.value = { name: '', description: '', name_template: '', fields: [] }
     members.value = []
     membersTotal.value = 0
     remember()
@@ -453,6 +485,26 @@ useDiscardGuard({
                       placeholder="Server, Phone, Memory module…"
                     />
                   </Field>
+                  <Field
+                    label="Name template"
+                    optional
+                    hint="Names things left unnamed; type { for fields"
+                    :error="templateProblem"
+                  >
+                    <NameTemplateInput
+                      v-model="draft.name_template"
+                      :tokens="templateTokens"
+                      :placeholder="DEFAULT_TEMPLATE"
+                      :invalid="!!templateProblem"
+                      describedby="class-template-preview"
+                    />
+                    <p id="class-template-preview" class="c-template-preview">
+                      <span class="c-template-preview__label">{{ preview.label }}</span>
+                      <span class="c-template-preview__name" data-testid="template-preview">{{
+                        preview.name
+                      }}</span>
+                    </p>
+                  </Field>
                   <Field label="Description" optional>
                     <TextArea
                       v-model="draft.description"
@@ -564,6 +616,23 @@ useDiscardGuard({
 </template>
 
 <style scoped>
+.c-template-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  min-width: 0;
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+.c-template-preview__label {
+  color: var(--color-text-muted);
+}
+.c-template-preview__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
 .c-form {
   min-width: 0;
   margin: 0;

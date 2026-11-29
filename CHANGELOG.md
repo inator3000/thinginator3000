@@ -589,7 +589,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   `name_template` and `name_template_unknown` (422
   `class.name_template_unknown` for a token naming nothing the class has).
   Exports and class files carry the templates; an imported Thing without a
-  name is named by its template.
+  name is named by its template. The Thing form's Name is optional: left
+  empty, its placeholder is the name the Thing will get, kept up to date as
+  the form changes ("Auto"). The class editor has a Name template field: a
+  `{` lists the tokens, a token naming no field is said at once, a renamed
+  field is followed, and an example shows the name it gives one of the
+  class's things (or sample values).
 - **Built-in classes.** Details (quantity, manufacturer, model, serial
   number) and Purchase & warranty (bought on, warranty until, shop, link,
   price) work like classes (the link, `link` on a Thing, is where it was bought

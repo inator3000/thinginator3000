@@ -48,6 +48,7 @@ describe('the class editor', () => {
     expect(classPayload({ name: ' Server ', description: ' ', fields: [text, slot] })).toEqual({
       name: 'Server',
       description: null,
+      name_template: null,
       fields: [
         {
           name: 'Hostname',
