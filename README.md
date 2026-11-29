@@ -196,11 +196,11 @@ its Avatars setting (System → Settings, `gravatar,initials` by default):
 
 - A Gravatar is used when the e-mail address has one. Without one, the
   account keeps its initials (Gravatar's default image is never used), and
-  Gravatar is asked again the next day at the earliest.
+  Gravatar is asked again the next day (UTC).
 - Authentik's generated initials (an SVG picture) are never used: the app
   shows its own initials without a picture.
-- A picture sent inline (`data:` PNG, JPEG, WebP or GIF) is used as it is,
-  without a download.
+- A picture sent inline (`data:` PNG, JPEG, WebP or GIF) is used without a
+  download, checked like any other (a GIF becomes its first frame).
 
 An account made with `OIDC_AUTO_REGISTER=on` has no password. Its username
 comes from `preferred_username`:
