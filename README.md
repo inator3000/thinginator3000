@@ -191,10 +191,16 @@ uploaded; that one is never replaced, and removing it brings the provider's
 picture back at the next sign-in. Thinginator fetches it itself, from
 `https://` addresses on the internet only (or the networks in
 `OIDC_PICTURE_ALLOWED_NETWORKS`), at most 5 MB and 5 seconds; if that fails,
-the sign-in goes on and the log says why. Authentik sends no picture by
-default: add a scope mapping for `profile` that returns
-`{"picture": request.user.avatar}` and pick it on the provider (backend-kit
-docs/oidc.md, "The provider's picture").
+the sign-in goes on and the log says why. Authentik sends the picture from
+its Avatars setting (System → Settings, `gravatar,initials` by default):
+
+- A Gravatar is used when the e-mail address has one. Without one, the
+  account keeps its initials (Gravatar's default image is never used), and
+  Gravatar is asked again the next day at the earliest.
+- Authentik's generated initials (an SVG picture) are never used: the app
+  shows its own initials without a picture.
+- A picture sent inline (`data:` PNG, JPEG, WebP or GIF) is used as it is,
+  without a download.
 
 An account made with `OIDC_AUTO_REGISTER=on` has no password. Its username
 comes from `preferred_username`:

@@ -1102,7 +1102,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   back at your next sign-in. A picture that cannot be fetched changes
   nothing and never stops the sign-in. `OIDC_SYNC_PICTURE=off` turns it
   off (README «Single sign-on»). Migration `0054_oidc_identity_picture` adds
-  two empty columns to `oidc_identities` (backend-kit 2.23.0).
+  two empty columns to `oidc_identities` (backend-kit 2.23.0). With
+  Authentik: a Gravatar is used when there is one, never Gravatar's default
+  image; Authentik's generated initials are never used; an inline picture
+  is used without a download (backend-kit 2.23.1).
 - **Workspace pictures.** Settings → Workspace → General has a Picture row:
   a workspace's owners and editors upload one (cropped square, re-encoded,
   metadata gone), change or remove it (Remove asks first); a viewer sees it and why they can't
