@@ -426,10 +426,12 @@ export function templateError(draft: Pick<ClassDraft, 'name_template' | 'fields'
 
 // What the preview fills a template with when the class has no thing yet.
 const SAMPLE_COLUMNS = { manufacturer: 'Acme', model: 'X100', serial_number: 'SN123' }
-const SAMPLE_VALUES: Record<string, (name: string) => string> = {
+const SAMPLE_VALUES: Record<string, (field: FieldDraft) => string> = {
   number: () => '2',
   boolean: () => 'true',
   date: () => '2026-01-31',
+  // A value it can take: its first option.
+  choice: (field) => field.options.map((option) => option.text.trim()).find(Boolean) ?? field.name,
 }
 
 /** The name the draft's template gives `thing` (one of the class's, as saved), or sample values. */
@@ -456,9 +458,9 @@ export function templatePreview(
     }
   }
   const values = Object.fromEntries(
-    fields.map((field) => [
-      field.name,
-      (SAMPLE_VALUES[field.type] ?? ((name) => name))(field.name),
+    draft.fields.map((field) => [
+      field.name.trim(),
+      (SAMPLE_VALUES[field.type] ?? ((own) => own.name.trim()))(field),
     ]),
   )
   return {

@@ -355,3 +355,15 @@ it('a field waiting for a name keeps the next one in the chain waiting too', asy
   await paste(gamma, 'Delta')
   expect(templateInput().value).toBe('{Beta} {Gamma} {Delta}')
 })
+
+it('with no thing of the class, names a choice field by its first option', async () => {
+  const cls = {
+    ...server,
+    name_template: '{class} {Color}',
+    fields: [{ ...field('f-color', 'Color', 'choice'), options: ['Red', 'Blue'] }],
+  }
+  api.classes.mockResolvedValue({ items: [cls] })
+  api.getClass.mockResolvedValue(cls)
+  await open()
+  expect(preview()).toBe('HDD Red')
+})
