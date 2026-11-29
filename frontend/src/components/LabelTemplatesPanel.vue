@@ -24,10 +24,12 @@ import { BUILTIN_TEMPLATES, type BuiltinId, builtinTemplate } from '../lib/niimb
 import { labelContent, type LabelThing } from '../lib/niimbot/content'
 import {
   type Bitmap,
+  type ConnectedPrinter,
   D11_H,
   type LabelContent,
   LabelTooSmallError,
   loadLabelFonts,
+  pastThePrinthead,
   type PrinterGeometry,
   printableMm,
   renderTemplate,
@@ -69,10 +71,15 @@ const props = withDefaults(
     /** The label size in use: what a built-in template is shown and duplicated for (the print's, by default). */
     size?: LabelMm | null
     printer?: PrinterGeometry
+    /**
+     * The printer connected (its own geometry, by name): what it leaves blank of
+     * a label or an item wider than it prints is said. None: nothing is.
+     */
+    connected?: ConnectedPrinter | null
     /** The first label being printed, for the preview; a made-up Thing otherwise. */
     sample?: LabelContent | null
   }>(),
-  { size: null, printer: () => D11_H, sample: null },
+  { size: null, printer: () => D11_H, connected: null, sample: null },
 )
 const emit = defineEmits<{ saved: [template: LabelTemplate] }>()
 const toast = useToast()
@@ -183,12 +190,22 @@ const status = computed<Status>(() => {
       text: `a QR code this small does not scan: give it ${small.needMm} mm or more`,
     }
   }
-  const [past] = pastThePrinter(now.spec, printable.value)
+  // What the connected printer leaves blank: an item past its printhead
+  // first, where it is, else the label's own outer side, at its size.
+  const printer = props.connected
+  const [past] = printer ? pastThePrinter(now.spec, printableMm(printer)) : []
   if (past && codec.value)
     return {
       tone: 'warning',
       line: lineOf(text.value, past.at, codec.value, now.definition),
       text: past.message,
+    }
+  const wide = pastThePrinthead(now.spec.size, printer)
+  if (wide && codec.value)
+    return {
+      tone: 'warning',
+      line: lineOf(text.value, ['size'], codec.value, now.definition),
+      text: wide,
     }
   const repeat = repeatOf(now.spec)
   const per = repeat > 1 ? ` · ${repeat} per label` : ''

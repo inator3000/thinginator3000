@@ -37,6 +37,7 @@ vi.mock('../../src/api/client', async (original) => {
 
 import { workspaceStore } from '../../src/api/client'
 import LabelTemplatesPanel from '../../src/components/LabelTemplatesPanel.vue'
+import type { ConnectedPrinter } from '../../src/lib/niimbot/label'
 import { fieldProblem } from '../../src/lib/niimbot/templates'
 
 const SHELF = {
@@ -54,7 +55,11 @@ const SHELF = {
 let wrapper: VueWrapper | undefined
 let workspace = 10
 
-async function openDialog({ canEdit = true, width = 1440 } = {}) {
+async function openDialog({
+  canEdit = true,
+  width = 1440,
+  connected = null as ConnectedPrinter | null,
+} = {}) {
   await page.viewport(width, 900)
   // A workspace of its own for each test: the templates are read anew.
   workspace++
@@ -64,7 +69,7 @@ async function openDialog({ canEdit = true, width = 1440 } = {}) {
   } as never)
   api.labelTemplates.mockResolvedValue({ items: [SHELF], defaults: {} })
   const Host = defineComponent(() => () => [
-    h(LabelTemplatesPanel, { canEdit, size: { across: 12, along: 40 } }),
+    h(LabelTemplatesPanel, { canEdit, size: { across: 12, along: 40 }, connected }),
     h(ConfirmHost),
   ])
   wrapper = mount(Host, { global: { plugins: [createPinia()] }, attachTo: document.body })
@@ -383,5 +388,46 @@ describe('the label templates', () => {
     const editor = document.querySelector('.t-template-edit__editor')!.getBoundingClientRect()
     expect(canvas.top).toBeGreaterThanOrEqual(editor.bottom)
     expect(canvas.right).toBeLessThanOrEqual(390)
+  })
+})
+
+describe('a label wider than the printer prints', () => {
+  const B21: ConnectedPrinter = { name: 'B21', dpi: 203, printheadPixels: 384 }
+  const wide = (across: number) =>
+    `name: Wide\nsize: ${across}x40\nitems:\n  - text: "{name}"\n    x: 1\n    y: 1\n`
+
+  it('keeps a 60 × 40 mm template, saying nothing of a printer with none connected', async () => {
+    await openDialog()
+    button('New template')!.click()
+    await type(wide(60))
+    await vi.waitFor(() => expect(status()).toBe('fits · 60 × 40 mm'))
+  })
+
+  it('says at the size what the connected printer leaves blank, by its own printhead', async () => {
+    await openDialog({ connected: B21 })
+    button('New template')!.click()
+    await type(wide(60))
+    await vi.waitFor(() =>
+      expect(status()).toBe(
+        'Line 2: B21 prints 48 mm across: the outer 12 mm of this 60 mm label are not printed.',
+      ),
+    )
+    await type(wide(40))
+    await vi.waitFor(() => expect(status()).toBe('fits · 40 × 40 mm'))
+  })
+
+  it('names an item past the connected printer’s head, and none with no printer connected', async () => {
+    const past = 'name: Low\nsize: 20x40\nitems:\n  - text: "{name}"\n    x: 1\n    y: 15\n'
+    await openDialog()
+    button('New template')!.click()
+    await type(past)
+    await vi.waitFor(() => expect(status()).toBe('fits · 20 × 40 mm'))
+    wrapper?.unmount()
+    await openDialog({ connected: { name: 'D11_H', dpi: 300, printheadPixels: 142 } })
+    button('New template')!.click()
+    await type(past)
+    await vi.waitFor(() =>
+      expect(status()).toMatch(/^Line 4: reaches .* mm across; the printer prints 12.02 mm/),
+    )
   })
 })

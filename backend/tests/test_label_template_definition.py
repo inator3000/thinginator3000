@@ -159,8 +159,21 @@ def test_sizes_are_across_by_along_within_what_a_label_may_be() -> None:
     for size, key in (("12x40", "12x40"), (" 15 × 30 ", "15x30"), ("12.5x40.0", "12.5x40")):
         checked, problems = check_definition(_template({"text": "x", "x": 0, "y": 0}, size=size))
         assert problems == [] and checked is not None and checked.size.key == key
-    for size in ("40", "12x", "4x40", "12x201", 1240, None):
+    for size in ("40", "12x", "4x40", "12x9", "12x1001", "1001x40", 1240, None):
         assert _where(_template({"text": "x", "x": 0, "y": 0}, size=size)) == [("size",)]
+
+
+def test_a_label_may_be_any_printers_up_to_1000_mm_a_side() -> None:
+    # Wider than a 12 mm printhead and longer than a D11_H's roll: the bound
+    # is what the browser can draw, not one printer.
+    for size, key in (("60x40", "60x40"), ("12x1000", "12x1000"), ("1000x10", "1000x10")):
+        checked, problems = check_definition(_template({"text": "x", "x": 0, "y": 0}, size=size))
+        assert problems == [] and checked is not None and checked.size.key == key, size
+    for size in ("12x1001", "4x40", "12x9"):
+        _checked, problems = check_definition(_template({"text": "x", "x": 0, "y": 0}, size=size))
+        assert [message for _where, message in problems] == [
+            "size is across × along the tape in mm, as 12x40: 5 to 1000 across, 10 to 1000 along"
+        ], size
 
 
 def test_a_definition_that_is_not_a_mapping_or_too_long_is_refused() -> None:

@@ -520,6 +520,16 @@ describe('the print settings kept on the device', () => {
     expect(readSettings('{"offset":"x"}').offset).toEqual({ across: 0, along: 0 })
   })
 
+  it('keep a custom size wider and longer than one printer takes, up to 1000 mm a side', () => {
+    expect(readSettings('{"sizeId":"custom","customAcross":100,"customAlong":1000}')).toMatchObject(
+      { customAcross: 100, customAlong: 1000 },
+    )
+    expect(readSettings('{"sizeId":"custom","customAcross":2000,"customAlong":5}')).toMatchObject({
+      customAcross: 1000,
+      customAlong: 10,
+    })
+  })
+
   it('read back what was kept, anything unreadable or out of range at its default or bound', () => {
     expect(readSettings('{"sizeId":"12x30","density":5,"copies":4}')).toMatchObject({
       sizeId: '12x30',

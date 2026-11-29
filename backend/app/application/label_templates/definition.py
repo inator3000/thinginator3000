@@ -31,8 +31,13 @@ from dataclasses import dataclass
 Location = tuple[str | int, ...]
 Problem = tuple[Location, str]
 
-ACROSS = (5, 50)
-ALONG = (10, 200)
+# A label's sides, in mm: what the app can draw, not what one printer takes.
+# The browser draws a label at its printer's resolution on a canvas, and a
+# canvas stops at 32,767 dots a side: 1000 mm holds up to about 830 dpi.
+# What a printer prints across is its own printhead's (the print panel says
+# so when a label is wider). The browser's copy is frontend/src/lib/niimbot/templates.ts.
+ACROSS = (5, 1000)
+ALONG = (10, 1000)
 MAX_ITEMS = 40
 MAX_NAME = 80
 MAX_TEXT = 200

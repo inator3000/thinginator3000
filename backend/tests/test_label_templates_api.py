@@ -162,6 +162,27 @@ async def test_a_definition_that_does_not_hold_is_refused_with_where(
     assert (await alice.ok("GET", "/api/label-templates"))["items"] == [], "nothing kept"
 
 
+async def test_a_template_is_kept_for_a_label_wider_and_longer_than_one_printer_takes(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    for size in ("60x40", "12x1000"):
+        created = await alice.ok(
+            "POST", "/api/label-templates", {"definition": _named(f"Big {size}", size=size)}
+        )
+        assert created["size"] == size
+    status, body, _ = await alice.call(
+        "POST", "/api/label-templates", {"definition": _named("Too long", size="12x1001")}
+    )
+    assert status == 422, body
+    assert _problems(body) == [
+        (
+            ("body", "definition", "size"),
+            "size is across × along the tape in mm, as 12x40: 5 to 1000 across, 10 to 1000 along",
+        )
+    ]
+
+
 async def test_every_problem_comes_back_at_once_and_a_change_keeps_the_template(
     api_database,
 ) -> None:

@@ -1,6 +1,7 @@
 import { reactive, readonly } from 'vue'
 import {
   type Bitmap,
+  type ConnectedPrinter,
   D11_H,
   forPrintDirection,
   NO_OFFSET,
@@ -52,6 +53,19 @@ const state = reactive({
 export const niimbot = readonly(state)
 
 let client: Client | null = null
+
+/**
+ * The printer connected, its own geometry by the name the print card shows
+ * (its model, else the name it advertises); null with none connected.
+ */
+export function connectedPrinter(): ConnectedPrinter | null {
+  if (state.connection !== 'connected') return null
+  return {
+    name: state.model || state.deviceName,
+    dpi: state.printer.dpi,
+    printheadPixels: state.printer.printheadPixels,
+  }
+}
 
 /** Whether this browser has Web Bluetooth: Chrome or Edge, on a desktop or Android. */
 export function bluetoothSupported(): boolean {

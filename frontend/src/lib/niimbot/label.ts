@@ -52,6 +52,10 @@ export interface PrinterGeometry {
 }
 /** The D11_H's, until a connected printer says otherwise. */
 export const D11_H: PrinterGeometry = { dpi: 300, printheadPixels: 142 }
+/** A printer connected: its own geometry, and the name the app shows it by. */
+export interface ConnectedPrinter extends PrinterGeometry {
+  name: string
+}
 
 /** One bit a dot, row after row: `data[y * width + x]` is 1 for a black dot. */
 export interface Bitmap {
@@ -83,6 +87,19 @@ export const mmToDots = (mm: number, dpi: number) => Math.round((mm * dpi) / 25.
 /** How far across the tape a printer prints, in mm: its printhead's width. */
 export const printableMm = (printer: PrinterGeometry = D11_H) =>
   (printer.printheadPixels * 25.4) / printer.dpi
+
+/**
+ * What the connected printer leaves blank of a label wider across than its
+ * printhead prints, in words; null when it prints the label whole, and with
+ * none connected (no model guessed: any printer may come).
+ */
+export function pastThePrinthead(size: LabelMm, printer: ConnectedPrinter | null): string | null {
+  if (!printer) return null
+  const printable = printableMm(printer)
+  if (size.across <= printable + 0.05) return null
+  const tenth = (value: number) => String(Math.round(value * 10) / 10)
+  return `${printer.name} prints ${tenth(printable)} mm across: the outer ${tenth(size.across - printable)} mm of this ${tenth(size.across)} mm label are not printed.`
+}
 
 /** A label's size in dots as it reads: the printhead bounds what crosses the tape. */
 function labelDots(size: LabelMm, printer = D11_H) {

@@ -5,16 +5,18 @@ import {
   Field,
   FormGrid,
   FormStack,
+  InlineNotice,
   Modal,
   ModalFooter,
   NumberInput,
   SegmentedPicker,
   Select,
 } from '@inator/ui-kit/v2'
-import { NIIMBOT_LABEL_SIZES } from '../lib/niimbot/label'
+import { NIIMBOT_LABEL_SIZES, pastThePrinthead } from '../lib/niimbot/label'
 import { useCodeWorkspace } from '../lib/codeWorkspace'
-import { niimbot } from '../lib/niimbot/session'
+import { connectedPrinter, niimbot } from '../lib/niimbot/session'
 import { CUSTOM_SIZE, MAX_OFFSET, offsetDots, useNiimbotSettings } from '../lib/niimbot/settings'
+import { LABEL_ACROSS, LABEL_ALONG } from '../lib/niimbot/templates'
 import IncludeWorkspaceField from './IncludeWorkspaceField.vue'
 
 // What rarely changes about the printer, out of the way of printing: the
@@ -24,7 +26,7 @@ import IncludeWorkspaceField from './IncludeWorkspaceField.vue'
 // codes on them. Kept
 // on this device as the print card's other settings are; changes apply at once.
 const show = defineModel<boolean>('show', { required: true })
-const { settings } = useNiimbotSettings()
+const { settings, size } = useNiimbotSettings()
 // The same switch as on Sheets & PDF: off, a smaller code with coarser squares.
 const { include } = useCodeWorkspace()
 
@@ -48,6 +50,8 @@ const number = (key: 'customAcross' | 'customAlong') =>
   })
 const across = number('customAcross')
 const along = number('customAlong')
+/** What the connected printer leaves blank of the labels chosen, if they are wider than it prints. */
+const pastPrinthead = computed(() => pastThePrinthead(size.value, connectedPrinter()))
 // Whole dots, as the test label reads: Across + moves the print down, Along + to the right.
 const shift = (key: 'across' | 'along') =>
   computed({
@@ -72,12 +76,13 @@ const offsetHint = computed(() => {
       </Field>
       <template v-if="settings.sizeId === CUSTOM_SIZE">
         <Field label="Across the tape">
-          <NumberInput v-model="across" :min="5" :max="50" suffix="mm" />
+          <NumberInput v-model="across" :min="LABEL_ACROSS[0]" :max="LABEL_ACROSS[1]" suffix="mm" />
         </Field>
         <Field label="Along the tape">
-          <NumberInput v-model="along" :min="10" :max="200" suffix="mm" />
+          <NumberInput v-model="along" :min="LABEL_ALONG[0]" :max="LABEL_ALONG[1]" suffix="mm" />
         </Field>
       </template>
+      <InlineNotice v-if="pastPrinthead" tone="warning">{{ pastPrinthead }}</InlineNotice>
       <Field label="Density" hint="Darker print at higher numbers; 3 suits most labels.">
         <SegmentedPicker
           v-model="settings.density"

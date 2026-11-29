@@ -62,7 +62,7 @@ import {
   labelFormat,
   pageSize,
 } from '../../lib/labels'
-import { bluetoothSupported, niimbot } from '../../lib/niimbot/session'
+import { bluetoothSupported, connectedPrinter, niimbot } from '../../lib/niimbot/session'
 import {
   rememberTemplate,
   sheetKey,
@@ -736,6 +736,7 @@ function print() {
         ref="templatesPanel"
         :can-edit="canEdit"
         :printer="niimbot.printer"
+        :connected="connectedPrinter()"
       />
     </div>
     <!-- What Print prints: the pages alone, at their size, on body's top level. -->

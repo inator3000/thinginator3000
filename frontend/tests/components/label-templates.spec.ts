@@ -153,6 +153,24 @@ describe('the check of a definition', () => {
     ])
   })
 
+  it('takes a label of any printer’s, up to 1000 mm a side, and names the bounds past them', () => {
+    const items = [{ text: 'x', x: 0, y: 0 }]
+    for (const size of ['60x40', '12x1000', '1000x10']) {
+      const checked = checkTemplate({ name: 'T', size, items })
+      expect(checked.ok, size).toBe(true)
+    }
+    for (const size of ['12x1001', '1001x40', '4x40', '12x9']) {
+      const checked = checkTemplate({ name: 'T', size, items })
+      expect(checked.ok ? [] : checked.problems, size).toEqual([
+        {
+          at: ['size'],
+          message:
+            'size is across × along the tape in mm, as 12x40: 5 to 1000 across, 10 to 1000 along',
+        },
+      ])
+    }
+  })
+
   it('reads the fields in braces, and {{ }} as braces', () => {
     expect(fieldProblem('{code} {name} {place} {class} {bought} {field:Serial number}')).toBeNull()
     expect(fieldProblem('{{not a field}}')).toBeNull()

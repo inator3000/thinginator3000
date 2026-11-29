@@ -5,6 +5,7 @@ import {
   type NiimbotLabelSize,
   type PrintOffset,
 } from './label'
+import { LABEL_ACROSS, LABEL_ALONG } from './templates'
 
 // The Niimbot print's settings, kept on this device: the label stock (one of
 // the rolls, or a size typed in), the print density (1–5), the offset every
@@ -69,8 +70,8 @@ export function readSettings(raw: string | null): NiimbotSettings {
     kept.sizeId === CUSTOM_SIZE || NIIMBOT_LABEL_SIZES.some((one) => one.id === kept.sizeId)
   return {
     sizeId: known ? kept.sizeId! : DEFAULTS.sizeId,
-    customAcross: clamp(kept.customAcross, 5, 50, DEFAULTS.customAcross),
-    customAlong: clamp(kept.customAlong, 10, 200, DEFAULTS.customAlong),
+    customAcross: clamp(kept.customAcross, ...LABEL_ACROSS, DEFAULTS.customAcross),
+    customAlong: clamp(kept.customAlong, ...LABEL_ALONG, DEFAULTS.customAlong),
     density: Math.round(clamp(kept.density, 1, 5, DEFAULTS.density)),
     offset: {
       across: offsetDots(kept.offset?.across),
@@ -101,8 +102,8 @@ function settingsKept() {
     const size = computed<NiimbotLabelSize>(() => {
       const roll = NIIMBOT_LABEL_SIZES.find((one) => one.id === settings.sizeId)
       if (roll) return roll
-      const across = clamp(settings.customAcross, 5, 50, DEFAULTS.customAcross)
-      const along = clamp(settings.customAlong, 10, 200, DEFAULTS.customAlong)
+      const across = clamp(settings.customAcross, ...LABEL_ACROSS, DEFAULTS.customAcross)
+      const along = clamp(settings.customAlong, ...LABEL_ALONG, DEFAULTS.customAlong)
       return { id: CUSTOM_SIZE, name: `${across} × ${along} mm`, across, along }
     })
     return { settings, size }

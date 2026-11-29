@@ -16,7 +16,7 @@ import '../../src/styles/tailwind.css'
 import { clearToasts, ConfirmHost, toasts } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
@@ -55,7 +55,8 @@ const printer = vi.hoisted(() => {
     /** Each page's dots as sent: a row a dot along the label, `cols` dots across it. */
     dots: [] as { rows: number; cols: number; data: Uint8Array }[],
     initError: null as Error | null,
-    /** The printer's head, as the connected printer reports it. */
+    /** The printer's model and its head, as the connected printer reports them. */
+    model: 'D11_H',
     dpi: 300,
     printheadPixels: 142,
     /** waitForFinished never settles: printing until cancelled. */
@@ -131,7 +132,7 @@ const printer = vi.hoisted(() => {
     }
     getModelMetadata() {
       return {
-        model: 'D11_H',
+        model: state.model,
         dpi: state.dpi,
         printheadPixels: state.printheadPixels,
         printDirection: 'left',
@@ -253,6 +254,7 @@ afterEach(async () => {
     quantities: [],
     dots: [],
     initError: null,
+    model: 'D11_H',
     dpi: 300,
     printheadPixels: 142,
     hang: false,
@@ -742,5 +744,131 @@ describe('3 per label', () => {
     expect(
       printer.state.dots.slice(3).flatMap((one) => slotsOf(one).map((slot) => slot.link)),
     ).toEqual([...seven.slice(3).map((one) => linkOf(one.asset_label)), null, null])
+  })
+})
+
+describe('the label size', () => {
+  // A workspace of its own each: each label a Thing ("QR + code"), whatever
+  // an earlier test picked for the size in its workspace.
+  let workspace = 300
+  const sizePage = () => labelPage(1280, { workspace: String(++workspace) })
+  beforeEach(() => {
+    useNiimbotSettings().settings.templates = {}
+  })
+  /** Types `value` in the field `label` (Printer settings' custom size) and leaves it. */
+  async function typeInto(label: string, value: number) {
+    const field = [...document.querySelectorAll<HTMLElement>('.ik-field')].find((one) =>
+      one.textContent?.trim().startsWith(label),
+    )!
+    const input = field.querySelector('input')!
+    input.value = String(value)
+    input.dispatchEvent(new Event('input'))
+    input.dispatchEvent(new Event('change'))
+    input.dispatchEvent(new Event('blur'))
+    await flushPromises()
+  }
+  afterEach(() => {
+    Object.assign(useNiimbotSettings().settings, {
+      sizeId: '12x40',
+      customAcross: 12,
+      customAlong: 40,
+    })
+  })
+  const tooWide = () =>
+    document.querySelector('[data-testid="niimbot-too-wide"]')?.textContent?.trim()
+
+  it('takes a custom size of 100 × 1000 mm, and previews and prints the 1000 mm at the printer’s dots', async () => {
+    withBluetooth(true)
+    await sizePage()
+    await openDialog()
+    await connectOnce()
+    await vi.waitFor(() => expect(button('Disconnect')).toBeDefined())
+    button('Printer settings')!.click()
+    const labels = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLSelectElement>('select[aria-label="Labels"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    // Custom size, after the four rolls (the kit's select holds each option's index).
+    labels.value = '4'
+    labels.dispatchEvent(new Event('change'))
+    await flushPromises()
+    await typeInto('Across the tape', 100)
+    await typeInto('Along the tape', 1000)
+    expect(useNiimbotSettings().size.value).toMatchObject({ across: 100, along: 1000 })
+    button('Done')!.click()
+    // 1000 mm at 300 dpi along, drawn without a canvas error; across, the 142-dot head.
+    await vi.waitFor(() =>
+      expect(
+        [...document.querySelectorAll<HTMLCanvasElement>('canvas.t-niimbot__label')].map((one) => [
+          one.width,
+          one.height,
+        ]),
+      ).toEqual([
+        [11811, 142],
+        [11811, 142],
+        [11811, 142],
+      ]),
+    )
+    expect(document.body.textContent).not.toContain('could not be drawn')
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
+    expect(printer.state.pages).toEqual([
+      { rows: 11811, cols: 144 },
+      { rows: 11811, cols: 144 },
+      { rows: 11811, cols: 144 },
+    ])
+  })
+
+  it('warns once a printer is connected that prints less across than the label, by its own printhead', async () => {
+    withBluetooth(true)
+    Object.assign(useNiimbotSettings().settings, {
+      sizeId: 'custom',
+      customAcross: 20,
+      customAlong: 40,
+    })
+    await sizePage()
+    await openDialog()
+    // No printer connected: the app does not guess which, and says nothing.
+    expect(tooWide()).toBeUndefined()
+    await connectOnce()
+    await vi.waitFor(() => expect(button('Disconnect')).toBeDefined())
+    await vi.waitFor(() =>
+      expect(tooWide()).toBe(
+        'D11_H prints 12 mm across: the outer 8 mm of this 20 mm label are not printed.',
+      ),
+    )
+    // Printer settings, where the size is chosen, say it too.
+    button('Printer settings')!.click()
+    await vi.waitFor(() =>
+      expect(document.querySelector('dialog.ik-modal[open]')?.textContent).toContain(
+        'the outer 8 mm of this 20 mm label are not printed',
+      ),
+    )
+    button('Done')!.click()
+    await disconnectNiimbot()
+    await vi.waitFor(() => expect(tooWide()).toBeUndefined())
+  })
+
+  it('says nothing of a label the connected printer’s wider head prints whole, and names that printer past it', async () => {
+    withBluetooth(true)
+    // A 203 dpi printer with a 384-dot head: 48 mm across.
+    Object.assign(printer.state, { model: 'B21', dpi: 203, printheadPixels: 384 })
+    Object.assign(useNiimbotSettings().settings, {
+      sizeId: 'custom',
+      customAcross: 40,
+      customAlong: 60,
+    })
+    await sizePage()
+    await openDialog()
+    await connectOnce()
+    await vi.waitFor(() => expect(button('Disconnect')).toBeDefined())
+    expect(tooWide()).toBeUndefined()
+    useNiimbotSettings().settings.customAcross = 60
+    await vi.waitFor(() =>
+      expect(tooWide()).toBe(
+        'B21 prints 48 mm across: the outer 12 mm of this 60 mm label are not printed.',
+      ),
+    )
   })
 })

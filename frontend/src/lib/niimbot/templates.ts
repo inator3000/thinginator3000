@@ -76,8 +76,15 @@ export interface LabelTemplateSpec {
   where: Location[]
 }
 
-const ACROSS = [5, 50] as const
-const ALONG = [10, 200] as const
+// A label's sides, in mm (the server's own bound: definition.py): what the
+// app can draw, not what one printer takes. A label is drawn at its
+// printer's resolution on a canvas, and a canvas stops at 32,767 dots a
+// side: 1000 mm holds up to about 830 dpi. What a printer prints across is
+// its printhead's (label.ts, pastThePrinthead).
+/** The mm a label may be across the tape: the least and the most. */
+export const LABEL_ACROSS = [5, 1000] as const
+/** The mm a label may be along the tape: the least and the most. */
+export const LABEL_ALONG = [10, 1000] as const
 const MAX_ITEMS = 40
 const MAX_NAME = 80
 const MAX_TEXT = 200
@@ -153,7 +160,7 @@ const REQUIRED: Record<Kind, readonly string[]> = {
 const ALIGNS = ['left', 'center', 'right'] as const
 const VALIGNS = ['top', 'middle', 'bottom'] as const
 const FIELD_HELP = 'use {code}, {name}, {place}, {path}, {class}, {bought} or {field:Field name}'
-const SIZE_HELP = `size is across × along the tape in mm, as 12x40: ${ACROSS[0]} to ${ACROSS[1]} across, ${ALONG[0]} to ${ALONG[1]} along`
+const SIZE_HELP = `size is across × along the tape in mm, as 12x40: ${LABEL_ACROSS[0]} to ${LABEL_ACROSS[1]} across, ${LABEL_ALONG[0]} to ${LABEL_ALONG[1]} along`
 
 /** A length as the editor shows it: `12`, `12.5`. */
 export const mm = (value: number) => String(Math.round(value * 100) / 100)
@@ -168,7 +175,13 @@ function parseSize(value: unknown): LabelMm | null {
   if (!found) return null
   const across = Number(found[1])
   const along = Number(found[2])
-  if (across < ACROSS[0] || across > ACROSS[1] || along < ALONG[0] || along > ALONG[1]) return null
+  if (
+    across < LABEL_ACROSS[0] ||
+    across > LABEL_ACROSS[1] ||
+    along < LABEL_ALONG[0] ||
+    along > LABEL_ALONG[1]
+  )
+    return null
   return { across, along }
 }
 

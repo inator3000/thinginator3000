@@ -20,6 +20,7 @@ import {
   LabelTooSmallError,
   loadLabelFonts,
   NIIMBOT_LABEL_SIZES,
+  pastThePrinthead,
   printableMm,
   renderTemplate,
 } from '../lib/niimbot/label'
@@ -39,10 +40,11 @@ import {
   templateSpec,
   useLabelTemplates,
 } from '../lib/niimbot/templateStore'
-import { namedFields, repeatOf, sizeKey } from '../lib/niimbot/templates'
+import { LABEL_ACROSS, LABEL_ALONG, namedFields, repeatOf, sizeKey } from '../lib/niimbot/templates'
 import { api } from '../api/client'
 import {
   bluetoothSupported,
+  connectedPrinter,
   connectNiimbot,
   disconnectNiimbot,
   niimbot,
@@ -141,6 +143,8 @@ const repeat = computed(() => repeatOf(spec.value))
 const across = number('customAcross')
 const along = number('customAlong')
 const copies = number('copies')
+/** What the connected printer leaves blank of a label wider than its printhead (none connected: nothing). */
+const pastPrinthead = computed(() => pastThePrinthead(size.value, connectedPrinter()))
 
 // The preview: the first labels drawn, the rest when they print.
 const PREVIEW_MAX = 24
@@ -414,10 +418,22 @@ defineExpose({ print, canPrint, printLabel })
         </Field>
         <template v-if="settings.sizeId === CUSTOM_SIZE">
           <Field label="Across the tape">
-            <NumberInput v-model="across" :min="5" :max="50" suffix="mm" :disabled="busy" />
+            <NumberInput
+              v-model="across"
+              :min="LABEL_ACROSS[0]"
+              :max="LABEL_ACROSS[1]"
+              suffix="mm"
+              :disabled="busy"
+            />
           </Field>
           <Field label="Along the tape">
-            <NumberInput v-model="along" :min="10" :max="200" suffix="mm" :disabled="busy" />
+            <NumberInput
+              v-model="along"
+              :min="LABEL_ALONG[0]"
+              :max="LABEL_ALONG[1]"
+              suffix="mm"
+              :disabled="busy"
+            />
           </Field>
         </template>
         <Field label="Density">
@@ -464,6 +480,10 @@ defineExpose({ print, canPrint, printLabel })
           </Button>
         </div>
       </Field>
+
+      <InlineNotice v-if="pastPrinthead" tone="warning" data-testid="niimbot-too-wide">
+        {{ pastPrinthead }}
+      </InlineNotice>
 
       <section
         class="t-niimbot__preview"
