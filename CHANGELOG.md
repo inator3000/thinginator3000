@@ -593,16 +593,20 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   the class is applied (or the block shown), into the field only while it is
   empty, and the add form shows it filled in; emptied there, it stays empty.
   A new default may also fill the Things that have the class and leave the
-  field empty ("Fill empty things too"). Duplicate field (the field's ⋮)
-  puts a copy under it that follows it: a change of the source on a Thing is
-  written into the copy there, until the copy is changed by hand on that
-  Thing; "Copy values" starts it with each Thing's value. A saved field can
-  take another field of its class's values too ("Copy values from"): once,
-  on Save, into the Things that leave it empty, and, with "Follow", from
-  then on where it is empty or held the same value. Through the API a
-  field may also follow a built-in field such as Price. Every value written this way is in the
-  Thing's history, saying why. A source removed leaves its followers on
-  their own, with their values.
+  field empty ("Fill empty things too"). A value field, saved or just
+  added, takes another field's values with Copy or follow… in its ⋮: a
+  field of the same type of this class, of any other class, of a built-in
+  class (Details → Firmware), or a built-in field such as Purchase &
+  warranty → Price. "Copy values now" fills it once, on Save, in the Things
+  that leave it empty (from another class's field, only in the Things that
+  have that class too); "Follow" writes each change of the source on a
+  Thing into it there, where it is empty or held the same value, until it
+  is changed by hand on that Thing. Under the field a line says what it
+  copies or follows, with Stop copying / Stop following; a new type drops
+  the source. Duplicate field (the same ⋮) puts a copy under it that copies
+  and follows it. Every value written this way is in the Thing's history,
+  saying why. A source removed leaves its followers on their own, with
+  their values.
 - **Classes as a file.** Classes → Export writes all custom classes, or the
   ones picked with Select classes… (with every class they refer to), as a
   `.classes.yaml` file (YAML only): names, fields in order with their
