@@ -90,6 +90,7 @@ async def run_next(
             source=row["source"],
             done=row["done"],
             result={**EMPTY_RESULT, **(row["result"] or {})},
+            choices=row["choices"],
         )
         stored = await db.get(ThingImport, job.id)
         stored.status = "running"
@@ -236,7 +237,7 @@ async def _prepare(
     async with session_factory() as db:
         job.bind(db)
         await tree.lock_tree(db, job.workspace_id)
-        plan = await source.prepare_run(db, job.workspace_id, export, progress.result)
+        plan = await source.prepare_run(db, job, export, progress.result)
         await progress.keep_lease_in(db)
         await db.commit()
     return plan

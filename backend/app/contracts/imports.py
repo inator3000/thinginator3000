@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
+from typing import Annotated, Literal
 from uuid import UUID
 
 from inator_backend_kit import StrictRequestModel, StrictResponseModel
-from pydantic import Field
+from pydantic import Field, StringConstraints
 
 from app.contracts.things import CurrencyCode, ThingTags
 
@@ -30,6 +31,18 @@ class ConflictPolicy(StrEnum):
     # Such a Thing is not imported; what it held goes to the nearest place
     # above it that was imported.
     SKIP = "skip"
+
+
+class ImportChoice(StrEnum):
+    """What a class or field a Thinginator export would add here becomes."""
+
+    # Added to this workspace: a class of its own, a field of the workspace's
+    # class of that name or of a built-in block.
+    ADD = "add"
+    # Left out: its Things come without it, their values in it are not imported.
+    SKIP = "skip"
+    # A field of one new class, ``Imported extras``, that holds every field sent there.
+    EXTRAS = "extras"
 
 
 class ImportWarningOut(StrictResponseModel):
@@ -55,11 +68,43 @@ class ImportClassPlanOut(StrictResponseModel):
     """What one class of a Thinginator export becomes here."""
 
     exported_name: str
-    # The class it is, or will be: differs from ``exported_name`` when a class
-    # of that name has other fields.
+    # The class it is, or will be: the workspace's class of that name as it
+    # writes it, or a number after it when the search would read it as another
+    # class or a built-in section.
     name: str
-    # A class of that name with the same fields is there already.
+    # The workspace has a class of that name: it is that class.
     matched: bool
+
+
+class ImportAdditionOut(StrictResponseModel):
+    """A class or field a Thinginator export would add to this workspace, and
+    what it carries. Its choice goes with the start under ``ref``."""
+
+    # ``class``: a class the workspace has none of that name of. ``field``: a
+    # field the workspace's class of that name, or a built-in block, lacks.
+    kind: Literal["class", "field"]
+    # The export's id of the class or field: its key in the start's ``choices``.
+    ref: str
+    # The class it is, or is of, as named here; a built-in block's name.
+    class_name: str
+    # A field row's name; null for a class.
+    field_name: str | None = None
+    builtin: bool = False
+    # False: it cannot be added (a field of that name with another type or
+    # unit is there, or the class has no room left): ``skip`` or ``extras``
+    # only, and ``extras`` when the start names neither.
+    can_add: bool = True
+    # Why it cannot: ``type`` (a field of that name with another type or unit is
+    # there) or ``full`` (its class has no room for another field).
+    why: Literal["type", "full"] | None = None
+    # The values it carries, in how many of the Things to import.
+    values: int
+    things: int
+    # A class's fields: how many it would send to Imported extras.
+    fields: int = 0
+    # The export's ids of the classes its slots accept: one that is not added
+    # is left out of what they accept.
+    accepts: list[str] = Field(default_factory=list)
 
 
 class ImportBuiltinPlanOut(StrictResponseModel):
@@ -96,6 +141,12 @@ class ImportPreviewOut(StrictResponseModel):
     classes: list[ImportClassPlanOut] = Field(default_factory=list)
     builtin: list[ImportBuiltinPlanOut] = Field(default_factory=list)
     app_version: str | None = None
+    # Every class and field it would add, in the export's order, built-in
+    # blocks last; and the name the class of Imported extras would get, with
+    # how many fields it can hold.
+    additions: list[ImportAdditionOut] = Field(default_factory=list)
+    extras_name: str | None = None
+    extras_fields_max: int = 0
 
 
 class ImportResultOut(StrictResponseModel):
@@ -150,6 +201,19 @@ class ImportListOut(StrictResponseModel):
     items: list[ImportOut]
 
 
+ExportRef = Annotated[str, StringConstraints(min_length=1, max_length=200)]
+# A class or field an export would add, by its id in the preview's ``additions``.
+CHOICES_MAX = 40_000
+
+
+class ImportChoicesIn(StrictRequestModel):
+    """What each class and field the preview lists becomes; one not named is
+    added (``extras`` when it cannot be)."""
+
+    classes: dict[ExportRef, ImportChoice] = Field(default_factory=dict, max_length=CHOICES_MAX)
+    fields: dict[ExportRef, ImportChoice] = Field(default_factory=dict, max_length=CHOICES_MAX)
+
+
 class ImportStartIn(StrictRequestModel):
     # What a Thing whose asset id is taken here gets: a new number
     # (``renumber``) or left out (``skip``). Omitted: ``renumber``, or for an
@@ -171,6 +235,11 @@ class ImportStartIn(StrictRequestModel):
     # the top level, or for an import that stopped, where it was going. It stays
     # once Things are imported, like the currency and tags.
     destination_id: UUID | None = None
+    # A Thinginator export's classes and fields (``additions`` of the preview):
+    # add, skip or send to Imported extras. Omitted: all added, or for an
+    # import that stopped, what it started with; once Things are imported a
+    # different choice is a 409, like the currency.
+    choices: ImportChoicesIn | None = None
 
 
 class ImportDeletedOut(StrictResponseModel):
@@ -179,7 +248,10 @@ class ImportDeletedOut(StrictResponseModel):
 
 __all__ = [
     "ConflictPolicy",
+    "ImportAdditionOut",
     "ImportBuiltinPlanOut",
+    "ImportChoice",
+    "ImportChoicesIn",
     "ImportClassPlanOut",
     "ImportCountsOut",
     "ImportDeletedOut",

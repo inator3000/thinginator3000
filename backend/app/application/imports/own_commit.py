@@ -1,15 +1,29 @@
 """What Thinginator's own export becomes in a workspace.
 
-Classes first, in a transaction of their own (``resolve_classes``): one with the
-same name and the same fields (name and type in any case, unit to the letter, in
-any order) is that class; any other gets a new one, under its name or, when the name is taken
-by a class with other fields, with a number after it. The choice depends only on
-the export and on what is there, so a run that carries on, or the same export
-imported again, finds the classes it made instead of making more. Built-in
-blocks work the same per field, and are the workspace's own: into a workspace
-with Things, a part of another one brings only the fields its Things hold a
-value in, not required, and no hidden fields. An empty workspace takes the fields
-it does not have as they are, and the hidden ones if it never changed the block.
+Classes first, in a transaction of their own (``resolve_classes``). A class of
+the export is the workspace's class of the same name (``name_key``), whatever
+fields either has: the fields both have (the search's name, the type and the
+unit to the letter) are the same field, and each one the workspace's class
+lacks is added to it. One of a name the workspace has no class of is made under
+its name. Only a name the search would read as another (``Node.js box`` beside
+``Node js box``, or a built-in section's) gets a number after it. Built-in
+blocks are the workspace's own: into a workspace with Things, a part of another
+one brings only the fields its Things hold a value in, not required, and no
+hidden fields. An empty workspace takes the fields it does not have as they
+are, and the hidden ones if it never changed the block.
+
+What the import would add (a class, a field of a class or of a block) is the
+preview's ``additions``; the start says, for each, ``add`` (the default),
+``skip`` (its values are left out) or ``extras``: a field of one class of its
+own, Imported extras, that every Thing holding a value in one of its fields
+gets. A field the workspace's class has with another type or unit, or one its
+class has no room for, cannot be added: it goes to Imported extras unless
+skipped. A slot accepting a class that is not added accepts it no more.
+
+The choices are kept on the import with the class Imported extras became, and
+the rest depends only on the export and on what is there, so a run that
+carries on, or the same export imported again, finds what it made instead of
+making more.
 
 Then each Thing in its own transaction (``add_thing``), with its tags, files,
 classes, values, slot and slot limits, its history as it was and one
@@ -18,6 +32,7 @@ classes, values, slot and slot limits, its history as it was and one
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from itertools import count
 from uuid import UUID
@@ -41,6 +56,7 @@ from app.application.imports.own_export import (
     OwnExport,
     OwnField,
 )
+from app.application.imports.preview import imported_refs
 from app.application.imports.run_state import ImportJob, RunProgress
 from app.application.thing_query.catalog import ref_key
 from app.application.thing_query.sections import reserved_section
@@ -53,20 +69,18 @@ from db.models import (
     ThingClass,
     ThingClassLink,
     ThingFieldValue,
+    ThingImport,
     ThingSlotOverride,
     name_key,
     utc_now,
 )
 
-
-# 32 GB is not 32 MB, and 5 mW is not 5 MW: another unit, to the letter, is another
-# field. Both sides are stripped where they are read.
-def _signature(fields) -> set[tuple[str, str, str | None]]:
-    return {(name_key(item.name), item.type, item.unit) for item in fields}
-
-
-def _row_signature(row: ThingClass) -> set[tuple[str, str, str | None]]:
-    return {(name_key(item.name), item.field_type, item.unit) for item in row.fields}
+ADD, SKIP, EXTRAS = "add", "skip", "extras"
+EXTRAS_NAME = "Imported extras"
+EXTRAS_DESCRIPTION = (
+    "Fields an import brought that this workspace keeps apart, each named after "
+    "the class it came with."
+)
 
 
 def numbered(name: str, attempt: int, limit: int) -> str:
@@ -78,31 +92,93 @@ def numbered(name: str, attempt: int, limit: int) -> str:
     return name[: limit - len(suffix)].rstrip() + suffix
 
 
-# The classes here by ``ref_key``: each one's ``name_key`` and signature.
-Taken = dict[str, tuple[str, set]]
+@dataclass(frozen=True, slots=True)
+class Choices:
+    """What the start chose for each class and field the export would add."""
+
+    classes: dict[str, str] = field(default_factory=dict)
+    fields: dict[str, str] = field(default_factory=dict)
+    # The class Imported extras became once a run found or made it, and
+    # whether this import made it.
+    extras_class_id: UUID | None = None
+    extras_made: bool = False
+
+    @classmethod
+    def of(cls, raw: dict | None) -> Choices:
+        raw = raw or {}
+        found = raw.get("extras_class_id")
+        return cls(
+            classes=dict(raw.get("classes") or {}),
+            fields=dict(raw.get("fields") or {}),
+            extras_class_id=UUID(found) if found else None,
+            extras_made=raw.get("extras_made") is True,
+        )
+
+    def of_class(self, ref: str) -> str:
+        return self.classes.get(ref, ADD)
+
+    def of_field(self, ref: str, can_add: bool = True) -> str:
+        choice = self.fields.get(ref, ADD)
+        return EXTRAS if choice == ADD and not can_add else choice
 
 
-def _taken(rows) -> Taken:
-    return {ref_key(row.name): (row.name_key, _row_signature(row)) for row in rows}
+# --- What the export's classes are here --------------------------------------
 
 
-def _decide(cls: OwnClass, taken: Taken) -> tuple[str, bool]:
-    """The name ``cls`` goes by here and whether a class of that name is it.
+@dataclass
+class _ClassStep:
+    cls: OwnClass
+    # The name it goes by here.
+    name: str
+    # The workspace's class of that name; none: a new one.
+    row: ThingClass | None
+    # The workspace's class's fields both have, by the export's field.
+    same: dict[str, ClassField] = field(default_factory=dict)
+    # The fields its class lacks, in the export's order, and why one cannot be
+    # added (``type``, ``full``) or none.
+    missing: list[tuple[OwnField, str | None]] = field(default_factory=list)
+
+
+def _same_kind(row: ClassField, spec: OwnField) -> bool:
+    # 32 GB is not 32 MB, and 5 mW is not 5 MW: another unit, to the letter, is
+    # another field.
+    return (row.field_type, row.unit) == (spec.type, spec.unit)
+
+
+def _class_steps(classes: list[OwnClass], existing: list[ThingClass]) -> list[_ClassStep]:
+    """Each class of the export: the workspace's class of its name, or a new one.
     A name the search reads as another class's (``Node.js box`` beside ``Node
-    js box``) is taken too: the search could not tell the two apart."""
+    js box``), or as a built-in section, gets a number after it: the search
+    could not tell the two apart."""
 
-    wanted = _signature(cls.fields)
-    for attempt in count(1):
-        name = numbered(cls.name, attempt, CLASS_NAME_MAX)
-        if reserved_section(name) is not None:
-            # A built-in section's name in the search: it comes under the next one.
-            continue
-        found = taken.get(ref_key(name))
-        if found is None:
-            return name, False
-        if found == (name_key(name), wanted):
-            return name, True
-    raise AssertionError
+    by_key = {ref_key(row.name): row for row in existing}
+    planned: set[str] = set()
+    steps: list[_ClassStep] = []
+    for cls in classes:
+        for attempt in count(1):
+            name = numbered(cls.name, attempt, CLASS_NAME_MAX)
+            key = ref_key(name)
+            if reserved_section(name) is not None or key in planned:
+                continue
+            row = by_key.get(key)
+            if row is None or row.name_key == name_key(name):
+                break
+        planned.add(key)
+        step = _ClassStep(cls, name, row)
+        if row is not None:
+            here = {ref_key(item.name): item for item in row.fields}
+            room = FIELDS_MAX - len(row.fields)
+            for spec in cls.fields:
+                found = here.get(ref_key(spec.name))
+                if found is not None and _same_kind(found, spec):
+                    step.same[spec.ref] = found
+                elif found is not None:
+                    step.missing.append((spec, "type"))
+                else:
+                    step.missing.append((spec, None if room > 0 else "full"))
+                    room -= 1
+        steps.append(step)
+    return steps
 
 
 async def _custom_classes(db: AsyncSession, workspace_id: UUID) -> list[ThingClass]:
@@ -133,14 +209,27 @@ def _hidden_columns(block, row: ThingClass | None, section: OwnBuiltin, empty: b
     return [item.column for item in block.fields if item.column in section.hidden]
 
 
+@dataclass(frozen=True, slots=True)
+class _Placed:
+    spec: OwnField
+    # Its name in the block.
+    name: str
+    # The block has no field of that name yet.
+    new: bool
+    # There is room for it.
+    fits: bool = True
+
+
 def _placed_fields(
     block,
     row: ThingClass | None,
     section: OwnBuiltin,
     empty: bool,
     held: set[str],
-) -> list[tuple[OwnField, str, bool]]:
-    """Each field of ``section`` the block takes: its name here, and whether it is new."""
+    choices: Choices | None = None,
+) -> list[_Placed]:
+    """Each field of ``section`` the block would take: its name here, whether it
+    is new and fits. With ``choices``, a new one not added takes no name."""
 
     taken = {
         name_key(item.name): (item.field_type, item.unit)
@@ -148,7 +237,7 @@ def _placed_fields(
     }
     # The Thing's own fields keep their names: a custom one cannot take one.
     reserved = {item.name.casefold() for item in block.fields} | {"currency"}
-    placed: list[tuple[OwnField, str, bool]] = []
+    placed: list[_Placed] = []
     for spec in section.fields:
         if not empty and spec.ref not in held:
             continue
@@ -158,24 +247,165 @@ def _placed_fields(
             if name.casefold() not in reserved and taken.get(name_key(name), kind) == kind:
                 break
         new = name_key(name) not in taken
-        if new and len(taken) >= FIELDS_MAX:
-            continue
-        taken[name_key(name)] = kind
-        placed.append((spec, name, new))
+        fits = not new or len(taken) < FIELDS_MAX
+        placed.append(_Placed(spec, name, new, fits))
+        if new and fits and (choices is None or choices.of_field(spec.ref) == ADD):
+            taken[name_key(name)] = kind
     return placed
+
+
+def _extras_name(names: list[str]) -> str:
+    """The name Imported extras gets beside ``names``: as a class of the export does."""
+
+    taken = {ref_key(name) for name in names}
+    for attempt in count(1):
+        name = numbered(EXTRAS_NAME, attempt, CLASS_NAME_MAX)
+        if ref_key(name) not in taken:
+            return name
+    raise AssertionError
+
+
+async def _class_by_id(db: AsyncSession, workspace_id: UUID, class_id: UUID) -> ThingClass | None:
+    return await db.scalar(
+        select(ThingClass)
+        .where(ThingClass.workspace_id == workspace_id, ThingClass.id == class_id)
+        .options(selectinload(ThingClass.fields))
+    )
+
+
+async def _earlier_extras(
+    db: AsyncSession, workspace_id: UUID, but: UUID | None = None
+) -> ThingClass | None:
+    """The Imported extras an earlier import found or made, the latest one still
+    here: the same export imported again sends its extras there, not to another."""
+
+    statement = select(ThingImport.choices).where(
+        ThingImport.workspace_id == workspace_id, ThingImport.choices.is_not(None)
+    )
+    if but is not None:
+        statement = statement.where(ThingImport.id != but)
+    rows = await db.execute(
+        statement.order_by(ThingImport.created_at.desc(), ThingImport.id.desc())
+    )
+    for choices in rows.scalars():
+        class_id = Choices.of(choices).extras_class_id
+        found = class_id and await _class_by_id(db, workspace_id, class_id)
+        if found is not None and found.builtin_key is None:
+            return found
+    return None
+
+
+def _extras_field_names(sent: list[tuple[str, OwnField]]) -> list[str]:
+    """Each field sent to Imported extras named after where it came from
+    (``Server · RAM``); two the search would read as one get a number."""
+
+    taken: set[str] = set()
+    names: list[str] = []
+    for owner, spec in sent:
+        for attempt in count(1):
+            name = numbered(f"{owner} · {spec.name}", attempt, FIELD_NAME_MAX)
+            if ref_key(name) not in taken:
+                break
+        taken.add(ref_key(name))
+        names.append(name)
+    return names
+
+
+# --- The preview --------------------------------------------------------------
+
+
+@dataclass
+class _Carried:
+    """What the Things to import hold: values and Things by field, Things by class."""
+
+    values: Counter = field(default_factory=Counter)
+    things: defaultdict = field(default_factory=lambda: defaultdict(set))
+    classes: defaultdict = field(default_factory=lambda: defaultdict(set))
+
+
+def _carried(export: OwnExport, entities: list[OwnEntity]) -> _Carried:
+    owner = {spec.ref: cls.ref for cls in export.classes for spec in cls.fields}
+    block_of = {spec.ref: key for key, section in export.builtin.items() for spec in section.fields}
+    out = _Carried()
+    for entity in entities:
+        shown = {"details": entity.details_shown, "purchase": entity.purchase_shown}
+        for ref in entity.class_refs:
+            out.classes[ref].add(entity.ref)
+        for value in entity.values:
+            ref = value.field_ref
+            # A value of a class the Thing does not carry, or of a block it hides,
+            # is not imported whatever the choice.
+            if ref in block_of and not shown.get(block_of[ref], False):
+                continue
+            if ref in owner and owner[ref] not in entity.class_refs:
+                continue
+            out.values[ref] += 1
+            out.things[ref].add(entity.ref)
+    return out
+
+
+def _field_row(
+    spec: OwnField, class_name: str, carried: _Carried, why: str | None, builtin: bool = False
+) -> dict:
+    return {
+        "kind": "field",
+        "ref": spec.ref,
+        "class_name": class_name,
+        "field_name": spec.name,
+        "builtin": builtin,
+        "can_add": why is None,
+        "why": why,
+        "values": carried.values[spec.ref],
+        "things": len(carried.things[spec.ref]),
+        "fields": 0,
+        "accepts": list(spec.accepts_refs),
+    }
+
+
+def _class_row(step: _ClassStep, carried: _Carried) -> dict:
+    refs = [spec.ref for spec in step.cls.fields]
+    return {
+        "kind": "class",
+        "ref": step.cls.ref,
+        "class_name": step.name,
+        "field_name": None,
+        "builtin": False,
+        "can_add": True,
+        "why": None,
+        "values": sum(carried.values[ref] for ref in refs),
+        "things": len(carried.classes[step.cls.ref]),
+        "fields": len(refs),
+        "accepts": list(
+            dict.fromkeys(ref for spec in step.cls.fields for ref in spec.accepts_refs)
+        ),
+    }
 
 
 async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport) -> dict:
     """What the preview adds: each class to match or to create, under which name,
-    and what changes in the workspace's built-in blocks."""
+    what changes in the workspace's built-in blocks, and every class and field
+    it would add, with what it carries."""
 
+    already = await imported_refs(db, workspace_id, [e.import_ref for e in export.entities])
+    carried = _carried(export, [e for e in export.entities if e.import_ref not in already])
     existing = await _custom_classes(db, workspace_id)
-    taken = _taken(existing)
-    plan = []
-    for cls in export.classes:
-        name, matched = _decide(cls, taken)
-        taken[ref_key(name)] = (name_key(name), _signature(cls.fields))
-        plan.append({"exported_name": cls.name, "name": name, "matched": matched})
+    steps = _class_steps(export.classes, existing)
+    plan = [
+        {
+            "exported_name": step.cls.name,
+            "name": step.name if step.row is None else step.row.name,
+            "matched": step.row is not None,
+        }
+        for step in steps
+    ]
+    additions = []
+    for step in steps:
+        if step.row is None:
+            additions.append(_class_row(step, carried))
+            continue
+        additions.extend(
+            _field_row(spec, step.row.name, carried, why) for spec, why in step.missing
+        )
     empty = await _workspace_is_empty(db, workspace_id)
     held = _held_fields(export)
     rows = await class_state.builtin_rows(db, workspace_id)
@@ -183,16 +413,31 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
     for key, section in export.builtin.items():
         block = _block_of(key)
         row = rows.get(key)
-        fields = [
-            name for _spec, name, new in _placed_fields(block, row, section, empty, held) if new
-        ]
+        placed = [item for item in _placed_fields(block, row, section, empty, held) if item.new]
+        additions.extend(
+            _field_row(item.spec, block.name, carried, None if item.fits else "full", True)
+            for item in placed
+        )
+        fields = [item.name for item in placed if item.fits]
         hidden = _hidden_columns(block, row, section, empty)
         if fields or hidden:
             names = {item.column: item.name for item in block.fields}
             blocks.append(
                 {"block": block.name, "fields": fields, "hidden": [names[item] for item in hidden]}
             )
-    return {"classes": plan, "builtin": blocks, "app_version": export.app_version}
+    earlier = await _earlier_extras(db, workspace_id)
+    names = [row.name for row in existing] + [step.name for step in steps]
+    return {
+        "classes": plan,
+        "builtin": blocks,
+        "app_version": export.app_version,
+        "additions": additions,
+        "extras_name": (earlier.name if earlier is not None else _extras_name(names)),
+        "extras_fields_max": FIELDS_MAX,
+    }
+
+
+# --- The run's classes ----------------------------------------------------------
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,14 +447,31 @@ class FieldTarget:
     # The class of this workspace it belongs to; a built-in block's row for a
     # custom field of the block.
     class_id: UUID
+    # The block a value of it needs shown, for a field of a built-in block (in
+    # the block or sent to Imported extras); otherwise the export's class a
+    # Thing must carry for a value of it to count.
     block: str | None
     max_count: int | None
+    origin: str | None = None
+    # ``class_id`` is a built-in block's row, which no Thing is given.
+    builtin: bool = False
+
+    def usable(self, entity: OwnEntity) -> bool:
+        if self.block is not None:
+            return {"details": entity.details_shown, "purchase": entity.purchase_shown}.get(
+                self.block, False
+            )
+        return self.origin in entity.class_refs
 
 
 @dataclass
 class ClassPlan:
     classes: dict[str, UUID] = field(default_factory=dict)
     fields: dict[str, FieldTarget] = field(default_factory=dict)
+    # The fields whose values the start chose to leave out (a skipped class's too).
+    skipped: set[str] = field(default_factory=set)
+    # The Things of the export that hold others in a slot: the slots, by the export's field.
+    slotted: dict[str, set[str]] = field(default_factory=dict)
     # The classes that come under another name here, as a query names them
     # (``ref_key``): ``server`` → ``server_2`` for one that came as ``Server (2)``.
     renamed: dict[str, str] = field(default_factory=dict)
@@ -218,7 +480,7 @@ class ClassPlan:
     renamed_fields: dict[str, frozenset[str]] = field(default_factory=dict)
 
 
-def _field_row(
+def _new_field(
     workspace_id: UUID,
     class_id: UUID,
     position: int,
@@ -240,22 +502,72 @@ def _field_row(
     )
 
 
-def _target(row: ClassField, class_id: UUID, block: str | None = None) -> FieldTarget:
-    return FieldTarget(row.id, row.field_type, class_id, block, row.max_count)
+def _target(
+    row: ClassField,
+    class_id: UUID,
+    *,
+    block: str | None = None,
+    origin: str | None = None,
+    builtin: bool = False,
+) -> FieldTarget:
+    return FieldTarget(row.id, row.field_type, class_id, block, row.max_count, origin, builtin)
+
+
+@dataclass
+class _Making:
+    """What a run makes of the classes: what it sends to Imported extras, and
+    the fields it made, whose accepted classes are known once all are."""
+
+    workspace_id: UUID
+    plan: ClassPlan
+    choices: Choices
+    # Where each field sent to Imported extras came from: a class's name or a
+    # block's, and the block a value of it needs shown.
+    extras: list[tuple[str, OwnField, str | None, str | None]] = field(default_factory=list)
+    made: list[tuple[OwnField, ClassField]] = field(default_factory=list)
+    # This run made Imported extras.
+    extras_made: bool = False
+
+    def skip(self, specs) -> None:
+        self.plan.skipped.update(spec.ref for spec in specs)
+
+
+async def _add_fields(
+    db: AsyncSession,
+    making: _Making,
+    row: ThingClass,
+    specs: list[tuple[OwnField, str]],
+    *,
+    required: bool,
+) -> list[ClassField]:
+    position = max((item.position for item in row.fields), default=-1) + 1
+    added = [
+        _new_field(
+            making.workspace_id,
+            row.id,
+            position + offset,
+            spec,
+            name,
+            spec.required if required else False,
+        )
+        for offset, (spec, name) in enumerate(specs)
+    ]
+    db.add_all(added)
+    await db.flush()
+    making.made.extend((spec, item) for (spec, _name), item in zip(specs, added, strict=True))
+    return added
 
 
 async def _resolve_custom(
-    db: AsyncSession, workspace_id: UUID, export: OwnExport, plan: ClassPlan, result: dict
+    db: AsyncSession, making: _Making, export: OwnExport, result: dict
 ) -> None:
-    existing = await _custom_classes(db, workspace_id)
-    by_key = {row.name_key: row for row in existing}
-    taken = _taken(existing)
-    created: list[tuple[OwnClass, dict[str, ClassField]]] = []
+    plan, choices = making.plan, making.choices
+    existing = await _custom_classes(db, making.workspace_id)
     # Where the export itself has two the search read as one, it found the
     # first: its lists keep meaning that one, whatever name it gets here.
     seen: set[str] = set()
-    for cls in export.classes:
-        name, matched = _decide(cls, taken)
+    for step in _class_steps(export.classes, existing):
+        cls, name = step.cls, step.name
         first = ref_key(cls.name) not in seen
         seen.add(ref_key(cls.name))
         if name != cls.name and first:
@@ -264,89 +576,192 @@ async def _resolve_custom(
                 plan.renamed_fields[ref_key(cls.name)] = frozenset(
                     ref_key(spec.name) for spec in cls.fields
                 )
-        if matched:
-            row = by_key[name_key(name)]
-            fields = {(name_key(item.name), item.field_type): item for item in row.fields}
-            for spec in cls.fields:
-                plan.fields[spec.ref] = _target(fields[(name_key(spec.name), spec.type)], row.id)
+        if step.row is None:
+            choice = choices.of_class(cls.ref)
+            if choice == SKIP:
+                making.skip(cls.fields)
+                continue
+            if choice == EXTRAS:
+                making.extras.extend((name, spec, None, cls.ref) for spec in cls.fields)
+                continue
+            row = ThingClass(
+                workspace_id=making.workspace_id, name=name, description=cls.description
+            )
+            db.add(row)
+            await db.flush()
+            await db.refresh(row, ["fields"])
+            added = await _add_fields(
+                db, making, row, [(spec, spec.name) for spec in cls.fields], required=True
+            )
+            for spec, item in zip(cls.fields, added, strict=True):
+                plan.fields[spec.ref] = _target(item, row.id, origin=cls.ref)
             plan.classes[cls.ref] = row.id
+            result["classes_created"] += 1
             continue
-        row = ThingClass(workspace_id=workspace_id, name=name, description=cls.description)
-        db.add(row)
-        await db.flush()
-        rows = {
-            spec.ref: _field_row(workspace_id, row.id, position, spec)
-            for position, spec in enumerate(cls.fields)
-        }
-        db.add_all(rows.values())
-        await db.flush()
-        for spec in cls.fields:
-            plan.fields[spec.ref] = _target(rows[spec.ref], row.id)
+        row = step.row
         plan.classes[cls.ref] = row.id
-        taken[ref_key(name)] = (name_key(name), _signature(cls.fields))
-        by_key[name_key(name)] = row
-        await db.refresh(row, ["fields"])
-        created.append((cls, rows))
-        result["classes_created"] += 1
-    # A slot accepts classes that may come after it in the export.
-    for cls, rows in created:
-        for spec in cls.fields:
-            accepted = [plan.classes[ref] for ref in spec.accepts_refs if ref in plan.classes]
-            rows[spec.ref].set_accepts(accepted)
+        for ref, item in step.same.items():
+            plan.fields[ref] = _target(item, row.id, origin=cls.ref)
+        adding: list[OwnField] = []
+        for spec, why in step.missing:
+            choice = choices.of_field(spec.ref, why is None)
+            if choice == SKIP:
+                making.skip([spec])
+            elif choice == EXTRAS:
+                making.extras.append((row.name, spec, None, cls.ref))
+            else:
+                adding.append(spec)
+        if adding:
+            # Required, it would mark every Thing of the class already here.
+            added = await _add_fields(
+                db, making, row, [(spec, spec.name) for spec in adding], required=False
+            )
+            for spec, item in zip(adding, added, strict=True):
+                plan.fields[spec.ref] = _target(item, row.id, origin=cls.ref)
+            # The class changed: an editor that read it before cannot save over it.
+            row.updated_at = utc_now()
+            await db.flush()
 
 
 async def _resolve_block(
     db: AsyncSession,
-    workspace_id: UUID,
+    making: _Making,
     key: str,
     section: OwnBuiltin,
-    plan: ClassPlan,
     empty: bool,
     held: set[str],
 ) -> None:
+    plan, workspace_id = making.plan, making.workspace_id
     block = _block_of(key)
     rows = await class_state.builtin_rows(db, workspace_id)
     row = rows.get(key)
-    placed = _placed_fields(block, row, section, empty, held)
+    placed = _placed_fields(block, row, section, empty, held, making.choices)
+    adding: list[_Placed] = []
+    for item in placed:
+        if not item.new:
+            continue
+        choice = making.choices.of_field(item.spec.ref, item.fits)
+        if choice == SKIP:
+            making.skip([item.spec])
+        elif choice == EXTRAS:
+            making.extras.append((block.name, item.spec, key, None))
+        else:
+            adding.append(item)
     hidden = _hidden_columns(block, row, section, empty)
     existing = {name_key(item.name): item for item in row.fields} if row is not None else {}
     position = max((item.position for item in existing.values()), default=-1) + 1
     if row is None:
-        if not placed and not hidden:
+        if not adding and not hidden:
             return
         row = ThingClass(
             workspace_id=workspace_id, name=block.name, builtin_key=key, hidden_columns=hidden
         )
         db.add(row)
         await db.flush()
-    for spec, name, new in placed:
-        if new:
-            # A block is on every Thing: required, it would mark all those already here.
-            existing[name_key(name)] = _field_row(
-                workspace_id, row.id, position, spec, name, spec.required and empty
+    for item in adding:
+        # A block is on every Thing: required, it would mark all those already here.
+        existing[name_key(item.name)] = _new_field(
+            workspace_id, row.id, position, item.spec, item.name, item.spec.required and empty
+        )
+        db.add(existing[name_key(item.name)])
+        # The block changed: an editor that read it before cannot save over it.
+        row.updated_at = utc_now()
+        await db.flush()
+        position += 1
+    kept = {id(item) for item in adding}
+    for item in placed:
+        if not item.new or id(item) in kept:
+            target = existing[name_key(item.name)]
+            plan.fields[item.spec.ref] = _target(target, row.id, block=key, builtin=True)
+
+
+async def _resolve_extras(
+    db: AsyncSession, making: _Making, job_id: UUID, names: list[str], result: dict
+) -> None:
+    """Imported extras: the class the run made before, or a new one, with every
+    field sent there it has room for. None when nothing is."""
+
+    if not making.extras:
+        return
+    workspace_id = making.workspace_id
+    row = None
+    if making.choices.extras_class_id is not None:
+        row = await _class_by_id(db, workspace_id, making.choices.extras_class_id)
+    if row is None:
+        row = await _earlier_extras(db, workspace_id, job_id)
+        made = row is None
+        if made:
+            row = ThingClass(
+                workspace_id=workspace_id, name=_extras_name(names), description=EXTRAS_DESCRIPTION
             )
-            db.add(existing[name_key(name)])
-            # The block changed: an editor that read it before cannot save over it.
-            row.updated_at = utc_now()
+            db.add(row)
             await db.flush()
-            position += 1
-        plan.fields[spec.ref] = _target(existing[name_key(name)], row.id, key)
+            await db.refresh(row, ["fields"])
+            result["classes_created"] += 1
+        job = await db.get(ThingImport, job_id)
+        job.choices = {
+            **(job.choices or {}),
+            "extras_class_id": str(row.id),
+            "extras_made": made or making.choices.extras_made,
+        }
+        making.extras_made = made
+    here = {ref_key(item.name): item for item in row.fields}
+    wanted = _extras_field_names([(owner, spec) for owner, spec, _b, _o in making.extras])
+    adding: list[tuple[OwnField, str]] = []
+    targets: list[tuple[OwnField, str, str | None, str | None]] = []
+    room = FIELDS_MAX - len(row.fields)
+    for (_owner, spec, block, origin), name in zip(making.extras, wanted, strict=True):
+        found = here.get(ref_key(name))
+        if found is None:
+            if room <= 0:
+                # No room: its values are left out, and said so.
+                continue
+            room -= 1
+            adding.append((spec, name))
+        elif not _same_kind(found, spec):
+            continue
+        targets.append((spec, name, block, origin))
+    if adding:
+        # Required, a field would mark every Thing that came for another one.
+        for item in await _add_fields(db, making, row, adding, required=False):
+            here[ref_key(item.name)] = item
+        row.updated_at = utc_now()
+        await db.flush()
+    for spec, name, block, origin in targets:
+        making.plan.fields[spec.ref] = _target(
+            here[ref_key(name)], row.id, block=block, origin=origin
+        )
 
 
 async def resolve_classes(
-    db: AsyncSession, workspace_id: UUID, export: OwnExport, result: dict
+    db: AsyncSession, job: ImportJob, export: OwnExport, result: dict
 ) -> ClassPlan:
-    """Find or make what the export's classes and built-in fields are here. The
-    caller holds the tree lock and commits."""
+    """Find or make what the export's classes and built-in fields are here, as
+    the start chose. The caller holds the tree lock and commits."""
 
-    plan = ClassPlan()
-    await _resolve_custom(db, workspace_id, export, plan, result)
-    # A run that carries on finds the classes it made: still made by this import.
-    result["classes_matched"] = len(export.classes) - result["classes_created"]
-    empty = await _workspace_is_empty(db, workspace_id)
+    choices = Choices.of(job.choices)
+    making = _Making(job.workspace_id, ClassPlan(), choices)
+    await _resolve_custom(db, making, export, result)
+    empty = await _workspace_is_empty(db, job.workspace_id)
     held = _held_fields(export)
     for key, section in export.builtin.items():
-        await _resolve_block(db, workspace_id, key, section, plan, empty, held)
+        await _resolve_block(db, making, key, section, empty, held)
+    names = [row.name for row in await _custom_classes(db, job.workspace_id)]
+    await _resolve_extras(db, making, job.id, names, result)
+    # A run that carries on finds the classes it made: still made by this
+    # import. Imported extras, once made, is among them, not of the export.
+    extras = 1 if choices.extras_made or making.extras_made else 0
+    result["classes_matched"] = max(
+        0, len(making.plan.classes) - (result["classes_created"] - extras)
+    )
+    # A slot accepts classes that may come after it in the export; one not added
+    # here, it accepts no more.
+    plan = making.plan
+    for spec, item in making.made:
+        item.set_accepts([plan.classes[ref] for ref in spec.accepts_refs if ref in plan.classes])
+    for entity in export.entities:
+        if entity.slot_ref is not None and entity.parent_ref is not None:
+            plan.slotted.setdefault(entity.parent_ref, set()).add(entity.slot_ref)
     return plan
 
 
@@ -389,17 +804,30 @@ async def _slot_for(
 def _add_classes(
     db: AsyncSession, workspace_id: UUID, entity: OwnEntity, thing: Thing, plan: ClassPlan
 ) -> set[UUID]:
+    """Its classes here, then Imported extras when it holds a value, a slot
+    limit or a Thing in one of its fields."""
+
+    wanted = [plan.classes[ref] for ref in entity.class_refs if ref in plan.classes]
+    holds = [value.field_ref for value in entity.values]
+    holds += [limit.field_ref for limit in entity.slot_limits]
+    holds += sorted(plan.slotted.get(entity.ref, ()))
+    for ref in holds:
+        target = plan.fields.get(ref)
+        if target is not None and not target.builtin and target.usable(entity):
+            wanted.append(target.class_id)
     applied: set[UUID] = set()
-    for position, ref in enumerate(entity.class_refs):
-        class_id = plan.classes[ref]
+    for class_id in wanted:
         if class_id in applied:
             continue
-        applied.add(class_id)
         db.add(
             ThingClassLink(
-                workspace_id=workspace_id, thing_id=thing.id, class_id=class_id, position=position
+                workspace_id=workspace_id,
+                thing_id=thing.id,
+                class_id=class_id,
+                position=len(applied),
             )
         )
+        applied.add(class_id)
     return applied
 
 
@@ -411,16 +839,18 @@ def _add_values(
     plan: ClassPlan,
     applied: set[UUID],
 ) -> int:
-    """The Thing's values of fields it has here; how many it could not keep."""
+    """The Thing's values of fields it has here; how many it could not keep.
+    Those of a field the start chose to skip are left out without a word."""
 
     dropped = 0
-    shown = {"details": entity.details_shown, "purchase": entity.purchase_shown}
     seen: set[UUID] = set()
     for value in entity.values:
+        if value.field_ref in plan.skipped:
+            continue
         target = plan.fields.get(value.field_ref)
-        usable = target is not None and (
-            shown.get(target.block, False) if target.block else target.class_id in applied
-        )
+        usable = target is not None and target.usable(entity)
+        if usable and not target.builtin:
+            usable = target.class_id in applied
         if not usable or target.id in seen:
             dropped += 1
             continue
@@ -435,8 +865,10 @@ def _add_values(
             )
         )
     for limit in entity.slot_limits:
-        target = plan.fields[limit.field_ref]
-        if target.class_id not in applied:
+        if limit.field_ref in plan.skipped:
+            continue
+        target = plan.fields.get(limit.field_ref)
+        if target is None or target.class_id not in applied or not target.usable(entity):
             dropped += 1
             continue
         if target.id in seen:
@@ -469,7 +901,8 @@ async def add_thing(
     workspace_id = job.workspace_id
     created_at = entity.created_at or utc_now()
     slot_id = await _slot_for(db, workspace_id, parent_id, entity, plan)
-    if entity.slot_ref and slot_id is None:
+    # Out of a slot the start chose to skip, it is no news.
+    if entity.slot_ref and slot_id is None and entity.slot_ref not in plan.skipped:
         progress.warn("slot_left_out", f"{entity.name}: not put in its slot, it does not fit here")
     thing = Thing(
         workspace_id=workspace_id,

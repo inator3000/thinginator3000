@@ -266,6 +266,7 @@ async def start_import(
                     payload.destination_id is not None
                     and payload.destination_id != job.destination_id
                 )
+                or not _same_choices(job, payload)
             ):
                 raise import_run_settings_fixed(fixed_currency, fixed_tags, job.destination_id)
             job.currency, job.tags = fixed_currency, fixed_tags
@@ -286,6 +287,13 @@ async def start_import(
                 if found is None:
                     raise parent_not_found()
                 job.destination_id = payload.destination_id
+            if payload.choices is not None:
+                # The class Imported extras became stays the run's, whatever it sends there now.
+                kept = job.choices or {}
+                job.choices = {
+                    **_chosen(payload),
+                    **{key: kept[key] for key in ("extras_class_id", "extras_made") if key in kept},
+                }
         job.available_at = utc_now()
         job.lease_token = None
         job.lease_expires_at = None
@@ -296,6 +304,30 @@ async def start_import(
         result = ImportOut.model_validate(import_out(job))
         await uow.commit()
         return result
+
+
+def _chosen(payload: ImportStartIn) -> dict:
+    choices = payload.choices
+    if choices is None:
+        return {"classes": {}, "fields": {}}
+    return {
+        "classes": {ref: choice.value for ref, choice in choices.classes.items()},
+        "fields": {ref: choice.value for ref, choice in choices.fields.items()},
+    }
+
+
+def _same_choices(job: ThingImport, payload: ImportStartIn) -> bool:
+    """Omitted, or what the import started with: one not named is added either way."""
+
+    if payload.choices is None:
+        return True
+    kept = job.choices or {}
+    wanted = _chosen(payload)
+
+    def named(choices: dict) -> dict:
+        return {ref: choice for ref, choice in choices.items() if choice != "add"}
+
+    return all(named(wanted[kind]) == named(kept.get(kind) or {}) for kind in ("classes", "fields"))
 
 
 def _repeats(job: ThingImport, payload: ImportStartIn) -> bool:
@@ -310,6 +342,7 @@ def _repeats(job: ThingImport, payload: ImportStartIn) -> bool:
         and (payload.currency is None or payload.currency == job.currency)
         and (payload.tags is None or payload.tags == (job.tags or []))
         and (payload.destination_id is None or payload.destination_id == job.destination_id)
+        and _same_choices(job, payload)
     )
 
 

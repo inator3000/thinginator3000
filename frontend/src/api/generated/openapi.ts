@@ -5572,6 +5572,47 @@ export interface components {
             provider: string;
         };
         /**
+         * ImportAdditionOut
+         * @description A class or field a Thinginator export would add to this workspace, and
+         *     what it carries. Its choice goes with the start under ``ref``.
+         */
+        ImportAdditionOut: {
+            /** Accepts */
+            accepts?: string[];
+            /**
+             * Builtin
+             * @default false
+             */
+            builtin?: boolean;
+            /**
+             * Can Add
+             * @default true
+             */
+            can_add?: boolean;
+            /** Class Name */
+            class_name: string;
+            /** Field Name */
+            field_name?: string | null;
+            /**
+             * Fields
+             * @default 0
+             */
+            fields?: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "class" | "field";
+            /** Ref */
+            ref: string;
+            /** Things */
+            things: number;
+            /** Values */
+            values: number;
+            /** Why */
+            why?: ("type" | "full") | null;
+        };
+        /**
          * ImportBuiltinPlanOut
          * @description What a Thinginator export changes in one of the workspace's built-in blocks.
          */
@@ -5582,6 +5623,27 @@ export interface components {
             fields: string[];
             /** Hidden */
             hidden: string[];
+        };
+        /**
+         * ImportChoice
+         * @description What a class or field a Thinginator export would add here becomes.
+         * @enum {string}
+         */
+        ImportChoice: "add" | "skip" | "extras";
+        /**
+         * ImportChoicesIn
+         * @description What each class and field the preview lists becomes; one not named is
+         *     added (``extras`` when it cannot be).
+         */
+        ImportChoicesIn: {
+            /** Classes */
+            classes?: {
+                [key: string]: components["schemas"]["ImportChoice"];
+            };
+            /** Fields */
+            fields?: {
+                [key: string]: components["schemas"]["ImportChoice"];
+            };
         };
         /**
          * ImportClassPlanOut
@@ -5672,6 +5734,8 @@ export interface components {
          * @description What the archive holds, measured when it was uploaded.
          */
         ImportPreviewOut: {
+            /** Additions */
+            additions?: components["schemas"]["ImportAdditionOut"][];
             /** Already Imported */
             already_imported: number;
             /** App Version */
@@ -5687,6 +5751,13 @@ export interface components {
             custom_fields: number;
             /** Exported At */
             exported_at: string | null;
+            /**
+             * Extras Fields Max
+             * @default 0
+             */
+            extras_fields_max?: number;
+            /** Extras Name */
+            extras_name?: string | null;
             /**
              * Known Things
              * @default 0
@@ -5747,6 +5818,7 @@ export interface components {
         };
         /** ImportStartIn */
         ImportStartIn: {
+            choices?: components["schemas"]["ImportChoicesIn"] | null;
             conflict_policy?: components["schemas"]["ConflictPolicy"] | null;
             /** Currency */
             currency?: string | null;

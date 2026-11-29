@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   Button,
+  CardRows,
   Checkbox,
   ComboBox,
   Field,
@@ -11,16 +12,22 @@ import {
   MetricGrid,
   ModalFooter,
   Progress,
+  Row,
+  SegmentedPicker,
   usePolling,
 } from '@inator/ui-kit/v2'
 import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
-import type { ConflictPolicy, ThingImport } from '../api/contracts'
+import type { ConflictPolicy, ImportAddition, ImportChoice, ThingImport } from '../api/contracts'
 import { currencyChoices as currencyChoicesFor } from '../lib/currency'
 import { sizeText } from '../lib/files'
 import {
   COUNT_KEYS,
+  additionKey,
+  choicesSummary,
   countsText,
+  defaultChoice,
+  extrasFieldCount,
   isRunning,
   plural,
   progressPercent,
@@ -65,6 +72,9 @@ const discarding = ref(false)
 const failure = ref('')
 const forbidden = ref(false)
 const showAllWarnings = ref(false)
+// What each class and field a Thinginator export would add becomes (by
+// `additionKey`); one not chosen is added, or kept apart when it cannot be.
+const chosen = ref<Record<string, ImportChoice>>({})
 
 const props = withDefaults(
   defineProps<{
@@ -132,6 +142,7 @@ async function load() {
   }
 }
 function resetChoices() {
+  chosen.value = {}
   currency.value = settings.defaultCurrency
   runTags.value = own.value ? [] : [...SUGGESTED_TAGS]
   destination.value = ''
@@ -207,6 +218,7 @@ async function start() {
               ? { destination_id: destination.value || null }
               : { currency: currency.value }),
             tags: runTags.value.map((tag) => tag.trim()).filter(Boolean),
+            ...(additions.value.length ? { choices: startChoices() } : {}),
           },
     )
   } catch (error) {
@@ -214,6 +226,25 @@ async function start() {
   } finally {
     starting.value = false
   }
+}
+
+function choiceOf(row: ImportAddition): ImportChoice {
+  return chosen.value[additionKey(row)] ?? defaultChoice(row)
+}
+
+function choose(row: ImportAddition, choice: unknown) {
+  if (choice === 'add' || choice === 'skip' || choice === 'extras') {
+    chosen.value = { ...chosen.value, [additionKey(row)]: choice }
+  }
+}
+
+// Every row's choice, the defaults too: what the preview showed is what runs.
+function startChoices() {
+  const classes: Record<string, ImportChoice> = {}
+  const fields: Record<string, ImportChoice> = {}
+  for (const row of additions.value)
+    (row.kind === 'class' ? classes : fields)[row.ref] = choiceOf(row)
+  return { classes, fields }
 }
 
 async function discard() {
@@ -317,9 +348,15 @@ const metrics = computed(() => {
   ]
 })
 const classPlan = computed(() => preview.value?.classes ?? [])
+const additions = computed(() => preview.value?.additions ?? [])
+const extrasName = computed(() => preview.value?.extras_name || 'Imported extras')
 const classSummary = computed(() => {
-  const created = classPlan.value.filter((item) => !item.matched).length
-  const matched = classPlan.value.length - created
+  // A new class skipped or sent to Imported extras is made no more.
+  const notMade = additions.value.filter(
+    (row) => row.kind === 'class' && choiceOf(row) !== 'add',
+  ).length
+  const created = classPlan.value.filter((item) => !item.matched).length - notMade
+  const matched = classPlan.value.filter((item) => item.matched).length
   return [
     created && plural(created, 'new class', 'new classes'),
     matched && `${plural(matched, 'class is', 'classes are')} already here`,
@@ -327,18 +364,72 @@ const classSummary = computed(() => {
     .filter(Boolean)
     .join(', ')
 })
+// A class of a name here is that class, whatever its case.
 const renamedClasses = computed(() =>
-  classPlan.value.filter((item) => item.name !== item.exported_name),
+  classPlan.value.filter((item) => !item.matched && item.name !== item.exported_name),
 )
-const builtinChanges = computed(() =>
-  (preview.value?.builtin ?? []).map((item) => {
+const CHOICES = [
+  { value: 'add', label: 'Add' },
+  { value: 'skip', label: 'Skip' },
+  { value: 'extras', label: 'Imported extras' },
+] as const
+const NOT_ADDABLE = CHOICES.filter((option) => option.value !== 'add')
+// The new classes by the export's id: what a slot names as accepted.
+const classRows = computed(
+  () => new Map(additions.value.filter((row) => row.kind === 'class').map((row) => [row.ref, row])),
+)
+
+function additionTitle(row: ImportAddition): string {
+  return row.kind === 'class' ? row.class_name : `${row.class_name} · ${row.field_name}`
+}
+
+function additionDetail(row: ImportAddition): string {
+  const carried = `${plural(row.values, 'value')} in ${plural(row.things, 'thing')}`
+  if (row.kind === 'class') return `New class, ${plural(row.fields ?? 0, 'field')} · ${carried}`
+  if (row.why === 'type') {
+    return `Your ${row.class_name} has a ${row.field_name} of another type · ${carried}`
+  }
+  if (row.why === 'full') return `${row.class_name} has no room for another field · ${carried}`
+  return `${row.builtin ? 'New built-in field' : `New field of your ${row.class_name}`} · ${carried}`
+}
+
+// Skipped, what it leaves out; otherwise where it goes, and the classes its
+// slots no longer take because they are not added.
+function additionNote(row: ImportAddition): string {
+  const choice = choiceOf(row)
+  if (choice === 'skip') return row.values ? `${plural(row.values, 'value')} left out` : ''
+  const dropped = (row.accepts ?? [])
+    .map((ref) => classRows.value.get(ref))
+    .filter((other) => other !== undefined && choiceOf(other) !== 'add')
+    .map((other) => other?.class_name)
+  const parts = choice === 'extras' ? [`Goes to ${extrasName.value}`] : []
+  if (dropped.length) {
+    parts.push(`${parts.length ? 'its' : 'Its'} slots no longer take ${dropped.join(', ')}`)
+  }
+  return parts.join('; ')
+}
+
+const choiceText = computed(() => choicesSummary(additions.value, choiceOf, extrasName.value))
+const extrasOverflow = computed(() => {
+  const sent = extrasFieldCount(additions.value, choiceOf)
+  const room = preview.value?.extras_fields_max ?? 0
+  return room && sent > room
+    ? `${extrasName.value} holds ${room} fields: the other ${sent - room} and their values are left out.`
+    : ''
+})
+
+// The fields a block would get are rows of what it adds, each with its
+// choice; a preview from before those rows names them here.
+const builtinChanges = computed(() => {
+  const asRows = additions.value.some((row) => row.builtin)
+  return (preview.value?.builtin ?? []).flatMap((item) => {
     const changes = [
-      item.fields.length && `adds ${item.fields.join(', ')}`,
+      !asRows && item.fields.length && `adds ${item.fields.join(', ')}`,
       item.hidden.length && `hides ${item.hidden.join(', ')}`,
     ].filter(Boolean)
-    return `${item.block}: ${changes.join('; ')}`
-  }),
-)
+    return changes.length ? [`${item.block}: ${changes.join('; ')}`] : []
+  })
+})
 </script>
 
 <template>
@@ -411,7 +502,7 @@ const builtinChanges = computed(() =>
         <ul v-if="renamedClasses.length" class="t-import__facts">
           <li v-for="item in renamedClasses" :key="item.exported_name">
             {{ item.exported_name }}
-            has other fields than yours: it comes as {{ item.name }}
+            reads as a name taken here: it comes as {{ item.name }}
           </li>
         </ul>
         <template v-if="builtinChanges.length">
@@ -421,6 +512,35 @@ const builtinChanges = computed(() =>
           </ul>
         </template>
       </div>
+      <section v-if="additions.length" class="t-import__additions" aria-label="What it adds">
+        <p class="t-import__note">
+          What it adds here. Skip leaves its values out; {{ extrasName }} is one new class that
+          keeps them apart.
+        </p>
+        <CardRows>
+          <Row v-for="row in additions" :key="additionKey(row)" :interactive="false">
+            <span class="t-line t-strong">{{ additionTitle(row) }}</span>
+            <span class="t-meta">
+              <span class="t-line">{{ additionDetail(row) }}</span>
+            </span>
+            <span v-if="additionNote(row)" class="t-meta">{{ additionNote(row) }}</span>
+            <template #trailing>
+              <SegmentedPicker
+                :model-value="choiceOf(row)"
+                :options="row.can_add ? CHOICES : NOT_ADDABLE"
+                size="small"
+                fit="content"
+                :aria-label="`${additionTitle(row)}: what to do`"
+                @update:model-value="(value) => choose(row, value)"
+              />
+            </template>
+          </Row>
+        </CardRows>
+        <p v-if="choiceText" class="t-import__tally t-mono" aria-live="polite">
+          {{ choiceText }}
+        </p>
+        <InlineNotice v-if="extrasOverflow" tone="warning">{{ extrasOverflow }}</InlineNotice>
+      </section>
       <p v-if="own && preview.counts.lists" class="t-import__note">
         Lists: {{ plural(preview.counts.lists, 'list') }}. One you have with the same name and
         settings is used as it is; another one of a taken name gets a number after it.
@@ -598,6 +718,10 @@ const builtinChanges = computed(() =>
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 600;
+}
+.t-import__additions {
+  display: grid;
+  gap: 8px;
 }
 .t-import__classes {
   display: flex;

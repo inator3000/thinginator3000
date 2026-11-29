@@ -312,12 +312,15 @@ async def test_a_destination_deleted_meanwhile_leaves_them_at_the_top(
     assert (await things_by_name(bob))["Lamp"]["parent_id"] is None
 
 
-async def test_a_class_with_other_fields_comes_under_a_new_name(api_database, storage) -> None:
+async def test_a_class_of_a_name_here_is_that_class_whatever_its_fields(
+    api_database, storage
+) -> None:
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")
     await _full_workspace(alice)
-    # Same name, other field type: not this class. Same name and fields: it is.
-    await bob.ok(
+    # Same name, the RAM slot a text here: Bob's class, its Hostname added, the
+    # RAM slot (with its Thing and limit) kept apart in Imported extras.
+    server = await bob.ok(
         "POST", "/api/classes", {"name": "сервер", "fields": [{"name": "RAM", "type": "text"}]}
     )
     same = await bob.ok(
@@ -331,22 +334,29 @@ async def test_a_class_with_other_fields_comes_under_a_new_name(api_database, st
 
     assert status == 201
     plan = {row["exported_name"]: row for row in preview["preview"]["classes"]}
-    assert plan["Сервер"] == {"exported_name": "Сервер", "name": "Сервер (2)", "matched": False}
+    assert plan["Сервер"] == {"exported_name": "Сервер", "name": "сервер", "matched": True}
     assert plan["Модуль пам'яті"]["matched"] is True
     await bob.ok("POST", f"/api/imports/{preview['id']}/start", {})
     assert await run_queued_import(api_database)
     done = await bob.ok("GET", f"/api/imports/{preview['id']}")
-    assert done["result"]["classes_created"] == 1 and done["result"]["classes_matched"] == 1
+    assert done["result"]["classes_created"] == 1 and done["result"]["classes_matched"] == 2
 
     after = await things_by_name(bob)
-    assert after["Сервер «eva-02»"]["applied_classes"][0]["name"] == "Сервер (2)"
+    machine = {item["name"]: item for item in after["Сервер «eva-02»"]["applied_classes"]}
+    assert machine["сервер"]["id"] == server["id"]
+    values = {item["name"]: item for item in machine["сервер"]["fields"]}
+    assert values["Hostname"]["value"] == "eva-02" and values["RAM"]["value"] is None
+    slot = machine["Imported extras"]["fields"][0]
+    assert slot["name"] == "сервер · RAM"
+    assert slot["slot"]["max"] == 4 and slot["slot"]["count"] == 1
+    assert after["DDR5 32 GB"]["slot"]["field_name"] == "сервер · RAM"
     assert after["DDR5 32 GB"]["applied_classes"][0]["id"] == same["id"]
     assert after["DDR5 32 GB"]["applied_classes"][0]["fields"][0]["value"] == "32"
 
-    # A second import of another export of the same classes makes no third class.
+    # A second import of another export of the same classes makes no class.
     again = (await fetch_export(alice)).raw
     done = await import_own(api_database, bob, again)
-    assert done["result"]["classes_created"] == 0 and done["result"]["classes_matched"] == 2
+    assert done["result"]["classes_created"] == 0
 
 
 async def test_a_built_in_field_taken_with_another_type_gets_its_own(api_database, storage) -> None:

@@ -154,8 +154,8 @@ async def test_a_list_names_a_class_that_came_under_another_name_by_that_name(
     long = "class:server " + "x" * 487
     await alice.ok("POST", "/api/lists", {"name": "Long", "q": long})
     bob = await member(api_database, "bob")
-    # Bob's own server: RAM is text there, so Alice's comes as "Server (2)".
-    await _server(bob, "server", "text", "Bob's box")
+    # Bob's own server, a name the search reads as Alice's: hers comes as "Server (2)".
+    await _server(bob, "Server!", "text", "Bob's box")
     await bob.ok("POST", "/api/lists", {"name": "Plain", "q": "class:server"})
 
     done = await import_own(api_database, bob, (await fetch_export(alice)).raw)
@@ -196,7 +196,7 @@ async def test_a_total_names_a_class_that_came_under_another_name_by_that_name(
         },
     )
     bob = await member(api_database, "bob")
-    await _server(bob, "server", "text", "Bob's box")
+    await _server(bob, "Server!", "text", "Bob's box")
 
     await import_own(api_database, bob, (await fetch_export(alice)).raw)
 

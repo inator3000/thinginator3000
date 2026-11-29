@@ -210,6 +210,8 @@ export type ThingImport = Component<'ImportOut'>
 export type ImportList = Component<'ImportListOut'>
 export type ConflictPolicy = Component<'ConflictPolicy'>
 export type ImportStart = JsonRequest<'/api/imports/{import_id}/start', 'post'>
+export type ImportAddition = Component<'ImportAdditionOut'>
+export type ImportChoice = Component<'ImportChoice'>
 export type WorkspaceSettings = Component<'WorkspaceSettingsOut'>
 
 export type WorkspaceSummary = Component<'WorkspaceSummaryOut'>

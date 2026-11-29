@@ -1,4 +1,4 @@
-import type { ThingImport } from '../api/contracts'
+import type { ImportAddition, ImportChoice, ThingImport } from '../api/contracts'
 
 /** `9 places, 258 things` — the non-zero parts only, `nothing` when all are zero. */
 export function countsText(counts: object, keys: string[]): string {
@@ -61,4 +61,54 @@ export function warningText(warning: { message: string; count: number }): string
 /** `1 file`, `3 files`; `many` defaults to `one` + s. */
 export function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`
+}
+
+/** The key a row of what an import adds goes by: a class and a field may share an export id. */
+export function additionKey(row: Pick<ImportAddition, 'kind' | 'ref'>): string {
+  return `${row.kind}:${row.ref}`
+}
+
+/** Add, unless it cannot be: then it is kept apart in Imported extras. */
+export function defaultChoice(row: Pick<ImportAddition, 'can_add'>): ImportChoice {
+  return row.can_add ? 'add' : 'extras'
+}
+
+/**
+ * What the choices leave out and move: `Left out: 2 fields, 3 values · To
+ * Imported extras: 1 class, 5 values`; empty when everything is added.
+ */
+export function choicesSummary(
+  rows: ImportAddition[],
+  choiceOf: (row: ImportAddition) => ImportChoice,
+  extrasName: string,
+): string {
+  const part = (choice: ImportChoice) => {
+    const chosen = rows.filter((row) => choiceOf(row) === choice)
+    if (!chosen.length) return ''
+    const classes = chosen.filter((row) => row.kind === 'class').length
+    const fields = chosen.length - classes
+    const values = chosen.reduce((sum, row) => sum + row.values, 0)
+    return [
+      classes && plural(classes, 'class', 'classes'),
+      fields && plural(fields, 'field'),
+      plural(values, 'value'),
+    ]
+      .filter(Boolean)
+      .join(', ')
+  }
+  const skipped = part('skip')
+  const moved = part('extras')
+  return [skipped && `Left out: ${skipped}`, moved && `To ${extrasName}: ${moved}`]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** How many fields the choices send to Imported extras. */
+export function extrasFieldCount(
+  rows: ImportAddition[],
+  choiceOf: (row: ImportAddition) => ImportChoice,
+): number {
+  return rows
+    .filter((row) => choiceOf(row) === 'extras')
+    .reduce((sum, row) => sum + (row.kind === 'class' ? (row.fields ?? 0) : 1), 0)
 }

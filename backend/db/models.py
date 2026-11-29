@@ -1458,6 +1458,11 @@ class ThingImport(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMi
     # The Thing its top-level Things go into; none = the top level. No foreign
     # key: one deleted while the import waits leaves them at the top level.
     destination_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    # What a Thinginator export's classes and fields do here, as the start chose
+    # (``classes`` and ``fields``: an export's id → ``add``, ``skip`` or
+    # ``extras``; one not named is added), and the class its run made for the
+    # extras (``extras_class_id``), so a run that carries on finds it. None: all added.
+    choices: Mapped[dict | None] = mapped_column(json_type(), nullable=True)
     # What the archive holds, measured once at upload (counts, conflicts,
     # warnings), and what the run did so far.
     preview: Mapped[dict] = mapped_column(json_type(), default=dict)

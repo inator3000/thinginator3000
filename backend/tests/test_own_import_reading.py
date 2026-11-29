@@ -938,23 +938,22 @@ async def test_exact_warnings_of_an_archive_with_a_little_of_everything(
     ]
 
 
-async def test_classes_that_end_up_one_class_join_on_a_thing(api_database, storage) -> None:
-    """``Server`` is taken by another class, so it comes as ``Server (2)``, which is
-    what the export's next class is called, with the same fields: both are that one."""
+async def test_a_class_of_a_name_here_gets_the_fields_it_lacks(api_database, storage) -> None:
+    """``Server`` is Bob's class, which lacks both fields: they are added to it.
+    The export's ``Server (2)`` is a class of its own, under its own name."""
 
     bob = await member(api_database, "bob")
-    await bob.ok("POST", "/api/classes", {"name": "Server", "fields": []})
+    mine = await bob.ok("POST", "/api/classes", {"name": "Server", "fields": []})
 
     def fields(prefix: str) -> list[dict]:
         return [
-            {"id": f"{prefix}1", "name": "Host", "type": "text"},
+            {"id": f"{prefix}1", "name": "Host", "type": "text", "required": True},
             {"id": f"{prefix}2", "name": "Bays", "type": "item"},
         ]
 
     classes = [
         {"id": "c1", "name": "Server", "fields": fields("a")},
         {"id": "c2", "name": "Server (2)", "fields": fields("b")},
-        {"id": "c3", "name": "server (2)x", "fields": [{"id": "x", "name": "X", "type": "text"}]},
     ]
     things = [
         {
@@ -972,45 +971,51 @@ async def test_classes_that_end_up_one_class_join_on_a_thing(api_database, stora
     status, preview = await upload_own(bob, own_zip(things, classes=classes))
     assert status == 201
     assert preview["preview"]["classes"] == [
-        {"exported_name": "Server", "name": "Server (2)", "matched": False},
-        {"exported_name": "Server (2)", "name": "Server (2)", "matched": True},
-        {"exported_name": "server (2)x", "name": "server (2)x", "matched": False},
+        {"exported_name": "Server", "name": "Server", "matched": True},
+        {"exported_name": "Server (2)", "name": "Server (2)", "matched": False},
     ]
     await bob.ok("POST", f"/api/imports/{preview['id']}/start", {})
     assert await run_queued_import(api_database)
     done = await bob.ok("GET", f"/api/imports/{preview['id']}")
 
     assert done["status"] == "done", done
-    assert (done["result"]["classes_created"], done["result"]["classes_matched"]) == (2, 1)
-    assert [item["message"] for item in done["result"]["warnings"]] == [
-        "Both: 1 of its values left out"
-    ]
+    assert (done["result"]["classes_created"], done["result"]["classes_matched"]) == (1, 1)
+    assert done["result"]["warnings"] == []
     after = (await things_by_name(bob))["Both"]
-    assert [row["name"] for row in after["applied_classes"]] == ["Server (2)"]
+    assert [row["name"] for row in after["applied_classes"]] == ["Server", "Server (2)"]
+    assert after["applied_classes"][0]["id"] == mine["id"]
     named = {item["name"]: item for item in after["applied_classes"][0]["fields"]}
-    assert named["Host"]["value"] == "first"
+    # Required, it would mark every Server of Bob's that has none.
+    assert named["Host"]["value"] == "first" and named["Host"]["required"] is False
     assert (named["Bays"]["slot"]["min"], named["Bays"]["slot"]["max"]) == (1, 2)
+    other = {item["name"]: item for item in after["applied_classes"][1]["fields"]}
+    assert other["Host"]["value"] == "second" and other["Host"]["required"] is True
 
 
-async def test_a_new_name_that_is_also_taken_goes_on_counting(api_database, storage) -> None:
+async def test_a_name_the_search_reads_as_another_goes_on_counting(api_database, storage) -> None:
     bob = await member(api_database, "bob")
-    other = {"name": "Long", "fields": [{"name": "Other", "type": "text"}]}
+    other = {"name": "Node js box", "fields": [{"name": "Other", "type": "text"}]}
     await bob.ok("POST", "/api/classes", other)
-    await bob.ok("POST", "/api/classes", {**other, "name": "Long (2)"})
-    await bob.ok("POST", "/api/classes", {**other, "name": "д" * 120})
+    await bob.ok("POST", "/api/classes", {**other, "name": "Node js box (2)"})
+    await bob.ok("POST", "/api/classes", {**other, "name": "д" * 60 + " " + "д" * 59})
+    long = "д" * 60 + "." + "д" * 59
     classes = [
-        {"id": "c1", "name": "Long", "fields": [{"id": "f1", "name": "Mine", "type": "text"}]},
-        {"id": "c2", "name": "д" * 120, "fields": [{"id": "f2", "name": "Mine", "type": "text"}]},
+        {
+            "id": "c1",
+            "name": "Node.js box",
+            "fields": [{"id": "f1", "name": "Mine", "type": "text"}],
+        },
+        {"id": "c2", "name": long, "fields": [{"id": "f2", "name": "Mine", "type": "text"}]},
     ]
 
     done = await import_own(api_database, bob, own_zip([], classes=classes))
 
     assert [row["name"] for row in done["preview"]["classes"]] == [
-        "Long (3)",
-        "д" * 116 + " (2)",
+        "Node.js box (3)",
+        long[:116] + " (2)",
     ]
     names = {row["name"] for row in (await bob.ok("GET", "/api/classes"))["items"]}
-    assert {"Long (3)", "д" * 116 + " (2)"} <= names
+    assert {"Node.js box (3)", long[:116] + " (2)"} <= names
 
 
 async def test_a_custom_field_goes_to_its_block_and_hidden_fields_to_theirs(
@@ -1263,17 +1268,24 @@ async def test_another_unit_is_another_class_and_another_built_in_field(
     status, preview = await upload_own(bob, data)
 
     assert status == 201
+    # Bob's RAM either way; a Size in another unit cannot be added to it.
     assert preview["preview"]["classes"] == [
-        {"exported_name": "RAM", "name": "RAM" if same else "RAM (2)", "matched": same}
+        {"exported_name": "RAM", "name": "RAM", "matched": True}
     ]
+    assert [row["can_add"] for row in preview["preview"]["additions"] if not row["builtin"]] == (
+        [] if same else [False]
+    )
     assert preview["preview"]["builtin"] == (
         [] if same else [{"block": "Details", "fields": ["Weight (2)"], "hidden": []}]
     )
     await bob.ok("POST", f"/api/imports/{preview['id']}/start", {})
     assert await run_queued_import(api_database)
     after = (await things_by_name(bob))["Stick"]
-    assert after["applied_classes"][0]["name"] == ("RAM" if same else "RAM (2)")
-    size = after["applied_classes"][0]["fields"][0]
+    assert [row["name"] for row in after["applied_classes"]] == (
+        ["RAM"] if same else ["RAM", "Imported extras"]
+    )
+    size = after["applied_classes"][0 if same else 1]["fields"][0]
+    assert size["name"] == ("Size" if same else "RAM · Size")
     assert size["value"] == "32" and size["unit"] == (mine if same else theirs)
     weight_unit = mine if same else theirs
     named = {item["name"]: item for item in after["builtin_fields"]["details"]}
@@ -1359,12 +1371,29 @@ async def test_a_block_with_no_room_left_loses_the_value_and_says_so(api_databas
 
     done = await import_own(api_database, bob, own_zip([thing], builtin=builtin))
 
-    assert [item["message"] for item in done["result"]["warnings"]] == [
-        "Lamp: 1 of its values left out"
-    ]
+    # No room in the block: the new one is kept apart in Imported extras.
+    assert done["result"]["warnings"] == []
+    assert [row["can_add"] for row in done["preview"]["additions"]] == [False]
     after = (await things_by_name(bob))["Lamp"]
     assert len(after["builtin_fields"]["details"]) == 64
     assert after["builtin_fields"]["details"][0]["value"] == "y"
+    (extras,) = after["applied_classes"]
+    assert [(item["name"], item["value"]) for item in extras["fields"]] == [("Details · Нове", "x")]
+
+    # Skipped, it is left out, without a word.
+    bob = await member(api_database, "carol")
+    await bob.edit_class_ok(
+        "/api/classes/builtin/details",
+        {
+            "hidden_fields": [],
+            "fields": [{"name": f"Поле {n}", "type": "text"} for n in range(64)],
+        },
+    )
+    done = await import_own(
+        api_database, bob, own_zip([thing], builtin=builtin), choices={"fields": {"b1": "skip"}}
+    )
+    assert done["result"]["warnings"] == []
+    assert (await things_by_name(bob))["Lamp"]["applied_classes"] == []
 
 
 async def test_a_block_with_room_for_one_more_takes_it(api_database, storage) -> None:
@@ -1392,12 +1421,15 @@ async def test_a_block_with_room_for_one_more_takes_it(api_database, storage) ->
 
     done = await import_own(api_database, bob, own_zip([thing], builtin=builtin))
 
-    assert [item["message"] for item in done["result"]["warnings"]] == [
-        "Lamp: 1 of its values left out"
+    assert [(row["field_name"], row["why"]) for row in done["preview"]["additions"]] == [
+        ("Нове", None),
+        ("Зайве", "full"),
     ]
-    details = (await things_by_name(bob))["Lamp"]["builtin_fields"]["details"]
+    lamp = (await things_by_name(bob))["Lamp"]
+    details = lamp["builtin_fields"]["details"]
     assert len(details) == 64
     assert {item["name"]: item["value"] for item in details}["Нове"] == "x"
+    assert lamp["applied_classes"][0]["fields"][0]["value"] == "y"
 
 
 @pytest.mark.parametrize(

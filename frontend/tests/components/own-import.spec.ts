@@ -73,7 +73,7 @@ describe('the Thinginator import', () => {
     expect(api.uploadHomeboxExport).not.toHaveBeenCalled()
     expect(text()).toContain('History')
     expect(text()).toContain('2 new classes, 1 class is already here')
-    expect(text()).toContain('Сервер has other fields than yours: it comes as Сервер (2)')
+    expect(text()).toContain('Сервер reads as a name taken here: it comes as Сервер (2)')
     // Offered as for Homebox; another workspace's numbers say nothing of what is here.
     expect(text()).toContain('Skip existing (by asset id)')
     expect(text()).toContain('4 new, 2 of them with new asset ids')
@@ -161,7 +161,7 @@ describe('the Thinginator import', () => {
       item.textContent?.trim(),
     )
     expect(facts).toEqual([
-      'Сервер has other fields than yours: it comes as Сервер (2)',
+      'Сервер reads as a name taken here: it comes as Сервер (2)',
       'Details: adds Прошивка, Вага; hides Model',
       'Purchase & warranty: hides Shop',
       'Other: adds Колір',

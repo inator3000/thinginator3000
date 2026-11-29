@@ -656,8 +656,8 @@ def import_run_settings_fixed(
     # Things it imported already carry them: the rest must match.
     return ConflictError(
         IMPORT_RUN_SETTINGS_FIXED,
-        "An import that already imported things keeps the currency, tags and destination "
-        "it started with",
+        "An import that already imported things keeps the currency, tags, destination "
+        "and choices for classes and fields it started with",
         params={
             "currency": currency,
             "tags": ", ".join(tags),

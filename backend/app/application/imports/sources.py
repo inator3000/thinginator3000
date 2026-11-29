@@ -22,7 +22,7 @@ async def _no_preview_extra(_db: AsyncSession, _workspace_id: UUID, _export: Any
     return {}
 
 
-async def _no_plan(_db: AsyncSession, _workspace_id: UUID, _export: Any, _result: dict) -> None:
+async def _no_plan(_db: AsyncSession, _job: Any, _export: Any, _result: dict) -> None:
     return None
 
 
@@ -61,7 +61,7 @@ class Source:
     # What its preview says beyond the counts.
     preview_extra: Callable[[AsyncSession, UUID, Any], Awaitable[dict]]
     # What a run needs in place before its first Thing; found again when it carries on.
-    prepare_run: Callable[[AsyncSession, UUID, Any, dict], Awaitable[Any]]
+    prepare_run: Callable[[AsyncSession, Any, Any, dict], Awaitable[Any]]
     add_thing: Callable[..., Awaitable[None]]
     # What comes after its last Thing, in one transaction; found again when it carries on.
     finish_run: Callable[..., Awaitable[None]] = _nothing_after

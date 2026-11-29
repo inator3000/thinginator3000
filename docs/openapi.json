@@ -5908,6 +5908,93 @@
         "title": "IdentityOut",
         "type": "object"
       },
+      "ImportAdditionOut": {
+        "additionalProperties": false,
+        "description": "A class or field a Thinginator export would add to this workspace, and\nwhat it carries. Its choice goes with the start under ``ref``.",
+        "properties": {
+          "accepts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Accepts",
+            "type": "array"
+          },
+          "builtin": {
+            "default": false,
+            "title": "Builtin",
+            "type": "boolean"
+          },
+          "can_add": {
+            "default": true,
+            "title": "Can Add",
+            "type": "boolean"
+          },
+          "class_name": {
+            "title": "Class Name",
+            "type": "string"
+          },
+          "field_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Name"
+          },
+          "fields": {
+            "default": 0,
+            "title": "Fields",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "class",
+              "field"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "things": {
+            "title": "Things",
+            "type": "integer"
+          },
+          "values": {
+            "title": "Values",
+            "type": "integer"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "enum": [
+                  "type",
+                  "full"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why"
+          }
+        },
+        "required": [
+          "kind",
+          "ref",
+          "class_name",
+          "values",
+          "things"
+        ],
+        "title": "ImportAdditionOut",
+        "type": "object"
+      },
       "ImportBuiltinPlanOut": {
         "additionalProperties": false,
         "description": "What a Thinginator export changes in one of the workspace's built-in blocks.",
@@ -5937,6 +6024,48 @@
           "hidden"
         ],
         "title": "ImportBuiltinPlanOut",
+        "type": "object"
+      },
+      "ImportChoice": {
+        "description": "What a class or field a Thinginator export would add here becomes.",
+        "enum": [
+          "add",
+          "skip",
+          "extras"
+        ],
+        "title": "ImportChoice",
+        "type": "string"
+      },
+      "ImportChoicesIn": {
+        "additionalProperties": false,
+        "description": "What each class and field the preview lists becomes; one not named is\nadded (``extras`` when it cannot be).",
+        "properties": {
+          "classes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ImportChoice"
+            },
+            "maxProperties": 40000,
+            "propertyNames": {
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "title": "Classes",
+            "type": "object"
+          },
+          "fields": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ImportChoice"
+            },
+            "maxProperties": 40000,
+            "propertyNames": {
+              "maxLength": 200,
+              "minLength": 1
+            },
+            "title": "Fields",
+            "type": "object"
+          }
+        },
+        "title": "ImportChoicesIn",
         "type": "object"
       },
       "ImportClassPlanOut": {
@@ -6168,6 +6297,13 @@
         "additionalProperties": false,
         "description": "What the archive holds, measured when it was uploaded.",
         "properties": {
+          "additions": {
+            "items": {
+              "$ref": "#/components/schemas/ImportAdditionOut"
+            },
+            "title": "Additions",
+            "type": "array"
+          },
           "already_imported": {
             "title": "Already Imported",
             "type": "integer"
@@ -6218,6 +6354,22 @@
               }
             ],
             "title": "Exported At"
+          },
+          "extras_fields_max": {
+            "default": 0,
+            "title": "Extras Fields Max",
+            "type": "integer"
+          },
+          "extras_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extras Name"
           },
           "known_things": {
             "default": 0,
@@ -6354,6 +6506,16 @@
       "ImportStartIn": {
         "additionalProperties": false,
         "properties": {
+          "choices": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImportChoicesIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "conflict_policy": {
             "anyOf": [
               {

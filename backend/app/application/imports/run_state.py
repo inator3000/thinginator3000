@@ -61,6 +61,8 @@ class ImportJob:
     source: str
     done: int
     result: dict
+    # What a Thinginator export's classes and fields do here (``ThingImport.choices``).
+    choices: dict | None = None
 
     def bind(self, db: AsyncSession) -> None:
         if self.actor_id is not None:
