@@ -72,6 +72,7 @@ const emit = defineEmits<{
 }>()
 
 const {
+  autoName,
   photos,
   removedPhotos,
   photoOrder,
@@ -331,11 +332,19 @@ const saveKeys = useSaveShortcut(
               :status="draft.status"
             />
             <div class="t-form__name">
-              <Field label="Name" :error="errors.name" data-focus="name">
+              <!-- Left empty, its class's template names it: the placeholder is that name,
+                   kept up to date as the form changes. -->
+              <Field
+                label="Name"
+                :hint="draft.name.trim() ? 'Clear it to name it from its class' : 'Auto'"
+                :error="errors.name"
+                data-focus="name"
+              >
                 <TextInput
                   v-model="draft.name"
-                  placeholder="Sony A7 III, Garage, Box of cables…"
+                  :placeholder="autoName"
                   maxlength="200"
+                  data-testid="thing-name"
                 />
               </Field>
               <Field label="Asset ID" optional :error="errors.asset">
@@ -376,7 +385,7 @@ const saveKeys = useSaveShortcut(
                 v-model:order="photoOrder"
                 :uploads="photoUploads"
                 :thing-id="thing?.id"
-                :thing-name="thing?.name ?? draft.name"
+                :thing-name="draft.name.trim() || autoName"
               />
               <p v-if="photoProgress" class="t-form__progress" role="status">{{ photoProgress }}</p>
             </Field>

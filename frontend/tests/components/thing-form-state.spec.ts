@@ -128,9 +128,10 @@ describe('Save', () => {
   it("shows a failure and the form's problems until the form opens again", async () => {
     const { state, open, close } = form()
     await open()
+    state.draft.value.quantity = 0
     await state.save()
-    expect(state.errors.value.name).toBeTruthy()
-    state.draft.value.name = 'Cable'
+    expect(state.errors.value.quantity).toBeTruthy()
+    state.draft.value.quantity = 1
     api.createThing.mockRejectedValueOnce(new Error())
     await state.save()
     expect(state.failure.value).not.toBe('')

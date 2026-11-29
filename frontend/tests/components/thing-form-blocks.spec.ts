@@ -104,11 +104,10 @@ describe('what Save sends', () => {
     const draft = { ...emptyDraft(''), quantity: 0, price: 'abc' }
     expect(Object.keys(formErrors(draft, { details: false, purchase: false })).sort()).toEqual([
       'currency',
-      'name',
       'price',
       'quantity',
     ])
-    expect(Object.keys(formErrors(draft, { details: true, purchase: true }))).toEqual(['name'])
+    expect(Object.keys(formErrors(draft, { details: true, purchase: true }))).toEqual([])
   })
 
   it('counts a field typed into and emptied again as no change', () => {

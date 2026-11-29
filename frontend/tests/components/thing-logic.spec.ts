@@ -94,9 +94,22 @@ describe('the edit form', () => {
     })
   })
 
+  it('sends no name for a thing left unnamed, and clearing a typed one names it automatically', () => {
+    expect(createPayload(emptyDraft('EUR', { name: '  ' }), null)).toMatchObject({ name: null })
+    const auto: Thing = { ...monitor, name: 'Display Dell U2720Q', name_is_auto: true }
+    const untouched = draftFrom(auto, 'EUR')
+    expect(untouched.name).toBe('')
+    expect(patchPayload(untouched, auto)).toEqual({})
+    expect(patchPayload({ ...untouched, name: 'Desk monitor' }, auto)).toEqual({
+      name: 'Desk monitor',
+    })
+    const typed: Thing = { ...monitor, name_is_auto: false }
+    expect(patchPayload({ ...draftFrom(typed, 'EUR'), name: ' ' }, typed)).toEqual({ name: null })
+  })
+
   it('names what keeps a draft from saving', () => {
+    // No name is no problem: its class's template names it.
     expect(draftErrors(emptyDraft('EUR', { name: ' ', quantity: 0, price: '12.345' }))).toEqual({
-      name: 'Give it a name',
       quantity: 'At least 1',
       price: 'A price like 149.99',
     })

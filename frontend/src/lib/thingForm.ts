@@ -3,6 +3,7 @@ import { assetLabel, parseAssetId } from './assetIds'
 import { linkError } from './links'
 
 export type ThingDraft = {
+  /** Empty: the first class's name template names it (`name_is_auto`). */
   name: string
   /** The label's number as typed (`000-042`, `42`); empty on a new Thing = the next free one. */
   asset: string
@@ -81,7 +82,8 @@ export function emptyDraft(
 /** An existing Thing's draft; an unpriced one offers `defaultCurrency` for a price added now. */
 export function draftFrom(thing: Thing, defaultCurrency: string): ThingDraft {
   return {
-    name: thing.name,
+    // Named by its template: the field stays empty, the name its placeholder.
+    name: thing.name_is_auto ? '' : thing.name,
     asset: assetLabel(thing.asset_id),
     is_place: thing.is_place,
     status: thing.status,
@@ -107,7 +109,6 @@ const PRICE = /^\d{1,12}([.,]\d{1,2})?$/
 /** The draft's problems, by field; empty when it can be saved. */
 export function draftErrors(draft: ThingDraft): Partial<Record<keyof ThingDraft, string>> {
   const errors: Partial<Record<keyof ThingDraft, string>> = {}
-  if (!draft.name.trim()) errors.name = 'Give it a name'
   if (draft.asset.trim() && parseAssetId(draft.asset) === null)
     errors.asset = 'A number like 000-042'
   if (draft.quantity === null || !Number.isInteger(draft.quantity) || draft.quantity < 1)
@@ -125,7 +126,8 @@ const text = (value: string) => value.trim() || null
 function fields(draft: ThingDraft) {
   const price = draft.price.trim()
   return {
-    name: draft.name.trim(),
+    // Left empty: named by its class's template.
+    name: draft.name.trim() || null,
     asset_id: parseAssetId(draft.asset),
     is_place: draft.is_place,
     status: draft.status,

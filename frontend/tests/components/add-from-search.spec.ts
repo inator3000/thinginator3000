@@ -216,7 +216,10 @@ describe('Add thing from a search', () => {
     await openAdd()
     const shown = labels()
     expect(shown.indexOf('Status')).toBeGreaterThanOrEqual(0)
-    expect(shown.indexOf('Status')).toBeLessThan(shown.indexOf('Name'))
+    // Name's caption carries its hint ("Auto"): the first caption that starts with it.
+    const nameAt = shown.findIndex((label) => label?.startsWith('Name'))
+    expect(nameAt).toBeGreaterThanOrEqual(0)
+    expect(shown.indexOf('Status')).toBeLessThan(nameAt)
     const name = dialog()?.querySelector('[data-focus="name"] input')
     await vi.waitFor(() => expect(document.activeElement).toBe(name))
   })

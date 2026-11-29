@@ -33,6 +33,7 @@ import { fileKey, orderedFiles, savedOrder } from './photoList'
 import { uploadEach } from './uploads'
 import { useSettingsStore } from '../stores/settings'
 import { saveFailureMessage } from './saveFailure'
+import { renderName } from './nameTemplates'
 
 export type ThingFormSource = {
   /** The Thing being edited; none to add one. */
@@ -184,6 +185,36 @@ export function useThingFormState(
   /** What the notice under the form says of them: each field by its name. */
   const fieldSummary = computed(() => Object.values(fieldErrors.value).join('. '))
   const classCleared = (block: FormClass) => classClearedText(block, fieldValues.value)
+  // The name a Thing left unnamed gets, as Save would give it: its first class's
+  // template (classes it carries keep their order, those added follow).
+  const autoName = computed(() => {
+    const carried = (source.thing?.classes ?? []).map((cls) => cls.id)
+    const order = [
+      ...carried.filter((id) => classIds.value.includes(id)),
+      ...classIds.value.filter((id) => !carried.includes(id)),
+    ]
+    const first = classes.value.find((cls) => cls.id === order[0]) ?? null
+    const details = !removed.value.details
+    const values = Object.fromEntries(
+      (first?.fields ?? []).map((field) => [
+        field.name,
+        fieldValues.value[field.id]?.trim() || null,
+      ]),
+    )
+    return renderName(
+      first?.name_template,
+      first?.name ?? null,
+      details
+        ? {
+            manufacturer: draft.value.manufacturer.trim(),
+            model: draft.value.model.trim(),
+            serial_number: draft.value.serial_number.trim(),
+          }
+        : {},
+      first?.fields ?? [],
+      values,
+    )
+  })
 
   function removeClassBlock(id: string) {
     classIds.value = classIds.value.filter((item) => item !== id)
@@ -508,6 +539,7 @@ export function useThingFormState(
   }
 
   return {
+    autoName,
     photos,
     removedPhotos,
     photoOrder,
