@@ -24,7 +24,11 @@ afterEach(() => {
 })
 
 /** The fields card as the class editor's form column holds it. */
-function fieldsCard(fields: FieldDraft[], width: number) {
+function fieldsCard(
+  fields: FieldDraft[],
+  width: number,
+  acceptsOptions: { label: string; value: string }[] = [],
+) {
   const model = ref(fields)
   const Host = defineComponent({
     setup: () => () =>
@@ -34,6 +38,7 @@ function fieldsCard(fields: FieldDraft[], width: number) {
           'onUpdate:fields': (value: FieldDraft[]) => (model.value = value),
           errors: {},
           empty: 'No fields',
+          acceptsOptions,
         }),
       ]),
   })
@@ -102,6 +107,44 @@ describe.each([
     const end = (node: Element | null | undefined) => node?.getBoundingClientRect().right ?? 0
     const valueToggle = text?.querySelector('.ik-toggle-field')
     expect(Math.abs(end(toggle?.closest('.ik-toggle-field')) - end(valueToggle))).toBeLessThan(0.5)
+  })
+
+  it('keeps a text field’s height as a slot accepting seven classes, the rest behind “+N”', async () => {
+    await page.viewport(1280, 900)
+    const classes = ['Server', 'RAM', 'Motherboard', 'GPU', 'CPU', 'HDD', 'SSD (this class)']
+    const options = classes.map((label, index) => ({ label, value: `c${index}` }))
+    const errors: string[] = []
+    const onError = (event: ErrorEvent) => errors.push(event.message)
+    window.addEventListener('error', onError)
+    fieldsCard(
+      [
+        { ...emptyField('text'), name: 'Hostname' },
+        { ...emptyField('item'), name: 'Disks', accepts: options.map((option) => option.value) },
+      ],
+      width,
+      options,
+    )
+    await flushPromises()
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    window.removeEventListener('error', onError)
+    expect(errors.filter((message) => message.includes('ResizeObserver'))).toEqual([])
+    const [text, slot] = rows()
+    expect(Math.abs(height(slot) - height(text))).toBeLessThan(0.5)
+    // The chips drawn and the ones named by "+N" are the seven, in order,
+    // and nothing beside the row moved for them (no ResizeObserver loop).
+    const control = slot?.querySelector('[aria-label="Accepted classes"]')?.closest('.ik-combo')
+    const drawn = [...(control?.querySelectorAll('.ik-combo__chip-label') ?? [])]
+      .filter((label) => label.checkVisibility({ visibilityProperty: true }))
+      .map((label) => label.textContent)
+    const more = [...(control?.querySelectorAll<HTMLElement>('[title]') ?? [])].find((node) =>
+      /^\d+ more: /.test(node.title),
+    )
+    // At 680px the Accepts box is 100px wide: "+7" alone, every name in its tooltip.
+    if (width === 850) expect(drawn.length).toBeGreaterThan(0)
+    expect(drawn.length).toBeLessThan(classes.length)
+    expect(drawn).toEqual(classes.slice(0, drawn.length))
+    const hidden = classes.slice(drawn.length)
+    expect(more?.title).toBe(`${hidden.length} more: ${hidden.join(', ')}`)
   })
 })
 
