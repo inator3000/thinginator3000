@@ -12,7 +12,7 @@ import { useSideCard } from '../lib/sideColumn'
 // The Notes & tags card; in edit mode each empty part offers to add it, in
 // view mode there is no card without notes or tags. A tag opens Things
 // filtered by it (an address to share, the Things page's own tag filter);
-// each draws its icon and colour (Settings → Tags) once the tags are read.
+// each draws its icon and colour (the Tags page) once the tags are read.
 const props = defineProps<{ thing: Thing }>()
 const emit = defineEmits<{ edit: [focus: ThingFormFocus] }>()
 const edit = useEditMode()

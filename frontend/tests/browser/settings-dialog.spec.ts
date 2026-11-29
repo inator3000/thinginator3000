@@ -203,7 +203,6 @@ describe('Settings on a desktop', () => {
       'Invites',
       'Sessions',
       'General',
-      'Tags',
       'Members',
       'Member invites',
     ])

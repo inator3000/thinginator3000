@@ -33,7 +33,8 @@ provideAccountAvatars(images)
 
 const isPublic = computed(() => !!route.meta.public)
 // Lists join the menu with their page. On a phone the four marked ones are
-// the tab bar's tabs; Classes, the account, Settings and Sign out are in More.
+// the tab bar's tabs; Labels, Classes, Tags, the account, Settings and Sign
+// out are in More.
 // Preferences are a section of Settings (/settings/preferences).
 const tab = { phoneTab: true }
 const nav = [
@@ -45,6 +46,8 @@ const nav = [
   // Printing labels: the Niimbot printer, the templates, a batch to print.
   menuItem('Labels', '/labels', icons.tag),
   menuItem('Classes', '/classes', navIcons.classes),
+  // The workspace's tags as a tree, with each one's icon and color.
+  menuItem('Tags', '/tags', navIcons.categories),
 ]
 const bottomNav = [
   menuItem('Settings', '/settings', navIcons.settings),

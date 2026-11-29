@@ -9,7 +9,6 @@ import {
   SettingsSessionsPage,
   SettingsTokensPage,
   SettingsUsersPage,
-  icons,
   navIcons,
   requestFailureMessage,
   settingsSections,
@@ -31,15 +30,14 @@ import WorkspaceMembers from './WorkspaceMembers.vue'
 
 // Preferences loads as it opens (its own chunk, as the page it was), not with the app.
 const PreferencesSettings = defineAsyncComponent(() => import('./PreferencesSettings.vue'))
-// Tags too: its Edit dialog (the icon picker) stays out of the app's first load.
-const WorkspaceTags = defineAsyncComponent(() => import('./WorkspaceTags.vue'))
 
 // Settings as a dialog over the page, each page one flat URL (/settings/<key>)
 // in the kit's groups: Account (Account, Preferences: how dates and times are
 // written, and Scan's sound; Notifications, API tokens, Invites),
 // Security (Sessions: where the account is signed in),
-// Workspace for the workspace in use with its switcher (General, Tags, Members
-// and, for its owners, Member invites), Instance for an admin (Users, Registration).
+// Workspace for the workspace in use with its switcher (General, Members and,
+// for its owners, Member invites), Instance for an admin (Users, Registration).
+// Tags are a page of the main menu (/tags; /settings/tags opens it).
 const auth = useAuthStore()
 const router = useRouter()
 const toast = useToast()
@@ -58,8 +56,6 @@ const active = computed(() =>
   auth.user?.workspaces.find((one) => String(one.id) === activeId.value),
 )
 const owner = computed(() => active.value?.role === 'owner')
-// Owners and editors change the workspace's tags; a viewer sees them.
-const editor = computed(() => active.value?.role === 'owner' || active.value?.role === 'editor')
 
 // The Instance pages for an admin only; the server refuses their routes to anyone else.
 const sections = computed<SettingsDialogSection[]>(() => [
@@ -96,13 +92,6 @@ const sections = computed<SettingsDialogSection[]>(() => [
     ],
     // Each a link to its row (`/settings/general#default-search`), found by name.
     anchors: GENERAL_ANCHORS,
-  },
-  {
-    key: 'tags',
-    label: 'Tags',
-    group: 'workspace',
-    icon: icons.tag,
-    keywords: ['tag', 'tags', 'nested', 'group', 'icon', 'colour', 'color'],
   },
   settingsSections.members,
   ...(owner.value
@@ -252,7 +241,6 @@ const inviteSettings = () => kit.inviteSettings()
         @signed-out="signedOut"
       />
       <WorkspaceGeneral v-else-if="section === 'general' && activeId" :id="activeId" />
-      <WorkspaceTags v-else-if="section === 'tags' && activeId" :id="activeId" :can-edit="editor" />
       <WorkspaceMembers
         v-else-if="section === 'members' && activeId"
         :id="activeId"

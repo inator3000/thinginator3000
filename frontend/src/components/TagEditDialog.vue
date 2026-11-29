@@ -19,7 +19,7 @@ import { TAG_COLORS } from '../lib/tagLooks'
 import { tagAndBelow, tagPathText, tagTree } from '../lib/tagTree'
 import TagChip from './TagChip.vue'
 
-// Settings → Tags → Edit: the tag it sits under (another tag, or a new one
+// Tags → Edit: the tag it sits under (another tag, or a new one
 // typed in; none: at the top), its icon and its colour (none: the chip's own
 // grey). A tag never goes under itself or a tag under it, so those are not
 // offered; the server refuses a sixth level and says so here.

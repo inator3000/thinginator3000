@@ -114,6 +114,13 @@ export const router = createRouter({
       component: () => import('./views/classes/ClassEditorView.vue'),
       meta: { title: 'Class', requiresAuth: true },
     },
+    {
+      path: '/tags',
+      component: () => import('./views/tags/TagsView.vue'),
+      meta: { title: 'Tags', requiresAuth: true },
+    },
+    // Tags were a section of Settings: the old address opens their page.
+    { path: '/settings/tags', redirect: '/tags' },
     // Preferences were a page of their own: the old address opens their
     // section of Settings.
     { path: '/preferences', redirect: '/settings/preferences' },

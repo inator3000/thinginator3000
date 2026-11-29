@@ -1,4 +1,4 @@
-// Settings → Tags: the workspace's tags as a tree, each a step in from the
+// The Tags page's list: the workspace's tags as a tree, each a step in from the
 // tag it sits under, its chip as a Thing shows it. Edit puts a tag under
 // another (never under itself or a tag under it), or under a new tag typed
 // in, and gives it an icon and a colour; a viewer has no Edit. What the
@@ -23,7 +23,7 @@ vi.mock('@inator/ui-kit/v2', async (original) => ({
 import { workspaceStore } from '../../src/api/client'
 import type { Tag } from '../../src/api/contracts'
 import { resetTagLooks, tagLook } from '../../src/lib/tagLooks'
-import WorkspaceTags from '../../src/views/settings/WorkspaceTags.vue'
+import WorkspaceTags from '../../src/views/tags/WorkspaceTags.vue'
 
 const id = (n: number) => `019f0000-0000-7000-8000-00000000000${n}`
 const electronics: Tag = {
@@ -98,10 +98,11 @@ async function open(canEdit = true) {
   return wrapper
 }
 
+// How far in a row stands, in steps of the kit's row indent (22px).
 const rows = () =>
   [...document.body.querySelectorAll<HTMLElement>('.t-tag-row')].map((row) => ({
     name: row.querySelector('.ik-chip')?.textContent?.trim(),
-    depth: row.style.getPropertyValue('--t-tag-depth'),
+    depth: String(Number.parseFloat(row.style.getPropertyValue('--ik-row-indent')) / 22),
   }))
 
 function button(label: string, within: ParentNode = document.body): HTMLButtonElement {
@@ -132,7 +133,7 @@ const underField = () =>
     .findAllComponents({ name: 'ComboBox' })
     .find((item) => item.find('input').attributes('aria-label') === 'Under')!
 
-describe('Settings: Tags', () => {
+describe('Tags', () => {
   it('shows the tags as a tree, each under the tag it sits under', async () => {
     await open()
     expect(rows()).toEqual([

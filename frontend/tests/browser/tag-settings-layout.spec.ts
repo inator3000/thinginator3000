@@ -1,5 +1,5 @@
-// Settings → Tags in Chromium: each level of the tree starts one step (20px)
-// right of the tag it sits under; the Edit dialog's colours stand on one line,
+// The Tags page's list in Chromium: each level of the tree starts one step
+// (22px, the kit's row indent) right of the tag it sits under; the Edit dialog's colours stand on one line,
 // each a 28px target, at 1280 and on a 390px phone, and the chosen one is
 // marked; the arrow keys move the pick from one colour to the next.
 import '@inator/ui-kit/style/core.css'
@@ -29,7 +29,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import WorkspaceTags from '../../src/views/settings/WorkspaceTags.vue'
+import WorkspaceTags from '../../src/views/tags/WorkspaceTags.vue'
 
 let wrapper: ReturnType<typeof mount> | undefined
 
@@ -56,12 +56,12 @@ const chipLeft = (name: string) => {
 describe.each([
   [1280, 800],
   [390, 844],
-])('Settings → Tags at %ipx', (width, height) => {
+])('Tags at %ipx', (width, height) => {
   it('steps each level in and lays the colours on one line', async () => {
     await page.viewport(width, height)
     await open()
-    expect(Math.round(chipLeft('Cables') - chipLeft('Electronics'))).toBe(20)
-    expect(Math.round(chipLeft('USB') - chipLeft('Cables'))).toBe(20)
+    expect(Math.round(chipLeft('Cables') - chipLeft('Electronics'))).toBe(22)
+    expect(Math.round(chipLeft('USB') - chipLeft('Cables'))).toBe(22)
 
     const edit = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
       (button) => button.getAttribute('aria-label') === 'Edit Cables',
