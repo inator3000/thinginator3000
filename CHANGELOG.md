@@ -166,7 +166,10 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   240px still scrolls the page to it (UI kit 2.44.0). Under the table's
   card there is only the usual gap between cards, on a phone above the tab
   bar, not an empty band; on a phone the last rows scroll out from under
-  the + button inside the table (UI kit 2.45.2).
+  the + button inside the table (UI kit 2.45.2). The table loads its next page of
+  Things as you scroll its rows near their end, and says "Loading more…" in
+  a last row inside the table, not under its card; opening the page loads
+  one page, not all of them (UI kit 2.46.0).
   Columns pins up to two
   more columns (a pin toggle on each, a 44px target on a touch screen):
   pinned ones are listed first there, after Name, and stay at the left
