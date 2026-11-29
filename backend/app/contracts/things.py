@@ -24,6 +24,7 @@ from app.contracts.classes import ClassFieldOut, ClassRefOut, FieldSourceOut, Fi
 from app.contracts.currencies import is_currency
 from app.contracts.files import ThingCoverOut
 from app.contracts.links import OptionalLink
+from app.contracts.name_templates import NAME_MAX_LENGTH
 
 
 class ThingStatus(StrEnum):
@@ -96,7 +97,6 @@ def _distinct_tags(tags: list[str]) -> list[str]:
 
 
 # A Thing's bounds; the Homebox import clamps what it brings to the same ones.
-NAME_MAX_LENGTH = 200
 TEXT_MAX_LENGTH = 200
 NOTES_MAX_LENGTH = 20_000
 TAG_MAX_LENGTH = 64

@@ -29,6 +29,7 @@ from dataclasses import dataclass
 
 DEFAULT_TEMPLATE = "{class} {maker} {model}"
 TEMPLATE_MAX_LENGTH = 300
+# The longest name a Thing may have (``things.name``), the API's limit as well.
 NAME_MAX_LENGTH = 200
 # What a Thing nobody named is called until its template names it.
 UNTITLED = "Untitled thing"

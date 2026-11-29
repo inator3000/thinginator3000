@@ -309,3 +309,78 @@ async def test_an_export_keeps_templates_and_auto_names_through_an_import(
     thing = things["HDD WD 4 TB"]
     renamed = await bob.ok("PATCH", f"/api/things/{thing['id']}", {"model": "Red"})
     assert renamed["name"] == "HDD WD Red 4 TB"
+
+
+async def _auto_hdd(alice, hdd: dict, maker: str = "WD") -> dict:
+    return await alice.ok(
+        "POST",
+        "/api/things",
+        {
+            "manufacturer": maker,
+            "class_ids": [hdd["id"]],
+            "field_values": [{"field_id": _field_id(hdd, "Capacity"), "value": "4"}],
+        },
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_bulk_edit_renames_the_auto_named_things_it_changes(api_database) -> None:
+    alice = await member(api_database, "alice")
+    hdd = await _hdd(alice)
+    things = [await _auto_hdd(alice, hdd) for _ in range(2)]
+    typed = await alice.ok("POST", "/api/things", {"name": "Spare", "class_ids": [hdd["id"]]})
+    ids = [thing["id"] for thing in (*things, typed)]
+    await alice.ok(
+        "POST", "/api/things:bulk-edit", {"ids": ids, "edit": {"set": {"manufacturer": "Seagate"}}}
+    )
+    names = [(await alice.ok("GET", f"/api/things/{i}"))["name"] for i in ids]
+    assert names == ["HDD Seagate 4 TB", "HDD Seagate 4 TB", "Spare"]
+
+    # A bulk rename names them by hand.
+    await alice.ok("POST", "/api/things:bulk-edit", {"ids": ids[:1], "edit": {"name": "Disk {n}"}})
+    renamed = await alice.ok("GET", f"/api/things/{ids[0]}")
+    assert (renamed["name"], renamed["name_is_auto"]) == ("Disk 1", False)
+
+
+@pytest.mark.asyncio
+async def test_a_deleted_class_leaves_its_things_named_without_it(api_database) -> None:
+    alice = await member(api_database, "alice")
+    hdd = await _hdd(alice)
+    thing = await _auto_hdd(alice, hdd)
+    assert thing["name"] == "HDD WD 4 TB"
+    await alice.ok("DELETE", f"/api/classes/{hdd['id']}", detach="true")
+    await _refresh_all(api_database)
+    assert (await alice.ok("GET", f"/api/things/{thing['id']}"))["name"] == "WD"
+
+
+@pytest.mark.asyncio
+async def test_a_class_file_replacing_the_class_renames_its_things(api_database) -> None:
+    alice = await member(api_database, "alice")
+    hdd = await _hdd(alice)
+    thing = await _auto_hdd(alice, hdd)
+    file = {
+        "kind": "classes",
+        "version": 1,
+        "classes": [
+            {
+                "key": "hdd",
+                "name": "HDD",
+                "name_template": "{Capacity} disk by {maker}",
+                "fields": [{"name": "Capacity", "type": "number", "unit": "TB"}],
+            }
+        ],
+    }
+    preview = await alice.ok("POST", "/api/classes/import/preview", {"file": file})
+    resolutions = {
+        item["key"]: {"choice": "replace", "updated_at": item["updated_at"]}
+        for item in preview["conflicts"]
+    }
+    await alice.ok("POST", "/api/classes/import", {"file": file, "resolutions": resolutions})
+    await _refresh_all(api_database)
+    assert (await alice.ok("GET", f"/api/things/{thing['id']}"))["name"] == "4 TB disk by WD"
+    exported = await alice.ok("GET", "/api/classes/export")
+    assert exported["classes"][0]["name_template"] == "{Capacity} disk by {maker}"
+
+    file["classes"][0]["name_template"] = "{class} {Rpm}"
+    status, _body, _ = await alice.call("POST", "/api/classes/import/preview", {"file": file})
+    assert status == 422
