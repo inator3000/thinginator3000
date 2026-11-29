@@ -38,6 +38,7 @@ from app.application import builtin_fields, errors
 from app.application.classes import commands, follow, queries, state
 from app.application.thing_query.sections import reserved_section
 from app.application.things import auto_names, builtin, tree
+from app.contracts import name_templates
 from app.contracts.class_files import (
     CLASS_FILE_MAX_CLASSES,
     BuiltinFieldChoice,
@@ -195,7 +196,11 @@ async def export_classes(
             key=ref_key(cls.name),
             name=cls.name,
             description=cls.description,
-            name_template=cls.name_template,
+            # Without the fields the file leaves out: Import refuses a token naming none.
+            name_template=cls.name_template
+            and name_templates.without_tokens(
+                cls.name_template, [item.name for item in cls.fields if not _in_file(item)]
+            ),
             fields=[field_out(item) for item in cls.fields if _in_file(item)],
         )
         for cls in classes

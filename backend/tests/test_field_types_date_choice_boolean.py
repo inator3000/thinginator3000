@@ -661,3 +661,61 @@ async def test_a_classes_file_brings_dates_and_yes_nos_and_leaves_choices_out(ap
     )
     cap = next(c for c in (await bob.ok("GET", "/api/classes"))["items"] if c["name"] == "Cap")
     assert [(f["name"], f["default"]) for f in cap["fields"]] == [("Ok", "true")]
+
+
+async def test_a_classes_file_keeps_a_name_template_without_the_choice_it_leaves_out(
+    api_database,
+) -> None:
+    alice = await member(api_database, "types-file-template")
+    bob = await member(api_database, "types-file-template-bob")
+    await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Lens",
+            "name_template": "{Mount} {class} {Serviced}",
+            "fields": [
+                {"name": "Mount", "type": "choice", "options": ["EF", "RF"]},
+                {"name": "Serviced", "type": "date"},
+            ],
+        },
+    )
+    file = await alice.ok("GET", "/api/classes/export")
+    (lens,) = file["classes"]
+    assert lens["name_template"] == "{class} {Serviced}"
+    await bob.ok("POST", "/api/classes/import", {"file": file})
+    (imported,) = (await bob.ok("GET", "/api/classes"))["items"]
+    assert imported["name_template"] == "{class} {Serviced}"
+
+
+async def test_a_thing_named_by_a_choice_takes_the_renamed_option(api_database) -> None:
+    from app.application.things import auto_names
+
+    alice = await member(api_database, "types-auto-name")
+    cls = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Lens",
+            "name_template": "{Mount} {class}",
+            "fields": [{"name": "Mount", "type": "choice", "options": ["EF", "RF"]}],
+        },
+    )
+    (mount,) = cls["fields"]
+    lens = await alice.ok(
+        "POST",
+        "/api/things",
+        {"class_ids": [cls["id"]], "field_values": [{"field_id": mount["id"], "value": "EF"}]},
+    )
+    assert lens["name"] == "EF Lens"
+    await alice.edit_class_ok(
+        f"/api/classes/{cls['id']}",
+        {
+            "name": "Lens",
+            "name_template": "{Mount} {class}",
+            "fields": [_spec(mount, options=["Canon EF", "RF"], option_renames={"EF": "Canon EF"})],
+        },
+    )
+    while await auto_names.refresh_stale(api_database.session_factory):
+        pass
+    assert (await alice.ok("GET", f"/api/things/{lens['id']}"))["name"] == "Canon EF Lens"

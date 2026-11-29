@@ -110,6 +110,19 @@ def rename_tokens(template: str, renamed: dict[str, str]) -> str:
     return _TOKEN.sub(replace, template)
 
 
+def without_tokens(template: str, names: Iterable[str]) -> str | None:
+    """``template`` without the tokens of the fields ``names`` (as a Thing
+    with those fields empty is named), or ``None`` when nothing is left."""
+
+    keys = {token_key(name) for name in names}
+
+    def drop(match: re.Match) -> str:
+        return "" if token_key(match.group(1)) in keys else match.group(0)
+
+    left = _SPACES.sub(" ", _TOKEN.sub(drop, template)).strip()
+    return left or None
+
+
 def _tidy(text: str) -> str:
     text = _SPACES.sub(" ", text)
     previous = None
