@@ -397,12 +397,16 @@ describe('the search', () => {
 
 describe('a class save that changed values, in History', () => {
   it('says why beside what changed: the type, or an option renamed', () => {
-    const entry = (id: string, payload: Record<string, unknown>) => ({
+    const entry = (
+      id: string,
+      payload: Record<string, unknown>,
+      save_id: string | null = null,
+    ) => ({
       id: `019f0000-0000-7000-8000-00000000000${id}`,
       thing_id: '019f0000-0000-7000-8000-0000000000b1',
       event_type: 'fields_changed',
       payload,
-      save_id: null,
+      save_id,
       created_at: `2026-11-29T10:0${id}:00Z`,
       created_by_id: null,
     })
@@ -425,6 +429,17 @@ describe('a class save that changed values, in History', () => {
       'EF → Canon EF · an option was renamed',
       'No → No · the field’s type changed',
     ])
+
+    // Two fields' options renamed in one save: the reason once.
+    const save = '019f0000-0000-7000-8000-00000000aaaa'
+    const renamed = (id: string, field: string) =>
+      entry(
+        id,
+        { reason: 'option_renamed', changes: [{ field, type: 'choice', from: 'A', to: 'B' }] },
+        save,
+      )
+    const [row] = historyRows([renamed('4', 'Mount'), renamed('3', 'Hood')], true).rows
+    expect(row?.meta).toBe('Hood, Mount · an option was renamed')
   })
 })
 
