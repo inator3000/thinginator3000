@@ -185,3 +185,78 @@ it('with no thing of the class, names sample values', async () => {
   expect(templateInput().placeholder).toBe('{class} {maker} {model}')
   expect(preview()).toBe('HDD Acme X100')
 })
+
+// A field's Name input, found by the name it shows now.
+const nameInput = (value: string) =>
+  [...document.querySelectorAll<HTMLInputElement>('input')].find((input) => input.value === value)!
+
+// Types into a field's name one keystroke at a time: `steps` are the values it passes.
+async function keystrokes(input: HTMLInputElement, steps: string[]) {
+  for (const value of steps) {
+    input.value = value
+    input.dispatchEvent(new Event('input'))
+    await flushPromises()
+  }
+}
+const typing = (text: string) => [...text].map((_, i) => text.slice(0, i + 1))
+const backspacing = (from: string, to: string) =>
+  [...Array(from.length - to.length).keys()].map((i) => from.slice(0, from.length - i - 1))
+
+function withFields(template: string, ...names: string[]) {
+  const cls = {
+    ...server,
+    name_template: template,
+    fields: names.map((name, i) => field(`f-${i}`, name, 'text')),
+  }
+  api.classes.mockResolvedValue({ items: [cls] })
+  api.getClass.mockResolvedValue(cls)
+}
+
+it('typing a field name through another field’s name leaves that field’s tokens alone', async () => {
+  await open()
+  // Speed overtyped, one key at a time, with "Capacity 2".
+  await keystrokes(nameInput('Speed'), typing('Capacity 2'))
+  expect(templateInput().value).toBe('{class} {maker} {Capacity}')
+  saveButton()?.click()
+  await flushPromises()
+  expect(api.updateClass.mock.calls[0]?.[1]).toMatchObject({
+    name_template: '{class} {maker} {Capacity}',
+  })
+})
+
+it('a renamed field’s tokens follow it however it is typed', async () => {
+  withFields('{RAM} {Speed}', 'RAM', 'Speed')
+  await open()
+  await keystrokes(nameInput('Speed'), typing('RAM speed'))
+  expect(templateInput().value).toBe('{RAM} {RAM speed}')
+})
+
+it('backspacing a field name through another field’s name keeps both fields’ tokens', async () => {
+  withFields('{Size} {Size B}', 'Size', 'Size B')
+  await open()
+  await keystrokes(nameInput('Size B'), [...backspacing('Size B', 'S'), 'Sz'])
+  expect(templateInput().value).toBe('{Size} {Sz}')
+})
+
+it('backspacing a field name through a built-in token keeps the field’s tokens', async () => {
+  withFields('{class} {Model year}', 'Model year')
+  await open()
+  await keystrokes(nameInput('Model year'), [...backspacing('Model year', ''), ...typing('Year')])
+  expect(templateInput().value).toBe('{class} {Year}')
+  expect(templateInput().getAttribute('aria-invalid')).not.toBe('true')
+})
+
+it('a thing it cannot read for the example still leaves the class’s things listed', async () => {
+  api.listThings.mockResolvedValue({
+    items: [
+      { id: 't1', name: 'Backup disk', missing_required: [], tags: [], classes: [], path: [] },
+    ],
+    next_cursor: null,
+    has_more: false,
+    total: 1,
+  })
+  api.getThing.mockRejectedValue(new Error('gone'))
+  await open()
+  expect(document.body.textContent).toContain('Backup disk')
+  expect(preview()).toBe('HDD Acme 2 TB')
+})

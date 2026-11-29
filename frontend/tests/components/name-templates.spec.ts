@@ -92,3 +92,17 @@ describe('templatePreview', () => {
     })
   })
 })
+
+describe('as the server stores it', () => {
+  it('writes a number without its trailing zeros, as the saved name has it', () => {
+    expect(name('{class} {capacity}', { Capacity: '4.50' })).toBe('HDD 4.5 TB')
+    expect(name('{class} {capacity}', { Capacity: '8.000' })).toBe('HDD 8 TB')
+    expect(name('{class} {capacity}', { Capacity: '12' })).toBe('HDD 12 TB')
+  })
+
+  it('compares tokens and field names in any case the server does, whatever the locale', () => {
+    const fields = [{ name: 'Straße', type: 'text' }]
+    expect(unknownTokens('{STRASSE} {strasse}', fields)).toEqual([])
+    expect(renderName('{STRASSE}', null, {}, fields, { Straße: 'Main' })).toBe('Main')
+  })
+})

@@ -215,16 +215,25 @@ describe('Ctrl+S in the Thing form', () => {
     expect(api.createThing.mock.calls).toEqual([byKey])
   })
 
-  it('shows what is missing in the Add thing dialog with nothing typed, as the click does', async () => {
+  it('shows what is wrong in the Add thing dialog, as the click does', async () => {
     await openForm(null)
-    const name = inputNear('Name')
-    name?.focus()
+    const price = inputNear('Price')
+    await type(price, 'abc')
     const invalid = () => document.querySelector('dialog[open] [aria-invalid="true"]')
     expect(invalid()).toBeNull()
-    expect(await pressSave(name)).toBe(true)
+    expect(await pressSave(price)).toBe(true)
     expect(api.createThing).not.toHaveBeenCalled()
     expect(show.value).toBe(true)
     expect(invalid()).not.toBeNull()
+  })
+
+  it('adds a thing with nothing typed: its class’s template names it', async () => {
+    await openForm(null)
+    const name = inputNear('Name')
+    name?.focus()
+    expect(await pressSave(name)).toBe(true)
+    expect(api.createThing).toHaveBeenCalledOnce()
+    expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({ name: null })
   })
 
   it('names the key in the Add thing button’s tooltip', async () => {

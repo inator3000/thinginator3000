@@ -43,7 +43,7 @@ import {
   templateError,
   templatePreview,
 } from '../../lib/classes'
-import { DEFAULT_TEMPLATE, renameTokens, tokenSuggestions } from '../../lib/nameTemplates'
+import { DEFAULT_TEMPLATE, followRenames, tokenSuggestions } from '../../lib/nameTemplates'
 import { refName, withQueryClass } from '../../lib/thingQuery'
 import { revealInvalid } from '../../lib/formFocus'
 import { READ_ONLY_TEXT, saveFailureMessage } from '../../lib/saveFailure'
@@ -127,19 +127,21 @@ const templateTokens = computed(() =>
 const sample = ref<Thing | null>(null)
 const preview = computed(() => templatePreview(draft.value, sample.value, classId.value))
 
-// A field renamed here: the template names it by its new name (the server does the same).
+// A field renamed here: its tokens in the template follow it to its new name, as the
+// server's save does. The name each field's tokens carry, by field key, starts as loaded.
+let tokenNames = new Map<string, string>()
 watch(
-  () => draft.value.fields.map((field) => [field.key, field.name] as const),
-  (now, before) => {
-    if (!before || !draft.value.name_template) return
-    const was = new Map(before)
-    const renamed: Record<string, string> = {}
-    for (const [key, name] of now) {
-      const old = was.get(key)
-      if (old?.trim() && name.trim() && old !== name) renamed[old] = name.trim()
-    }
-    if (Object.keys(renamed).length)
-      draft.value.name_template = renameTokens(draft.value.name_template, renamed)
+  () => draft.value,
+  (now) => {
+    tokenNames = new Map(now.fields.map((field) => [field.key, field.name.trim()] as const))
+  },
+  { immediate: true },
+)
+watch(
+  () => draft.value.fields.map((field) => ({ key: field.key, name: field.name })),
+  (fields) => {
+    const next = followRenames(draft.value.name_template, tokenNames, fields)
+    if (next !== draft.value.name_template) draft.value.name_template = next
   },
 )
 const dirty = computed(() => JSON.stringify(classPayload(draft.value)) !== saved.value)
@@ -202,6 +204,7 @@ async function load(): Promise<boolean> {
     else {
       members.value = []
       membersTotal.value = 0
+      sample.value = null
     }
     return true
   } catch (error) {
@@ -214,18 +217,30 @@ async function load(): Promise<boolean> {
   }
 }
 
+// The thing the template's example names; none (sample values) if it cannot be read.
+async function loadSample(classId: string, thingId: string | null) {
+  sample.value = null
+  if (!thingId) return
+  try {
+    const thing = await api.getThing(thingId)
+    if (original.value?.id === classId) sample.value = thing
+  } catch {
+    sample.value = null
+  }
+}
+
 async function loadMembers(id: string) {
   try {
     const page = await api.listThings({ class_id: id, limit: 12 })
     if (original.value?.id !== id) return
     members.value = page.items
     membersTotal.value = page.total
-    sample.value = page.items[0] ? await api.getThing(page.items[0].id) : null
-    if (original.value?.id !== id) sample.value = null
+    void loadSample(id, page.items[0]?.id ?? null)
   } catch {
     if (original.value?.id === id) {
       members.value = []
       membersTotal.value = 0
+      sample.value = null
     }
   }
 }
@@ -278,6 +293,7 @@ watch(
     draft.value = { name: '', description: '', name_template: '', fields: [] }
     members.value = []
     membersTotal.value = 0
+    sample.value = null
     remember()
     void load()
   },

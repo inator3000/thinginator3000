@@ -9,7 +9,7 @@ const NAME_MAX_LENGTH = 200
 
 const CLASS_TOKEN = 'class'
 /** The built-in tokens and the Thing's column each reads. */
-export const BUILTIN_TOKENS: Record<string, 'manufacturer' | 'model' | 'serial_number'> = {
+const BUILTIN_TOKENS: Record<string, 'manufacturer' | 'model' | 'serial_number'> = {
   maker: 'manufacturer',
   manufacturer: 'manufacturer',
   model: 'model',
@@ -27,13 +27,14 @@ export type TemplateColumns = Partial<
   Record<'manufacturer' | 'model' | 'serial_number', string | null>
 >
 
-/** How a token and a field name compare: any case, runs of spaces as one. */
+/** How a token and a field name compare: any case, runs of spaces as one. The server
+ * casefolds; this folds the same in every locale, `ß` and `ẞ` as `ss`, final `ς` as `σ`. */
 export function tokenKey(text: string): string {
-  return text.replace(/\s+/g, ' ').trim().toLocaleLowerCase()
+  return text.replace(/\s+/g, ' ').trim().toLowerCase().replace(/ß/g, 'ss').replace(/ς/g, 'σ')
 }
 
 /** The fields of a class a template may name. */
-export function namedFields<T extends TemplateField>(fields: readonly T[]): T[] {
+function namedFields<T extends TemplateField>(fields: readonly T[]): T[] {
   return fields.filter((field) => NAMED_TYPES.has(field.type))
 }
 
@@ -72,9 +73,25 @@ function tidy(text: string): string {
   return out.replace(EDGE, '').trim()
 }
 
+const DECIMAL = /^(-?)(\d+)(?:[.,](\d+))?$/
+
+/** A number as the server stores and shows it: `4.50` is `4.5`, `007` is `7`, `2,5` is `2.5`. */
+function numberText(raw: string): string {
+  const match = raw.trim().match(DECIMAL)
+  if (!match) return raw.trim()
+  const [, sign, whole, fraction = ''] = match
+  const integer = whole.replace(/^0+(?=\d)/, '')
+  const decimals = fraction.replace(/0+$/, '')
+  const text = decimals ? `${integer}.${decimals}` : integer
+  return text === '0' ? text : `${sign}${text}`
+}
+
 function fieldText(field: TemplateField, raw: string | null | undefined): string | null {
   if (raw == null || !raw.trim()) return null
-  if (field.type === 'number') return field.unit ? `${raw} ${field.unit}` : raw
+  if (field.type === 'number') {
+    const value = numberText(raw)
+    return field.unit ? `${value} ${field.unit}` : value
+  }
   if (field.type === 'boolean')
     return ['true', 'yes'].includes(raw.trim().toLowerCase()) ? field.name : null
   return raw
@@ -117,6 +134,40 @@ export function renderName(
   if ((namedAny && !filledAny) || !name)
     name = className ? `Untitled ${className}` : 'Untitled thing'
   return name.slice(0, NAME_MAX_LENGTH).trimEnd()
+}
+
+/**
+ * The template after the class editor's fields changed: a field's tokens follow it to its
+ * new name, as the server does on save. `named` is the name each field's tokens carry (by
+ * field key), updated here. A name that is empty, or reads as another field's name or a
+ * built-in token, is not followed (yet): its tokens keep the last name they had, so typing
+ * through another field's name never takes that field's tokens. Nor is a name another field
+ * has taken over: its tokens are that field's now.
+ */
+export function followRenames(
+  template: string,
+  named: Map<string, string>,
+  fields: readonly { key: string; name: string }[],
+): string {
+  let out = template
+  const keyOf = (field: { name: string }) => tokenKey(field.name)
+  for (const field of fields) {
+    const name = field.name.trim()
+    const old = named.get(field.key)
+    if (old === undefined) {
+      if (name) named.set(field.key, name)
+      continue
+    }
+    if (!name || name === old) continue
+    const key = tokenKey(name)
+    const others = fields.filter((other) => other.key !== field.key)
+    if (key === CLASS_TOKEN || key in BUILTIN_TOKENS || others.some((o) => keyOf(o) === key))
+      continue
+    if (tokenKey(old) !== key && !others.some((o) => keyOf(o) === tokenKey(old)))
+      out = renameTokens(out, { [old]: name })
+    named.set(field.key, name)
+  }
+  return out
 }
 
 /** What the class editor suggests after a `{`: the tokens a template of these fields may use. */
