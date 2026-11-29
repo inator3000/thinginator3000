@@ -13,8 +13,10 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 // A window resized across the phone breakpoint (768px) while a dialog is
 // open turns the dialog from a centred card into a bottom sheet and back,
 // and loses nothing: the dialog stays open, what was typed in it stays, the
-// focus stays in the field. Each of the app's dialogs where something is
-// typed, under the app's scaffold (phone tabs and all, as App.vue sets it up).
+// focus stays in the field. A dialog of each kind where something is typed
+// (a form, a picker, a name, a note), under the app's scaffold (phone tabs
+// and all, as App.vue sets it up): the scaffold keeps the page, so the
+// dialogs not listed here keep theirs the same way.
 
 // Whatever a dialog asks the API for when it opens: an empty answer, but
 // the settings and what the two things in a bulk edit have now.
