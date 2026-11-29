@@ -19,6 +19,7 @@ import type { ThingFormFocus } from '../lib/thingForm'
 import { type StoredSort, sortFigure, sortThings, type ThingView } from '../lib/view'
 import ThingRow from './ThingRow.vue'
 import LinkValue from './LinkValue.vue'
+import SpecValue from './SpecValue.vue'
 import SortControls from './SortControls.vue'
 import ThingTile from './ThingTile.vue'
 import ViewToggle from './ViewToggle.vue'
@@ -161,9 +162,9 @@ function freeText(field: SlotField): string {
         <template v-for="field in shownValues" :key="field.id">
           <div v-if="field.value !== null" class="t-spec">
             <span class="t-spec__label">{{ field.name }}</span>
-            <span class="t-spec__value"
+            <SpecValue :text="valueText(field)"
               ><LinkValue v-if="field.type === 'url'" :url="field.value" />
-              <template v-else>{{ valueText(field) }}</template></span
+              <template v-else>{{ valueText(field) }}</template></SpecValue
             >
           </div>
           <button

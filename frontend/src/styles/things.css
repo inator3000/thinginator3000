@@ -199,14 +199,39 @@ button.t-spec {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* A value shows whole, wrapped in its tile: a serial or an IMEI has no
-   spaces to break at, and the tile is the only place it is read. */
+/* A value shows whole, wrapped in its tile, up to four lines: a serial or an
+   IMEI has no spaces to break at, and the tile is the only place it is read
+   (a 36-character serial takes four lines of a 162px phone tile). Past the
+   fourth it ends in "…" rather than stretch its row: a 200-character model
+   took 14 lines, and every tile beside it as many. `SpecValue` makes a cut
+   one whole in its tooltip and on a tap. Not stretched to its row's height
+   (a value unfolded beside it), or the lines past the fourth would show
+   under the "…". */
 .t-spec__value {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+  align-self: start;
   font-size: 14.5px;
   font-weight: 600;
   color: var(--color-text-strong);
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.t-spec__value--open {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+}
+.t-spec__value[role='button'] {
+  cursor: pointer;
+  border-radius: 4px;
+}
+.t-spec__value[role='button']:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
 }
 .t-spec__value--empty {
   color: var(--color-text-muted);
