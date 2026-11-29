@@ -133,18 +133,27 @@ def placement_problem(
     return None
 
 
-async def _locked_tree(db: AsyncSession, workspace_id: UUID) -> dict[UUID, UUID | None]:
-    """Every tag of the workspace by its parent, its rows locked until the
-    transaction ends: two moves checked against each other's old tree could
-    close a cycle (A under B while B goes under A). ``FOR NO KEY UPDATE``
-    leaves a Thing that links a tag meanwhile alone. PostgreSQL only: SQLite
-    (tests) renders no lock."""
+async def lock_tag_tree(db: AsyncSession, workspace_id: UUID) -> None:
+    """Serialise changes to one workspace's tag tree, until the transaction ends.
 
-    rows = await db.execute(
-        select(Tag.id, Tag.parent_id)
-        .where(Tag.workspace_id == workspace_id)
-        .with_for_update(key_share=True, of=Tag)
-    )
+    Every writer that places a tag takes it before it reads the tree: two
+    moves checked against each other's old tree could close a cycle (A under
+    B while B goes under A), and a tag made under another meanwhile could take
+    a moved branch past the depth limit. A lock on the tags' rows would miss
+    a tag inserted meanwhile; this one key does not. On PostgreSQL it is an
+    advisory lock only these writers ask for: saving a Thing with its tags
+    never waits for it. SQLite (tests) takes none.
+    """
+
+    if db.get_bind().dialect.name == "postgresql":
+        key = func.hashtextextended(f"thinginator.tag_tree:{workspace_id}", 0)
+        await db.execute(select(func.pg_advisory_xact_lock(key)))
+
+
+async def _tree(db: AsyncSession, workspace_id: UUID) -> dict[UUID, UUID | None]:
+    """Every tag of the workspace by its parent; read under ``lock_tag_tree``."""
+
+    rows = await db.execute(select(Tag.id, Tag.parent_id).where(Tag.workspace_id == workspace_id))
     return dict(rows.tuples().all())
 
 
@@ -203,7 +212,7 @@ async def _apply(
     if "parent_id" in given and values["parent_id"] != tag.parent_id:
         parent_id = values["parent_id"]
         if parent_id is not None:
-            parents = await _locked_tree(db, workspace_id)
+            parents = await _tree(db, workspace_id)
             if parent_id not in parents:
                 raise errors.tag_parent_not_found()
             problem = placement_problem(parents, tag.id, parent_id)
@@ -228,6 +237,7 @@ async def create_tag(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        await lock_tag_tree(db, workspace_id)
         (tag_id,) = await tag_ids_for(db, workspace_id, [payload.name])
         tag = await db.get(Tag, tag_id)
         given = sorted(payload.model_fields_set - {"name"})
@@ -248,6 +258,7 @@ async def update_tag(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        await lock_tag_tree(db, workspace_id)
         tag = await db.scalar(select(Tag).where(Tag.workspace_id == workspace_id, Tag.id == tag_id))
         if tag is None:
             raise errors.tag_not_found()
@@ -270,7 +281,8 @@ async def fill_tag_tree(db: AsyncSession, workspace_id: UUID, specs: Sequence[Ta
 
     if not specs:
         return 0
-    parents = await _locked_tree(db, workspace_id)
+    await lock_tag_tree(db, workspace_id)
+    parents = await _tree(db, workspace_id)
     by_key = {
         tag.name_key: tag
         for tag in (await db.scalars(select(Tag).where(Tag.workspace_id == workspace_id))).all()
