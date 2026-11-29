@@ -327,6 +327,30 @@ describe('the Tree view with no search', () => {
     expect(document.querySelector('.t-tree__row--more')).toBeNull()
   })
 
+  it('asks no more for a next page that failed while its row is in view, until Try again', async () => {
+    await page.viewport(1280, 800)
+    boxes = 448
+    const listed = api.listThings.getMockImplementation()!
+    api.listThings.mockImplementation(async (query: { parent_id?: string; cursor?: string }) => {
+      if (query.parent_id && query.cursor) throw new Error('offline')
+      return listed(query)
+    })
+    await open('/things')
+    const next = () => document.querySelector<HTMLElement>('.t-tree__row--next')
+    const paged = () =>
+      api.listThings.mock.calls.filter(([query]) => query.parent_id && query.cursor)
+    next()!.scrollIntoView({ block: 'end' })
+    await settle()
+    await settle()
+    expect(next()?.textContent?.trim()).toBe('Could not be loaded · Try again')
+    expect(paged()).toHaveLength(1)
+    api.listThings.mockImplementation(listed)
+    next()!.click()
+    await settle()
+    expect(paged()).toHaveLength(2)
+    expect(next()?.textContent?.trim()).not.toBe('Could not be loaded · Try again')
+  })
+
   it('says Open all again once a node is closed by hand', async () => {
     await page.viewport(1280, 800)
     await open('/things')

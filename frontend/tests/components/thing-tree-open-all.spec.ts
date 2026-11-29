@@ -274,6 +274,40 @@ describe('the Things tree, many opened at once', () => {
     ).toEqual([])
   })
 
+  it('asks for a next page once however often its row is pressed while it loads', async () => {
+    serve((id) => (id === 'box' ? Array.from({ length: 250 }, (_, n) => `part${n}`) : []))
+    await tree([thing('box', [], 250)], { browse: true })
+    items()[0]?.querySelector<HTMLElement>('.t-tree__chevron')?.click()
+    await settled()
+    const listed = api.listThings.getMockImplementation()!
+    let answer: () => void = () => {}
+    api.listThings.mockImplementation(
+      (query) => new Promise((resolve) => (answer = () => resolve(listed(query)))),
+    )
+    items().at(-1)?.click()
+    items().at(-1)?.click()
+    await settled()
+    expect(rowsOf(items()).at(-1)).toBe('2 Loading… ')
+    items().at(-1)?.click()
+    answer()
+    await settled()
+    expect(api.listThings.mock.calls.filter(([query]) => query.cursor)).toHaveLength(1)
+    expect(drawn()).toHaveLength(251)
+  })
+
+  it('leaves a gone match out of how many more a place holds past a page', async () => {
+    serve((id) => (id === 'Rack' ? Array.from({ length: 250 }, (_, n) => `part${n}`) : []))
+    const old = { ...thing('old', [step('Rack')]), status: 'gone' } as ThingListItem
+    await tree([old], {
+      browse: true,
+      places: [{ id: 'Rack', name: 'Rack', path: [], inside_count: 250, children_count: 250 }],
+    })
+    await settled()
+    // 200 of the 250 kept, then the gone one the search found: 50 more.
+    expect(drawn()).toHaveLength(1 + 200 + 1)
+    expect(rowsOf(items()).at(-1)).toBe('2 Show 50 more ')
+  })
+
   it('stops at a page that brings nothing new, whatever the answer says', async () => {
     const rack = step('Rack')
     // An answer that always says there is more, from the same place.

@@ -229,8 +229,7 @@ async function loadMore(id: string) {
   contents.set(id, { ...had, loadingMore: true, moreFailed: false })
   try {
     const page = await pageOf(id, cursor)
-    const now = contents.get(id)
-    if (now?.next !== cursor) return
+    const now = contents.get(id) ?? had
     const seen = new Set(now.items.map((item) => item.id))
     const fresh = page.items.filter((item) => !seen.has(item.id))
     const items = [...now.items, ...fresh]
@@ -243,8 +242,7 @@ async function loadMore(id: string) {
       next: on ? page.next_cursor : null,
     })
   } catch {
-    const now = contents.get(id)
-    if (now?.next === cursor) contents.set(id, { ...now, loadingMore: false, moreFailed: true })
+    contents.set(id, { ...(contents.get(id) ?? had), loadingMore: false, moreFailed: true })
   }
 }
 // The kit's auto-load over a node's next pages, one per node, kept.
