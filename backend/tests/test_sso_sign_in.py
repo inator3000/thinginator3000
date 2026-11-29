@@ -16,12 +16,12 @@ from io import BytesIO
 from uuid import uuid4
 
 import pytest
-from inator_backend_kit.outbound_targets import OutboundTargetPolicy
-from PIL import Image
 from httpx import ASGITransport, AsyncClient
 from inator_backend_kit.oidc import ProviderSettings
 from inator_backend_kit.oidc.provider import OidcProviderClient
 from inator_backend_kit.oidc.testing import FakeOidcProvider
+from inator_backend_kit.outbound_targets import OutboundTargetPolicy
+from PIL import Image
 from sqlalchemy import select, update
 
 from app import main
@@ -146,7 +146,7 @@ def picture_url() -> Iterator[str]:
     body = out.getvalue()
 
     class Handler(BaseHTTPRequestHandler):
-        def do_GET(self) -> None:  # noqa: N802
+        def do_GET(self) -> None:
             self.send_response(200)
             self.send_header("Content-Type", "image/png")
             self.send_header("Content-Length", str(len(body)))
