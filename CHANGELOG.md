@@ -162,7 +162,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   the rows scroll under it, and a row the keys or a Tab bring into view
   stops below that header (UI kit 2.26.1). The box ends inside the window,
   above a phone's tab bar, so its sideways scrollbar is on screen without
-  scrolling the page first, at any window size (UI kit 2.44.0).
+  scrolling the page first; only a window too short to leave the table
+  240px still scrolls the page to it (UI kit 2.44.0).
   Columns pins up to two
   more columns (a pin toggle on each, a 44px target on a touch screen):
   pinned ones are listed first there, after Name, and stay at the left
