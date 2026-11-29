@@ -810,18 +810,19 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   used as it is, another of a taken name comes as `Wishlist (2)`; a static
   list's item whose Thing is not imported is left out with a warning. A
   version 1 export, without lists, imports as before.
-- **Nested tags, with an icon and a colour.** A tag can sit under another
+- **Nested tags, with an icon and a color.** A tag can sit under another
   (Electronics › Cables › USB, five levels at most, never under itself or a
-  tag below it) and have an icon and one of a few colours; a tag without
-  them looks as before. Settings → Workspace → Tags shows the tags as a
-  tree; Edit (owners and editors) puts a tag under another or under a new
-  one typed in, and picks its icon (the kit's set or an emoji) and colour; a
+  tag below it) and have an icon and one of a few colors; a tag without
+  them looks as before. Tags, a page of the main menu (`/tags`; the old
+  `/settings/tags` opens it), shows the tags as a tree; Edit (owners and
+  editors) puts a tag under another or under a new one typed in, and picks
+  its icon (the kit's set or an emoji) and color; a
   Thing's tag chips show them. Filtering by a tag (the Tag filter, `tag:`, a list's
   tag, Maintenance's tag) finds the Things of the tags below it too:
   `tag:electronics` finds the USB cable. A Homebox import keeps its tag tree,
   icons (the closest of the app's; one with no match is left out with a
-  warning) and colours (the nearest of the app's); importing an export again
-  fills in a tag's parent, icon and colour only where it has none. The
+  warning) and colors (the nearest of the app's); importing an export again
+  fills in a tag's parent, icon and color only where it has none. The
   export (format version 4) carries the Things' tags with the tags above
   them; an older export's tags come in at the top as before. Migration
   `0052_tag_tree` adds three empty columns to `tags`.
