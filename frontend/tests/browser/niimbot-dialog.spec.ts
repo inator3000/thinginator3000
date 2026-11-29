@@ -218,9 +218,18 @@ async function connectPrinter() {
 const templateSelect = () =>
   document.querySelector<HTMLSelectElement>('#t-labels-panel select[aria-label="Template"]')!
 const templateChosen = () => templateSelect()?.selectedOptions[0]?.textContent?.trim()
+// The printer panel is a chunk of its own and its templates come with it,
+// after the page's labels: wait for the template asked for, not just a tick.
 async function chooseTemplate(label: string) {
+  const option = await vi.waitFor(() => {
+    const found = [...(templateSelect()?.options ?? [])].find(
+      (one) => one.textContent?.trim() === label,
+    )
+    expect(found, `the template "${label}"`).toBeTruthy()
+    return found as HTMLOptionElement
+  })
   const select = templateSelect()
-  select.value = [...select.options].find((one) => one.textContent?.trim() === label)!.value
+  select.value = option.value
   select.dispatchEvent(new Event('change'))
   await flushPromises()
 }
