@@ -5,6 +5,7 @@ import { workspaceStore } from '../api/client'
 import type { BuiltinClass, ThingClass, ThingListItem } from '../api/contracts'
 import { everyBuiltinField } from './builtinFields'
 import { formatMoney } from './currency'
+import { fieldValueText } from './fieldValues'
 import { refName, sumKey } from './thingQuery'
 import { formatDate, STATUS_LABELS, thingTotal } from './things'
 
@@ -146,6 +147,8 @@ export interface FieldInfo {
   className: string
   unit: string | null
   number: boolean
+  /** `text`, `number`, `url`, `date`, `choice` or `boolean`: how its cells read. */
+  type: string
 }
 
 /** Every value field of the workspace's classes by its column key (slots have no
@@ -170,6 +173,7 @@ export function classFieldColumns(
           className: 'label' in cls ? cls.label : cls.name,
           unit: field.unit ?? null,
           number: field.type === 'number',
+          type: field.type,
         })
       }
     }
@@ -413,8 +417,8 @@ export function cellText(
   if (value === null || value === undefined || value === '') return null
   // `107.00 EUR + 30.00 USD`: each currency's sum, never added together.
   if (totalOf(key) === 'price') return totalMoney(value)
-  const unit = columnField(key, fields)?.unit
-  return unit ? `${value} ${unit}` : value
+  const info = columnField(key, fields)
+  return fieldValueText(info?.type ?? 'text', value, info?.unit) || null
 }
 
 /** The server's `107.00 EUR + 30.00 USD` (a price total per currency) as money. */

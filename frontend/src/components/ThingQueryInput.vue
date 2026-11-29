@@ -394,7 +394,7 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
             <dt>server.board:asus</dt>
             <dd>field contains it; = exact match</dd>
             <dt>gpu.vram&gt;=12</dt>
-            <dd>numbers: &gt; &lt; &gt;= &lt;= = !=</dd>
+            <dd>numbers, dates: &gt; &lt; &gt;= &lt;= = !=</dd>
             <dt>!server.board</dt>
             <dd>field or slot empty; server.gpu:* filled</dd>
             <dt>details.maker:AMD</dt>

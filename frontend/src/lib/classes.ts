@@ -7,6 +7,7 @@ import type {
   ThingField,
 } from '../api/contracts'
 import { BUILTIN_SPEC } from './builtinFields'
+import { fieldValueText } from './fieldValues'
 import { reservedSection } from './thingQuery'
 
 /** What a class page asks before its unsaved changes are left behind. */
@@ -16,6 +17,17 @@ export const LEAVE_PROMPT = {
   confirmLabel: 'Leave',
   cancelLabel: 'Keep editing',
 }
+
+/** Every type a class field may have, in the order the editor offers them. */
+export const FIELD_TYPES: readonly FieldType[] = [
+  'text',
+  'number',
+  'url',
+  'date',
+  'choice',
+  'boolean',
+  'item',
+]
 
 export const FIELD_TYPE_LABELS: Record<FieldType, string> = {
   text: 'Text',
@@ -53,6 +65,31 @@ export type FieldDraft = {
   /** Whether the save copies `copyFrom`'s values in (a duplicate's, or Copy
    * or follow's "Copy values now"). */
   copyValues: boolean
+  /** A choice field's options, in order. */
+  options: OptionDraft[]
+}
+
+/** One option of a choice field as the editor holds it; `was` is its saved
+ * name (null for one added here): a changed name is a rename, and the Things
+ * holding the old one get the new. */
+export type OptionDraft = { key: string; text: string; was: string | null }
+
+/** The most options a choice field takes, and the longest one (the server's bounds). */
+export const OPTIONS_MAX = 100
+export const OPTION_LENGTH = 64
+
+/** The types a field in use may change to or from: the server reads its values
+ * anew, and refuses (saying how many) when some do not fit. */
+export const CONVERTING_TYPES: readonly FieldType[] = ['date', 'choice', 'boolean']
+
+/** The types a field of `type` may take while things have values in it. */
+export function typesInUse(type: FieldType, offered: readonly FieldType[]): FieldType[] {
+  if (type === 'item') return ['item']
+  const converts = CONVERTING_TYPES.includes(type)
+  return offered.filter(
+    (other) =>
+      other === type || (other !== 'item' && (converts || CONVERTING_TYPES.includes(other))),
+  )
 }
 
 /** What a field's ⋮ does; `source` opens Copy or follow. */
@@ -101,12 +138,13 @@ export function fieldChoice(
 }
 
 // The type a built-in field's values take in a field that copies or follows
-// it; a date is no source (`follow.COLUMN_FIELD_TYPES` on the server).
+// it (`follow.COLUMN_FIELD_TYPES` on the server): Bought on is a date field's.
 const COLUMN_FIELD_TYPES: Record<string, FieldType> = {
   text: 'text',
   url: 'url',
   number: 'number',
   money: 'number',
+  date: 'date',
 }
 
 /** A built-in class's custom fields as saved, by its block's key: sources too. */
@@ -173,7 +211,13 @@ export function emptyField(type: FieldType = 'text'): FieldDraft {
     follows: null,
     copyFrom: null,
     copyValues: false,
+    options: [],
   }
+}
+
+/** A new option of a choice field. */
+export function emptyOption(text = ''): OptionDraft {
+  return { key: nextKey(), text, was: null }
 }
 
 /** Saved fields as the editor holds them. */
@@ -193,6 +237,7 @@ export function fieldDrafts(fields: ThingClass['fields']): FieldDraft[] {
     follows: field.follows ?? null,
     copyFrom: null,
     copyValues: false,
+    options: (field.options ?? []).map((text) => ({ key: nextKey(), text, was: text })),
   }))
 }
 
@@ -229,17 +274,38 @@ export function duplicateField(
     id: null,
     name: copyName(field.name, taken),
     accepts: [...field.accepts],
+    // A new field: its options are its own, none renamed.
+    options: field.options.map((option) => emptyOption(option.text)),
     fillEmpty: false,
-    follows: source ? (field.follows ?? source) : null,
+    // A choice copies another's values but follows none (two lists may part).
+    follows: source && field.type !== 'choice' ? (field.follows ?? source) : null,
     copyFrom: source,
     copyValues: source !== null,
   }
 }
 
-/** A value field's default, source and copy as the API takes them. */
+/** A choice field's options and renames as the API takes them (nothing for another type). */
+function optionsPayload(field: FieldDraft) {
+  if (field.type !== 'choice') return {}
+  const options = field.options.map((option) => option.text.trim()).filter(Boolean)
+  const renames = Object.fromEntries(
+    field.options
+      .filter(
+        (option) => option.was !== null && option.text.trim() && option.was !== option.text.trim(),
+      )
+      .map((option) => [option.was as string, option.text.trim()]),
+  )
+  return {
+    options,
+    ...(field.id && Object.keys(renames).length ? { option_renames: renames } : {}),
+  }
+}
+
+/** A value field's default, source, copy and options as the API takes them. */
 export function valueFieldPayload(field: FieldDraft) {
   const fallback = field.default.trim()
   return {
+    ...optionsPayload(field),
     default: fallback || null,
     ...(fallback && field.fillEmpty && field.id ? { fill_empty: true } : {}),
     follows: field.follows
@@ -301,9 +367,27 @@ export function fieldErrors(
     if (!name) errors[field.key] = 'Name the field'
     else if (builtIn.has(name)) errors[field.key] = 'A built-in field has this name'
     else if (seen.has(name)) errors[field.key] = 'Another field has this name'
+    else if (field.type === 'choice') {
+      const problem = optionsError(field.options)
+      if (problem) errors[field.key] = problem
+    }
     seen.add(name)
   }
   return errors
+}
+
+/** What stops a choice field's options from saving, or ''. */
+function optionsError(options: readonly OptionDraft[]): string {
+  const texts = options.map((option) => option.text.trim()).filter(Boolean)
+  if (!texts.length) return 'Add at least one option'
+  if (texts.length > OPTIONS_MAX) return `A choice takes at most ${OPTIONS_MAX} options`
+  const seen = new Set<string>()
+  for (const text of texts) {
+    const key = text.toLocaleLowerCase()
+    if (seen.has(key)) return `${text} is in the list twice`
+    seen.add(key)
+  }
+  return ''
 }
 
 /** What stops the draft from saving, by field key (`name` for the class's own name). */
@@ -355,10 +439,9 @@ export function slotGroups(fields: ThingField[]) {
   return { shown, quiet }
 }
 
-/** A field value as the spec grid shows it: `32 GB`. */
-export function valueText(field: Pick<ThingField, 'value' | 'unit'>): string {
-  if (field.value === null) return ''
-  return field.unit ? `${field.value} ${field.unit}` : field.value
+/** A field value as the spec grid shows it: `32 GB`, `3 Feb 2026`, `Yes`. */
+export function valueText(field: Pick<ThingField, 'value' | 'unit' | 'type'>): string {
+  return fieldValueText(field.type, field.value, field.unit)
 }
 
 /** "SSD", "SSD or HDD", "SSD, HDD or NVMe": names as a choice (or, with `and`, a group). */

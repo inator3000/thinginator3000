@@ -268,7 +268,7 @@ useDiscardGuard({
             v-model:fields="draft.fields"
             title="Custom fields"
             :errors="errors"
-            :types="['text', 'number', 'url']"
+            :types="['text', 'number', 'url', 'date', 'choice', 'boolean']"
             :stored="cls.custom_fields"
             :class-name="cls.name"
             :in-use="!!cls.things_count"

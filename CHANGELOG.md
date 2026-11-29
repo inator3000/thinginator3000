@@ -524,7 +524,16 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   file carries date and yes/no fields (`default: true` reads as Yes); a choice
   field is not in it yet, nor in a Thinginator export's import, which leaves
   these three types out with their values. A value a class save changes (a
-  renamed option, a new type) is in the Thing's history.
+  renamed option, a new type) is in the Thing's history. The
+  class editor offers them as Date, Choice and Yes/No: a choice's options are
+  typed one per line, moved with ↑ ↓ and removed, a renamed one keeps its
+  things (and the default), and a default is picked (a calendar, an option,
+  Yes or No); a field in use offers only the types its values may become.
+  The Thing form picks a date, an option (or none), and Yes, No or Not set
+  (Not set only while the field is optional); pages, tables, cards, bulk
+  edit and History show a date in the account's date format and a yes/no
+  as Yes or No (a History entry carries its field's `type`), and the
+  search offers a choice's options and yes/no after `lens.mount:`.
 - **Classes and slots.** A class (Server, Phone, Camera; a workspace being
   created starts with Desktop PC, Laptop, Server, Phone, Display, Memory
   module and Drive, their RAM and storage slots accepting the last two,

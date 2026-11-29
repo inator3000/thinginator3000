@@ -20,8 +20,10 @@ import {
   emptyField,
   type FieldDraft,
   type FieldMenuKey,
+  FIELD_TYPES,
   fieldChoice,
   type SourceChoice,
+  typesInUse,
 } from '../lib/classes'
 import ClassFieldRow from './ClassFieldRow.vue'
 import FieldSourceModal, { type SourcePicked } from './FieldSourceModal.vue'
@@ -81,10 +83,21 @@ function known(field: FieldDraft): StoredField | undefined {
   return field.id ? props.stored.find((item) => item.id === field.id) : undefined
 }
 
-// The server refuses a new type for a field in use; the select says so first.
-function typeLocked(field: FieldDraft): boolean {
+// A field in use changes only to a type its values may carry into (to or
+// from a date, a choice or a yes/no; the server says which values do not
+// fit); a slot with things in it, or text, number and link among themselves,
+// keep theirs: the select offers what the server would take.
+function fieldTypes(field: FieldDraft): readonly FieldType[] {
+  const offered = props.types ?? FIELD_TYPES
   const item = known(field)
-  return !!item && !!(item.values_count || item.slotted_count)
+  if (!item || !(item.values_count || item.slotted_count)) return offered
+  if (item.slotted_count) return [item.type]
+  const kept = typesInUse(item.type, offered)
+  return kept.includes(field.type) ? kept : [...kept, field.type]
+}
+
+function typeLocked(field: FieldDraft): boolean {
+  return fieldTypes(field).length < 2
 }
 
 function usageText(field: FieldDraft): string {
@@ -234,7 +247,7 @@ function duplicate(index: number) {
         :index="index"
         :count="fields.length"
         :error="errors[field.key]"
-        :types="types"
+        :types="fieldTypes(field)"
         :type-locked="typeLocked(field)"
         :accepts-options="acceptsOptions"
         :usage="usageText(field)"

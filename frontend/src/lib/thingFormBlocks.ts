@@ -9,9 +9,10 @@ import type {
   ThingClass,
 } from '../api/contracts'
 import { clearedValues } from './builtin'
+import { orList } from './classes'
 import { draftErrors, type ThingDraft } from './thingForm'
 
-/** A text or number field the form fills: a class's or a built-in class's custom one. */
+/** A field the form fills (not a slot): a class's or a built-in class's custom one. */
 export type BlockField = {
   id: string
   name: string
@@ -22,6 +23,8 @@ export type BlockField = {
   follows?: { name: string } | null
   /** It follows, but was changed by hand on this thing: it no longer does there. */
   unfollowed?: boolean
+  /** A choice field's options, in order. */
+  options?: readonly string[]
 }
 
 /** What the form says under a field that follows another: that changing it
@@ -37,7 +40,7 @@ export function followNote(field: Pick<BlockField, 'follows' | 'unfollowed'>): s
 export type FormClass = {
   id: string
   name: string
-  /** Its text and number fields, filled in the form. */
+  /** Its fields with a value (all but slots), filled in the form. */
   fields: BlockField[]
   /** Its item fields: slots, filled on the Thing's page. */
   slots: string[]
@@ -208,7 +211,8 @@ export function numberErrors(
 }
 
 /** The field a Save the server refused names (`params.field_id` of a
- * number's or a link's 422), with the words for it there, or null. */
+ * number's, a link's, a date's, a choice's or a yes/no's 422), with the
+ * words for it there, or null. */
 export function refusedField(
   fields: readonly BlockField[],
   detail: unknown,
@@ -231,6 +235,15 @@ export function refusedField(
       id: field.id,
       message: `${fieldLabel(field)} must be an address starting with http:// or https://`,
     }
+  }
+  if (code === 'thing.invalid_field_value') {
+    const what =
+      field.type === 'date'
+        ? 'a date'
+        : field.type === 'boolean'
+          ? 'Yes or No'
+          : `one of ${orList(field.options ?? [])}`
+    return { id: field.id, message: `${fieldLabel(field)} must be ${what}` }
   }
   return null
 }

@@ -10,6 +10,7 @@ import {
   Modal,
   ModalFooter,
   Row,
+  SegmentedPicker,
   Select,
   TextArea,
   TextInput,
@@ -17,6 +18,7 @@ import {
   requestFailureMessage,
 } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
+import { BOOLEAN_OPTIONS, fieldValueText } from '../lib/fieldValues'
 import type {
   BulkEditResult,
   BulkEditSummary,
@@ -123,8 +125,23 @@ function classState(fieldId: string): string {
   const one = form.value.fields[fieldId]
   if (one?.mode === 'clear') return 'Will be cleared'
   if (one?.mode === 'set') return 'Will be set'
-  const field = summary.value?.classes.flatMap((cls) => cls.fields).find((f) => f.id === fieldId)
-  return keptState(field?.value ?? null, field?.mixed ?? false)
+  const field = classField(fieldId)
+  return keptState(
+    field ? fieldValueText(field.type, field.value) || null : null,
+    field?.mixed ?? false,
+  )
+}
+function classField(fieldId: string) {
+  return summary.value?.classes.flatMap((cls) => cls.fields).find((f) => f.id === fieldId)
+}
+// A class field's change reads as its page shows it: a date in the account's
+// format, a yes/no as Yes or No.
+function changeLine(change: { key: string; was: string | null; will_be: string | null }) {
+  const field = classField(change.key)
+  if (!field) return changeText(change.was, change.will_be)
+  const shown = (value: string | null) =>
+    value === null ? null : fieldValueText(field.type, value)
+  return changeText(shown(change.was), shown(change.will_be))
 }
 function toggleRemove(tag: string) {
   const at = form.value.removeTags.indexOf(tag)
@@ -388,14 +405,37 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
               <div class="t-bulk-edit__body">
                 <span class="t-line t-strong t-bulk-edit__label">{{ item.name }}</span>
                 <span class="t-meta t-bulk-edit__state">{{ classState(item.id) }}</span>
-                <TextInput
-                  v-if="form.fields[item.id]?.mode === 'set'"
-                  v-model="form.fields[item.id].value"
-                  :aria-label="item.name"
-                  :type="item.type === 'url' ? 'url' : 'text'"
-                  :inputmode="item.type === 'number' ? 'decimal' : undefined"
-                  :placeholder="item.unit ?? undefined"
-                />
+                <template v-if="form.fields[item.id]?.mode === 'set'">
+                  <DateInput
+                    v-if="item.type === 'date'"
+                    v-model="form.fields[item.id].value"
+                    :aria-label="item.name"
+                    placeholder="Pick a date"
+                  />
+                  <Select
+                    v-else-if="item.type === 'choice'"
+                    :model-value="form.fields[item.id].value || null"
+                    :options="item.options.map((option) => ({ value: option, label: option }))"
+                    :aria-label="item.name"
+                    placeholder="Pick one"
+                    @update:model-value="(value) => (form.fields[item.id].value = value ?? '')"
+                  />
+                  <SegmentedPicker
+                    v-else-if="item.type === 'boolean'"
+                    v-model="form.fields[item.id].value"
+                    :options="[...BOOLEAN_OPTIONS]"
+                    :aria-label="item.name"
+                    fit="content"
+                  />
+                  <TextInput
+                    v-else
+                    v-model="form.fields[item.id].value"
+                    :aria-label="item.name"
+                    :type="item.type === 'url' ? 'url' : 'text'"
+                    :inputmode="item.type === 'number' ? 'decimal' : undefined"
+                    :placeholder="item.unit ?? undefined"
+                  />
+                </template>
               </div>
               <template #trailing>
                 <template v-if="form.fields[item.id]?.mode === 'keep'">
@@ -451,7 +491,7 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
             <span class="t-line t-strong">{{ one.name }}</span>
             <span v-for="change in one.changes" :key="change.key" class="t-meta t-bulk-edit__change"
               ><span class="t-bulk-edit__change-label">{{ change.label }}:</span>
-              {{ changeText(change.was, change.will_be) }}</span
+              {{ changeLine(change) }}</span
             >
           </Row>
         </CardRows>

@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
-import { Field, TextInput } from '@inator/ui-kit/v2'
+import { DateInput, Field, SegmentedPicker, Select, TextInput } from '@inator/ui-kit/v2'
+import { BOOLEAN_OPTIONS } from '../lib/fieldValues'
 import { linkError } from '../lib/links'
 import { type BlockField, fieldLabel, followNote } from '../lib/thingFormBlocks'
 
-/** A text, number or link field of a class, or a custom field of a built-in class, in the Thing form. */
+/** A field of a class (not a slot), or a custom field of a built-in class, in the Thing form. */
 const props = defineProps<{
   field: BlockField
   /** What the form says of it: a number that is no number, a value the server refused. */
@@ -21,11 +22,37 @@ const error = computed(
 // whether this thing still follows it.
 const note = computed(() => followNote(props.field))
 const noteId = useId()
+
+// A date and a choice have no text: empty is null to their inputs.
+const picked = computed({
+  get: () => value.value || null,
+  set: (next: string | null) => {
+    value.value = next ?? ''
+  },
+})
+const choices = computed(() =>
+  (props.field.options ?? []).map((option) => ({ value: option, label: option })),
+)
+// Not answered stays apart from No: a field left optional offers it as its own segment.
+const answers = computed(() =>
+  props.field.required
+    ? [...BOOLEAN_OPTIONS]
+    : [{ value: '', label: 'Not set' }, ...BOOLEAN_OPTIONS],
+)
+const answer = computed({
+  get: () => value.value ?? '',
+  set: (next: string) => {
+    value.value = next
+  },
+})
 </script>
 
 <template>
+  <!-- Yes and No are several buttons under one caption: a fieldset, so a
+       click on one is not handed to the first as a label's would be. -->
   <Field
     :label="fieldLabel(field)"
+    :group="field.type === 'boolean'"
     :optional="!field.required"
     :error="error"
     :data-focus="`field:${field.id}`"
@@ -39,6 +66,29 @@ const noteId = useId()
       maxlength="2000"
       :aria-describedby="note ? noteId : undefined"
       @change="left = true"
+    />
+    <DateInput
+      v-else-if="field.type === 'date'"
+      v-model="picked"
+      clearable
+      placeholder="Pick a date"
+      :aria-describedby="note ? noteId : undefined"
+    />
+    <Select
+      v-else-if="field.type === 'choice'"
+      v-model="picked"
+      :options="choices"
+      clearable
+      placeholder="Pick one"
+      :aria-describedby="note ? noteId : undefined"
+    />
+    <SegmentedPicker
+      v-else-if="field.type === 'boolean'"
+      v-model="answer"
+      :options="answers"
+      :aria-label="fieldLabel(field)"
+      fit="content"
+      :aria-describedby="note ? noteId : undefined"
     />
     <TextInput
       v-else

@@ -432,7 +432,16 @@ export function queryProblem(text: string, body: unknown): QueryProblem | null {
 // -- suggestions ------------------------------------------------------------
 
 export interface QueryVocabulary {
-  classes: { name: string; fields: { name: string; type: string; unit?: string | null }[] }[]
+  classes: {
+    name: string
+    fields: {
+      name: string
+      type: string
+      unit?: string | null
+      /** A choice field's options: what `class.field:` offers. */
+      options?: readonly string[]
+    }[]
+  }[]
   tags: string[]
   places: string[]
   /** The workspace's lists, for `list:`. */
@@ -451,7 +460,11 @@ export function builtinSections(
   return Object.fromEntries(items.map((item) => [item.key, item.custom_fields]))
 }
 
-type Owner = { name: string; ref: string; fields: { name: string; type: string }[] }
+type Owner = {
+  name: string
+  ref: string
+  fields: { name: string; type: string; options?: readonly string[] }[]
+}
 
 /** The built-in section a class name would take in the search (`Details`,
  * `PURCHASE`, `details!`), as its page names it: no class may go by it. */
@@ -577,6 +590,8 @@ const FIELD_DETAIL: Record<string, string> = {
   url: 'link: field:value has it',
   number: 'number: > < >= <= = !=, a..b',
   date: 'date: 2025, 2025-06, >2025-06, a..b, :* filled',
+  choice: 'choice: field:option is it',
+  boolean: 'yes/no: field:yes, field:no',
   item: 'slot: :* filled, :name what fills it',
 }
 
@@ -670,6 +685,10 @@ export function suggestions(
         found?.fields.find((candidate) => refName(candidate.name) === field.toLowerCase()) ??
         sectionField(head.toLowerCase(), field.toLowerCase())
       if (!item || op !== ':') return []
+      // A choice's options, a yes/no's answers: the values it can be.
+      if (item.type === 'choice' && 'options' in item && item.options?.length)
+        return offer(item.options, 'Option')
+      if (item.type === 'boolean') return offer(['yes', 'no'], 'Answer')
       const filled =
         item.type !== 'number' && valuePrefix === ''
           ? [replace(`${lead}*`, '*', 'Filled: any value', ' ')]

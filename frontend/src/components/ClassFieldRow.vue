@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import {
   ActionMenu,
   Button,
   ComboBox,
+  DateInput,
   Field,
   Icon,
   NumberInput,
@@ -12,7 +13,17 @@ import {
   ToggleField,
 } from '@inator/ui-kit/v2'
 import type { FieldType } from '../api/contracts'
-import { FIELD_TYPE_LABELS, type FieldDraft, type FieldMenuKey, slotMax } from '../lib/classes'
+import {
+  CONVERTING_TYPES,
+  emptyOption,
+  FIELD_TYPE_LABELS,
+  FIELD_TYPES,
+  type FieldDraft,
+  type FieldMenuKey,
+  slotMax,
+} from '../lib/classes'
+import { BOOLEAN_OPTIONS } from '../lib/fieldValues'
+import ChoiceOptionsEditor from './ChoiceOptionsEditor.vue'
 
 /** One field of a class (or of a built-in class) as its editor shows it. */
 const props = withDefaults(
@@ -40,7 +51,7 @@ const props = withDefaults(
   }>(),
   {
     error: '',
-    types: () => ['text', 'number', 'url', 'item'],
+    types: () => FIELD_TYPES,
     typeLocked: false,
     acceptsOptions: () => [],
     usage: '',
@@ -105,11 +116,43 @@ function stopCopying() {
 const defaultPlaceholder = computed(
   () => ({ number: '0', url: 'https://…', text: 'Empty' })[field.value.type as 'text'] ?? '',
 )
+// A date's, a choice's and a yes/no's default is picked, not typed: empty is none.
+const pickedDefault = computed({
+  get: () => field.value.default || null,
+  set: (next: string | null) => {
+    field.value.default = next ?? ''
+  },
+})
+const defaultChoices = computed(() =>
+  field.value.options
+    .map((option) => option.text.trim())
+    .filter(Boolean)
+    .map((text) => ({ value: text, label: text })),
+)
+const defaultName = computed(
+  () => `${field.value.name.trim() || `Field ${props.index + 1}`} default`,
+)
+
+// A choice's default is one of its options: it follows that option's new
+// name as it is typed, and goes when the option goes.
+watch(
+  () => field.value.options.map((option) => [option.key, option.text.trim()] as const),
+  (now, before) => {
+    const item = field.value
+    if (item.type !== 'choice' || !item.default) return
+    const key = before.find(([, text]) => text === item.default)?.[0]
+    if (key === undefined) return
+    item.default = now.find(([other]) => other === key)?.[1] ?? ''
+  },
+)
 
 function setType(type: FieldType | null) {
   if (type === null || type === field.value.type) return
   const item = field.value
+  // A default typed for one of these may be no value of the other.
+  if (CONVERTING_TYPES.includes(type) || CONVERTING_TYPES.includes(item.type)) item.default = ''
   item.type = type
+  if (type === 'choice' && !item.options.length) item.options = [emptyOption()]
   // A source is of its follower's type: another type drops what the field
   // copied or followed (the save would refuse it), a slot's too.
   item.follows = null
@@ -224,12 +267,28 @@ function setType(type: FieldType | null) {
         <TextInput v-model="field.unit" maxlength="16" placeholder="GB, Hz, W" aria-label="Unit" />
       </Field>
       <Field label="Default" optional class="c-field__default">
+        <DateInput
+          v-if="field.type === 'date'"
+          v-model="pickedDefault"
+          clearable
+          placeholder="None"
+          :aria-label="defaultName"
+        />
+        <Select
+          v-else-if="field.type === 'choice' || field.type === 'boolean'"
+          v-model="pickedDefault"
+          :options="field.type === 'choice' ? defaultChoices : [...BOOLEAN_OPTIONS]"
+          clearable
+          placeholder="None"
+          :aria-label="defaultName"
+        />
         <TextInput
+          v-else
           v-model="field.default"
           maxlength="2000"
           :inputmode="field.type === 'number' ? 'decimal' : undefined"
           :placeholder="defaultPlaceholder"
-          :aria-label="`${field.name.trim() || `Field ${index + 1}`} default`"
+          :aria-label="defaultName"
         />
       </Field>
       <ToggleField
@@ -239,6 +298,13 @@ function setType(type: FieldType | null) {
         class="c-field__required"
       />
     </div>
+    <ChoiceOptionsEditor
+      v-if="field.type === 'choice'"
+      v-model="field.options"
+      :field-name="field.name.trim() || `Field ${index + 1}`"
+      :readonly="readonly"
+      class="c-field__options"
+    />
     <ToggleField
       v-if="field.type !== 'item' && canFill"
       v-model="field.fillEmpty"

@@ -1,6 +1,7 @@
 import type { ThingEvent, ThingStatus } from '../api/contracts'
 import { assetLabel } from './assetIds'
 import { formatMoney } from './currency'
+import { fieldValueText } from './fieldValues'
 import { type RepeatUnit, repeatText } from './recurrence'
 import { DOCUMENT_KIND_LABELS, formatDate, STATUS_LABELS } from './things'
 
@@ -229,8 +230,15 @@ export function fieldEditLines(
 ): FieldLine[] | null {
   const payload = event.payload as Record<string, unknown>
   if (event.event_type === 'fields_changed') {
-    const changes = (payload.changes as { field: string; from: unknown; to: unknown }[]) ?? []
-    return changes.map((change) => changeLine(change.field, change.from, change.to, String))
+    const changes =
+      (payload.changes as { field: string; type?: string; from: unknown; to: unknown }[]) ?? []
+    // A date as the account writes dates, a yes/no as Yes or No (an entry
+    // from before the type was written down reads as it was stored).
+    return changes.map((change) =>
+      changeLine(change.field, change.from, change.to, (raw) =>
+        fieldValueText(change.type ?? 'text', String(raw)),
+      ),
+    )
   }
   if (event.event_type !== 'updated') return null
   const fields = (payload.fields as string[] | undefined) ?? []
