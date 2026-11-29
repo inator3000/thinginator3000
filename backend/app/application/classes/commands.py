@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from inator_backend_kit.context import OperationContext
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -46,6 +46,7 @@ from app.ports.persistence import UnitOfWorkFactory
 from db.models import (
     ClassField,
     ClassFieldAccept,
+    Thing,
     ThingClass,
     ThingClassLink,
     ThingFieldValue,
@@ -333,7 +334,7 @@ async def replace_fields(
         raise errors.class_field_unknown()
     usage = await slot_queries.field_usage(db, workspace_id, list(existing))
     fullest = await slot_queries.fullest_slots(db, workspace_id, list(existing))
-    rewrites: list[tuple[ThingFieldValue, Value]] = []
+    rewrites: list[tuple[ThingFieldValue, str, Value, ClassFieldIn]] = []
     for spec in fields:
         if spec.id is None:
             continue
@@ -348,7 +349,10 @@ async def replace_fields(
         if retyped and (slotted_count or (values_count and not converts)):
             raise errors.class_field_type_in_use(item.name, values_count, slotted_count)
         if values_count and (retyped or spec.type.value == "choice"):
-            rewrites += await _values_as(db, workspace_id, item, spec, values_count)
+            rewrites += [
+                (row, old, value, spec)
+                for row, old, value in await _values_as(db, workspace_id, item, spec, values_count)
+            ]
         # Like a fill past the max, a max below what a Thing holds is refused.
         most = fullest.get(item.id, 0)
         if spec.type.value == "item" and spec.max is not None and most > spec.max:
@@ -357,9 +361,7 @@ async def replace_fields(
     removed = [item for field_id, item in existing.items() if field_id not in kept]
     if removed:
         await _remove_fields(db, workspace_id, cls, removed)
-    for row, value in rewrites:
-        row.text_value = value.text if value.number is None else None
-        row.number_value = value.number
+    await _rewrite(db, workspace_id, cls, existing, rewrites)
 
     written = []
     for position, spec in enumerate(fields):
@@ -385,10 +387,51 @@ async def replace_fields(
     await fill_fields(db, workspace_id, cls, written)
 
 
+async def _rewrite(
+    db: AsyncSession,
+    workspace_id: UUID,
+    cls: ThingClass,
+    existing: dict[UUID, ClassField],
+    rewrites: list[tuple[ThingFieldValue, str, Value, ClassFieldIn]],
+) -> None:
+    """Store the values a save carried into a field's new type or renamed
+    option, each in its Thing's history (``type_changed``, ``option_renamed``)
+    and stamping its ``updated_at``, like any change of a value."""
+
+    if not rewrites:
+        return
+    by_thing: dict[UUID, dict[str, list[dict]]] = {}
+    for row, was, value, spec in rewrites:
+        row.text_value = value.text if value.number is None else None
+        row.number_value = value.number
+        retyped = existing[row.field_id].field_type != spec.type.value
+        reason = "type_changed" if retyped else "option_renamed"
+        by_thing.setdefault(row.thing_id, {}).setdefault(reason, []).append(
+            {
+                "class": presenters.class_ref(cls),
+                "field": spec.name,
+                "from": was,
+                "to": value.text,
+            }
+        )
+    for thing_id, reasons in by_thing.items():
+        for reason, changes in reasons.items():
+            db.add(
+                event(
+                    workspace_id, thing_id, "fields_changed", {"changes": changes, "reason": reason}
+                )
+            )
+    await db.execute(
+        update(Thing)
+        .where(Thing.workspace_id == workspace_id, Thing.id.in_(list(by_thing)))
+        .values(updated_at=utc_now())
+    )
+
+
 async def _values_as(
     db: AsyncSession, workspace_id: UUID, item: ClassField, spec: ClassFieldIn, values_count: int
-) -> list[tuple[ThingFieldValue, Value]]:
-    """The values of ``item`` as the save leaves it, for a field whose type
+) -> list[tuple[ThingFieldValue, str, Value]]:
+    """The values of ``item`` (each with its text now) as the save leaves it, for a field whose type
     changes or a choice whose list may: each value that reads as the new type
     is kept so (``2026-11-29`` becomes a date, a yes Yes as text). One that
     does not refuses the save with how many there are; for a choice that
@@ -408,7 +451,7 @@ async def _values_as(
     )
     old_type = item.field_type
     renames = {old.casefold(): new for old, new in spec.option_renames.items()}
-    out: list[tuple[ThingFieldValue, Value]] = []
+    out: list[tuple[ThingFieldValue, str, Value]] = []
     unconverted = 0
     left_out: dict[str, int] = {}
     for row in rows:
@@ -419,6 +462,7 @@ async def _values_as(
         )
         if text is None:
             continue
+        was = text
         if old_type == "choice" and shape.field_type == "choice":
             text = renames.get(text.casefold(), text)
         value = field_values.converted(text, old_type, shape)
@@ -428,7 +472,7 @@ async def _values_as(
                 left_out[text] = left_out.get(text, 0) + 1
             continue
         if value.text != row.text_value or value.number != row.number_value:
-            out.append((row, value))
+            out.append((row, was, value))
     if left_out:
         option, count = next(iter(left_out.items()))
         raise errors.class_option_in_use(item.name, option, count)

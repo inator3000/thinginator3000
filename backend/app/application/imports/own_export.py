@@ -72,7 +72,6 @@ from app.contracts.things import (
 from app.ports.imports import ImportLimits
 from db.models import (
     DOCUMENT_KINDS,
-    FIELD_TYPES,
     TAG_COLORS,
     THING_STATUSES,
     name_key,
@@ -108,6 +107,10 @@ _EVENT_TYPE = re.compile(r"[a-z_]{1,32}")
 _SAVE = re.compile(r"s[1-9][0-9]{0,8}")
 # The history entries one save writes with the same ``save_id``.
 SAVED_KINDS = ("updated", "fields_changed")
+# The class field types an import brings; a field of another (a date, a
+# choice, a yes/no: their options and values are not read here yet) is left
+# out, with its values, as a field of no known type is.
+IMPORTED_TYPES = ("text", "number", "url", "item")
 # The history entry Homebox imports wrote per maintenance entry until 0014.
 HISTORY_MAINTENANCE = "maintenance"
 
@@ -413,7 +416,7 @@ def _read_classes(rows: Any, seen: set[str], left: _Left) -> list[OwnClass]:
                 ref=ref,
                 name=name,
                 description=short_text(raw.get("description"), DESCRIPTION_MAX, left.cut),
-                fields=_read_fields(raw.get("fields"), seen, left, FIELD_TYPES),
+                fields=_read_fields(raw.get("fields"), seen, left, IMPORTED_TYPES),
                 name_template=short_text(
                     raw.get("name_template"), TEMPLATE_MAX_LENGTH, left.cut, left.joined
                 ),
@@ -438,7 +441,9 @@ def _read_builtin(raw: Any, seen: set[str], left: _Left) -> dict[str, OwnBuiltin
                 for column in (hidden if isinstance(hidden, list) else [])
                 if isinstance(column, str) and column in hideable
             ],
-            fields=_read_fields(section.get("fields"), seen, left, ("text", "number", "url")),
+            fields=_read_fields(
+                section.get("fields"), seen, left, tuple(t for t in IMPORTED_TYPES if t != "item")
+            ),
         )
     return out
 

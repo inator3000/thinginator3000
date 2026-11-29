@@ -111,6 +111,9 @@ class ClassFileFieldIn(StrictRequestModel):
     @model_validator(mode="after")
     def _fit(self) -> ClassFileFieldIn:
         self.key = _key_of(self.name, self.key, "field")
+        if self.type in (FieldType.DATE, FieldType.CHOICE, FieldType.BOOLEAN):
+            # A choice's options are not in the file: it would come without them.
+            raise ValueError(f"{self.key}: a classes file does not take {self.type.value} fields")
         if self.type is FieldType.ITEM:
             if self.unit is not None or self.required:
                 raise ValueError(f"{self.key}: an item field has min and max, not unit or required")

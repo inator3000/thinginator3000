@@ -475,6 +475,13 @@ def _plan_edit(
     return plans
 
 
+def _still_takes(item: ClassField, text: str) -> bool:
+    try:
+        return field_values.read(item, text).text == text
+    except errors.InvalidInputError:
+        return False
+
+
 def _plan_undo(kept: list[dict], loaded: _Loaded) -> tuple[list[_Plan], ApplicationError | None]:
     """Each Thing of the edit back as it was, while it still holds what the
     edit wrote; one changed again since is the undo's refusal."""
@@ -519,6 +526,9 @@ def _plan_undo(kept: list[dict], loaded: _Loaded) -> tuple[list[_Plan], Applicat
                 continue
             cls, item = found
             changed |= classes.value_text(item) != will
+            # A value the field no longer takes (its type changed, or the
+            # option left the list since) is not put back.
+            changed |= was is not None and not _still_takes(item, was)
             plan.values.append(_Value(cls, item, will, was))
         plan.refollow = [
             UUID(field_id)

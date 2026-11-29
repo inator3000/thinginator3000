@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.export_support import fetch_export, import_own, things_by_name
 from tests.things_support import Member, member
 
 pytestmark = pytest.mark.asyncio
@@ -472,3 +473,118 @@ async def test_a_date_field_follows_bought_on_and_a_choice_follows_nothing(api_d
     )
     assert status == 422
     assert body["detail"]["code"] == "class.field_source_invalid"
+
+
+async def test_values_a_save_carries_over_are_in_each_things_history(api_database) -> None:
+    alice = await member(api_database, "types-history")
+    cls = await _lens_class(alice)
+    mount = next(item for item in cls["fields"] if item["name"] == "Mount")
+    lens = await alice.thing("Lens", class_ids=[cls["id"]])
+    await alice.ok(
+        "PUT",
+        f"/api/things/{lens['id']}/fields",
+        {"values": [{"field_id": mount["id"], "value": "EF"}]},
+    )
+    before = await alice.ok("GET", f"/api/things/{lens['id']}")
+    others = [_spec(item) for item in cls["fields"] if item["name"] != "Mount"]
+    await alice.edit_class_ok(
+        f"/api/classes/{cls['id']}",
+        {
+            "name": "Lens",
+            "fields": [
+                *others,
+                _spec(mount, options=["Canon EF", "RF", "E"], option_renames={"EF": "Canon EF"}),
+            ],
+        },
+    )
+    after = await alice.ok("GET", f"/api/things/{lens['id']}")
+    assert after["updated_at"] > before["updated_at"]
+    events = (await alice.ok("GET", f"/api/things/{lens['id']}/events", limit=1))["items"]
+    payload = events[0]["payload"]
+    assert payload["reason"] == "option_renamed"
+    assert [(c["field"], c["from"], c["to"]) for c in payload["changes"]] == [
+        ("Mount", "EF", "Canon EF")
+    ]
+
+
+async def test_an_undo_puts_back_no_value_the_field_no_longer_takes(api_database) -> None:
+    alice = await member(api_database, "types-undo")
+    cls = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Lens",
+            "fields": [
+                {"name": "Mount", "type": "choice", "options": ["EF", "RF"]},
+                {"name": "When", "type": "text"},
+            ],
+        },
+    )
+    mount, when = cls["fields"]
+    lens = await alice.thing(
+        "Lens",
+        class_ids=[cls["id"]],
+        field_values=[
+            {"field_id": mount["id"], "value": "EF"},
+            {"field_id": when["id"], "value": "soon"},
+        ],
+    )
+
+    async def bulk(field_id: str, value: str) -> str:
+        edit = {"field_values": [{"field_id": field_id, "value": value}]}
+        done = await alice.ok("POST", ROUTE_BULK, {"ids": [lens["id"]], "edit": edit})
+        return done["edit_id"]
+
+    # The option it held leaves the list once nothing holds it: no undo brings it back.
+    to_rf = await bulk(mount["id"], "RF")
+    saved = await alice.edit_class_ok(
+        f"/api/classes/{cls['id']}",
+        {"name": "Lens", "fields": [_spec(mount, options=["RF"]), _spec(when)]},
+    )
+    status, body, _ = await alice.call("POST", f"/api/things:bulk-edit/{to_rf}/undo")
+    assert status == 409 and body["detail"]["code"] == "thing.bulk_edit_changed"
+    assert _value(await alice.ok("GET", f"/api/things/{lens['id']}"), "Mount") == "RF"
+
+    # A text field turned date once every value was one: "soon" is no date to put back.
+    to_day = await bulk(when["id"], "2026-11-29")
+    mount_now, when_now = saved["fields"]
+    await alice.edit_class_ok(
+        f"/api/classes/{cls['id']}",
+        {"name": "Lens", "fields": [_spec(mount_now), _spec(when_now, type="date")]},
+    )
+    status, body, _ = await alice.call("POST", f"/api/things:bulk-edit/{to_day}/undo")
+    assert status == 409 and body["detail"]["code"] == "thing.bulk_edit_changed"
+    assert _value(await alice.ok("GET", f"/api/things/{lens['id']}"), "When") == "2026-11-29"
+
+
+async def test_imports_leave_out_the_fields_they_cannot_bring_whole(api_database) -> None:
+    """Until an import reads a choice's options and these values, it adds none
+    of these fields: a choice without its list would hold anything."""
+
+    alice = await member(api_database, "types-import")
+    bob = await member(api_database, "types-import-bob")
+    cls = await _lens_class(alice)
+    ids = _ids(cls)
+    await alice.thing(
+        "Lens",
+        class_ids=[cls["id"]],
+        field_values=[
+            {"field_id": ids["Mount"], "value": "RF"},
+            {"field_id": ids["Notes"], "value": "kept"},
+        ],
+    )
+    export = await fetch_export(alice)
+    done = await import_own(api_database, bob, export.raw)
+    assert done["status"] == "done"
+    (imported,) = (await bob.ok("GET", "/api/classes"))["items"]
+    assert [item["name"] for item in imported["fields"]] == ["Notes"]
+    lens = (await things_by_name(bob))["Lens"]
+    assert _value(lens, "Notes") == "kept"
+
+    file = {
+        "kind": "classes",
+        "version": 1,
+        "classes": [{"name": "Cap", "fields": [{"name": "Mount", "type": "choice"}]}],
+    }
+    status, _body, _ = await bob.call("POST", "/api/classes/import/preview", {"file": file})
+    assert status == 422
