@@ -203,15 +203,24 @@ async def _sources(
     # follow presents its changes with this module: imported once needed.
     from app.application.classes import follow
 
+    fields = list(fields)
+    ids = {item.follows_field_id for item in fields if item.follows_field_id is not None}
+    names = {}
+    if ids:
+        rows = await db.execute(
+            select(ClassField.id, ThingClass.name, ClassField.name)
+            .join(ThingClass, ClassField.class_id == ThingClass.id)
+            .where(ClassField.workspace_id == workspace_id, ClassField.id.in_(ids))
+        )
+        names = {field_id: f"{cls} → {name}" for field_id, cls, name in rows}
     out = {}
     for item in fields:
         if item.follows_column is not None:
             name = follow.source_name_of_column(item.follows_column)
             out[item.id] = {"field_id": None, "column": item.follows_column, "name": name}
-        elif item.follows_field_id is not None:
-            name = await follow.source_name(db, workspace_id, item.follows_field_id, None)
-            if name:
-                out[item.id] = {"field_id": item.follows_field_id, "column": None, "name": name}
+        elif item.follows_field_id in names:
+            name = names[item.follows_field_id]
+            out[item.id] = {"field_id": item.follows_field_id, "column": None, "name": name}
     return out
 
 

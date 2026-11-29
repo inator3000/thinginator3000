@@ -620,7 +620,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   the source. Duplicate field (the same ⋮) puts a copy under it that copies
   and follows it. Every value written this way is in the Thing's history,
   saying why. A source removed leaves its followers on their own, with
-  their values. In the Thing form a field that follows says so under it:
+  their values. In the Thing form (and the new-thing fields of a slot's
+  Fill sheet) a field that follows says so under it:
   "Follows Motherboard → BIOS Version. Changing it here stops following on
   this thing.", or "Changed by hand: no longer follows …" once it was;
   each field of a Thing in the API carries `follows` (its source and name)
