@@ -232,6 +232,12 @@ export function draftFromClass(cls: ThingClass): ClassDraft {
   return { name: cls.name, description: cls.description ?? '', fields: fieldDrafts(cls.fields) }
 }
 
+/** A slot's Max as the save keeps it: never under its Required count, at
+ * least 1; no Max (`null`) is no limit. The editor's caption says the same. */
+export function slotMax(min: number | null, max: number | null): number | null {
+  return max == null ? null : Math.max(max, min ?? 0, 1)
+}
+
 /** The settings a field keeps for its type: an item has no unit, a text no slot limits. */
 function fieldPayload(field: FieldDraft): ClassFieldInput {
   const base = { ...(field.id ? { id: field.id } : {}), name: field.name.trim(), type: field.type }
@@ -239,7 +245,7 @@ function fieldPayload(field: FieldDraft): ClassFieldInput {
     return {
       ...base,
       min: field.min ?? 0,
-      max: field.max === null ? null : Math.max(field.max, field.min ?? 0, 1),
+      max: slotMax(field.min, field.max),
       accepts_class_ids: [...field.accepts],
     }
   }

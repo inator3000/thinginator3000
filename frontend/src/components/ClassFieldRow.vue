@@ -12,7 +12,7 @@ import {
   ToggleField,
 } from '@inator/ui-kit/v2'
 import type { FieldType } from '../api/contracts'
-import { FIELD_TYPE_LABELS, type FieldDraft, type FieldMenuKey } from '../lib/classes'
+import { FIELD_TYPE_LABELS, type FieldDraft, type FieldMenuKey, slotMax } from '../lib/classes'
 
 /** One field of a class (or of a built-in class) as its editor shows it. */
 const props = withDefaults(
@@ -62,8 +62,8 @@ const slotRequired = computed(() => (field.value.min ?? 0) > 0)
 const slotCaption = computed(() => {
   const min = field.value.min ?? 0
   if (min <= 0) return 'May stay empty'
-  if (field.value.max == null) return `Needs ${min} or more`
-  const max = Math.max(field.value.max, min, 1)
+  const max = slotMax(min, field.value.max)
+  if (max == null) return `Needs ${min} or more`
   return max === min ? `Needs exactly ${min}` : `Needs ${min} to ${max}`
 })
 const emit = defineEmits<{

@@ -139,6 +139,28 @@ describe('a class field row', () => {
     expect(words()).toContain('Needs exactly 4')
   })
 
+  // Rei, #467: the caption and the save each worked out the Max the save
+  // keeps; they must say the same, or the switch promises a Max not saved.
+  it("an item slot's caption says the Max its save sends", async () => {
+    const field = open({ type: 'item', min: 2, max: 3 })
+    await enter(control<HTMLInputElement>('Required count'), '4')
+    const words =
+      document.body.querySelector('.c-field__slot [role="switch"]')?.closest('.ik-toggle-field')
+        ?.textContent ?? ''
+    expect(words).toContain('Needs exactly 4')
+    expect(
+      classPayload({ name: 'Server', description: '', fields: [field.value] }).fields[0],
+    ).toMatchObject({ min: 4, max: 4 })
+    // No Max: no limit, in both.
+    await enter(control<HTMLInputElement>('Maximum count'), '')
+    expect(
+      document.body.querySelector('.c-field__slot .ik-toggle-field')?.textContent ?? '',
+    ).toContain('Needs 4 or more')
+    expect(
+      classPayload({ name: 'Server', description: '', fields: [field.value] }).fields[0],
+    ).toMatchObject({ min: 4, max: null })
+  })
+
   it('stores the accepted classes in the order picked, and none for any thing', async () => {
     const field = open({ type: 'item' })
     const accepts = control<HTMLInputElement>('Accepted classes')
