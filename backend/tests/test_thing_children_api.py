@@ -210,13 +210,18 @@ async def test_each_parent_holds_its_contents_in_a_total_order_its_search_says(
             single["total"],
             True,
         )
-        # Its cursor goes on in that list, with nothing seen twice or missed.
+        # Its cursor goes on in that list, with nothing seen twice or missed,
+        # and ends: three pages at most, so a cursor that never ends fails here
+        # rather than running the suite into its time limit.
         seen = _names(page)
         cursor = page["next_cursor"]
-        while cursor:
+        for _ in range(3):
+            if not cursor:
+                break
             rest = await alice.ok(
                 "GET", f"/api/things?parent_id={hulk}&{KEPT}&limit=1&q={q}&cursor={cursor}"
             )
             seen += _names(rest)
             cursor = rest["next_cursor"] if rest["has_more"] else None
+        assert cursor is None, f"the cursor goes on past {seen}"
         assert seen == (["RAM", "CPU", "SSD"] if q.startswith("sort:") else ["RAM", "CPU"])
