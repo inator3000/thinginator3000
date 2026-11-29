@@ -6,6 +6,7 @@ import type {
   ThingClass,
   ThingField,
 } from '../api/contracts'
+import { BUILTIN_SPEC } from './builtinFields'
 import { reservedSection } from './thingQuery'
 
 /** What a class page asks before its unsaved changes are left behind. */
@@ -44,19 +45,82 @@ export type FieldDraft = {
    * until it is changed by hand there. */
   follows: FieldSource | null
   /** The field whose values the save copies in where a thing leaves this
-   * one empty: a duplicate's original, or the source picked for a saved field. */
+   * one empty: a duplicate's original, or the source picked in Copy or follow. */
   copyFrom: FieldSource | null
-  /** Whether the save copies `copyFrom`'s values in (Duplicate's "Copy values",
-   * a saved field's "Copy values from"). */
+  /** Whether the save copies `copyFrom`'s values in (a duplicate's, or Copy
+   * or follow's "Copy values now"). */
   copyValues: boolean
 }
 
-/** What a field's ⋮ does. */
-export type FieldMenuKey = 'up' | 'down' | 'duplicate' | 'delete'
+/** What a field's ⋮ does; `source` opens Copy or follow. */
+export type FieldMenuKey = 'up' | 'down' | 'duplicate' | 'delete' | 'source'
 
 /** A field (or a built-in field, by `column`) another one follows; `name` as
  * "Box → Height". */
-type FieldSource = { field_id: string | null; column: string | null; name: string }
+export type FieldSource = { field_id: string | null; column: string | null; name: string }
+
+/** Whether two sources are the same field (or built-in field). */
+export function sameSource(a: FieldSource | null, b: FieldSource | null): boolean {
+  return !!a && !!b && a.field_id === b.field_id && a.column === b.column
+}
+
+/** A field another may copy values from or follow, as Copy or follow offers it. */
+export type SourceChoice = {
+  /** The picker's value: `field:<id>` or `column:<column>`. */
+  value: string
+  source: FieldSource
+  /** Its class, or its built-in block ("Purchase & warranty"): its heading in the picker. */
+  group: string
+  /** Of another class: only the Things that have that class have a value there. */
+  otherClass: boolean
+  /** It follows nothing itself: a field may follow it (no chains). */
+  followable: boolean
+}
+
+/** A saved field (of the class or another) as a source of `className`'s. */
+export function fieldChoice(
+  field: { id: string; name: string; follows?: unknown },
+  className: string,
+  otherClass: boolean,
+): SourceChoice {
+  const group = className.trim() || 'This class'
+  return {
+    value: `field:${field.id}`,
+    source: {
+      field_id: field.id,
+      column: null,
+      name: `${group} → ${field.name.trim() || 'Unnamed field'}`,
+    },
+    group,
+    otherClass,
+    followable: !field.follows,
+  }
+}
+
+// The type a built-in field's values take in a field that copies or follows
+// it; a date is no source (`follow.COLUMN_FIELD_TYPES` on the server).
+const COLUMN_FIELD_TYPES: Record<string, FieldType> = {
+  text: 'text',
+  url: 'url',
+  number: 'number',
+  money: 'number',
+}
+
+/** The built-in fields a field of `type` may copy values from or follow,
+ * named as the server names them ("Purchase & warranty → Price"). */
+export function builtinChoices(type: FieldType): SourceChoice[] {
+  return BUILTIN_SPEC.flatMap((block) =>
+    block.fields
+      .filter((field) => COLUMN_FIELD_TYPES[field.type] === type)
+      .map((field) => ({
+        value: `column:${field.column}`,
+        source: { field_id: null, column: field.column, name: `${block.name} → ${field.name}` },
+        group: block.name,
+        otherClass: false,
+        followable: true,
+      })),
+  )
+}
 
 export type ClassDraft = {
   name: string

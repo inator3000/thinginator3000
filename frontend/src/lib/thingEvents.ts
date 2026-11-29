@@ -253,12 +253,13 @@ export function fieldEditLines(
 
 // A class field's values written by the server, not typed: a class applied
 // or a block shown (their defaults, what their fields follow), the class
-// editor's "Fill empty things too" and Duplicate's "Copy values".
+// editor's "Fill empty things too", and the values a field copies from
+// another (a duplicate's, Copy or follow's "Copy values now").
 const FILLED_BECAUSE: Record<string, string> = {
   class_applied: 'defaults of the class',
   builtin_added: 'defaults of the block',
   default: 'the field’s default',
-  copied: 'copied from the field it duplicates',
+  copied: 'copied from another field',
 }
 
 /** Field edits as one row: the field's own line when it is one, else how many and which. */

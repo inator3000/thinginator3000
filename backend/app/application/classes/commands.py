@@ -129,7 +129,9 @@ async def check_sources(
     field the save deletes is no source, a field of the save is the type and
     follows what the save says, and no field both follows and is followed.
     A field others follow keeps its type (``follow.check_source``). Values
-    are copied from a field of the class itself (or a built-in field)."""
+    are copied, like a field is followed, from a field of the workspace (of
+    this class or another) or a built-in field: from another class only the
+    Things that have it get a value (``follow.fill_field``)."""
 
     saved = {spec.id: spec for spec in fields if spec.id is not None}
     removed = {item.id for item in existing} - set(saved)
@@ -150,9 +152,6 @@ async def check_sources(
                 # A copy takes values: from a field that follows another too.
                 following=source is spec.follows,
             )
-        copied = spec.copy_values_from
-        if copied is not None and copied.field_id is not None and copied.field_id not in saved:
-            raise errors.field_source_invalid(spec.name, "a field of another class")
     await follow.check_followers(db, workspace_id, fields, removed)
 
 

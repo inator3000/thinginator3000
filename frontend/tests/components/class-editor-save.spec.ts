@@ -302,3 +302,50 @@ describe('a viewer of the workspace', () => {
     expect(document.body.textContent).toContain('You can view this workspace but not edit it.')
   })
 })
+
+// Copy or follow offers the fields of the workspace's other classes: the
+// editor hands them over from its list of classes, this one left out.
+describe('Copy or follow on the class editor', () => {
+  it('copies values from a field of another class, saved with the class', async () => {
+    const rack = {
+      ...server,
+      id: '019f0000-0000-7000-8000-0000000000c2',
+      name: 'Rack',
+      fields: [{ ...field(9, 'Site'), follows: null }],
+    }
+    api.classes.mockResolvedValue({ items: [server, rack] })
+    api.updateClass.mockResolvedValue(server)
+    await openEditor()
+    const trigger = document.body.querySelectorAll(
+      'button.ik-action-menu__trigger[aria-label="Field actions"]',
+    )[2] as HTMLElement
+    trigger.click()
+    await flushPromises()
+    const items = document.getElementById(trigger.getAttribute('aria-controls') ?? '')
+    ;[...(items?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+      .find((item) => item.textContent?.trim() === 'Copy or follow…')
+      ?.click()
+    await flushPromises()
+    const from = document.body.querySelector<HTMLSelectElement>(
+      '[aria-label="Copy or follow from"]',
+    )!
+    const groups = [...from.querySelectorAll('optgroup')].map((group) => group.label)
+    // Its own class once, as the editor has it; Rack beside it.
+    expect(groups.filter((label) => label === 'Server')).toHaveLength(1)
+    expect(groups).toContain('Rack')
+    from.value = [...from.options].find((option) => option.text === 'Rack → Site')?.value ?? ''
+    from.dispatchEvent(new Event('change'))
+    await flushPromises()
+    const copy = [...document.body.querySelectorAll('.ik-toggle-field')]
+      .find((node) => node.textContent?.includes('Copy values now'))
+      ?.querySelector('input')
+    copy?.click()
+    await flushPromises()
+    await press('Done')
+    await press('Save changes')
+    expect(api.updateClass.mock.calls[0]?.[1].fields[2]).toMatchObject({
+      name: 'Form factor',
+      copy_values_from: { field_id: rack.fields[0]?.id, column: null },
+    })
+  })
+})

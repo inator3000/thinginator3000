@@ -278,10 +278,11 @@ async def fill_field(
     fill_default: bool,
 ) -> None:
     """A class editor's save: each Thing ``item`` applies to and leaves empty
-    gets the value it has in ``copy_from`` now (Duplicate with "Copy values",
-    or "Copy values from" on a saved field), and with ``fill_default`` the
-    default where it is still empty; one history entry each. A value the
-    Thing has in ``item`` stays."""
+    gets the value it has in ``copy_from`` now (a duplicate's, or Copy or
+    follow's "Copy values now"), and with ``fill_default`` the default where
+    it is still empty; one history entry each. A value the Thing has in
+    ``item`` stays. A source of another class has a value only on the Things
+    that have that class: the others get nothing from it."""
 
     thing_ids = await _things_applied(db, workspace_id, cls)
     if not thing_ids:

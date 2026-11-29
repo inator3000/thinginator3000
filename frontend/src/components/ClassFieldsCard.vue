@@ -11,12 +11,26 @@ import {
   RowTile,
   useReorder,
 } from '@inator/ui-kit/v2'
-import { nextTick, ref, useId } from 'vue'
+import { computed, nextTick, ref, useId } from 'vue'
 import type { FieldType, ThingClass } from '../api/contracts'
-import { duplicateField, emptyField, type FieldDraft, type FieldMenuKey } from '../lib/classes'
+import {
+  builtinChoices,
+  duplicateField,
+  emptyField,
+  type FieldDraft,
+  type FieldMenuKey,
+  fieldChoice,
+  type SourceChoice,
+} from '../lib/classes'
 import ClassFieldRow from './ClassFieldRow.vue'
+import FieldSourceModal, { type SourcePicked } from './FieldSourceModal.vue'
 
 type StoredField = ThingClass['fields'][number]
+/** Another class as saved, whose fields a field here may copy values from or follow. */
+type OtherClass = {
+  name: string
+  fields: readonly Pick<StoredField, 'id' | 'name' | 'type' | 'follows'>[]
+}
 
 /** A class's fields as its editor shows them: one row each, then "Add field". */
 const props = withDefaults(
@@ -36,10 +50,12 @@ const props = withDefaults(
     /** Put in order here; false where another card orders them (a built-in
      * class's Order): no handles, no Move up or down. */
     reorderable?: boolean
-    /** The class's name, as a duplicate names the field it follows ("Box → Height"). */
+    /** The class's name, as a source of its own is named ("Box → Height"). */
     className?: string
     /** Things carry the class: a new default may fill their empty fields. */
     inUse?: boolean
+    /** The workspace's other classes, as saved: sources of Copy or follow. */
+    others?: readonly OtherClass[]
   }>(),
   {
     title: 'Fields',
@@ -51,6 +67,7 @@ const props = withDefaults(
     reorderable: true,
     className: '',
     inUse: false,
+    others: () => [],
   },
 )
 const fields = defineModel<FieldDraft[]>('fields', { required: true })
@@ -108,6 +125,7 @@ function onKey(event: KeyboardEvent, index: number) {
 function onMenu(index: number, key: FieldMenuKey) {
   if (key === 'delete') remove(index)
   else if (key === 'duplicate') duplicate(index)
+  else if (key === 'source') sourceOf.value = fields.value[index]?.key ?? null
   else reorder.move(index, key === 'up' ? index - 1 : index + 1)
 }
 
@@ -125,21 +143,49 @@ function remove(index: number) {
   }
 }
 
-// What a saved value field may copy values from and follow: the class's
-// other saved fields of its type.
-function sourcesOf(field: FieldDraft) {
-  if (!field.id || field.type === 'item') return []
-  return fields.value.flatMap((other) =>
+// What a value field, saved or new, may copy values from and follow: the
+// fields of its type of this class (saved ones: a new one is no source yet,
+// and as this editor has them), of every other class, and the built-in ones.
+function sourcesOf(field: FieldDraft): SourceChoice[] {
+  if (field.type === 'item') return []
+  const own = fields.value.flatMap((other) =>
     other.id && other.id !== field.id && other.type === field.type
-      ? [
-          {
-            value: other.id,
-            label: other.name.trim() || 'Unnamed field',
-            followable: !other.follows,
-          },
-        ]
+      ? [fieldChoice({ ...other, id: other.id }, props.className, false)]
       : [],
   )
+  const others = props.others.flatMap((cls) =>
+    cls.fields
+      .filter((other) => other.type === field.type && other.id !== field.id)
+      .map((other) => fieldChoice(other, cls.name, true)),
+  )
+  return [...own, ...others, ...builtinChoices(field.type)]
+}
+
+// Another field follows it, here or in another class: it follows nothing itself.
+function followed(field: FieldDraft): boolean {
+  const id = field.id
+  if (!id) return false
+  return (
+    fields.value.some((other) => other.follows?.field_id === id) ||
+    props.others.some((cls) => cls.fields.some((other) => other.follows?.field_id === id))
+  )
+}
+
+// The field whose Copy or follow is open, by its key (it may move meanwhile).
+const sourceOf = ref<string | null>(null)
+const sourceField = computed(() => fields.value.find((field) => field.key === sourceOf.value))
+const sourceShown = computed({
+  get: () => !!sourceField.value,
+  set: (open: boolean) => {
+    if (!open) sourceOf.value = null
+  },
+})
+function applySource(picked: SourcePicked) {
+  const field = sourceField.value
+  if (!field) return
+  field.copyFrom = picked.copyFrom
+  field.copyValues = picked.copyValues
+  field.follows = picked.follows
 }
 
 // The copy lands right under its field, its name field focused to rename it.
@@ -188,15 +234,20 @@ function duplicate(index: number) {
         :reorderable="reorderable"
         :stored-default="known(field)?.default ?? null"
         :in-use="inUse"
-        :sources="sourcesOf(field)"
-        :followed="fields.some((other) => !!field.id && other.follows?.field_id === field.id)"
-        :class-name="className"
         v-bind="reorder.item(index)"
         data-field-row
         @menu="(key) => onMenu(index, key)"
         @handle-key="(event) => onKey(event, index)"
       />
     </fieldset>
+    <FieldSourceModal
+      v-if="sourceField"
+      v-model:show="sourceShown"
+      :field="sourceField"
+      :choices="sourcesOf(sourceField)"
+      :followed="followed(sourceField)"
+      @apply="applySource"
+    />
     <span v-if="reorderable" :id="hintId" class="c-spoken"
       >Drag, or press up or down arrow, to move the field.</span
     >

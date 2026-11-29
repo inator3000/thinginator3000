@@ -107,6 +107,9 @@ const acceptsOptions = computed(() => [
     : []),
 ])
 
+// The workspace's other classes: a field may copy values from or follow theirs.
+const otherClasses = computed(() => allClasses.value.filter((cls) => cls.id !== classId.value))
+
 const errors = computed(() => (touched.value ? classDraftErrors(draft.value) : {}))
 const dirty = computed(() => JSON.stringify(classPayload(draft.value)) !== saved.value)
 const removedInUse = computed(() => {
@@ -461,6 +464,7 @@ useDiscardGuard({
             :class-name="original?.name ?? draft.name"
             :in-use="!!original?.things_count"
             :accepts-options="acceptsOptions"
+            :others="otherClasses"
             :tip="SLOTS_TIP"
             :readonly="!canEdit"
             empty="No fields yet. Text and number fields hold a value; an item slot holds other things (a Server's RAM)."

@@ -1,6 +1,7 @@
 // Values a Thing gets without typing them, as the class editor sets them up:
 // a field's default, Duplicate field (a copy that follows its source and may
-// start with its values), and how the history says why a value was written.
+// start with its values), a field's Copy or follow (in its ⋮), and how the
+// history says why a value was written.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
@@ -11,6 +12,8 @@ import { classPayload, duplicateField, emptyField, type FieldDraft } from '../..
 import { describeEvent } from '../../src/lib/thingEvents'
 
 let wrapper: ReturnType<typeof mount> | undefined
+// A field's ⋮ (its list of actions has the same name).
+const TRIGGER = 'button.ik-action-menu__trigger[aria-label="Field actions"]'
 
 afterEach(() => {
   wrapper?.unmount()
@@ -126,7 +129,7 @@ describe('Duplicate field', () => {
   }
 
   async function menu(index: number, label: string) {
-    const trigger = document.body.querySelectorAll('[aria-label="Field actions"]')[index]
+    const trigger = document.body.querySelectorAll(TRIGGER)[index]
     await click(trigger)
     const items = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
     await click(
@@ -152,8 +155,30 @@ describe('Duplicate field', () => {
       default: '10',
       copyValues: true,
     })
+    // Said in its row, set in the same Copy or follow as any field's.
     expect(document.body.textContent).toContain('Follows Box → Height')
-    expect(document.body.textContent).toContain('Copy values from Box → Height')
+    expect(document.body.textContent).toContain('Copies values from Box → Height on Save')
+    expect(document.body.textContent).not.toContain('Copy values from Box → Height')
+    await menu(1, 'Copy or follow…')
+    const from = document.body.querySelector<HTMLSelectElement>(
+      '[aria-label="Copy or follow from"]',
+    )
+    expect(from?.selectedOptions[0]?.text).toBe('Box → Height')
+    const switches = [...document.body.querySelectorAll('.ik-toggle-field')]
+      .filter((node) => node.closest('[role="dialog"], dialog'))
+      .map((node) => [
+        node.querySelector('.ik-toggle-field__label')?.textContent?.trim(),
+        node.querySelector('input')?.checked,
+      ])
+    expect(switches).toEqual([
+      ['Copy values now', true],
+      ['Follow', true],
+    ])
+    await click(
+      [...document.body.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Done',
+      ),
+    )
     expect(classPayload({ name: 'Box', description: '', fields: list.value }).fields[1]).toEqual({
       name: 'Height (copy)',
       type: 'number',
@@ -178,7 +203,7 @@ describe('Duplicate field', () => {
       ['Colour', null, null, false],
     ])
     expect(document.body.textContent).not.toContain('Follows Box → Height')
-    expect(document.body.textContent).not.toContain('Copy values from Box → Height')
+    expect(document.body.textContent).not.toContain('Copies values from Box → Height')
   })
 
   it('copies a slot, or a field not saved yet, without a source', () => {
@@ -196,8 +221,26 @@ describe('Duplicate field', () => {
   })
 })
 
-describe('Copy values from, on a saved field', () => {
-  function card(fields: FieldDraft[]) {
+// Misaka, 2026-11-29: the source of a field's values was a Select under
+// every saved field that had a partner of its type in the class, so it was
+// hard to find, missing on a field just added, and limited to the class.
+// It is the ⋮'s Copy or follow… now: a dialog for any value field, saved or
+// new, with the fields of every class and the built-in ones.
+describe('Copy or follow, in a field’s ⋮', () => {
+  const box = {
+    name: 'Box',
+    fields: [
+      { id: 'f-height', name: 'Height', type: 'number' as const, follows: null },
+      {
+        id: 'f-depth',
+        name: 'Depth',
+        type: 'number' as const,
+        follows: { field_id: 'f-height', column: null, name: 'Box → Height' },
+      },
+      { id: 'f-label', name: 'Label', type: 'text' as const, follows: null },
+    ],
+  }
+  function card(fields: FieldDraft[], props: Record<string, unknown> = {}) {
     const list = ref<FieldDraft[]>(fields)
     const host = defineComponent({
       render: () =>
@@ -207,6 +250,8 @@ describe('Copy values from, on a saved field', () => {
           empty: 'No fields',
           errors: {},
           className: 'Gadget',
+          others: [box],
+          ...props,
         }),
     })
     wrapper = mount(host, { attachTo: document.body })
@@ -217,61 +262,225 @@ describe('Copy values from, on a saved field', () => {
     { ...emptyField('number'), id: 'f-current', name: 'Current price' },
     { ...emptyField('text'), id: 'f-shop', name: 'Shop' },
     { ...emptyField('number'), name: 'Not saved yet' },
+    { ...emptyField('item'), id: 'f-lid', name: 'Lid' },
   ]
-  const sent = (list: { value: FieldDraft[] }) =>
-    classPayload({ name: 'Gadget', description: '', fields: list.value }).fields[1]
+  const sent = (list: { value: FieldDraft[] }, index: number) =>
+    classPayload({ name: 'Gadget', description: '', fields: list.value }).fields[index]
+
+  async function openMenu(index: number) {
+    const trigger = document.body.querySelectorAll(TRIGGER)[index]
+    await click(trigger)
+    const items = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
+    return [...(items?.querySelectorAll('[role="menuitem"]') ?? [])]
+  }
+  async function menuLabels(index: number) {
+    const labels = (await openMenu(index)).map((item) => item.textContent?.trim())
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await flushPromises()
+    return labels
+  }
+  async function openSource(index: number) {
+    await click(
+      (await openMenu(index)).find((item) => item.textContent?.trim() === 'Copy or follow…'),
+    )
+    return control<HTMLSelectElement>('Copy or follow from')
+  }
   async function pick(select: HTMLSelectElement, text: string) {
     select.value = [...select.options].find((option) => option.text === text)?.value ?? ''
     select.dispatchEvent(new Event('change'))
     await flushPromises()
   }
-  const followToggle = () =>
-    [...document.body.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((input) =>
-      input.closest('label, .ik-toggle-field')?.textContent?.includes('Follow Price'),
+  function toggle(label: string): HTMLInputElement {
+    const root = [...document.body.querySelectorAll('.ik-toggle-field')].find(
+      (node) => node.querySelector('.ik-toggle-field__label')?.textContent?.trim() === label,
     )
+    const input = root?.querySelector<HTMLInputElement>('input')
+    if (!input) throw new Error(`no ${label} switch`)
+    return input
+  }
+  const button = (text: string) =>
+    [...document.body.querySelectorAll('button')].find((node) => node.textContent?.trim() === text)
 
-  it('offers the saved fields of its class and type, and copies once on Save', async () => {
-    const list = card(saved())
-    const from = control<HTMLSelectElement>('Current price copy values from')
-    // Its own type and class, saved; not itself, not a text, not one not saved yet.
-    expect(
-      [...from.options].map((option) => option.text).filter((text) => text !== 'Nothing'),
-    ).toEqual(['Price'])
-    // A text field has no other text field to copy from; a new field copies only as a duplicate.
-    expect(document.body.querySelector('[aria-label="Shop copy values from"]')).toBeNull()
-    expect(document.body.querySelector('[aria-label="Not saved yet copy values from"]')).toBeNull()
+  it('is in the ⋮ of every value field, saved or new, not a viewer’s, and no row has a Select for it', async () => {
+    card(saved())
+    for (const index of [0, 1, 2, 3]) expect(await menuLabels(index)).toContain('Copy or follow…')
+    // A slot holds Things, not values.
+    expect(await menuLabels(4)).not.toContain('Copy or follow…')
+    expect(document.body.textContent).not.toContain('Copy values from')
+    expect(document.body.querySelector('[aria-label$="copy values from"]')).toBeNull()
 
-    await pick(from, 'Price')
-    expect(sent(list)).toMatchObject({
-      id: 'f-current',
-      follows: null,
-      copy_values_from: { field_id: 'f-price', column: null },
-    })
-
-    // And follows it, if asked.
-    await click(followToggle())
-    expect(sent(list)).toMatchObject({
-      follows: { field_id: 'f-price', column: null },
-      copy_values_from: { field_id: 'f-price', column: null },
-    })
-    await click(followToggle())
-    expect(sent(list)).toMatchObject({ follows: null })
-
-    // Nothing picked: nothing copied.
-    await pick(from, 'Nothing')
-    expect(sent(list)).not.toHaveProperty('copy_values_from')
-    expect(sent(list)).toMatchObject({ follows: null })
+    // A viewer has no ⋮, and sees no way to set it.
+    wrapper?.unmount()
+    card(saved(), { readonly: true })
+    expect(document.body.querySelector(TRIGGER)).toBeNull()
+    expect(document.body.textContent).not.toContain('Copy or follow')
   })
 
-  it('offers no following of a field that follows another, nor for one others follow', async () => {
+  it('offers the fields of its type of this class, of the others, and the built-in ones, by class', async () => {
+    card(saved())
+    const from = await openSource(1)
+    // Saved ones of this class (not itself, not a new one), every other
+    // class's, the built-in number fields; under their class's heading.
+    expect(
+      [...from.querySelectorAll<HTMLOptionElement>('optgroup option')].map((option) => option.text),
+    ).toEqual([
+      'Gadget → Price',
+      'Box → Height',
+      'Box → Depth',
+      'Details → Quantity',
+      'Purchase & warranty → Price',
+    ])
+    expect([...from.querySelectorAll('optgroup')].map((group) => group.label)).toEqual([
+      'Gadget',
+      'Box',
+      'Details',
+      'Purchase & warranty',
+    ])
+  })
+
+  it('copies and follows a saved field’s source, by field', async () => {
+    const list = card(saved())
+    await pick(await openSource(1), 'Box → Height')
+    // Another class's: only the Things that have it get a value.
+    expect(document.body.textContent).toContain('have Box get the value they have there')
+    await click(toggle('Copy values now'))
+    await click(toggle('Follow'))
+    await click(button('Done'))
+    expect(sent(list, 1)).toMatchObject({
+      id: 'f-current',
+      copy_values_from: { field_id: 'f-height', column: null },
+      follows: { field_id: 'f-height', column: null },
+    })
+    // The row says what it does, without a Select.
+    expect(document.body.textContent).toContain(
+      'Copies values from Box → Height on Save, where a thing leaves this field empty.',
+    )
+    expect(document.body.textContent).toContain('Follows Box → Height')
+
+    // Opened again, it shows what is set; Follow alone off keeps the copy.
+    expect((await openSource(1)).selectedOptions[0]?.text).toBe('Box → Height')
+    expect([toggle('Copy values now').checked, toggle('Follow').checked]).toEqual([true, true])
+    await click(toggle('Follow'))
+    await click(button('Done'))
+    expect(sent(list, 1)).toMatchObject({
+      follows: null,
+      copy_values_from: { field_id: 'f-height', column: null },
+    })
+  })
+
+  it('lets a field just added follow a built-in field, sent without an id', async () => {
+    const list = card(saved())
+    await pick(await openSource(3), 'Purchase & warranty → Price')
+    expect(document.body.textContent).toContain(
+      'Once, on Save: things that leave this field empty get the value they have there',
+    )
+    await click(toggle('Follow'))
+    await click(button('Done'))
+    const added = sent(list, 3)
+    expect(added).not.toHaveProperty('id')
+    expect(added).toMatchObject({
+      name: 'Not saved yet',
+      follows: { field_id: null, column: 'price' },
+    })
+    expect(added).not.toHaveProperty('copy_values_from')
+    expect(document.body.textContent).toContain('Follows Purchase & warranty → Price')
+  })
+
+  it('copies but does not follow a field that follows another', async () => {
+    const list = card(saved())
+    await pick(await openSource(1), 'Box → Depth')
+    expect(toggle('Follow').disabled).toBe(true)
+    expect(document.body.textContent).toContain('Box → Depth follows another field')
+    await click(toggle('Copy values now'))
+    await click(button('Done'))
+    expect(sent(list, 1)).toMatchObject({
+      follows: null,
+      copy_values_from: { field_id: 'f-depth', column: null },
+    })
+  })
+
+  it('follows nothing for a field others follow, here or in another class', async () => {
     const fields = saved()
     fields[0] = {
       ...fields[0]!,
-      follows: { field_id: null, column: 'price', name: 'Purchase → Price' },
+      follows: { field_id: 'f-current', column: null, name: 'Gadget → Current price' },
     }
     card(fields)
-    await pick(control<HTMLSelectElement>('Current price copy values from'), 'Price')
-    expect(followToggle()).toBeUndefined()
+    await pick(await openSource(1), 'Box → Height')
+    expect(toggle('Follow').disabled).toBe(true)
+    expect(document.body.textContent).toContain('Other fields follow this one')
+    wrapper?.unmount()
+    document.body.innerHTML = ''
+
+    // Box → Depth follows Box → Height: as a field of Box's own editor,
+    // Height follows nothing.
+    const list = ref<FieldDraft[]>([
+      { ...emptyField('number'), id: 'f-height', name: 'Height' },
+      { ...emptyField('number'), id: 'f-width', name: 'Width' },
+    ])
+    wrapper = mount(
+      defineComponent({
+        render: () =>
+          h(ClassFieldsCard, {
+            fields: list.value,
+            'onUpdate:fields': (value: FieldDraft[]) => (list.value = value),
+            empty: 'No fields',
+            errors: {},
+            className: 'Box',
+            others: [{ name: 'Crate', fields: [{ ...box.fields[1]!, id: 'f-crate-depth' }] }],
+          }),
+      }),
+      { attachTo: document.body },
+    )
+    await pick(await openSource(0), 'Box → Width')
+    expect(toggle('Follow').disabled).toBe(true)
+  })
+
+  it('drops the source when the field takes another type', async () => {
+    const list = card(saved())
+    await pick(await openSource(3), 'Gadget → Price')
+    await click(toggle('Copy values now'))
+    await click(toggle('Follow'))
+    await click(button('Done'))
+    expect(sent(list, 3)).toMatchObject({ follows: { field_id: 'f-price', column: null } })
+
+    const type = control<HTMLSelectElement>('Field 4 type')
+    type.value = [...type.options].find((option) => option.text === 'Text')?.value ?? ''
+    type.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(sent(list, 3)).toMatchObject({ type: 'text', follows: null })
+    expect(sent(list, 3)).not.toHaveProperty('copy_values_from')
+    expect(document.body.textContent).not.toContain('Gadget → Price')
+    // Its new type's fields are what it is offered now.
+    const from = await openSource(3)
+    expect(
+      [...from.querySelectorAll<HTMLOptionElement>('optgroup option')].map((option) => option.text),
+    ).toEqual([
+      'Gadget → Shop',
+      'Box → Label',
+      'Details → Manufacturer',
+      'Details → Model',
+      'Details → Serial number',
+      'Purchase & warranty → Shop',
+    ])
+  })
+
+  it('clears what a row copies with Stop copying, and both with the dialog’s Clear', async () => {
+    const list = card(saved())
+    await pick(await openSource(1), 'Gadget → Price')
+    await click(toggle('Copy values now'))
+    await click(toggle('Follow'))
+    await click(button('Done'))
+    await click(button('Stop copying'))
+    expect(sent(list, 1)).not.toHaveProperty('copy_values_from')
+    expect(sent(list, 1)).toMatchObject({ follows: { field_id: 'f-price', column: null } })
+    expect(document.body.textContent).not.toContain('Copies values from')
+
+    await openSource(1)
+    await click(button('Clear'))
+    expect(sent(list, 1)).toMatchObject({ follows: null })
+    expect(sent(list, 1)).not.toHaveProperty('copy_values_from')
+    expect(document.body.textContent).not.toContain('Follows Gadget → Price')
   })
 })
 
@@ -283,7 +492,8 @@ describe('the history', () => {
       ['class_applied', 'defaults of the class'],
       ['builtin_added', 'defaults of the block'],
       ['default', 'the field’s default'],
-      ['copied', 'copied from the field it duplicates'],
+      // Copy or follow copies from any field, not only a duplicate's original.
+      ['copied', 'copied from another field'],
     ]) {
       const view = describeEvent({
         event_type: 'fields_changed',

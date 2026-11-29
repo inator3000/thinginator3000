@@ -37,13 +37,6 @@ const props = withDefaults(
     storedDefault?: string | null
     /** Things carry the class: a new default may fill their empty fields. */
     inUse?: boolean
-    /** The class's other saved fields of this one's type, that a saved field
-     * may copy values from and follow; `followable` if it follows nothing. */
-    sources?: { value: string; label: string; followable: boolean }[]
-    /** Another field of the class follows this one: it follows nothing itself. */
-    followed?: boolean
-    /** The class's name, as a source is named ("Gadget → Price"). */
-    className?: string
   }>(),
   {
     error: '',
@@ -56,9 +49,6 @@ const props = withDefaults(
     reorderable: true,
     storedDefault: null,
     inUse: false,
-    sources: () => [],
-    followed: false,
-    className: '',
   },
 )
 const field = defineModel<FieldDraft>('field', { required: true })
@@ -92,6 +82,8 @@ const menu = computed(() => [
         { key: 'down', label: 'Move down', disabled: props.index === props.count - 1 },
       ]
     : []),
+  // Where its values come from, set in a dialog: a value field's, saved or new.
+  ...(field.value.type !== 'item' ? [{ key: 'source', label: 'Copy or follow…' }] : []),
   { key: 'duplicate', label: 'Duplicate field' },
   { key: 'delete', label: 'Delete field' },
 ])
@@ -104,58 +96,34 @@ const canFill = computed(
     !!field.value.default.trim() &&
     field.value.default.trim() !== (props.storedDefault ?? ''),
 )
-// A saved value field may take the values of another of its class once, on
-// Save, where a thing leaves it empty, and may follow it from then on.
-const copyable = computed(
-  () =>
-    !props.readonly && !!field.value.id && field.value.type !== 'item' && props.sources.length > 0,
-)
-const sourceOptions = computed(() => props.sources.map(({ value, label }) => ({ value, label })))
-const picked = computed(() =>
-  props.sources.find((source) => source.value === field.value.copyFrom?.field_id),
-)
-const followsPicked = computed(
-  () => !!picked.value && field.value.follows?.field_id === picked.value.value,
-)
-function setCopy(id: string | null) {
-  const source = props.sources.find((item) => item.value === id)
-  const item = field.value
-  // Following what was picked before goes with it; another source stays.
-  if (item.copyFrom && item.follows?.field_id === item.copyFrom.field_id) item.follows = null
-  item.copyFrom = source
-    ? {
-        field_id: source.value,
-        column: null,
-        name: `${props.className.trim() || 'This class'} → ${source.label}`,
-      }
-    : null
-  item.copyValues = !!source
-}
-function setFollow(on: boolean) {
-  const item = field.value
-  if (on && item.copyFrom) item.follows = { ...item.copyFrom }
-  else if (!on && followsPicked.value) item.follows = null
+// The values it copies once, on Save (a duplicate's, or Copy or follow's).
+const copies = computed(() => (field.value.copyValues ? field.value.copyFrom : null))
+function stopCopying() {
+  field.value.copyFrom = null
+  field.value.copyValues = false
 }
 const defaultPlaceholder = computed(
   () => ({ number: '0', url: 'https://…', text: 'Empty' })[field.value.type as 'text'] ?? '',
 )
 
 function setType(type: FieldType | null) {
-  if (type === null) return
+  if (type === null || type === field.value.type) return
   const item = field.value
   item.type = type
+  // A source is of its follower's type: another type drops what the field
+  // copied or followed (the save would refuse it), a slot's too.
+  item.follows = null
+  item.copyFrom = null
+  item.copyValues = false
   if (type !== 'item') {
     item.min = 0
     item.max = null
     item.accepts = []
   } else {
-    // A slot holds Things, not values: no default, no source.
+    // A slot holds Things, not values: no default.
     item.required = false
     item.unit = ''
     item.default = ''
-    item.follows = null
-    item.copyFrom = null
-    item.copyValues = false
   }
 }
 </script>
@@ -277,36 +245,17 @@ function setType(type: FieldType | null) {
       label="Fill empty things too"
       description="Things of this class that leave it empty get the default, in their history"
     />
-    <ToggleField
-      v-if="field.type !== 'item' && !field.id && field.copyFrom"
-      v-model="field.copyValues"
-      :label="`Copy values from ${field.copyFrom.name}`"
-      description="Each thing starts with the value it has there"
-    />
-    <div v-if="copyable" class="c-field__copy">
-      <Field
-        label="Copy values from"
-        optional
-        hint="Once, on Save: things that leave this field empty get the value they have there"
+    <!-- Where its values come from, in a line each: set in its ⋮'s Copy or follow. -->
+    <p v-if="field.type !== 'item' && copies" class="c-field__follows">
+      <span>
+        Copies values from <span class="t-strong">{{ copies.name }}</span> on Save, where a thing
+        leaves this field empty.
+      </span>
+      <Button v-if="!readonly" size="small" variant="quiet" @click="stopCopying"
+        >Stop copying</Button
       >
-        <Select
-          :model-value="field.copyFrom?.field_id ?? null"
-          :options="sourceOptions"
-          clearable
-          placeholder="Nothing"
-          :aria-label="`${field.name.trim() || `Field ${index + 1}`} copy values from`"
-          @update:model-value="setCopy"
-        />
-      </Field>
-      <ToggleField
-        v-if="picked && picked.followable && !followed"
-        :model-value="followsPicked"
-        :label="`Follow ${picked.label}`"
-        description="A change there is written here on each thing where this field is empty or held the same value"
-        @update:model-value="setFollow"
-      />
-    </div>
-    <p v-if="field.type !== 'item' && field.follows && !followsPicked" class="c-field__follows">
+    </p>
+    <p v-if="field.type !== 'item' && field.follows" class="c-field__follows">
       <span>
         Follows <span class="t-strong">{{ field.follows.name }}</span>: a change there is written
         here on each thing, until this field is changed by hand on it.
@@ -408,10 +357,6 @@ function setType(type: FieldType | null) {
 }
 .c-field__required {
   flex: 1 1 220px;
-}
-.c-field__copy {
-  display: grid;
-  gap: 10px;
 }
 .c-field__follows {
   display: flex;

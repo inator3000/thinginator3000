@@ -107,9 +107,10 @@ class ClassFieldIn(StrictRequestModel):
     # nothing (one that followed lives on its own from now on).
     follows: FieldSourceIn | None = None
     # Once, on this save: each Thing the field applies to and leaves empty gets
-    # the value it has in this source now, in its history (Duplicate with "Copy
-    # values", or an existing field filled from another of its class). A field
-    # of the class itself, or a built-in field.
+    # the value it has in this source now, in its history (a duplicate's copy,
+    # or the class editor's Copy or follow). A field of the workspace, of this
+    # class or another (only Things that have that class have a value there),
+    # or a built-in field.
     copy_values_from: FieldSourceIn | None = None
 
     @model_validator(mode="after")

@@ -60,6 +60,12 @@ const subtitle = computed(() => {
   if (custom) parts.push(`${custom} custom ${custom === 1 ? 'field' : 'fields'}`)
   return parts.join(' · ')
 })
+// The other built-in class: a custom field may copy values from or follow its own.
+const otherBlocks = computed(() =>
+  items.value
+    .filter((item) => item.key !== cls.value?.key)
+    .map((item) => ({ name: item.name, fields: item.custom_fields })),
+)
 const shownCount = computed(
   () => (cls.value?.fields ?? []).filter((field) => !draft.value.hidden.includes(field.key)).length,
 )
@@ -254,6 +260,7 @@ useDiscardGuard({
             :stored="cls.custom_fields"
             :class-name="cls.name"
             :in-use="!!cls.things_count"
+            :others="otherBlocks"
             :empty="`Fields of your own, beside the built-in ones: every thing that shows ${cls.name} gets them.`"
             :readonly="!canEdit"
             :reorderable="false"

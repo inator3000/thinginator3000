@@ -692,8 +692,53 @@ async def test_an_existing_field_follows_where_it_is_empty_or_holds_the_old_valu
     assert await write(same, "99") == ("99", "80")
 
 
+# Misaka, 2026-11-29: Copy or follow offers the fields of every class. A copy
+# from another class's field fills only the Things that have that class too;
+# the save used to refuse it ("a field of another class").
+async def test_an_existing_field_copies_values_from_a_field_of_another_class(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    gadget, price, current = await _gadget(alice)
+    box = await _box(alice)
+    height = box["fields"][0]
+    both = await alice.thing(
+        "Both",
+        class_ids=[gadget["id"], box["id"]],
+        field_values=[{"field_id": height["id"], "value": "30"}],
+    )
+    own = await alice.thing(
+        "Own",
+        class_ids=[gadget["id"], box["id"]],
+        field_values=[
+            {"field_id": height["id"], "value": "40"},
+            {"field_id": current["id"], "value": "7"},
+        ],
+    )
+    gadget_only = await _priced(alice, gadget, "Gadget only", "100", None)
+
+    await alice.edit_class_ok(
+        f"/api/classes/{gadget['id']}",
+        {
+            "name": "Gadget",
+            "fields": [
+                _spec(price),
+                _spec(current, copy_values_from={"field_id": height["id"], "column": None}),
+                _spec(gadget["fields"][2]),
+            ],
+        },
+    )
+
+    assert await _prices(alice, both) == (None, "30")
+    assert ("Current price", None, "30", "copied") in await _changes(alice, both["id"])
+    # A value of its own stays; a Thing without Box gets nothing from it.
+    assert await _prices(alice, own) == (None, "7")
+    assert await _prices(alice, gadget_only) == ("100", None)
+    assert [c for c in await _changes(alice, gadget_only["id"]) if c[3] == "copied"] == []
+
+
 async def test_an_existing_field_takes_only_a_source_it_can(api_database) -> None:
-    """Of its type, of its own class, not itself, of its workspace, no loop."""
+    """Of its type, not itself, of its workspace, no loop."""
 
     alice = await member(api_database, "alice")
     gadget, price, current = await _gadget(alice)
@@ -716,9 +761,10 @@ async def test_an_existing_field_takes_only_a_source_it_can(api_database) -> Non
     await refused(
         [_spec(price), _spec(current, copy_values_from=source(current)), _spec(shop)], "itself"
     )
+    # Another class's field is a source of its own type only.
     await refused(
-        [_spec(price), _spec(current, copy_values_from=source(box["fields"][0])), _spec(shop)],
-        "a field of another class",
+        [_spec(price), _spec(current, copy_values_from=source(box["fields"][1])), _spec(shop)],
+        "another type",
     )
     # A loop: each follows the other.
     await refused(
