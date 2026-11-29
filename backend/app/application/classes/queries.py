@@ -44,11 +44,11 @@ async def present(db: AsyncSession, workspace_id: UUID, classes: list[ThingClass
         await state.classes_by_id(db, workspace_id, [i for i in accepts_ids if i not in names])
     )
 
-    sources = {
-        field_id: await follow.source_name(db, workspace_id, field_id, None)
-        for field_id in {item.follows_field_id for cls in classes for item in cls.fields}
-        if field_id is not None
-    }
+    sources = await follow.source_names(
+        db,
+        workspace_id,
+        {item.follows_field_id for cls in classes for item in cls.fields} - {None},
+    )
 
     def follows_out(item) -> dict | None:
         if item.follows_column is not None:

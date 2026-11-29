@@ -205,14 +205,7 @@ async def _sources(
 
     fields = list(fields)
     ids = {item.follows_field_id for item in fields if item.follows_field_id is not None}
-    names = {}
-    if ids:
-        rows = await db.execute(
-            select(ClassField.id, ThingClass.name, ClassField.name)
-            .join(ThingClass, ClassField.class_id == ThingClass.id)
-            .where(ClassField.workspace_id == workspace_id, ClassField.id.in_(ids))
-        )
-        names = {field_id: f"{cls} → {name}" for field_id, cls, name in rows}
+    names = await follow.source_names(db, workspace_id, ids)
     out = {}
     for item in fields:
         if item.follows_column is not None:

@@ -163,14 +163,23 @@ async def source_name(
         return source_name_of_column(column)
     if field_id is None:
         return None
-    row = (
-        await db.execute(
-            select(ThingClass.name, ClassField.name)
-            .join(ClassField, ClassField.class_id == ThingClass.id)
-            .where(ClassField.workspace_id == workspace_id, ClassField.id == field_id)
-        )
-    ).first()
-    return f"{row[0]} → {row[1]}" if row else None
+    return (await source_names(db, workspace_id, [field_id])).get(field_id)
+
+
+async def source_names(
+    db: AsyncSession, workspace_id: UUID, field_ids: Collection[UUID]
+) -> dict[UUID, str]:
+    """How the class editor names each of these fields as a source, in one
+    query: "Server → Price". A field that is gone has no name."""
+
+    if not field_ids:
+        return {}
+    rows = await db.execute(
+        select(ClassField.id, ThingClass.name, ClassField.name)
+        .join(ThingClass, ClassField.class_id == ThingClass.id)
+        .where(ClassField.workspace_id == workspace_id, ClassField.id.in_(field_ids))
+    )
+    return {field_id: f"{cls} → {name}" for field_id, cls, name in rows}
 
 
 async def check_source(
