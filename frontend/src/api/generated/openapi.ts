@@ -8475,6 +8475,8 @@ export interface components {
             expiresIn?: string | null;
             /** Name */
             name: string;
+            /** Workspaceid */
+            workspaceId?: string | null;
         };
         /** _GenerateInviteIn */
         _GenerateInviteIn: {
@@ -34521,9 +34523,7 @@ export interface operations {
     list_tokens_api_tokens_get: {
         parameters: {
             query?: never;
-            header?: {
-                "X-Workspace-ID"?: string | null;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -34538,85 +34538,15 @@ export interface operations {
                     "application/json": components["schemas"]["WorkspaceApiTokenOut"][];
                 };
             };
-            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "workspace_id_invalid" | "workspace_required";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description The API token is not bound to a workspace; The access token is missing, invalid or expired, or its session has ended */
+            /** @description The access token is missing, invalid or expired, or its session has ended */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        detail: string | {
-                            /** @enum {string} */
-                            code: "api_token_workspace_missing";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
+                        detail: string;
                     };
-                };
-            };
-            /** @description The user has no workspace, or the workspace header names another workspace than the API token's */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "workspace_mismatch" | "workspace_unavailable";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description The workspace does not exist or the user is not a member of it */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "workspace_not_found";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description The database is busy; retry after the Retry-After delay */
@@ -34858,9 +34788,7 @@ export interface operations {
     revoke_token_api_tokens__token_id__delete: {
         parameters: {
             query?: never;
-            header?: {
-                "X-Workspace-ID"?: string | null;
-            };
+            header?: never;
             path: {
                 token_id: string;
             };
@@ -34877,75 +34805,25 @@ export interface operations {
                     "application/json": components["schemas"]["OperationOkOut"];
                 };
             };
-            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "workspace_id_invalid" | "workspace_required";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description The API token is not bound to a workspace; The access token is missing, invalid or expired, or its session has ended */
+            /** @description The access token is missing, invalid or expired, or its session has ended */
             401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        detail: string | {
-                            /** @enum {string} */
-                            code: "api_token_workspace_missing";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
+                        detail: string;
                     };
                 };
             };
-            /** @description The user has no workspace, or the workspace header names another workspace than the API token's */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "workspace_mismatch" | "workspace_unavailable";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
-            /** @description The user has no such token in this scope; The workspace does not exist or the user is not a member of it */
+            /** @description The user has no such token in this scope */
             404: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        detail: string | {
-                            /** @enum {string} */
-                            code: "workspace_not_found";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
+                        detail: string;
                     };
                 };
             };

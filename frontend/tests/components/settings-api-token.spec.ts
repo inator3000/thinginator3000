@@ -127,4 +127,77 @@ describe('Settings API token creation', () => {
     expect(reveal?.textContent).not.toContain('curl')
     expect(document.body.textContent).not.toContain('/api/tokens/whoami')
   })
+
+  it("mints for the open workspace or another, and names each token's workspace", async () => {
+    const home = '019f71aa-0000-7000-8000-0000000000b1'
+    const lab = '019f71aa-0000-7000-8000-0000000000b2'
+    const listed = [
+      {
+        ...created,
+        id: '019f71aa-0000-7000-8000-0000000000c1',
+        name: 'home sync',
+        workspace_id: home,
+      },
+      {
+        ...created,
+        id: '019f71aa-0000-7000-8000-0000000000c2',
+        name: 'lab sync',
+        workspace_id: lab,
+      },
+      {
+        ...created,
+        id: '019f71aa-0000-7000-8000-0000000000c3',
+        name: 'old sync',
+        workspace_id: '019f71aa-0000-7000-8000-0000000000b9',
+      },
+    ]
+    mocks.fetcher.mockImplementation(async (input: unknown, init?: RequestInit) => {
+      const request = toRequest([input, init])
+      if (request.method === 'POST' && request.url.endsWith('/api/tokens')) {
+        return Response.json({ ...created, workspace_id: lab })
+      }
+      if (request.method === 'GET' && request.url.endsWith('/api/tokens')) {
+        return Response.json(listed)
+      }
+      return Response.json([])
+    })
+    useAuthStore().applyUser({
+      ...misaka,
+      workspaces: [
+        { id: home, name: 'Home', kind: 'personal', role: 'owner' },
+        { id: lab, name: 'Lab', kind: 'shared', role: 'editor' },
+      ],
+      default_workspace_id: home,
+    } as User)
+    useAuthStore().setActiveWorkspace(home)
+    ;({ wrapper } = await openSettings('/settings/tokens'))
+
+    // The list names each token's workspace; one the account left says so.
+    const workspaceOf = (name: string) =>
+      [...document.querySelectorAll('.ik-settings-list-table__row')]
+        .find((row) => row.textContent?.includes(name))
+        ?.querySelector('.ik-settings-list-table__access')
+        ?.textContent?.trim()
+    expect(workspaceOf('home sync')).toBe('Home')
+    expect(workspaceOf('lab sync')).toBe('Lab')
+    expect(workspaceOf('old sync')).toBe('a workspace you left')
+
+    await openTokenDialog()
+    const picker = dialog().querySelector<HTMLSelectElement>('select[aria-label="Token workspace"]')
+    expect(picker?.selectedOptions[0]?.textContent?.trim()).toBe('Home')
+    if (!picker) throw new Error('no workspace select in the token dialog')
+    picker.selectedIndex = [...picker.options].findIndex((one) => one.textContent?.trim() === 'Lab')
+    picker.dispatchEvent(new Event('change'))
+    await flushPromises()
+    button('Create token', dialog()).click()
+    await flushPromises()
+
+    const [sent] = tokenCreates()
+    expect(sent?.headers.get('x-workspace-id')).toBe(home)
+    expect(await sent?.json()).toEqual({
+      name: 'home assistant',
+      expiresIn: '90d',
+      workspaceId: lab,
+    })
+  })
 })

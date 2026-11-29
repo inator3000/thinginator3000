@@ -145,6 +145,11 @@ auth = create_auth_bundle(
         UserPreferences, avatar_me_extra(UserAvatar, workspace_me_extra)
     ),
     get_current_workspace=get_jwt_workspace,
+    # A token acts in the workspace picked when it was made (POST /tokens
+    # workspaceId, under the same membership rule; viewers may mint, the
+    # token acting with their role), and Settings → API tokens lists the
+    # account's tokens of every workspace it is in, each naming its own.
+    token_every_workspace=True,
     # Invites read THING-XXXX-XXXX-XXXX and are stored only hashed.
     invite_code_prefix="THING",
     # The instance admin's accounts and settings (/admin). Thinginator deletes

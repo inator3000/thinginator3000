@@ -1070,7 +1070,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   removed or demoted. A new account's own workspace is named after it
   ("misaka's workspace"); one made before keeps its name.
 - **API tokens** are created without the account's password (an account
-  that signs in through OIDC has none); the new token is shown once, with
+  that signs in through OIDC has none), for the workspace picked in the
+  dialog (the open one preselected; any workspace the account is in, a
+  viewer's token acting as a viewer). The list has the account's tokens of
+  every workspace, its Workspace column naming each one's ("a workspace you
+  left" for one it is no longer in). The new token is shown once, with
   Copy and the warning to keep it, and no quick start (`GET
   /api/tokens/whoami` answers a token alone, see API). The list's Expires column says how far off
   each expiry is ("in 5 days", a warning within a week; "expired"; "never"),
@@ -1170,7 +1174,12 @@ All routes are under `/api`, documented in `docs/openapi.json`; API tokens go
 in `X-API-Token` and reach one workspace. `GET /tokens/whoami` answers a
 token alone with its account (`username`), `via`, `token_name`,
 `token_expires_at` and `workspace_id`; `POST /tokens` takes no
-`currentPassword` (one sent is ignored).
+`currentPassword` (one sent is ignored), and takes `workspaceId`: the
+workspace the token acts in, which the account must be a member of (404
+`workspace_not_found` otherwise, as for one that does not exist); without it,
+the request's workspace. `GET /tokens` lists, and `DELETE /tokens/{id}`
+revokes, the account's tokens of every workspace it is in, each with its
+`workspace_id`, without `X-Workspace-ID`.
 
 - Tags: `GET /things/tags` lists the tags at least one Thing carries and
   every tag above one, each with `parent_id`, `icon` and `color` (`null`

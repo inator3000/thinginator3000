@@ -157,11 +157,14 @@ async function signedOut() {
   await router.push('/login')
 }
 
-// ── API tokens: each acts in the workspace it was made in ──────────────
+// ── API tokens: each acts in the workspace it was made for ─────────────
+// The kit's page asks which workspace a new token is for (the open one
+// preselected) and names each token's in its Workspace column; the list has
+// the account's tokens of every workspace (backend token_every_workspace).
 // The kit's page says a failed load, create or revoke; its Create dialog asks
-// for the current password, which the backend wants for a new token. A new
-// token's reveal is the token alone: no quick start (its `#docs` slot is
-// where a link to API docs goes once there are some).
+// for no password (an OIDC account has none). A new token's reveal is the
+// token alone: no quick start (its `#docs` slot is where a link to API docs
+// goes once there are some).
 const tokens = useTokenManager({
   ...kit.tokens,
   errorMessage: (error, operation) =>
@@ -174,12 +177,6 @@ const tokens = useTokenManager({
           : 'Token revocation failed',
     ),
 })
-const workspaceNames = computed(
-  () => new Map(workspaces.value.map((one) => [one.id, one.name] as const)),
-)
-function actsIn(workspaceId: unknown): string {
-  return workspaceNames.value.get(String(workspaceId ?? '')) ?? 'a workspace you left'
-}
 
 // ── Invites: codes that make an account here ───────────────────────────
 const invites = useInviteManager({
@@ -227,10 +224,9 @@ const inviteSettings = () => kit.inviteSettings()
         :manager="tokens"
         :base-url="origin"
         :quick-start="false"
-        column-label="Workspace"
-      >
-        <template #column="{ token }">{{ actsIn(token.workspace_id) }}</template>
-      </SettingsTokensPage>
+        :workspaces="workspaces"
+        :active-workspace="activeId"
+      />
       <SettingsInvitesPage
         v-else-if="section === 'invites'"
         :manager="invites"
