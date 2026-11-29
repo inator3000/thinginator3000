@@ -79,6 +79,8 @@ class Column:
     key: str
     header: str
     unit: str | None = None
+    # A class field's type: a yes/no's cell says Yes or No.
+    field_type: str | None = None
 
 
 @dataclass(frozen=True)
@@ -134,7 +136,9 @@ def table(
             continue
         cls, item = found
         header = f"{cls.name} · {item.name}"
-        out.append(Column(key, f"{header} ({item.unit})" if item.unit else header, item.unit))
+        out.append(
+            Column(key, f"{header} ({item.unit})" if item.unit else header, item.unit, item.type)
+        )
     return Table(tuple(out))
 
 
@@ -146,13 +150,21 @@ def _date(day) -> str:
     return "" if day is None else day.isoformat()
 
 
+YES_NO = {"true": "Yes", "false": "No"}
+
+
 def _cell(thing: dict, column: Column) -> str:
     key = column.key
     if key == "label":
         return thing["asset_label"] or ""
     if field_columns.is_column_path(key):
         text = thing["fields"].get(key)
-        return "" if text is None else text
+        if text is None:
+            return ""
+        if column.field_type == "boolean":
+            # As the Thing shows it; a date is its day already, a choice its option.
+            return YES_NO.get(text, text)
+        return text
     builtin, _, part = key.partition(":")
     match builtin:
         case "name":

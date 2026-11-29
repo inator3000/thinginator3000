@@ -298,3 +298,32 @@ async def test_a_hand_made_classes_file_gives_a_choice_its_options_once(api_data
     await bob.ok("POST", "/api/classes/import", {"file": one(field)})
     (cap,) = (await bob.ok("GET", "/api/classes"))["items"]
     assert [(f["options"], f["default"]) for f in cap["fields"]] == [(["EF", "RF"], "RF")]
+
+
+# -- the list's CSV ----------------------------------------------------------------
+
+
+async def test_a_lists_csv_has_a_day_a_yes_or_no_and_the_option(api_database) -> None:
+    import csv
+    import io
+
+    alice = await member(api_database, "csv-types")
+    await alice.ok("POST", "/api/classes", {"name": "Lens", "fields": LENS_FIELDS})
+    await _lens(alice, {"Serviced": "2026-11-29", "Mount": "rf", "Stabilised": "yes"})
+    await _lens(alice, {"Stabilised": "no"}, name="Old lens")
+    await _lens(alice, {}, name="New lens")
+
+    columns = ["name", "lens.serviced", "lens.mount", "lens.stabilised"]
+    path = "/api/things.csv?q=class:lens&" + "&".join(f"columns={c}" for c in columns)
+    status, _headers, raw = await alice.download(path)
+    assert status == 200
+    rows = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""))
+    got = {
+        row["Name"]: (row["Lens · Serviced"], row["Lens · Mount"], row["Lens · Stabilised"])
+        for row in rows
+    }
+    assert got == {
+        "Lens": ("2026-11-29", "RF", "Yes"),
+        "Old lens": ("", "", "No"),
+        "New lens": ("", "", ""),
+    }
