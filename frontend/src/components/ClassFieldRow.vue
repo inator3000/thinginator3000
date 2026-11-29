@@ -245,25 +245,29 @@ function setType(type: FieldType | null) {
       label="Fill empty things too"
       description="Things of this class that leave it empty get the default, in their history"
     />
-    <!-- Where its values come from, in a line each: set in its ⋮'s Copy or follow. -->
-    <p v-if="field.type !== 'item' && copies" class="c-field__follows">
-      <span>
-        Copies values from <span class="t-strong">{{ copies.name }}</span> on Save, where a thing
-        leaves this field empty.
-      </span>
-      <Button v-if="!readonly" size="small" variant="quiet" @click="stopCopying"
-        >Stop copying</Button
-      >
-    </p>
-    <p v-if="field.type !== 'item' && field.follows" class="c-field__follows">
-      <span>
-        Follows <span class="t-strong">{{ field.follows.name }}</span>: a change there is written
-        here on each thing, until this field is changed by hand on it.
-      </span>
-      <Button v-if="!readonly" size="small" variant="quiet" @click="field.follows = null"
-        >Stop following</Button
-      >
-    </p>
+    <!-- Where its values come from, in a line each: set in its ⋮'s Copy or follow.
+         One grid for both notes: the words wrap in the first column, the
+         buttons share the second, never wrap and line up with each other. -->
+    <div v-if="field.type !== 'item' && (copies || field.follows)" class="c-field__sources">
+      <p v-if="copies" class="c-field__follows">
+        <span>
+          Copies values from <span class="t-strong">{{ copies.name }}</span> on Save, where a thing
+          leaves this field empty.
+        </span>
+        <Button v-if="!readonly" size="small" variant="quiet" @click="stopCopying"
+          >Stop copying</Button
+        >
+      </p>
+      <p v-if="field.follows" class="c-field__follows">
+        <span>
+          Follows <span class="t-strong">{{ field.follows.name }}</span>: a change there is written
+          here on each thing, until this field is changed by hand on it.
+        </span>
+        <Button v-if="!readonly" size="small" variant="quiet" @click="field.follows = null"
+          >Stop following</Button
+        >
+      </p>
+    </div>
   </div>
 </template>
 
@@ -358,15 +362,26 @@ function setType(type: FieldType | null) {
 .c-field__required {
   flex: 1 1 220px;
 }
-.c-field__follows {
-  display: flex;
-  flex-wrap: wrap;
+.c-field__sources {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-  margin: 0;
+  gap: 8px 12px;
   color: var(--color-text-muted);
   font-size: 13px;
+}
+/* Each note is a row of the grid above: its words, then its button. */
+.c-field__follows {
+  display: contents;
+}
+.c-field__follows > span {
+  grid-column: 1;
+  min-width: 0;
+}
+.c-field__follows > :deep(.ik-button) {
+  grid-column: 2;
+  justify-self: stretch;
+  white-space: nowrap;
 }
 @media (max-width: 600px) {
   .c-field__top {

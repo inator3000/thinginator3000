@@ -171,6 +171,49 @@ describe.each([
   })
 })
 
+describe.each([850, 390])('a field’s copy and follow notes, %ipx wide', (width) => {
+  it('keep each button on one line, both in one column of the same width', async () => {
+    await page.viewport(Math.max(width + 40, 420), 900)
+    const source = { field_id: null, column: 'model', name: 'Motherboard → BIOS Version' }
+    fieldsCard(
+      [
+        {
+          ...emptyField('text'),
+          name: 'BIOS',
+          follows: source,
+          copyFrom: source,
+          copyValues: true,
+        },
+      ],
+      width,
+    )
+    await flushPromises()
+    const buttons = [...(rows()[0]?.querySelectorAll<HTMLElement>('button') ?? [])].filter(
+      (button) => /^Stop (copying|following)$/.test(button.textContent?.trim() ?? ''),
+    )
+    expect(buttons.map((button) => button.textContent?.trim())).toEqual([
+      'Stop copying',
+      'Stop following',
+    ])
+    const [copy, follow] = buttons.map((button) => button.getBoundingClientRect())
+    // Neither label wraps: a button is as tall as a one-line button.
+    expect(Math.abs(copy.height - follow.height)).toBeLessThan(0.5)
+    expect(copy.height).toBeLessThan(40)
+    // One column: the same left and right edge, at the row's end.
+    expect(Math.abs(copy.left - follow.left)).toBeLessThan(0.5)
+    expect(Math.abs(copy.right - follow.right)).toBeLessThan(0.5)
+    const row = rows()[0]?.getBoundingClientRect()
+    expect(row && row.right - copy.right).toBeLessThan(40)
+    // Each button sits beside its own words, not under them.
+    for (const button of buttons) {
+      const words = button.previousElementSibling?.getBoundingClientRect()
+      const box = button.getBoundingClientRect()
+      expect(words && box.left - words.right).toBeGreaterThanOrEqual(0)
+      expect(words && box.top - words.bottom).toBeLessThan(0)
+    }
+  })
+})
+
 describe('the ⋮ of a field row', () => {
   const frame = (node: Element) => {
     const style = getComputedStyle(node)
