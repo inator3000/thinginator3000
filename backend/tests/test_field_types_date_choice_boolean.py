@@ -650,6 +650,7 @@ async def test_a_classes_file_brings_dates_and_yes_nos_and_leaves_choices_out(ap
         {"name": "When", "type": "date", "default": "soon"},
         {"name": "Ok", "type": "boolean", "default": "maybe"},
         {"name": "Ok", "type": "number", "default": True},
+        {"name": "Ok", "type": "text", "default": True},
     ):
         status, _body, _ = await bob.call("POST", "/api/classes/import", {"file": one(field)})
         assert status == 422, field

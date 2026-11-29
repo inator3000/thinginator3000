@@ -62,11 +62,9 @@ FieldRef = Annotated[str, bounded_string(min_length=3, max_length=721, single_li
 
 def _default_text(value: object) -> object:
     # YAML written by hand has ``default: 4`` for a number field: the value as
-    # the field stores it, written as text; ``default: true`` for a yes/no
-    # field, as it stores one (``"true"``; a field of another type refuses it).
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, int | float):
+    # the field stores it, written as text. ``true``/``false`` stay refused
+    # here: only a yes/no field takes them (``ClassFileFieldIn._answer``).
+    if isinstance(value, int | float) and not isinstance(value, bool):
         return str(value)
     if isinstance(value, str):
         value = value.strip()
@@ -110,6 +108,16 @@ class ClassFileFieldIn(StrictRequestModel):
     # ``class.field`` (a field of a class in the file) or a built-in field
     # (``purchase.price``).
     follows: FieldRef | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _answer(cls, data: object) -> object:
+        # ``default: true`` for a yes/no field, as it stores one (``"true"``).
+        if isinstance(data, dict) and data.get("type") == "boolean":
+            default = data.get("default")
+            if isinstance(default, bool):
+                return {**data, "default": "true" if default else "false"}
+        return data
 
     @model_validator(mode="after")
     def _fit(self) -> ClassFileFieldIn:
