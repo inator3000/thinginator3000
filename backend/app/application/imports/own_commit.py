@@ -513,6 +513,9 @@ class ClassPlan:
     # A class renamed off a built-in section's name (``details`` → ``details_2``)
     # owns only the paths of its own fields: ``details.manufacturer`` stays the section's.
     renamed_fields: dict[str, frozenset[str]] = field(default_factory=dict)
+    # The fields that went to Imported extras, as a query names them: the
+    # export's ``server.ram`` → ``imported_extras.server_ram``.
+    moved: dict[tuple[str, str], tuple[str, str]] = field(default_factory=dict)
 
 
 def _new_field(
@@ -711,10 +714,17 @@ async def _resolve_block(
 
 
 async def _resolve_extras(
-    db: AsyncSession, making: _Making, job_id: UUID, names: list[str], result: dict
+    db: AsyncSession,
+    making: _Making,
+    job_id: UUID,
+    names: list[str],
+    result: dict,
+    keys: dict[str, str],
 ) -> None:
     """Imported extras: the class the run made before, or a new one, with every
-    field sent there it has room for. None when nothing is."""
+    field sent there it has room for. None when nothing is. ``keys``: each
+    export class's name as a query names it, by its ref, so that a list's
+    ``server.ram`` follows the field to Imported extras."""
 
     if not making.extras:
         return
@@ -764,6 +774,9 @@ async def _resolve_extras(
         making.plan.fields[spec.ref] = _target(
             here[ref_key(name)], row.id, block=block, origin=origin
         )
+        owner = block if block is not None else keys.get(origin or "")
+        if owner is not None:
+            making.plan.moved[(owner, ref_key(spec.name))] = (ref_key(row.name), ref_key(name))
 
 
 async def resolve_classes(
@@ -780,7 +793,8 @@ async def resolve_classes(
     for key, section in export.builtin.items():
         await _resolve_block(db, making, key, section, empty, held)
     names = [row.name for row in await _custom_classes(db, job.workspace_id)]
-    await _resolve_extras(db, making, job.id, names, result)
+    keys = {cls.ref: ref_key(cls.name) for cls in export.classes}
+    await _resolve_extras(db, making, job.id, names, result, keys)
     # A run that carries on finds the classes it made: still made by this
     # import. Imported extras, once made, is among them, not of the export.
     extras = 1 if choices.extras_made or making.extras_made else 0

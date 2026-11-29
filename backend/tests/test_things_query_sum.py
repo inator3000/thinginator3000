@@ -187,9 +187,21 @@ async def test_a_sum_column_comes_in_the_csv_headed_price_sum(api_database) -> N
     ]
 
 
-async def test_an_imported_list_renames_the_class_inside_sum(api_database, storage) -> None:
+async def test_an_imported_list_follows_a_field_inside_sum_to_imported_extras(
+    api_database, storage
+) -> None:
+    """Alice's Server has RAM as a number, Bob's server as text: the class is
+    Bob's, the number RAM goes to Imported extras, and a list summing it sums
+    it there (its search, its sort and its column), not Bob's text RAM."""
+
     alice = await member(api_database, "alice")
-    await _server(alice, "Server", "number", "Eva")
+    server = await alice.ok(
+        "POST", "/api/classes", {"name": "Server", "fields": [{"name": "RAM", "type": "number"}]}
+    )
+    ram = server["fields"][0]["id"]
+    await alice.thing(
+        "Eva", class_ids=[server["id"]], field_values=[{"field_id": ram, "value": "32"}]
+    )
     await alice.ok(
         "POST",
         "/api/lists",
@@ -203,8 +215,15 @@ async def test_an_imported_list_renames_the_class_inside_sum(api_database, stora
     bob = await member(api_database, "bob")
     await _server(bob, "server", "text", "Bob's box")
 
-    await import_own(api_database, bob, (await fetch_export(alice)).raw)
+    done = await import_own(api_database, bob, (await fetch_export(alice)).raw)
 
     mine = (await _lists(bob))["Big racks"]
-    assert mine["q"].startswith("sum(server_2.ram)>=16 ")
-    assert mine["columns"] == ["name", "sum(server_2.ram)", "sum(price)"]
+    assert mine["q"] == (
+        "sum(imported_extras.server_ram)>=16 sort:sum(imported_extras.server_ram):desc"
+    )
+    assert mine["columns"] == ["name", "sum(imported_extras.server_ram)", "sum(price)"]
+    assert "list_field_moved" in [item["code"] for item in done["result"]["warnings"]]
+    # It finds Eva by her RAM there, and shows it.
+    page = await _page(bob, q=mine["q"], fields=mine["columns"][1:], limit=50)
+    assert _names(page["items"]) == ["Eva"]
+    assert page["items"][0]["fields"]["sum(imported_extras.server_ram)"] == "32"

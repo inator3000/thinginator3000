@@ -80,28 +80,53 @@ def _renamed_class(
     return renamed.get(key)
 
 
+Moved = dict[tuple[str, str], tuple[str, str]]
+
+
 def _renamed_path(
-    path: str | None, renamed: dict[str, str], fields: dict[str, frozenset[str]]
+    path: str | None,
+    renamed: dict[str, str],
+    fields: dict[str, frozenset[str]],
+    moved: Moved | None = None,
 ) -> str | None:
-    """``server.ram`` as ``server_2.ram`` when the class came as ``Server (2)``;
+    """``server.ram`` as ``server_2.ram`` when the class came as ``Server (2)``,
+    as ``imported_extras.server_ram`` when the field went to Imported extras;
     ``sum(server.ram)`` as ``sum(server_2.ram)`` (``total(...)`` as ``total(...)``)."""
 
     total = TOTAL.fullmatch(path or "")
     if total is not None:
-        return f"{summed_name(total)}({_renamed_path(total.group(1), renamed, fields)})"
+        inner = _renamed_path(total.group(1), renamed, fields, moved)
+        return f"{summed_name(total)}({inner})"
     if path is None or "." not in path:
         return path
     class_name, _dot, field_name = path.partition(".")
+    went = (moved or {}).get((ref_key(class_name), ref_key(field_name)))
+    if went is not None:
+        return f"{went[0]}.{went[1]}"
     new = _renamed_class(class_name, field_name, renamed, fields)
     return path if new is None else f"{new}.{field_name}"
 
 
+def _renamed_sort(value: str, *rename) -> str:
+    """A ``sort:`` term's value (``sum(server.ram):desc``) with its path renamed."""
+
+    path, colon, direction = value.rpartition(":")
+    if not colon or direction.casefold() not in ("asc", "desc"):
+        path, colon, direction = value, "", ""
+    return f"{_renamed_path(path, *rename)}{colon}{direction}"
+
+
 def _renamed_query(
-    text: str, renamed: dict[str, str], fields: dict[str, frozenset[str]]
+    text: str,
+    renamed: dict[str, str],
+    fields: dict[str, frozenset[str]],
+    moved: Moved | None = None,
 ) -> tuple[str, bool]:
-    """The query with each class it names (``class:server``, ``server.ram``)
-    by the name that class has here; as it was when it cannot be read. True
-    when it names such a class and stays as it was: too long to rename."""
+    """The query with each class it names (``class:server``, ``server.ram``,
+    a ``sort:`` by one) by the name that class has here, and each field that
+    went to Imported extras by its path there; as it was when it cannot be
+    read. True when it names such a class and stays as it was: too long to
+    rename."""
 
     try:
         node = parse(text)
@@ -112,9 +137,20 @@ def _renamed_query(
         if not isinstance(item, Condition):
             continue
         if len(item.key) == 2:
+            went = (moved or {}).get((ref_key(item.key[0]), ref_key(item.key[1])))
+            if went is not None:
+                changes.append((item.key_spans[0], went[0]))
+                changes.append((item.key_spans[1], went[1]))
+                continue
             new = _renamed_class(item.key[0], item.key[1], renamed, fields)
             if new is not None:
                 changes.append((item.key_spans[0], new))
+        elif item.key[0].casefold() == "sort" and item.value and item.value_span:
+            span = item.value_span
+            if span.end - span.start == len(item.value):
+                sort = _renamed_sort(item.value, renamed, fields, moved)
+                if sort != item.value:
+                    changes.append((span, sort))
         elif item.key[0].casefold() == "class" and item.value and item.value_span:
             span = item.value_span
             if span.end - span.start != len(item.value):
@@ -175,30 +211,51 @@ def _wanted(
     renamed: dict[str, str],
     fields: dict[str, frozenset[str]],
     progress: RunProgress,
+    moved: Moved | None = None,
 ):
     """The list as it comes here, and its Things with their notes, in order.
-    A class it names that came under another name is named by that one."""
+    A class it names that came under another name is named by that one, and
+    a field that went to Imported extras by its path there."""
 
     row = ThingList(kind=spec.kind, name=spec.name, description=spec.description)
     for key in ("status", "tag", "view", "sort", "direction"):
         setattr(row, key, getattr(spec, key))
     # An export from before layout:tree says the tree as layout:rows.
     q = tree_for_rows(spec.q)
-    row.q, too_long = _renamed_query(q, renamed, fields)
+
+    def renamed_all(*kept):
+        """The list's search, columns, pins and sort field as ``kept`` renames them."""
+
+        query, too_long = _renamed_query(q, *kept)
+        paths = [
+            [_renamed_path(column, *kept) for column in spec.columns],
+            [_renamed_path(column, *kept) for column in spec.pins],
+            _renamed_path(spec.sort_field, *kept),
+        ]
+        return query, too_long, paths
+
+    by_class = renamed_all(renamed, fields)
+    row.q, too_long, (row.columns, row.pins, row.sort_field) = renamed_all(renamed, fields, moved)
     view_from_search(row)
-    row.columns = [_renamed_path(column, renamed, fields) for column in spec.columns]
-    row.pins = [_renamed_path(column, renamed, fields) for column in spec.pins]
-    row.sort_field = _renamed_path(spec.sort_field, renamed, fields)
     if too_long:
         progress.warn(
             "list_class_renamed",
             f"{spec.name}: its search names a class that came under another name, "
             "and is too long to rename: it may find this workspace's own class",
         )
-    elif (row.q, row.columns, row.sort_field) != (q, spec.columns, spec.sort_field):
+    elif (by_class[0], by_class[2][0], by_class[2][2]) != (q, spec.columns, spec.sort_field):
         progress.warn(
             "list_class_renamed",
             f"{spec.name}: a class it names came under another name, and it names that one",
+        )
+    if not too_long and (row.q, row.columns, row.sort_field) != (
+        by_class[0],
+        by_class[2][0],
+        by_class[2][2],
+    ):
+        progress.warn(
+            "list_field_moved",
+            f"{spec.name}: a field it names went to Imported extras, and it names it there",
         )
     row.place_id = None
     if spec.place_ref is not None or spec.place_gone:
@@ -236,7 +293,7 @@ async def add_lists(
     created = handled = 0
     for spec in export.lists:
         row, items = _wanted(
-            spec, export.export_id, ids, plan.renamed, plan.renamed_fields, progress
+            spec, export.export_id, ids, plan.renamed, plan.renamed_fields, progress, plan.moved
         )
         wanted = _signature(row, items)
         for attempt in count(1):
