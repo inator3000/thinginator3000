@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import {
   Button,
   Field,
@@ -25,7 +25,7 @@ import type {
   ThingField,
 } from '../api/contracts'
 import { orList, pluralName } from '../lib/classes'
-import { revealInvalid } from '../lib/formFocus'
+import { renderName } from '../lib/nameTemplates'
 import { pathText } from '../lib/things'
 import ClassFieldInput from './ClassFieldInput.vue'
 import SlotCandidateRow from './SlotCandidateRow.vue'
@@ -56,7 +56,6 @@ const newClassId = ref('')
 const values = ref<Record<string, string>>({})
 const busy = ref(false)
 const failure = ref('')
-const touched = ref(false)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let generation = 0
 
@@ -74,6 +73,15 @@ const newClassOptions = computed(() =>
 const valueFields = computed(() =>
   (accepted.value?.fields ?? []).filter((field) => field.type !== 'item'),
 )
+// Left empty, the new Thing's class names it: the name its template gives, as typed so far.
+const autoName = computed(() => {
+  const cls = accepted.value
+  const fields = cls?.fields ?? []
+  const typed = Object.fromEntries(
+    fields.map((field) => [field.name, values.value[field.id]?.trim() || null]),
+  )
+  return renderName(cls?.name_template, cls?.name ?? null, {}, fields, typed)
+})
 const offClassWarning = computed(() => {
   if (!picked.value || !accepts.value.length || pickedAccepted.value) return ''
   return `${picked.value.thing.name} is not a ${acceptsNames.value}. It goes into ${props.field?.name} anyway, flagged.`
@@ -127,7 +135,6 @@ watch(show, async (open) => {
   name.value = ''
   values.value = {}
   failure.value = ''
-  touched.value = false
   accepted.value = null
   newClassId.value = props.field.slot.accepts_classes[0]?.id ?? ''
   void search()
@@ -180,12 +187,9 @@ function isAccepted(candidate: SlotCandidate): boolean {
   return !ids.size || candidate.thing.classes.some((cls) => ids.has(cls.id))
 }
 
-const newForm = useTemplateRef<InstanceType<typeof FormStack>>('newForm')
-
 async function install() {
   if (!props.field) return
   failure.value = ''
-  touched.value = true
   busy.value = true
   try {
     if (mode.value === 'pick') {
@@ -198,12 +202,9 @@ async function install() {
         await api.moveThing(candidate.id, props.thing.id, props.field.id, 1)
       else await api.moveThing(candidate.id, props.thing.id, props.field.id)
     } else {
-      if (!name.value.trim()) {
-        void revealInvalid(newForm.value?.$el as HTMLElement | undefined)
-        return
-      }
       await api.createThing({
-        name: name.value.trim(),
+        // Left empty, its class's template names it.
+        name: name.value.trim() || null,
         parent_id: props.thing.id,
         slot_field_id: props.field.id,
         // The class picked, whether its fields have come yet or not; values
@@ -317,13 +318,9 @@ async function install() {
         </template>
       </template>
 
-      <FormStack v-else ref="newForm">
-        <Field label="Name" :error="touched && !name.trim() ? 'Give it a name' : ''">
-          <TextInput
-            v-model="name"
-            maxlength="200"
-            :placeholder="accepted ? `A ${accepted.name.toLowerCase()}` : 'What goes in'"
-          />
+      <FormStack v-else>
+        <Field label="Name" :hint="name.trim() ? 'Clear it to name it from its class' : 'Auto'">
+          <TextInput v-model="name" maxlength="200" :placeholder="autoName" />
         </Field>
         <Field v-if="accepts.length > 1" label="It becomes a">
           <Select

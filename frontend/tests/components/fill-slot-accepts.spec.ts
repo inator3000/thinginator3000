@@ -122,7 +122,9 @@ describe('the fill-slot sheet of a slot that accepts several classes', () => {
     expect(document.body.textContent).toContain('Spindle speed')
     expect(document.body.textContent).not.toContain('TBW')
 
-    const name = document.body.querySelector<HTMLInputElement>('input[placeholder="A hdd"]')
+    const name = [...document.body.querySelectorAll('.ik-field')]
+      .find((node) => node.textContent?.trim().startsWith('Name'))
+      ?.querySelector('input')
     if (!name) throw new Error('no name input')
     name.value = 'WD Red Plus'
     name.dispatchEvent(new Event('input'))

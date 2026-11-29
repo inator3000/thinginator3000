@@ -591,7 +591,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   Exports and class files carry the templates; an imported Thing without a
   name is named by its template. The Thing form's Name is optional: left
   empty, its placeholder is the name the Thing will get, kept up to date as
-  the form changes ("Auto"). The class editor has a Name template field: a
+  the form changes ("Auto"); so is the Name of a new thing made in a slot's
+  Fill dialog. The class editor has a Name template field: a
   `{` lists the tokens, a token naming no field is said at once, a renamed
   field is followed, and an example shows the name it gives one of the
   class's things (or sample values).
