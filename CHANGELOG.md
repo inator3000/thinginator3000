@@ -521,9 +521,20 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   them), `lens.mount:rf` (an option it does not have is refused, naming
   them) and `lens.stabilised:yes`/`:no`; a yes/no answer is no word of a
   plain-word search (migration `0056_date_choice_boolean_fields`). A classes
-  file carries date and yes/no fields (`default: true` reads as Yes); a choice
-  field is not in it yet, nor in a Thinginator export's import, which leaves
-  these three types out with their values. A value a class save changes (a
+  file carries all three (`default: true` reads as Yes); one with a choice is
+  `version: 3`, with its `options` (a Thinginator that reads 1 and 2 names the
+  version instead of refusing the key), and one without stays 1 or 2. On
+  Classes → Import a built-in class's choice of the file's name is the same
+  field only when it has every option of the file's. A Thinginator export
+  carries a choice's `options`, and its import brings the three types with
+  their values, each read as a Thing's form reads it: a day that is no date,
+  an answer that is no yes/no, or an option the field does not have is left
+  out and counted in the import's warnings, and a choice without one usable
+  option is left out with its values. Imported into a class of the same name,
+  a choice is its field only when that one has every option of the export's
+  (in any case: the values take its spelling); otherwise it goes, with its
+  own list, to Imported extras. A list's CSV has a date as `2026-11-29`, a
+  yes/no as Yes or No, a choice as its option. A value a class save changes (a
   renamed option, a new type) is in the Thing's history. The
   class editor offers them as Date, Choice and Yes/No: a choice's options are
   typed one per line, moved with ↑ ↓ and removed, a renamed one keeps its

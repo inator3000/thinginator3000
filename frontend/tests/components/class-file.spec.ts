@@ -62,6 +62,29 @@ const TRAPS: ClassFile = {
 }
 
 describe('a classes file as text', () => {
+  it("keeps a choice's options as text through YAML and back", () => {
+    const file: ClassFile = {
+      kind: 'classes',
+      version: 3,
+      classes: [
+        {
+          key: 'lens',
+          name: 'Lens',
+          fields: [
+            {
+              key: 'mount',
+              name: 'Mount',
+              type: 'choice',
+              options: ['no', 'yes', '1.10', '012', '2026-11-25', '~', 'EF'],
+              default: 'no',
+            },
+          ],
+        },
+      ],
+    }
+    expect(readClassFile(codec, writeClassFile(codec, file))).toEqual({ value: file })
+  })
+
   it('keeps no, on, off, 1.10, 012, a date and ~ as text through YAML and back', () => {
     const text = writeClassFile(codec, TRAPS)
     // YAML 1.2 (UI kit 2.30.2): `no` is a word there, written plain; 1.10 a number, quoted.
@@ -86,15 +109,18 @@ describe('a classes file as text', () => {
   })
 
   it('names a file of another version, or of another kind, before asking the server', () => {
-    const later = readClassFile(codec, 'kind: classes\nversion: 3\nclasses: []\n')
+    const later = readClassFile(codec, 'kind: classes\nversion: 4\nclasses: []\n')
     expect(later).toEqual({
       problem:
-        'The file is version 3 of the classes format; this Thinginator reads versions 1 and 2 only',
+        'The file is version 4 of the classes format; this Thinginator reads versions 1, 2 and 3 only',
     })
-    // Version 2 carries the built-in classes' fields: read, and the server checks the rest.
-    expect(readClassFile(codec, 'kind: classes\nversion: 2\nclasses: []\n')).toEqual({
-      value: { kind: 'classes', version: 2, classes: [] },
-    })
+    // Version 2 carries the built-in classes' fields, 3 a choice's options:
+    // read, and the server checks the rest.
+    for (const version of [2, 3]) {
+      expect(readClassFile(codec, `kind: classes\nversion: ${version}\nclasses: []\n`)).toEqual({
+        value: { kind: 'classes', version, classes: [] },
+      })
+    }
     expect(readClassFile(codec, 'name: Garage\ncards: []\n')).toEqual({
       problem: 'This is not a classes file: it has no “kind: classes”',
     })
@@ -522,8 +548,8 @@ describe('Classes → Import', () => {
 
   it('shows a file of another version as the problem, and asks the server nothing', async () => {
     await open()
-    await paste('kind: classes\nversion: 3\nclasses: []\n')
-    expect(text(dialog())).toContain('The file is version 3 of the classes format')
+    await paste('kind: classes\nversion: 4\nclasses: []\n')
+    expect(text(dialog())).toContain('The file is version 4 of the classes format')
     expect(button('Preview', dialog() ?? document).disabled).toBe(true)
     expect(api.previewClassImport).not.toHaveBeenCalled()
   })

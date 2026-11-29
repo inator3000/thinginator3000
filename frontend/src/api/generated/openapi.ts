@@ -4631,6 +4631,8 @@ export interface components {
             min?: number;
             /** Name */
             name: string;
+            /** Options */
+            options?: string[];
             /**
              * Required
              * @default false
@@ -4656,6 +4658,8 @@ export interface components {
             min?: number | null;
             /** Name */
             name: string;
+            /** Options */
+            options?: string[] | null;
             /** Required */
             required?: boolean | null;
             type: components["schemas"]["FieldType"];
@@ -4664,7 +4668,7 @@ export interface components {
         };
         /**
          * ClassFileIn
-         * @description A classes file (``kind: classes``, ``version`` 1 or 2).
+         * @description A classes file (``kind: classes``, ``version`` 1, 2 or 3).
          */
         ClassFileIn: {
             /** Builtin */
@@ -4680,7 +4684,7 @@ export interface components {
              * Version
              * @enum {integer}
              */
-            version: 1 | 2;
+            version: 1 | 2 | 3;
         };
         /**
          * ClassFileOut
@@ -4703,7 +4707,7 @@ export interface components {
              * @default 1
              * @enum {integer}
              */
-            version?: 1 | 2;
+            version?: 1 | 2 | 3;
         };
         /** ClassImportBuiltinFieldOut */
         ClassImportBuiltinFieldOut: {
