@@ -139,39 +139,52 @@ export function renderName(
 /**
  * The template after the class editor's fields changed: a field's tokens follow it to its
  * new name, as the server does on save. `named` is the name each field's tokens carry now
- * (by field key), updated here; no two fields' tokens carry the same name. A name that is
- * empty, a built-in token, or taken (another field is called so, or its tokens carry it) is
- * not followed yet: the tokens wait under the last name they had, and follow once the name
- * is free. So typing through another field's name never takes that field's tokens, and
- * two fields swapping names keep their own.
+ * (by field key), updated here; no two fields' tokens carry the same name.
+ *
+ * A field whose name changed follows unless its new name is empty, a built-in token,
+ * another field's name as typed, or the name another field's tokens carry and keep. Its
+ * tokens wait under the last name they had and follow once that name is free. The fields
+ * that follow move together, so names passed between them (a swap, a round) keep each
+ * field's tokens; typing through another field's name never takes them.
  */
 export function followRenames(
   template: string,
   named: Map<string, string>,
   fields: readonly { key: string; name: string }[],
 ): string {
-  const taken = (key: string, self: string) =>
-    fields.some(
-      (other) =>
-        other.key !== self &&
-        (tokenKey(other.name) === key || tokenKey(named.get(other.key) ?? '') === key),
-    )
-  let out = template
-  // A field that follows may free the name another one waits for: again until none moves.
-  for (let moved = true; moved; ) {
-    moved = false
-    for (const field of fields) {
-      const name = field.name.trim()
-      const old = named.get(field.key)
-      if (!name || name === old) continue
+  const wanted = new Map<string, string>()
+  for (const field of fields) {
+    const name = field.name.trim()
+    const key = tokenKey(name)
+    if (!name || name === named.get(field.key)) continue
+    if (key === CLASS_TOKEN || key in BUILTIN_TOKENS) continue
+    if (fields.some((other) => other.key !== field.key && tokenKey(other.name) === key)) continue
+    wanted.set(field.key, name)
+  }
+  // A field can follow only to a name no field that stays put carries.
+  for (let dropped = true; dropped; ) {
+    dropped = false
+    for (const [self, name] of wanted) {
       const key = tokenKey(name)
-      if (key === CLASS_TOKEN || key in BUILTIN_TOKENS || taken(key, field.key)) continue
-      if (old !== undefined) out = renameTokens(out, { [old]: name })
-      named.set(field.key, name)
-      moved = true
+      const held = fields.some(
+        (other) =>
+          other.key !== self &&
+          !wanted.has(other.key) &&
+          tokenKey(named.get(other.key) ?? '') === key,
+      )
+      if (held) {
+        wanted.delete(self)
+        dropped = true
+      }
     }
   }
-  return out
+  const renamed: Record<string, string> = {}
+  for (const [self, name] of wanted) {
+    const old = named.get(self)
+    if (old !== undefined) renamed[old] = name
+    named.set(self, name)
+  }
+  return Object.keys(renamed).length ? renameTokens(template, renamed) : template
 }
 
 /** What the class editor suggests after a `{`: the tokens a template of these fields may use. */

@@ -287,3 +287,58 @@ it('a field renamed to a name another field gives up takes its own tokens there'
   await keystrokes(mass, [...backspacing('Mass', ''), ...typing('Volume')])
   expect(templateInput().value).toBe('{Size} {Mass} {Volume}')
 })
+
+// A name pasted in whole: one change, no name on the way.
+async function paste(input: HTMLInputElement, value: string) {
+  await keystrokes(input, [value])
+}
+
+it('two fields swapping names keep their own tokens, pasted', async () => {
+  withFields('{Capacity} {Speed}', 'Capacity', 'Speed')
+  await open()
+  const [capacity, speed] = [nameInput('Capacity'), nameInput('Speed')]
+  await paste(capacity, 'Speed')
+  await paste(speed, 'Capacity')
+  expect(templateInput().value).toBe('{Speed} {Capacity}')
+})
+
+it('two fields swapping names one letter apart keep their own tokens', async () => {
+  withFields('{Size} {Sizes}', 'Size', 'Sizes')
+  await open()
+  const [size, sizes] = [nameInput('Size'), nameInput('Sizes')]
+  await keystrokes(size, ['Sizes'])
+  await keystrokes(sizes, ['Size'])
+  expect(templateInput().value).toBe('{Sizes} {Size}')
+})
+
+it('a field renamed to the name another field’s tokens wait at keeps its own tokens', async () => {
+  withFields('{Capacity} {Speed}', 'Capacity', 'Speed')
+  await open()
+  const [capacity, speed] = [nameInput('Capacity'), nameInput('Speed')]
+  // Capacity's tokens wait at {Spee} while Speed is called Speed.
+  await keystrokes(capacity, typing('Speed'))
+  await keystrokes(speed, ['Spee'])
+  expect(templateInput().value).toBe('{Speed} {Spee}')
+})
+
+it('three fields passing their names round keep their own tokens', async () => {
+  withFields('{A} {B} {C}', 'A', 'B', 'C')
+  await open()
+  const [a, b, c] = [nameInput('A'), nameInput('B'), nameInput('C')]
+  await paste(a, 'B')
+  await paste(b, 'C')
+  await paste(c, 'A')
+  expect(templateInput().value).toBe('{B} {C} {A}')
+})
+
+it('two fields given the same name keep their own tokens until one is renamed', async () => {
+  withFields('{A} {B} {C}', 'A', 'B', 'C')
+  await open()
+  const [a, b, c] = [nameInput('A'), nameInput('B'), nameInput('C')]
+  await paste(a, 'C')
+  await paste(b, 'C')
+  await paste(c, 'D')
+  expect(templateInput().value).toBe('{A} {B} {D}')
+  await paste(b, 'B2')
+  expect(templateInput().value).toBe('{C} {B2} {D}')
+})
