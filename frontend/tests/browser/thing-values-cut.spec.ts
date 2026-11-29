@@ -104,6 +104,28 @@ const whole = (el: HTMLElement) =>
 
 const lineHeight = (el: HTMLElement) => parseFloat(getComputedStyle(el).lineHeight)
 
+/** Where the kit's Inter (its Latin face) is served from, as a FontFace source. */
+function interSource(): string {
+  for (const sheet of document.styleSheets) {
+    let rules: CSSRuleList
+    try {
+      rules = sheet.cssRules
+    } catch {
+      continue
+    }
+    for (const rule of rules) {
+      if (!(rule instanceof CSSFontFaceRule)) continue
+      if (rule.style.getPropertyValue('font-family').replace(/["']/g, '').trim() !== 'Inter')
+        continue
+      const found = /url\((['"]?)([^'")]*Inter-Variable\.woff2[^'")]*)\1\)/.exec(
+        rule.style.getPropertyValue('src'),
+      )
+      if (found) return `url(${new URL(found[2]!, sheet.href ?? document.baseURI).href})`
+    }
+  }
+  throw new Error("no @font-face for the kit's Inter")
+}
+
 /** The tallest a tile may be: its label and four lines of its value. */
 function fourLineTile(el: HTMLElement): number {
   const style = getComputedStyle(el)
@@ -214,6 +236,44 @@ describe("a Thing page's long values", () => {
     expect(whole(value), 'a fifth line is cut').toBe(false)
     expect(value.getAttribute('role')).toBe('button')
     expect(value.title).toBe(`${four} Eeeeeeeeeeee`)
+  })
+
+  it("are measured again when the kit's face arrives after the fallback's", async () => {
+    // A first visit measures in the fallback face while Inter loads (swap).
+    // Its line height is the size's, not the glyphs': the box stays four
+    // lines tall either way, and only the font's arrival says it is cut now.
+    // Inter at 70% stands in for a narrower fallback; the same face at full
+    // size arrives after the tile is drawn.
+    const url = interSource()
+    const early = new FontFace('TileEarly', url, { weight: '100 900', sizeAdjust: '70%' })
+    const late = new FontFace('TileLate', url, { weight: '100 900' })
+    await early.load()
+    document.fonts.add(early)
+    try {
+      // About 4.8 lines of Inter, 3.4 of the narrower face, with no space to break at.
+      const serial = 'a'.repeat(89)
+      const Host = defineComponent({
+        setup: () => () =>
+          h('div', { style: "width: 400px; font-family: 'TileLate', 'TileEarly'" }, [
+            h(ThingDetailsCard, { thing: thing({ ...AIO, model: serial }) as unknown as Thing }),
+          ]),
+      })
+      await page.viewport(1280, 900)
+      wrapper = mount(Host, { attachTo: document.body })
+      await settle()
+      const { value } = tile('Model')
+      expect(whole(value), 'whole in the narrower face').toBe(true)
+      expect(value.hasAttribute('role')).toBe(false)
+
+      document.fonts.add(late)
+      await late.load()
+      await vi.waitFor(() => expect(value.getAttribute('role')).toBe('button'))
+      expect(whole(value), 'cut in Inter').toBe(false)
+      expect(value.title).toBe(serial)
+    } finally {
+      document.fonts.delete(early)
+      document.fonts.delete(late)
+    }
   })
 
   it('unfold and fold from the keyboard: Tab reaches the cut one, Enter and Space', async () => {

@@ -42,14 +42,22 @@ function toggle(event: Event) {
 }
 
 let observer: ResizeObserver | undefined
+// The kit's face arriving after the fallback's (font-display: swap) moves the
+// line breaks inside the same four-line box (its line height is the face's
+// size, not its glyphs): no resize says so, the font set does.
+const fonts = typeof document !== 'undefined' ? document.fonts : undefined
 onMounted(() => {
   measure()
+  fonts?.addEventListener?.('loadingdone', measure)
   if (typeof ResizeObserver === 'undefined' || !box.value) return
-  // The tile's width (the window, the sidebar) and the font arriving change where it is cut.
+  // The tile's width changes where it is cut: the window, the sidebar, a phone turned.
   observer = new ResizeObserver(() => measure())
   observer.observe(box.value)
 })
-onBeforeUnmount(() => observer?.disconnect())
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  fonts?.removeEventListener?.('loadingdone', measure)
+})
 
 // Another value (an edit saved) is measured again: it may fit now, or no longer.
 watch(
