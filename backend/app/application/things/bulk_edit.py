@@ -602,6 +602,7 @@ def _entries(plan: _Plan) -> list[tuple[str, dict, UUID | None]]:
         return {
             "class": presenters.class_ref(value.cls),
             "field": value.item.name,
+            "type": value.item.field_type,
             "from": value.was,
             "to": value.will_be,
         }

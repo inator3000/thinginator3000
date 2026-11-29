@@ -65,7 +65,13 @@ async def write_values(
             current.text_value = text if item.field_type != "number" else None
             current.number_value = number
         changes.append(
-            {"class": presenters.class_ref(cls), "field": item.name, "from": old, "to": text}
+            {
+                "class": presenters.class_ref(cls),
+                "field": item.name,
+                "type": item.field_type,
+                "from": old,
+                "to": text,
+            }
         )
         if changed is not None:
             changed.append(item.id)

@@ -134,7 +134,14 @@ async def _write(
 
 
 def _change(cls: ThingClass, item: ClassField, old: str | None, new: str | None) -> dict:
-    return {"class": presenters.class_ref(cls), "field": item.name, "from": old, "to": new}
+    return {
+        "class": presenters.class_ref(cls),
+        "field": item.name,
+        # How History reads the values: a date, a yes/no.
+        "type": item.field_type,
+        "from": old,
+        "to": new,
+    }
 
 
 # -- the class editor ---------------------------------------------------------

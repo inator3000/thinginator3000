@@ -152,6 +152,10 @@ async def test_each_type_keeps_only_values_of_its_kind(api_database) -> None:
         f"/api/things/{lens['id']}/fields",
         {"values": [{"field_id": ids["Stabilised"], "value": "true"}]},
     )
+    # History says each change with its field's type: a page reads true as Yes.
+    events = (await alice.ok("GET", f"/api/things/{lens['id']}/events", limit=1))["items"]
+    (change,) = events[0]["payload"]["changes"]
+    assert (change["type"], change["from"], change["to"]) == ("boolean", "false", "true")
     assert _value(yes, "Stabilised") == "true"
     # The Thing's page knows the list a choice takes.
     mount = next(f for f in yes["applied_classes"][0]["fields"] if f["name"] == "Mount")

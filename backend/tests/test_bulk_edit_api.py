@@ -580,7 +580,13 @@ async def test_class_fields_are_offered_and_taken_only_for_classes_all_of_them_c
     assert field_value(await get(alice, a), ram) == field_value(await get(alice, b), ram) == "32"
     changed = [p for kind, p in await history(api_database, b["id"]) if kind == "fields_changed"]
     assert changed[-1]["changes"] == [
-        {"class": {"id": server["id"], "name": "Server"}, "field": "RAM", "from": None, "to": "32"}
+        {
+            "class": {"id": server["id"], "name": "Server"},
+            "field": "RAM",
+            "type": "number",
+            "from": None,
+            "to": "32",
+        }
     ]
     # A value a number field cannot hold is refused before anything is read.
     status, body, _ = await alice.call(
