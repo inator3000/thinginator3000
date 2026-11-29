@@ -837,6 +837,11 @@ const refused = computed(() => !!sentProblem.value)
 // loads them 50 at a time): Move, Status, Add class and Delete go to the
 // server by the search, less the Things let go. A new search ends it. Owners
 // and editors only: a viewer changes nothing, lists included, so has no Select.
+// The table scrolls its rows in a box of its own, always on screen: the
+// next page loads in a last row inside it, as its rows' end nears (a row
+// under the card would be in reach at once and load every page in a row).
+// The cards and the tree grow with the page, the load-more after the card.
+const tableRows = computed(() => view.value === 'table' && found.value.length > 0)
 const phone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const found = computed(() => (refused.value ? [] : (items.value as ThingListItem[])))
 const sel = useRowSelection(found, found, () => canEdit, {
@@ -1570,6 +1575,7 @@ onMounted(() => {
           :column-picker="false"
           :pickable="canEdit"
           :keys="listKeyOptions"
+          :pager="pager"
           @sort="sortTo($event.key, $event.direction)"
           @press="onRow"
           @hold="(event, thing) => press(thing, event)"
@@ -1615,7 +1621,7 @@ onMounted(() => {
           </div>
         </CardContent>
       </Card>
-      <AutoLoadMore :pager="pager" />
+      <AutoLoadMore v-if="!tableRows" :pager="pager" />
       <ThingsSelectionBar
         v-if="selecting"
         v-model:busy="bulkBusy"

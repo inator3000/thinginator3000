@@ -183,7 +183,7 @@ describe('a search for one class', () => {
       q: 'class:server',
       fields: ['server.cpu', 'server.ram', 'server.psu', 'server.disk'],
     })
-    const cells = [...document.querySelectorAll('.ik-data-table tbody td')].map((td) =>
+    const cells = [...document.querySelectorAll('.ik-data-table tbody tr[data-key] td')].map((td) =>
       td.textContent?.trim(),
     )
     expect(cells.slice(-4)).toEqual(['EPYC', '128 GB', '2x800W', '4TB'])
@@ -357,7 +357,7 @@ describe('a column the search fixes to one value', () => {
     const all = ['Name', 'Class', 'Place', 'Status', 'Qty', 'CPU', 'RAM', 'PSU', 'Disk']
     expect(headers()).toEqual(all)
     const classCells = () =>
-      [...document.querySelectorAll('.ik-data-table tbody tr')].map((tr) =>
+      [...document.querySelectorAll('.ik-data-table tbody tr[data-key]')].map((tr) =>
         tr.querySelectorAll('td')[1]?.textContent?.trim(),
       )
     const dimmed = () =>
@@ -385,7 +385,7 @@ describe('a column the search fixes to one value', () => {
   it('names every class where the search has no one class; a class no workspace has leaves Class whole', async () => {
     await open('/things?q=class:nothing')
     expect(headers()).toEqual(['Name', 'Class', 'Place', 'Status', 'Qty'])
-    const cells = [...document.querySelectorAll('.ik-data-table tbody td')].map((td) =>
+    const cells = [...document.querySelectorAll('.ik-data-table tbody tr[data-key] td')].map((td) =>
       td.textContent?.trim(),
     )
     expect(cells[1]).toBe('Server')
@@ -414,7 +414,7 @@ describe('a column the search fixes to one value', () => {
     await open(`/things?q=${encodeURIComponent('class:server sort:class')}`)
     const head = [...document.querySelectorAll('.ik-data-table thead th')]
     expect(head[1]?.getAttribute('aria-sort')).toBe('ascending')
-    const cells = [...document.querySelectorAll('.ik-data-table tbody tr')].map((tr) =>
+    const cells = [...document.querySelectorAll('.ik-data-table tbody tr[data-key]')].map((tr) =>
       tr.querySelectorAll('td')[1]?.textContent?.trim(),
     )
     expect(cells).toEqual(['Laptop, Server', 'Server', 'Server, Laptop'])

@@ -8,6 +8,7 @@ import {
   type DataTableSort,
   ToneChip,
   type ListKeysOptions,
+  type PageAutoLoadPager,
   useListKeys,
 } from '@inator/ui-kit/v2'
 import type { ThingListItem } from '../api/contracts'
@@ -51,6 +52,11 @@ const props = withDefaults(
      */
     rowAttrs?: (thing: ThingListItem, index: number) => Record<string, unknown>
     /**
+     * The list's pager: its next page loads as the rows' end nears the foot
+     * of the table's box, "Loading more…" (or Try again) in a last row inside it.
+     */
+    pager?: PageAutoLoadPager | null
+    /**
      * The Things page's rows can be picked: a finger held on a row (`hold`,
      * `release`) picks it, as a card is; selecting, a press anywhere on a
      * row is the page's (`press`), the checkbox's included.
@@ -79,7 +85,7 @@ const props = withDefaults(
      */
     keys?: Partial<ListKeysOptions>
   }>(),
-  { columnPicker: true, thenBy: () => [], sorted: () => [], pickable: false },
+  { columnPicker: true, thenBy: () => [], sorted: () => [], pickable: false, pager: null },
 )
 const columns = defineModel<string[]>('columns', { required: true })
 const emit = defineEmits<{
@@ -180,6 +186,7 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
       :then-by="thenBy"
       :row-attrs="attrsOf"
       :pinned="held"
+      :pager="pager"
       sticky-header
       aria-label="Things"
       @update:sort="emit('sort', $event)"

@@ -166,7 +166,7 @@ const lastQuery = () => api.listThings.mock.calls.filter(([query]) => !query?.pa
 const headers = () =>
   [...document.querySelectorAll('.ik-data-table thead th')].map((th) => th.textContent?.trim())
 const cells = () =>
-  [...document.querySelectorAll('.ik-data-table tbody tr')].map((row) =>
+  [...document.querySelectorAll('.ik-data-table tbody tr[data-key]')].map((row) =>
     [...row.querySelectorAll('td')].map((td) =>
       (td.querySelector('.t-table__name-text') ?? td).textContent?.trim(),
     ),
