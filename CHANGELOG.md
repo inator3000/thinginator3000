@@ -746,6 +746,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 - **History** of what happened to each Thing: created, changed (which
   fields), moved, status, classes and slots, files, maintenance added, done,
   changed or removed, imports. Any member who can edit can delete an entry.
+  An entry's other Things and classes are links to their pages while they
+  are there ("Duplicated from Lamp", "Moved to Shelf · from Garage", "Is
+  now a Server"), plain names once deleted: `linkable_thing_ids` and
+  `linkable_class_ids` on each entry name the ones that may link.
   Its done maintenance entries stand in it too, on the day each was done, with
   their cost and their whole notes: `GET /things/{id}/events` merges them in
   (`event_type` `maintenance_record`, the entry in `maintenance`), in the place
