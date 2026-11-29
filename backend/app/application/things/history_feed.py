@@ -39,7 +39,7 @@ from app.application.maintenance.queries import entry_out
 from app.application.things import presenters
 from app.application.things.queries import get_owned_thing
 from app.contracts.history import MAINTENANCE_RECORD, HistoryKind
-from db.models import Thing, ThingEvent, ThingMaintenance
+from db.models import Thing, ThingClass, ThingEvent, ThingMaintenance
 
 EVENT_CURSOR = BindableCursorCodec(
     namespace="thinginator.thing-events", sort="created_desc", key_types=(datetime, UUID)
@@ -188,23 +188,23 @@ async def list_history(
         next_cursor = EVENT_CURSOR.encode(at, UUID(str(last_id)), query=query)
 
     shown_events = [row for _at, _id, row in page if isinstance(row, ThingEvent)]
-    # The Things the page's entries link to that are still here: one lookup
-    # for the page, so History links those and names the rest.
-    named = set().union(*(presenters.linked_thing_ids(event) for event in shown_events))
-    present = (
-        set(
-            (
-                await db.execute(
-                    select(Thing.id).where(Thing.workspace_id == workspace_id, Thing.id.in_(named))
-                )
-            ).scalars()
-        )
-        if named
-        else set()
+    # The Things and classes the page's entries link to that are still here:
+    # one lookup each for the page, so History links those and names the rest.
+    present = await _present(
+        db,
+        Thing,
+        workspace_id,
+        set().union(*(presenters.linked_thing_ids(event) for event in shown_events)),
+    )
+    present_classes = await _present(
+        db,
+        ThingClass,
+        workspace_id,
+        set().union(*(presenters.linked_class_ids(event) for event in shown_events)),
     )
     return {
         "items": [
-            presenters.event_out(row, present) | {"maintenance": None}
+            presenters.event_out(row, present, present_classes) | {"maintenance": None}
             if isinstance(row, ThingEvent)
             else _entry_item(row, at)
             for at, _id, row in page
@@ -212,6 +212,19 @@ async def list_history(
         "next_cursor": next_cursor,
         "has_more": has_more,
     }
+
+
+async def _present(
+    db: AsyncSession, model: type[Thing | ThingClass], workspace_id: UUID, named: set[UUID]
+) -> set[UUID]:
+    """Of the ``named`` rows of ``model``, those still in the workspace."""
+
+    if not named:
+        return set()
+    found = await db.execute(
+        select(model.id).where(model.workspace_id == workspace_id, model.id.in_(named))
+    )
+    return set(found.scalars())
 
 
 def _entry_item(entry: ThingMaintenance, at: datetime) -> dict:
@@ -224,5 +237,6 @@ def _entry_item(entry: ThingMaintenance, at: datetime) -> dict:
         "created_by_id": entry.created_by_id,
         "created_at": at,
         "linkable_thing_ids": [],
+        "linkable_class_ids": [],
         "maintenance": entry_out(entry),
     }

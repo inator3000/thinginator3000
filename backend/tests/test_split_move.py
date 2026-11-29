@@ -147,7 +147,7 @@ async def test_a_split_reads_in_the_history_of_both_naming_the_other(api_databas
     assert into["payload"]["thing"]["id"] == moved["id"]
     assert into["payload"]["quantity"] == {"from": 5, "to": 2}
     assert into["payload"]["to"]["id"] == t["office"]["id"]
-    assert into["linkable_thing_ids"] == [moved["id"]]
+    assert set(into["linkable_thing_ids"]) == {moved["id"], t["office"]["id"]}
 
     history = await _events(alice, moved["id"])
     assert [event["event_type"] for event in history] == ["split_from"]
@@ -156,11 +156,11 @@ async def test_a_split_reads_in_the_history_of_both_naming_the_other(api_databas
     assert came["payload"]["thing"]["id"] == source["id"]
     assert came["payload"]["asset_id"] == moved["asset_id"]
     assert came["payload"]["parent"]["id"] == t["office"]["id"]
-    assert came["linkable_thing_ids"] == [source["id"]]
+    assert set(came["linkable_thing_ids"]) == {source["id"], t["office"]["id"]}
 
     # A deleted other half is named, no longer linked.
     await alice.ok("DELETE", f"/api/things/{moved['id']}")
-    assert (await _events(alice, source["id"]))[0]["linkable_thing_ids"] == []
+    assert (await _events(alice, source["id"]))[0]["linkable_thing_ids"] == [t["office"]["id"]]
 
 
 async def test_some_of_them_split_off_where_they_already_are(api_database) -> None:
@@ -191,12 +191,12 @@ async def test_some_of_them_split_off_where_they_already_are(api_database) -> No
     assert into["payload"]["count"] == 2
     assert into["payload"]["quantity"] == {"from": 5, "to": 3}
     assert into["payload"]["to"]["id"] == garage["id"]
-    assert into["linkable_thing_ids"] == [split["id"]]
+    assert set(into["linkable_thing_ids"]) == {split["id"], garage["id"]}
     history = await _events(alice, split["id"])
     assert [event["event_type"] for event in history] == ["split_from"]
     assert history[0]["payload"]["count"] == 2
     assert history[0]["payload"]["parent"]["id"] == garage["id"]
-    assert history[0]["linkable_thing_ids"] == [source["id"]]
+    assert set(history[0]["linkable_thing_ids"]) == {source["id"], garage["id"]}
 
     # Split again, here: one more Thing; the source keeps what is left.
     again = await alice.ok(

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Iterable
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
@@ -357,33 +357,60 @@ def _ref_id(value: object) -> UUID | None:
         return None
 
 
+# Where each entry names a Thing: a key of its payload, or a key and the key
+# of the slot it holds (``slot_changed``'s ``from``/``to`` ``parent``, none in
+# entries written before the parent was recorded). The Thing it was put in
+# (``parent``), came from or went to (``from``/``to``), was duplicated or
+# split from (``from``, ``thing``), went with (``container``), and the Thing
+# installed, taken out or deleted (``child``).
+_THING_REFS: dict[str, tuple[tuple[str, ...], ...]] = {
+    "created": (("parent",),),
+    "duplicated": (("from",), ("parent",)),
+    "split_into": (("thing",), ("to",)),
+    "split_from": (("thing",), ("parent",)),
+    "moved": (("from",), ("to",)),
+    "status_changed": (("container",),),
+    "child_deleted": (("child",),),
+    "slot_filled": (("child",),),
+    "slot_cleared": (("child",),),
+    "slot_changed": (("from", "parent"), ("to", "parent")),
+}
+
+# The entries that name a class: the one applied, taken off or whose fields went.
+_CLASS_EVENTS = frozenset({"class_applied", "class_removed", "class_fields_removed"})
+
+
+def _payload_ids(event: ThingEvent, paths: Iterable[tuple[str, ...]]) -> set[UUID]:
+    found: set[UUID] = set()
+    for path in paths:
+        ref: object = event.payload
+        for key in path:
+            ref = ref.get(key) if isinstance(ref, dict) else None
+        if (ref_id := _ref_id(ref)) is not None:
+            found.add(ref_id)
+    return found
+
+
 def linked_thing_ids(event: ThingEvent) -> set[UUID]:
-    """The Things an entry names that History links to: the Thing a
-    ``slot_changed`` entry's slot is of (``from``/``to`` ``parent``; none in
-    entries written before the parent was recorded), the Thing a
-    ``slot_filled``/``slot_cleared`` entry installed or took out (``child``),
-    and the other half of a split (``split_into``/``split_from`` ``thing``)."""
+    """The Things an entry names, which History links to while they are here."""
 
-    payload = event.payload
-    if not isinstance(payload, dict):
-        return set()
-    if event.event_type == "slot_changed":
-        refs = [
-            slot.get("parent")
-            for slot in (payload.get("from"), payload.get("to"))
-            if isinstance(slot, dict)
-        ]
-    elif event.event_type in ("slot_filled", "slot_cleared"):
-        refs = [payload.get("child")]
-    elif event.event_type in ("split_into", "split_from"):
-        refs = [payload.get("thing")]
-    else:
-        return set()
-    return {thing_id for ref in refs if (thing_id := _ref_id(ref)) is not None}
+    return _payload_ids(event, _THING_REFS.get(event.event_type, ()))
 
 
-def event_out(event: ThingEvent, present: Collection[UUID] = ()) -> dict:
-    """``present``: the Things still in the workspace, of those the page's entries name."""
+def linked_class_ids(event: ThingEvent) -> set[UUID]:
+    """The class an entry names (applied, taken off, its fields removed), which
+    History links to while it is in the workspace."""
+
+    return _payload_ids(event, (("class",),) if event.event_type in _CLASS_EVENTS else ())
+
+
+def event_out(
+    event: ThingEvent,
+    present: Collection[UUID] = (),
+    present_classes: Collection[UUID] = (),
+) -> dict:
+    """``present``/``present_classes``: the Things and classes still in the
+    workspace, of those the page's entries name."""
 
     return {
         "id": event.id,
@@ -394,6 +421,7 @@ def event_out(event: ThingEvent, present: Collection[UUID] = ()) -> dict:
         "created_by_id": event.created_by_id,
         "created_at": event.created_at,
         "linkable_thing_ids": sorted(linked_thing_ids(event) & set(present), key=str),
+        "linkable_class_ids": sorted(linked_class_ids(event) & set(present_classes), key=str),
     }
 
 

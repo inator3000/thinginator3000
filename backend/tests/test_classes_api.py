@@ -848,14 +848,14 @@ async def test_history_says_which_slot_parents_are_still_there(api_database) -> 
 
     assert linkable(await _events(alice, stays["id"])) == {
         "slot_changed": [kept["id"]],
-        "created": [],
+        "created": [kept["id"]],
     }
     # Its slot's Thing deleted: named in the entry, linked no more.
     left = await _events(alice, leaves["id"])
     assert left[-1]["event_type"] == "created"
     slot_entry = next(e for e in left if e["event_type"] == "slot_changed")
     assert slot_entry["payload"]["to"]["parent"]["id"] == gone["id"]
-    assert all(e["linkable_thing_ids"] == [] for e in left)
+    assert all(gone["id"] not in e["linkable_thing_ids"] for e in left)
 
 
 async def test_history_says_which_installed_things_are_still_there(api_database) -> None:

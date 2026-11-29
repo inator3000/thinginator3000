@@ -38,11 +38,16 @@ class ThingEventOut(StrictResponseModel):
     # a past day stands at its end, as does one logged west of UTC on its day
     # after UTC midnight.
     created_at: datetime
-    # Of the Things the entry links to (a ``slot_changed`` entry's ``from``/``to``
-    # ``parent``, the other half of a ``split_into``/``split_from``), those
+    # Of the Things the entry names (the one it was put in, came from or went
+    # to, was duplicated or split from, went with, installed, took out or
+    # deleted; a ``slot_changed`` entry's ``from``/``to`` ``parent``), those
     # still in the workspace: History links these and leaves a deleted one
     # plain text.
     linkable_thing_ids: list[UUID]
+    # Of the class the entry names (``class_applied``, ``class_removed``,
+    # ``class_fields_removed``), the one still in the workspace: History links
+    # it to the class's page.
+    linkable_class_ids: list[UUID]
     # The done maintenance entry; null on a history entry. It is edited and
     # deleted through the Thing's maintenance routes.
     maintenance: MaintenanceOut | None

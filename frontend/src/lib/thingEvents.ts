@@ -20,17 +20,63 @@ export type EventKind =
   /** A done maintenance entry, standing in History for itself. */
   | 'done'
 
-/** A piece of an entry's title; one with `to` is a link to that page. */
+/** A piece of an entry's title or detail line; one with `to` is a link to that page. */
 export type TitlePart = { text: string; to?: string }
 
 /** `note`: what the user wrote about it ("Sold on OLX"), on a line of its own.
- * `parts`: the title in pieces, when one of them links somewhere. */
+ * `parts` and `metaParts`: the title and the detail line in pieces, when one
+ * of them links somewhere. */
 export type EventView = {
   kind: EventKind
   title: string
   meta: string
   note?: string
   parts?: TitlePart[]
+  metaParts?: TitlePart[]
+}
+
+/** A piece of a line being written: plain text, or a part that may link. */
+type Piece = string | TitlePart
+
+/** The pieces as parts, the plain text between links in one part. */
+function pieceParts(pieces: readonly Piece[]): TitlePart[] {
+  const parts: TitlePart[] = []
+  for (const piece of pieces) {
+    const part = typeof piece === 'string' ? { text: piece } : piece
+    const last = parts.at(-1)
+    if (!part.text) continue
+    if (last && !last.to && !part.to) last.text += part.text
+    else parts.push({ ...part })
+  }
+  return parts
+}
+
+/** The pieces of a detail line, the empty ones left out, between dots. */
+function dotted(groups: readonly (readonly Piece[])[]): Piece[] {
+  return groups
+    .filter((group) => pieceParts(group).length)
+    .flatMap((group, index) => (index ? [' · ', ...group] : [...group]))
+}
+
+/** An entry's view from the pieces of its title and its detail line: the
+ * parts only when one of them links. */
+function pieced(
+  kind: EventKind,
+  title: readonly Piece[],
+  meta: readonly Piece[] = [],
+  rest: Pick<EventView, 'note'> = {},
+): EventView {
+  const titleParts = pieceParts(title)
+  const metaParts = pieceParts(meta)
+  const text = (parts: TitlePart[]) => parts.map((part) => part.text).join('')
+  return {
+    kind,
+    title: text(titleParts),
+    meta: text(metaParts),
+    ...rest,
+    ...(titleParts.some((part) => part.to) ? { parts: titleParts } : {}),
+    ...(metaParts.some((part) => part.to) ? { metaParts } : {}),
+  }
 }
 
 /** One field's line of a field edit, with the field it is about. */
@@ -93,11 +139,6 @@ function name(ref: Ref, fallback: string): string {
 
 /** A slot as the Thing in it sees it; `parent` only in entries written since it was recorded. */
 type SlotRef = { id: string; name: string; class?: Ref; parent?: Ref } | null | undefined
-
-/** «RAM of Gaming PC»; «RAM» in an entry from before the parent was recorded. */
-function slotText(slot: NonNullable<SlotRef>): string {
-  return slot.parent ? `${slot.name} of ${slot.parent.name}` : slot.name
-}
 
 function value(field: string, raw: unknown): string {
   if (raw === null || raw === undefined || raw === '') return 'none'
@@ -249,7 +290,7 @@ function dayOf(value: unknown): Date | null {
 }
 
 type DescribedEvent = Pick<ThingEvent, 'event_type' | 'payload'> &
-  Partial<Pick<ThingEvent, 'id' | 'linkable_thing_ids' | 'maintenance'>>
+  Partial<Pick<ThingEvent, 'id' | 'linkable_thing_ids' | 'linkable_class_ids' | 'maintenance'>>
 type DescribeOptions = {
   /** The entries' ids hold the time each was first written: no import of an
    * export has replayed this history. Without that, an id says nothing. */
@@ -271,7 +312,20 @@ function describeKnownEvent(
   { idsAreWriteTimes = false }: DescribeOptions,
 ): EventView {
   const payload = event.payload as Record<string, unknown>
+  // The Things and classes the entry names link to their pages while they
+  // are still there; one deleted since stays plain text.
   const linkable = new Set(event.linkable_thing_ids ?? [])
+  const thing = (ref: Ref, fallback: string): Piece =>
+    ref && linkable.has(ref.id) ? { text: ref.name, to: `/things/${ref.id}` } : name(ref, fallback)
+  const linkableClasses = new Set(event.linkable_class_ids ?? [])
+  const thingClass = (ref: Ref, fallback: string): Piece =>
+    ref && linkableClasses.has(ref.id)
+      ? { text: ref.name, to: `/classes/${ref.id}` }
+      : name(ref, fallback)
+  // «RAM of Gaming PC», the Thing a link; «RAM» in an entry from before the
+  // parent was recorded.
+  const slotPieces = (slot: NonNullable<SlotRef>): Piece[] =>
+    slot.parent ? [`${slot.name} of `, thing(slot.parent, '')] : [slot.name]
   switch (event.event_type) {
     case 'imported': {
       const was = typeof payload.from_asset_id === 'number' ? assetLabel(payload.from_asset_id) : ''
@@ -284,7 +338,7 @@ function describeKnownEvent(
     case 'created': {
       const parent = payload.parent as Ref
       const slot = payload.slot as Ref
-      const where = parent ? `in ${parent.name}` : ''
+      const where: Piece[] = parent ? ['in ', thing(parent, '')] : []
       const asset = typeof payload.asset_id === 'number' ? assetLabel(payload.asset_id) : ''
       if (payload.source === 'homebox') {
         // The entry stands on the day Homebox made the item; the day it came
@@ -293,29 +347,27 @@ function describeKnownEvent(
         // an export has written the history again since.
         const imported =
           dayOf(payload.imported_at) ?? (idsAreWriteTimes && event.id ? writtenAt(event.id) : null)
-        return {
-          kind: 'created',
-          title: asset ? `Created in Homebox as ${asset}` : 'Created in Homebox',
-          meta: [imported && `Imported ${formatDate(imported.toISOString())}`, where]
-            .filter(Boolean)
-            .join(' · '),
-        }
+        return pieced(
+          'created',
+          [asset ? `Created in Homebox as ${asset}` : 'Created in Homebox'],
+          dotted([[imported ? `Imported ${formatDate(imported.toISOString())}` : ''], where]),
+        )
       }
-      return {
-        kind: 'created',
-        title: asset ? `Added as ${asset}` : 'Added',
-        meta: slot ? `${where} · into ${slot.name}` : where,
-      }
+      return pieced(
+        'created',
+        [asset ? `Added as ${asset}` : 'Added'],
+        dotted([where, [slot ? `into ${slot.name}` : '']]),
+      )
     }
     case 'duplicated': {
       const from = payload.from as Ref
       const parent = payload.parent as Ref
       const asset = typeof payload.asset_id === 'number' ? assetLabel(payload.asset_id) : ''
-      return {
-        kind: 'created',
-        title: `Duplicated from ${name(from, 'another thing')}`,
-        meta: [asset && `as ${asset}`, parent && `in ${parent.name}`].filter(Boolean).join(' · '),
-      }
+      return pieced(
+        'created',
+        ['Duplicated from ', thing(from, 'another thing')],
+        dotted([[asset && `as ${asset}`], parent ? ['in ', thing(parent, '')] : []]),
+      )
     }
     case 'split_into':
     case 'split_from': {
@@ -326,48 +378,43 @@ function describeKnownEvent(
       const lead = `Split ${count} ${event.event_type === 'split_into' ? 'into' : 'from'} `
       const asset = typeof payload.asset_id === 'number' ? assetLabel(payload.asset_id) : ''
       const slot = payload.slot as Ref
-      let meta: string[]
+      let meta: Piece[][]
       if (event.event_type === 'split_into') {
         const to = payload.to as Ref
         const quantity = payload.quantity as { from?: number; to?: number } | undefined
         meta = [
-          asset,
-          to ? `to ${to.name}` : 'to the top level',
-          slot ? `into ${slot.name}` : '',
-          quantity ? `${quantity.to} left of ${quantity.from}` : '',
+          [asset],
+          to ? ['to ', thing(to, '')] : ['to the top level'],
+          [slot ? `into ${slot.name}` : ''],
+          [quantity ? `${quantity.to} left of ${quantity.from}` : ''],
         ]
       } else {
         const parent = payload.parent as Ref
         meta = [
-          asset && `as ${asset}`,
-          parent ? `in ${parent.name}` : '',
-          slot ? `into ${slot.name}` : '',
+          [asset && `as ${asset}`],
+          parent ? ['in ', thing(parent, '')] : [],
+          [slot ? `into ${slot.name}` : ''],
         ]
       }
-      const otherName = name(other, 'another thing')
-      return {
-        kind: 'moved',
-        title: `${lead}${otherName}`,
-        meta: meta.filter(Boolean).join(' · '),
-        ...(other && linkable.has(other.id)
-          ? { parts: [{ text: lead }, { text: otherName, to: `/things/${other.id}` }] }
-          : {}),
-      }
+      return pieced('moved', [lead, thing(other, 'another thing')], dotted(meta))
     }
     case 'moved': {
       const from = payload.from as Ref
       const to = payload.to as Ref
-      const title = to ? `Moved to ${to.name}` : 'Moved to the top level'
       const slot = payload.slot as { from?: Ref; to?: Ref } | undefined
       const meta = [
         payload.reason === 'parent_deleted'
-          ? `${name(from, 'its place')} was deleted`
+          ? [thing(from, 'its place'), ' was deleted']
           : from
-            ? `from ${from.name}`
-            : 'from the top level',
-        slot?.to ? `into ${slot.to.name}` : slot?.from ? `out of ${slot.from.name}` : '',
+            ? ['from ', thing(from, '')]
+            : ['from the top level'],
+        [slot?.to ? `into ${slot.to.name}` : slot?.from ? `out of ${slot.from.name}` : ''],
       ]
-      return { kind: 'moved', title, meta: meta.filter(Boolean).join(' · ') }
+      return pieced(
+        'moved',
+        to ? ['Moved to ', thing(to, '')] : ['Moved to the top level'],
+        dotted(meta),
+      )
     }
     case 'status_changed': {
       const to = String(payload.to) as ThingStatus
@@ -376,15 +423,15 @@ function describeKnownEvent(
       // Marked with the Thing it is inside ("Also mark the things inside").
       const container = payload.container as Ref | undefined
       const meta = [
-        `was ${(STATUS_LABELS[from] ?? from).toLowerCase()}`,
-        container ? `with ${name(container, 'another thing')}` : '',
+        [`was ${(STATUS_LABELS[from] ?? from).toLowerCase()}`],
+        container ? ['with ', thing(container, 'another thing')] : [],
       ]
-      return {
-        kind: 'status',
-        title: `Marked ${(STATUS_LABELS[to] ?? to).toLowerCase()}`,
-        meta: meta.filter(Boolean).join(' · '),
-        ...(note ? { note } : {}),
-      }
+      return pieced(
+        'status',
+        [`Marked ${(STATUS_LABELS[to] ?? to).toLowerCase()}`],
+        dotted(meta),
+        note ? { note } : {},
+      )
     }
     case 'updated':
       return editView(fieldEditLines(event) ?? [])
@@ -395,15 +442,15 @@ function describeKnownEvent(
       return why ? { ...view, meta: [view.meta, why].filter(Boolean).join(' · ') } : view
     }
     case 'child_deleted':
-      return {
-        kind: 'removed',
-        title: `Deleted ${name(payload.child as Ref, 'a thing')}`,
-        meta: childrenDecision(payload),
-      }
+      return pieced(
+        'removed',
+        ['Deleted ', thing(payload.child as Ref, 'a thing')],
+        [childrenDecision(payload)],
+      )
     case 'deleted':
       return { kind: 'removed', title: 'Deleted', meta: childrenDecision(payload) }
     case 'class_applied':
-      return { kind: 'edited', title: `Is now a ${name(payload.class as Ref, 'class')}`, meta: '' }
+      return pieced('edited', ['Is now a ', thingClass(payload.class as Ref, 'class')])
     case 'class_removed': {
       const dropped = Number(payload.dropped_values ?? 0)
       const cleared = Number(payload.cleared_slots ?? 0)
@@ -412,11 +459,11 @@ function describeKnownEvent(
         dropped ? `${dropped} ${dropped === 1 ? 'value' : 'values'} dropped` : '',
         cleared ? `${cleared} out of its slots` : '',
       ]
-      return {
-        kind: 'removed',
-        title: `No longer a ${name(payload.class as Ref, 'class')}`,
-        meta: parts.filter(Boolean).join(' · '),
-      }
+      return pieced(
+        'removed',
+        ['No longer a ', thingClass(payload.class as Ref, 'class')],
+        [parts.filter(Boolean).join(' · ')],
+      )
     }
     case 'builtin_added':
       return {
@@ -439,28 +486,21 @@ function describeKnownEvent(
     }
     case 'class_fields_removed': {
       const dropped = (payload.dropped_values as string[] | undefined) ?? []
-      return {
-        kind: 'removed',
-        title: `${name(payload.class as Ref, 'Class')} fields removed`,
-        meta: dropped.length ? `dropped ${dropped.join(', ')}` : '',
-      }
+      return pieced(
+        'removed',
+        [thingClass(payload.class as Ref, 'Class'), ' fields removed'],
+        [dropped.length ? `dropped ${dropped.join(', ')}` : ''],
+      )
     }
     case 'slot_filled':
     case 'slot_cleared': {
-      const child = payload.child as Ref
       const lead = event.event_type === 'slot_filled' ? 'Installed ' : 'Took out '
-      const childName = name(child, 'a thing')
       const field = payload.field as Ref
-      return {
-        kind: 'slot',
-        title: `${lead}${childName}`,
-        meta:
-          event.event_type === 'slot_filled' ? name(field, '') : `from ${name(field, 'a slot')}`,
-        // The installed Thing links to its page while it is still there.
-        ...(child && linkable.has(child.id)
-          ? { parts: [{ text: lead }, { text: childName, to: `/things/${child.id}` }] }
-          : {}),
-      }
+      return pieced(
+        'slot',
+        [lead, thing(payload.child as Ref, 'a thing')],
+        [event.event_type === 'slot_filled' ? name(field, '') : `from ${name(field, 'a slot')}`],
+      )
     }
     case 'slot_changed': {
       const to = payload.to as SlotRef
@@ -471,24 +511,17 @@ function describeKnownEvent(
       }
       // «was GPU» unless the old slot is of another Thing than the new one.
       const was =
-        to && from && (from.parent && from.parent.id !== to.parent?.id ? slotText(from) : from.name)
+        to &&
+        from &&
+        (from.parent && from.parent.id !== to.parent?.id ? slotPieces(from) : [from.name])
       const slot = to ?? from
-      const lead = to ? 'Fills' : 'Out of'
-      // The Thing the slot is of links to its page while it is still there.
-      const parent = slot?.parent && linkable.has(slot.parent.id) ? slot.parent : null
-      return {
-        kind: 'slot',
-        title: slot ? `${lead} ${slotText(slot)}` : 'Out of its slot',
-        meta: why[String(payload.reason)] ?? (was ? `was ${was}` : ''),
-        ...(slot && parent
-          ? {
-              parts: [
-                { text: `${lead} ${slot.name} of ` },
-                { text: parent.name, to: `/things/${parent.id}` },
-              ],
-            }
-          : {}),
-      }
+      const lead = to ? 'Fills ' : 'Out of '
+      const reason = why[String(payload.reason)]
+      return pieced(
+        'slot',
+        slot ? [lead, ...slotPieces(slot)] : ['Out of its slot'],
+        reason ? [reason] : was ? ['was ', ...was] : [],
+      )
     }
     case 'slots_overridden': {
       const to = payload.to as { min: number; max: number | null } | null

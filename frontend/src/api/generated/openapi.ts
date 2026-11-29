@@ -7272,6 +7272,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Linkable Class Ids */
+            linkable_class_ids: string[];
             /** Linkable Thing Ids */
             linkable_thing_ids: string[];
             maintenance: components["schemas"]["MaintenanceOut"] | null;

@@ -10887,6 +10887,14 @@
             "title": "Id",
             "type": "string"
           },
+          "linkable_class_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Linkable Class Ids",
+            "type": "array"
+          },
           "linkable_thing_ids": {
             "items": {
               "format": "uuid",
@@ -10937,6 +10945,7 @@
           "created_by_id",
           "created_at",
           "linkable_thing_ids",
+          "linkable_class_ids",
           "maintenance"
         ],
         "title": "ThingEventOut",

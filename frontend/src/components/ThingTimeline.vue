@@ -14,6 +14,8 @@ defineProps<{
     note?: string
     /** The title in pieces, when one links to a page ("Fills RAM of [Gaming PC]"). */
     parts?: TitlePart[]
+    /** The detail line in pieces, when one links to a page ("from [Garage]"). */
+    metaParts?: TitlePart[]
     when: string
     /** A line per field, under the entry once it is opened. */
     lines?: { title: string; meta: string }[]
@@ -89,7 +91,14 @@ const eventIcons: Record<EventKind, Component> = {
           ></span
         >
         <span v-else class="t-timeline__title">{{ event.title }}</span>
-        <span v-if="event.meta" class="t-timeline__meta">{{ event.meta }}</span>
+        <span v-if="event.metaParts" class="t-timeline__meta"
+          ><template v-for="(part, index) in event.metaParts" :key="index"
+            ><RouterLink v-if="part.to" :to="part.to" class="t-text-link">{{
+              part.text
+            }}</RouterLink><template v-else>{{ part.text }}</template></template
+          ></span
+        >
+        <span v-else-if="event.meta" class="t-timeline__meta">{{ event.meta }}</span>
         <span v-if="event.note" class="t-timeline__note">{{ event.note }}</span>
         <ul v-if="event.lines?.length && opened.has(event.id)" class="t-timeline__lines">
           <li v-for="(line, index) in event.lines" :key="index">
