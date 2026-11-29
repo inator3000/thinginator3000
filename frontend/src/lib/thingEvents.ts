@@ -284,6 +284,14 @@ const FILLED_BECAUSE: Record<string, string> = {
   option_renamed: 'an option was renamed',
 }
 
+/** Why a class's values changed without being typed (a default, a copy, a
+ * class save that renamed an option), or '' for an edit by hand. */
+export function filledBecause(event: Pick<ThingEvent, 'event_type' | 'payload'>): string {
+  if (event.event_type !== 'fields_changed') return ''
+  const reason = (event.payload as { reason?: unknown } | null)?.reason
+  return FILLED_BECAUSE[String(reason ?? '')] ?? ''
+}
+
 /** Field edits as one row: the field's own line when it is one, else how many and which. */
 export function editView(lines: FieldLine[]): EventView {
   const [only] = lines
@@ -461,7 +469,7 @@ function describeKnownEvent(
     case 'fields_changed': {
       // Values the Thing got without typing: why, beside what changed.
       const view = editView(fieldEditLines(event) ?? [])
-      const why = FILLED_BECAUSE[String(payload.reason ?? '')]
+      const why = filledBecause(event)
       return why ? { ...view, meta: [view.meta, why].filter(Boolean).join(' · ') } : view
     }
     case 'child_deleted':

@@ -5,6 +5,7 @@ import {
   type EventView,
   editView,
   fieldEditLines,
+  filledBecause,
   isEdit,
   isFieldEdit,
 } from './thingEvents'
@@ -70,9 +71,13 @@ export function historyRows(events: readonly ThingEvent[], showEdits: boolean): 
     }
     // Oldest first within the save, as it was written.
     const lines = [...group].reverse().flatMap((event) => lineViews(event))
+    const view = editView(lines)
+    // Why values changed untyped (a default, a renamed option), beside what changed.
+    const why = [...new Set(group.map((event) => filledBecause(event)).filter(Boolean))]
     rows.push({
       ...base,
-      ...editView(lines),
+      ...view,
+      meta: [view.meta, ...why].filter(Boolean).join(' · '),
       lines: lines.length > 1 ? lines.map(({ title, meta }) => ({ title, meta })) : [],
     })
   }

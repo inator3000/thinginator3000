@@ -103,6 +103,9 @@ watch(
 // another is copied but not followed.
 const followBlocked = computed(() => {
   if (props.followed) return 'Other fields follow this one, so it follows nothing itself'
+  // Two lists of options may differ at any time (the server refuses it too).
+  if (props.field.type === 'choice')
+    return 'A choice field copies values but follows none: the two lists of options may differ'
   if (choice.value && !choice.value.followable)
     return `${choice.value.source.name} follows another field: its values may be copied, not followed`
   return ''

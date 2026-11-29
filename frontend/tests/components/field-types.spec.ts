@@ -11,6 +11,7 @@ import { defineComponent, h, ref } from 'vue'
 import ClassFieldInput from '../../src/components/ClassFieldInput.vue'
 import ClassFieldRow from '../../src/components/ClassFieldRow.vue'
 import ClassFieldsCard from '../../src/components/ClassFieldsCard.vue'
+import FieldSourceModal from '../../src/components/FieldSourceModal.vue'
 import {
   classPayload,
   emptyField,
@@ -19,6 +20,7 @@ import {
   fieldErrors,
   valueText,
 } from '../../src/lib/classes'
+import { historyRows } from '../../src/lib/history'
 import { describeEvent, fieldEditLines } from '../../src/lib/thingEvents'
 import { suggestions } from '../../src/lib/thingQuery'
 import { type BlockField, refusedField } from '../../src/lib/thingFormBlocks'
@@ -390,5 +392,67 @@ describe('the search', () => {
       'lens.sealed:no',
       'lens.sealed:any',
     ])
+  })
+})
+
+describe('a class save that changed values, in History', () => {
+  it('says why beside what changed: the type, or an option renamed', () => {
+    const entry = (id: string, payload: Record<string, unknown>) => ({
+      id: `019f0000-0000-7000-8000-00000000000${id}`,
+      thing_id: '019f0000-0000-7000-8000-0000000000b1',
+      event_type: 'fields_changed',
+      payload,
+      save_id: null,
+      created_at: `2026-11-29T10:0${id}:00Z`,
+      created_by_id: null,
+    })
+    const { rows } = historyRows(
+      [
+        entry('2', {
+          reason: 'option_renamed',
+          changes: [{ field: 'Mount', type: 'choice', from: 'EF', to: 'Canon EF' }],
+        }),
+        entry('1', {
+          reason: 'type_changed',
+          changes: [
+            { field: 'Sealed', from_type: 'boolean', type: 'text', from: 'false', to: 'No' },
+          ],
+        }),
+      ],
+      true,
+    )
+    expect(rows.map((row) => row.meta)).toEqual([
+      'EF → Canon EF · an option was renamed',
+      'No → No · the field’s type changed',
+    ])
+  })
+})
+
+describe('a choice field’s Copy or follow', () => {
+  it('copies another choice’s values but cannot follow it', async () => {
+    const body = { field_id: 'f-body-mount', column: null, name: 'Body → Mount' }
+    wrapper = mount(FieldSourceModal, {
+      attachTo: document.body,
+      props: {
+        show: true,
+        field: { ...emptyField('choice'), name: 'Mount', copyFrom: body, copyValues: true },
+        choices: [
+          {
+            value: 'field:f-body-mount',
+            source: body,
+            group: 'Body',
+            otherClass: true,
+            followable: true,
+          },
+        ],
+        followed: false,
+      },
+    })
+    await flushPromises()
+    const toggles = [
+      ...document.body.querySelectorAll<HTMLInputElement>('dialog[open] input'),
+    ].filter((input) => input.type === 'checkbox')
+    expect(toggles.map((input) => input.disabled)).toEqual([false, true])
+    expect(document.body.textContent).toContain('A choice field copies values but follows none')
   })
 })
