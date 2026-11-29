@@ -45,18 +45,35 @@ const follow = ref(false)
 // original follows): Follow off keeps it, on replaces it.
 const followsElsewhere = ref<FieldSource | null>(null)
 
+// What the field takes now when `choices` do not list it (another class's
+// field, or a built-in class's, whose list did not load): offered as it is,
+// under its own class's name, so Done keeps it rather than dropping it.
+const kept = ref<SourceChoice | null>(null)
+const choices = computed(() => (kept.value ? [...props.choices, kept.value] : props.choices))
+
 const name = computed(() => props.field.name.trim() || 'this field')
 const options = computed(() =>
-  props.choices.map((choice) => ({
+  choices.value.map((choice) => ({
     value: choice.value,
     label: choice.source.name,
     group: choice.group,
   })),
 )
-const choice = computed(() => props.choices.find((item) => item.value === picked.value) ?? null)
+const choice = computed(() => choices.value.find((item) => item.value === picked.value) ?? null)
 
 function choiceOf(source: FieldSource | null): string | null {
-  return props.choices.find((item) => sameSource(item.source, source))?.value ?? null
+  return choices.value.find((item) => sameSource(item.source, source))?.value ?? null
+}
+
+function keptChoice(source: FieldSource): SourceChoice {
+  const group = source.name.split(' → ')[0]?.trim() || 'Set before'
+  return {
+    value: `kept:${source.field_id ?? ''}:${source.column ?? ''}`,
+    source,
+    group,
+    otherClass: false,
+    followable: true,
+  }
 }
 
 watch(
@@ -65,6 +82,10 @@ watch(
     if (!open) return
     const field = props.field
     const source = field.copyValues && field.copyFrom ? field.copyFrom : field.follows
+    kept.value =
+      source && !props.choices.some((item) => sameSource(item.source, source))
+        ? keptChoice(source)
+        : null
     picked.value = choiceOf(source)
     copy.value = !!field.copyValues && !!field.copyFrom
     follow.value = sameSource(field.follows, source)

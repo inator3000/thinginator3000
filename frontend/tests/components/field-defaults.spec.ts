@@ -368,6 +368,37 @@ describe('Copy or follow, in a field’s ⋮', () => {
     })
   })
 
+  // Rei, #479 r1: with the other classes' (or the built-in classes') list
+  // not loaded, a field's saved source was in no choice: the dialog opened
+  // with nothing picked, and Done sent no source, dropping it on Save.
+  it('keeps a source it does not list, as set, when Done is pressed', async () => {
+    const fields = saved()
+    fields[1] = {
+      ...fields[1]!,
+      follows: { field_id: 'f-height', column: null, name: 'Box → Height' },
+    }
+    fields[0] = {
+      ...fields[0]!,
+      copyFrom: { field_id: 'f-firmware', column: null, name: 'Details → Firmware' },
+      copyValues: true,
+    }
+    // Neither Box nor the built-in classes came: no choice names them.
+    const list = card(fields, { others: [], blocks: [] })
+
+    const from = await openSource(1)
+    expect(from.selectedOptions[0]?.text).toBe('Box → Height')
+    expect(toggle('Follow').checked).toBe(true)
+    await click(button('Done'))
+    expect(sent(list, 1)).toMatchObject({ follows: { field_id: 'f-height', column: null } })
+
+    expect((await openSource(0)).selectedOptions[0]?.text).toBe('Details → Firmware')
+    expect(toggle('Copy values now').checked).toBe(true)
+    await click(button('Done'))
+    expect(sent(list, 0)).toMatchObject({
+      copy_values_from: { field_id: 'f-firmware', column: null },
+    })
+  })
+
   it('lets a field just added follow a built-in field, sent without an id', async () => {
     const list = card(saved())
     await pick(await openSource(3), 'Purchase & warranty → Price')
