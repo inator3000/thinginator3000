@@ -64,6 +64,18 @@ const props = withDefaults(
 const field = defineModel<FieldDraft>('field', { required: true })
 // A slot is required while its count asks for any (a cleared count is none).
 const slotRequired = computed(() => (field.value.min ?? 0) > 0)
+// What the slot's count asks, its Max included as the save keeps it (never
+// below Required): "Needs 2 or more", "Needs exactly 2", "Needs 2 to 5".
+// "Or more" beside a Max of 2 would contradict it. The longest of these
+// ("Needs 100 to 1000") is no wider than "Needs 100 or more", so the row
+// keeps its one line where "Needs 100, no more" would wrap.
+const slotCaption = computed(() => {
+  const min = field.value.min ?? 0
+  if (min <= 0) return 'May stay empty'
+  if (field.value.max == null) return `Needs ${min} or more`
+  const max = Math.max(field.value.max, min, 1)
+  return max === min ? `Needs exactly ${min}` : `Needs ${min} to ${max}`
+})
 const emit = defineEmits<{
   menu: [key: FieldMenuKey]
   /** A key on the handle (↑ ↓ move the field); the kit's reorder hears its press. */
@@ -234,7 +246,7 @@ function setType(type: FieldType | null) {
       <ToggleField
         :model-value="slotRequired"
         label="Required"
-        :description="slotRequired ? `Needs ${field.min} or more` : 'May stay empty'"
+        :description="slotCaption"
         class="c-field__required"
         @update:model-value="(on: boolean) => (field.min = on ? 1 : 0)"
       />

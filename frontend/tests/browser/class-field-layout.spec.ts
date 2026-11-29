@@ -110,6 +110,28 @@ describe.each([
     expect(Math.abs(end(toggle?.closest('.ik-toggle-field')) - end(valueToggle))).toBeLessThan(0.5)
   })
 
+  // The longest counts a slot's switch can say stay on its one line:
+  // Required goes up to 100 and Max up to 1000.
+  it('keeps its height with the longest count its Required switch can say', async () => {
+    await page.viewport(1280, 900)
+    fieldsCard(
+      [
+        { ...emptyField('text'), name: 'Hostname' },
+        { ...emptyField('item'), name: 'RAM', min: 100, max: null },
+        { ...emptyField('item'), name: 'Disks', min: 100, max: 100 },
+        { ...emptyField('item'), name: 'Fans', min: 100, max: 1000 },
+      ],
+      width,
+    )
+    await flushPromises()
+    const [text, ...slots] = rows()
+    expect(slots).toHaveLength(3)
+    for (const slot of slots) {
+      const words = slot.querySelector('.c-field__slot .ik-toggle-field')?.textContent ?? ''
+      expect(Math.abs(height(slot) - height(text)), words).toBeLessThan(0.5)
+    }
+  })
+
   it('keeps a text field’s height as a slot accepting seven classes, the rest behind “+N”', async () => {
     await page.viewport(1280, 900)
     const classes = ['Server', 'RAM', 'Motherboard', 'GPU', 'CPU', 'HDD', 'SSD (this class)']

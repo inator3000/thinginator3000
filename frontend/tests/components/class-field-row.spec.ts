@@ -115,6 +115,30 @@ describe('a class field row', () => {
     expect(words()).toContain('Needs 3 or more')
   })
 
+  // Rei, #467 r1: with Max at the count, "Needs 2 or more" stood beside
+  // "Max 2". The switch says the Max too, as the save keeps it.
+  it("an item slot's Required switch says its Max as well", async () => {
+    open({ type: 'item', min: 2, max: 2 })
+    const words = () =>
+      document.body.querySelector('.c-field__slot [role="switch"]')?.closest('.ik-toggle-field')
+        ?.textContent ?? ''
+    const max = () => control<HTMLInputElement>('Maximum count')
+    expect(words()).toContain('Needs exactly 2')
+    expect(words()).not.toContain('or more')
+
+    await enter(max(), '5')
+    expect(words()).toContain('Needs 2 to 5')
+
+    // No limit: or more.
+    await enter(max(), '')
+    expect(words()).toContain('Needs 2 or more')
+
+    // Required raised past a Max of 3: the save keeps Max at Required.
+    await enter(max(), '3')
+    await enter(control<HTMLInputElement>('Required count'), '4')
+    expect(words()).toContain('Needs exactly 4')
+  })
+
   it('stores the accepted classes in the order picked, and none for any thing', async () => {
     const field = open({ type: 'item' })
     const accepts = control<HTMLInputElement>('Accepted classes')
