@@ -5,6 +5,7 @@ import { renderCalibration } from '../lib/niimbot/calibration'
 import { bitmapPixels, loadLabelFonts, offsetLabel } from '../lib/niimbot/label'
 import {
   connectNiimbot,
+  drawingPrinter,
   niimbot,
   niimbotErrorMessage,
   type PrintProgress,
@@ -13,8 +14,9 @@ import {
 import { useNiimbotSettings } from '../lib/niimbot/settings'
 
 // The test label in a dialog: the calibration label (lib/niimbot/calibration)
-// for the size and density chosen and the printer connected, shown at its
-// size and larger, with what to look for on the print; Print test label
+// for the size and density chosen and the printer connected (none: the
+// whole label, as it would print on a printer as wide), shown at its size and
+// larger, with what to look for on the print; Print test label
 // connects first if need be and prints one. The preview is moved by the
 // printer's offset as the print is (Printer settings), so it shows what lands.
 const show = defineModel<boolean>('show', { required: true })
@@ -28,12 +30,12 @@ void loadLabelFonts().then(() => {
 const bitmap = computed(() => {
   // Drawn again once the fonts are in, as the labels are.
   void fontsReady.value
-  const label = renderCalibration({ size: size.value, density: settings.density }, niimbot.printer)
+  const label = renderCalibration({ size: size.value, density: settings.density }, drawingPrinter())
   return offsetLabel(label, settings.offset)
 })
 const description = computed(
   () =>
-    `${size.value.along} × ${size.value.across} mm · ${niimbot.printer.dpi} dpi · density ${settings.density}`,
+    `${size.value.along} × ${size.value.across} mm · ${drawingPrinter().dpi} dpi · density ${settings.density}`,
 )
 
 // Both canvases painted with the label's dots, one canvas pixel a dot.

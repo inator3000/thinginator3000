@@ -62,7 +62,7 @@ import {
   labelFormat,
   pageSize,
 } from '../../lib/labels'
-import { bluetoothSupported, connectedPrinter, niimbot } from '../../lib/niimbot/session'
+import { bluetoothSupported, connectedPrinter, drawingPrinter } from '../../lib/niimbot/session'
 import {
   rememberTemplate,
   sheetKey,
@@ -735,7 +735,7 @@ function print() {
         v-else
         ref="templatesPanel"
         :can-edit="canEdit"
-        :printer="niimbot.printer"
+        :printer="drawingPrinter()"
         :connected="connectedPrinter()"
       />
     </div>

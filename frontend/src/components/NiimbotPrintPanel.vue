@@ -47,6 +47,7 @@ import {
   connectedPrinter,
   connectNiimbot,
   disconnectNiimbot,
+  drawingPrinter,
   niimbot,
   niimbotErrorMessage,
   NiimbotPrintError,
@@ -136,7 +137,7 @@ const templateOptions = computed(() =>
   templateChoices(size.value, templates.items).map((one) => ({ value: one.ref, label: one.name })),
 )
 const spec = computed(() =>
-  templateSpec(templateRef.value, size.value, printableMm(niimbot.printer), templates.items),
+  templateSpec(templateRef.value, size.value, printableMm(drawingPrinter()), templates.items),
 )
 /** The Things a label holds: 1, or the template's slots. */
 const repeat = computed(() => repeatOf(spec.value))
@@ -171,7 +172,7 @@ function render(items: readonly LabelThing[]) {
     return items.map((item) => ({
       id: item.id,
       names: item.name,
-      bitmap: renderTemplate(spec.value, contentOf(item), niimbot.printer).bitmap,
+      bitmap: renderTemplate(spec.value, contentOf(item), drawingPrinter()).bitmap,
     }))
   return slotsOnLabels(items, copiesOf(), repeat.value).map((slots, at) => ({
     id: `${at}`,
@@ -182,7 +183,7 @@ function render(items: readonly LabelThing[]) {
     bitmap: renderTemplate(
       spec.value,
       slots.map((one) => (one ? contentOf(one) : null)),
-      niimbot.printer,
+      drawingPrinter(),
     ).bitmap,
   }))
 }
@@ -204,7 +205,7 @@ async function drawPreviews() {
   }
 }
 watch(
-  () => [props.items, spec.value, niimbot.printer, props.urlOf, settings.copies] as const,
+  () => [props.items, spec.value, drawingPrinter(), props.urlOf, settings.copies] as const,
   () => void drawPreviews(),
   { immediate: true },
 )

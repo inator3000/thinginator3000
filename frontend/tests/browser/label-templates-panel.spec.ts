@@ -403,6 +403,28 @@ describe('a label wider than the printer prints', () => {
     await vi.waitFor(() => expect(status()).toBe('fits · 60 × 40 mm'))
   })
 
+  it('draws a 60 × 40 mm template whole with no printer connected: 709 dots across at 300 dpi', async () => {
+    await openDialog()
+    button('New template')!.click()
+    await type(wide(60))
+    await vi.waitFor(() => expect(status()).toBe('fits · 60 × 40 mm'))
+    const canvas = document.querySelector<HTMLCanvasElement>('.t-template-edit__preview canvas')!
+    await vi.waitFor(() => expect([canvas.width, canvas.height]).toEqual([472, 709]))
+  })
+
+  it('says of a connected printer whose model the app does not know that it prints for a D11_H', async () => {
+    await openDialog({
+      connected: { name: 'N9-4021', dpi: 300, printheadPixels: 142, unknownModel: true },
+    })
+    button('New template')!.click()
+    await type(wide(20))
+    await vi.waitFor(() =>
+      expect(status()).toBe(
+        'Line 2: This app does not know N9-4021’s model and prints for a D11_H, 12 mm across: the outer 8 mm of this 20 mm label are not printed.',
+      ),
+    )
+  })
+
   it('says at the size what the connected printer leaves blank, by its own printhead', async () => {
     await openDialog({ connected: B21 })
     button('New template')!.click()

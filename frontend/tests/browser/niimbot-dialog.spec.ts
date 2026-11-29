@@ -59,6 +59,10 @@ const printer = vi.hoisted(() => {
     model: 'D11_H',
     dpi: 300,
     printheadPixels: 142,
+    /** False: a model niimbluelib does not know, no metadata for it. */
+    meta: true,
+    /** The name the printer advertises. */
+    deviceName: 'D11_H-G613000000',
     /** waitForFinished never settles: printing until cancelled. */
     hang: false,
     /** waitForFinished says this many pages are out, then fails with finishError. */
@@ -125,12 +129,13 @@ const printer = vi.hoisted(() => {
       for (const listener of this.listeners.get(name) ?? []) listener(event)
     }
     async connect() {
-      return { deviceName: 'D11_H-G613000000', result: 1 }
+      return { deviceName: state.deviceName, result: 1 }
     }
     async disconnect() {
       this.emit('disconnect', {})
     }
     getModelMetadata() {
+      if (!state.meta) return undefined
       return {
         model: state.model,
         dpi: state.dpi,
@@ -257,6 +262,8 @@ afterEach(async () => {
     model: 'D11_H',
     dpi: 300,
     printheadPixels: 142,
+    meta: true,
+    deviceName: 'D11_H-G613000000',
     hang: false,
     failAfter: 0,
     finishError: null,
@@ -776,6 +783,87 @@ describe('the label size', () => {
   })
   const tooWide = () =>
     document.querySelector('[data-testid="niimbot-too-wide"]')?.textContent?.trim()
+  /** Each preview's dots: along the label, across it. */
+  const drawn = () =>
+    [...document.querySelectorAll<HTMLCanvasElement>('canvas.t-niimbot__label')].map((one) => [
+      one.width,
+      one.height,
+    ])
+  /** The last row of a preview with a black dot in it. */
+  function lastDarkRow(canvas: HTMLCanvasElement) {
+    const { width, height } = canvas
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, width, height).data
+    for (let y = height - 1; y >= 0; y--)
+      for (let x = 0; x < width; x++) if (pixels[(y * width + x) * 4]! < 128) return y
+    return -1
+  }
+
+  it('previews a 60 × 40 mm label whole with no printer connected, its template laid out across all 60 mm, and says nothing', async () => {
+    withBluetooth(true)
+    Object.assign(useNiimbotSettings().settings, {
+      sizeId: 'custom',
+      customAcross: 60,
+      customAlong: 40,
+    })
+    await sizePage()
+    await openDialog()
+    // No printer to say how far it prints: 60 mm across at 300 dpi, 709 dots.
+    await vi.waitFor(() =>
+      expect(drawn()).toEqual([
+        [472, 709],
+        [472, 709],
+        [472, 709],
+      ]),
+    )
+    // "QR + code" fills the label across, not a 12 mm head's 142 dots of it.
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas.t-niimbot__label')!
+    expect(lastDarkRow(canvas)).toBeGreaterThan(600)
+    expect(tooWide()).toBeUndefined()
+    // A printer connected: the preview is what it prints, its own head, and it says so.
+    await connectOnce()
+    await vi.waitFor(() =>
+      expect(drawn()).toEqual([
+        [472, 142],
+        [472, 142],
+        [472, 142],
+      ]),
+    )
+    expect(tooWide()).toBe(
+      'D11_H prints 12 mm across: the outer 48 mm of this 60 mm label are not printed.',
+    )
+  })
+
+  it('says of a printer whose model the app does not know that it prints for a D11_H, and previews what it sends', async () => {
+    withBluetooth(true)
+    Object.assign(printer.state, { meta: false, deviceName: 'N9-4021' })
+    Object.assign(useNiimbotSettings().settings, {
+      sizeId: 'custom',
+      customAcross: 20,
+      customAlong: 40,
+    })
+    await sizePage()
+    await openDialog()
+    await connectOnce()
+    await vi.waitFor(() => expect(button('Disconnect')).toBeDefined())
+    await vi.waitFor(() =>
+      expect(tooWide()).toBe(
+        'This app does not know N9-4021’s model and prints for a D11_H, 12 mm across: the outer 8 mm of this 20 mm label are not printed.',
+      ),
+    )
+    // The D11_H's 142 dots across, previewed as sent.
+    expect(drawn()).toEqual([
+      [472, 142],
+      [472, 142],
+      [472, 142],
+    ])
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
+    expect(printer.state.pages).toEqual([
+      { rows: 472, cols: 144 },
+      { rows: 472, cols: 144 },
+      { rows: 472, cols: 144 },
+    ])
+  })
 
   it('takes a custom size of 100 × 1000 mm, and previews and prints the 1000 mm at the printer’s dots', async () => {
     withBluetooth(true)

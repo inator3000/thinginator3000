@@ -25,10 +25,10 @@ import { labelContent, type LabelThing } from '../lib/niimbot/content'
 import {
   type Bitmap,
   type ConnectedPrinter,
-  D11_H,
   type LabelContent,
   LabelTooSmallError,
   loadLabelFonts,
+  NO_PRINTER,
   pastThePrinthead,
   type PrinterGeometry,
   printableMm,
@@ -70,6 +70,7 @@ const props = withDefaults(
     canEdit: boolean
     /** The label size in use: what a built-in template is shown and duplicated for (the print's, by default). */
     size?: LabelMm | null
+    /** What the labels are drawn for: the printer connected's geometry, else the whole label. */
     printer?: PrinterGeometry
     /**
      * The printer connected (its own geometry, by name): what it leaves blank of
@@ -79,7 +80,7 @@ const props = withDefaults(
     /** The first label being printed, for the preview; a made-up Thing otherwise. */
     sample?: LabelContent | null
   }>(),
-  { size: null, printer: () => D11_H, connected: null, sample: null },
+  { size: null, printer: () => NO_PRINTER, connected: null, sample: null },
 )
 const emit = defineEmits<{ saved: [template: LabelTemplate] }>()
 const toast = useToast()

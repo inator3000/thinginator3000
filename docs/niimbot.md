@@ -154,7 +154,11 @@ Places are in mm from the label's top left as it reads: `x` along the tape,
 whatever the printer: the label is drawn in the browser at the printer's
 dots, and a canvas holds 32,767 a side (1000 mm up to about 830 dpi). A
 printer prints across only as wide as its printhead; with one connected,
-the editor and the print card say what it leaves blank of a wider label.
+the previews are what it prints, and the editor and the print card say what
+it leaves blank of a wider label. With none connected, they draw the whole
+label (at 300 dpi), and the built-in templates are laid out across all of
+it. A model niimbluelib does not know is printed for as a D11_H (12 mm
+across), and the warning says so.
 
 `repeat: N` (1–4, 1 when left out) prints N Things on one label: the label
 is split along its length into N equal slots and the items are placed in a

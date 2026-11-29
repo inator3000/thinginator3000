@@ -532,6 +532,54 @@ describe('the Labels page', () => {
     expect(document.body.textContent).toContain('22 × 12 mm')
   })
 
+  it('draws the test label whole across once the printer is gone, at 300 dpi', async () => {
+    withBluetooth(true)
+    localStorage.setItem(
+      'thinginator.niimbot.settings',
+      JSON.stringify({ sizeId: 'custom', customAcross: 20, customAlong: 40 }),
+    )
+    await labels({ out: 'niimbot' })
+    await vi.waitFor(() => expect(button('Connect')).toBeDefined())
+    button('Connect')!.click()
+    await vi.waitFor(() => expect(button('Test label')).toBeDefined())
+    button('Test label')!.click()
+    // The D11_H connected: its 142-dot head of the 20 mm.
+    expect((await testLabel(472)).height).toBe(142)
+    // None now: all 20 mm, 236 dots, for whichever printer connects next.
+    await disconnectNiimbot()
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLCanvasElement>('canvas[data-testid="test-label"]')?.height,
+      ).toBe(236),
+    )
+    expect(document.body.textContent).toContain('40 × 20 mm · 300 dpi')
+  })
+
+  it('draws the built-in templates for a 60 × 40 mm label whole with no printer connected', async () => {
+    withBluetooth(true)
+    localStorage.setItem(
+      'thinginator.niimbot.settings',
+      JSON.stringify({ sizeId: 'custom', customAcross: 60, customAlong: 40 }),
+    )
+    await labels({ tab: 'templates' })
+    const rows = () =>
+      [...document.querySelectorAll('.t-templates__copy')].map((row) => ({
+        name: row.querySelector('strong')?.textContent?.trim(),
+        canvas: row.querySelector('canvas'),
+      }))
+    await vi.waitFor(() =>
+      expect(rows().find((one) => one.name === 'QR + code')?.canvas).toBeTruthy(),
+    )
+    const { canvas } = rows().find((one) => one.name === 'QR + code')!
+    // 60 mm across at 300 dpi, and "QR + code" laid out across all of it.
+    expect([canvas!.width, canvas!.height]).toEqual([472, 709])
+    const dots = dotsOf(canvas!)
+    const lowest = Array.from({ length: 709 }, (_, y) => y).filter((y) =>
+      Array.from({ length: 472 }, (_, x) => x).some((x) => dots.black(x, y)),
+    )
+    expect(lowest.at(-1)).toBeGreaterThan(600)
+  })
+
   it('in a browser without Web Bluetooth, the Print on card says so for the Niimbot; sheets still print', async () => {
     withBluetooth(false)
     withThings()

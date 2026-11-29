@@ -5,6 +5,7 @@ import {
   D11_H,
   forPrintDirection,
   NO_OFFSET,
+  NO_PRINTER,
   offsetLabel,
   type PrintOffset,
   type PrinterGeometry,
@@ -56,7 +57,8 @@ let client: Client | null = null
 
 /**
  * The printer connected, its own geometry by the name the print card shows
- * (its model, else the name it advertises); null with none connected.
+ * (its model, else the name it advertises); null with none connected. A
+ * model the app does not know is printed for as a D11_H, and says so.
  */
 export function connectedPrinter(): ConnectedPrinter | null {
   if (state.connection !== 'connected') return null
@@ -64,7 +66,16 @@ export function connectedPrinter(): ConnectedPrinter | null {
     name: state.model || state.deviceName,
     dpi: state.printer.dpi,
     printheadPixels: state.printer.printheadPixels,
+    ...(state.model ? {} : { unknownModel: true }),
   }
+}
+
+/**
+ * What labels are drawn for, previews as prints: the printer connected (what
+ * it prints is what is shown); with none, the whole label ({@link NO_PRINTER}).
+ */
+export function drawingPrinter(): PrinterGeometry {
+  return state.connection === 'connected' ? state.printer : NO_PRINTER
 }
 
 /** Whether this browser has Web Bluetooth: Chrome or Edge, on a desktop or Android. */

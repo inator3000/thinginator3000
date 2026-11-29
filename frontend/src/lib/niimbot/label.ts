@@ -50,11 +50,22 @@ export interface PrinterGeometry {
   dpi: number
   printheadPixels: number
 }
-/** The D11_H's, until a connected printer says otherwise. */
+/** The D11_H's: what the app prints for on a printer whose model it does not know. */
 export const D11_H: PrinterGeometry = { dpi: 300, printheadPixels: 142 }
+/**
+ * No printer connected: the whole label is drawn, across as along (any
+ * printer may come), at the D11_H's 300 dpi, a resolution to draw at and no
+ * limit; no printhead bounds what crosses the tape.
+ */
+export const NO_PRINTER: PrinterGeometry = {
+  dpi: D11_H.dpi,
+  printheadPixels: Number.POSITIVE_INFINITY,
+}
 /** A printer connected: its own geometry, and the name the app shows it by. */
 export interface ConnectedPrinter extends PrinterGeometry {
   name: string
+  /** True: the app does not know its model, and prints for the D11_H ({@link D11_H}). */
+  unknownModel?: boolean
 }
 
 /** One bit a dot, row after row: `data[y * width + x]` is 1 for a black dot. */
@@ -98,7 +109,10 @@ export function pastThePrinthead(size: LabelMm, printer: ConnectedPrinter | null
   const printable = printableMm(printer)
   if (size.across <= printable + 0.05) return null
   const tenth = (value: number) => String(Math.round(value * 10) / 10)
-  return `${printer.name} prints ${tenth(printable)} mm across: the outer ${tenth(size.across - printable)} mm of this ${tenth(size.across)} mm label are not printed.`
+  const prints = printer.unknownModel
+    ? `This app does not know ${printer.name}’s model and prints for a D11_H, ${tenth(printable)} mm across`
+    : `${printer.name} prints ${tenth(printable)} mm across`
+  return `${prints}: the outer ${tenth(size.across - printable)} mm of this ${tenth(size.across)} mm label are not printed.`
 }
 
 /** A label's size in dots as it reads: the printhead bounds what crosses the tape. */
