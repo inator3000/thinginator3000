@@ -62,8 +62,11 @@ FieldRef = Annotated[str, bounded_string(min_length=3, max_length=721, single_li
 
 def _default_text(value: object) -> object:
     # YAML written by hand has ``default: 4`` for a number field: the value as
-    # the field stores it, written as text. ``true``/``false`` stay refused.
-    if isinstance(value, int | float) and not isinstance(value, bool):
+    # the field stores it, written as text; ``default: true`` for a yes/no
+    # field, as it stores one (``"true"``; a field of another type refuses it).
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, int | float):
         return str(value)
     if isinstance(value, str):
         value = value.strip()
@@ -111,9 +114,9 @@ class ClassFileFieldIn(StrictRequestModel):
     @model_validator(mode="after")
     def _fit(self) -> ClassFileFieldIn:
         self.key = _key_of(self.name, self.key, "field")
-        if self.type in (FieldType.DATE, FieldType.CHOICE, FieldType.BOOLEAN):
+        if self.type is FieldType.CHOICE:
             # A choice's options are not in the file: it would come without them.
-            raise ValueError(f"{self.key}: a classes file does not take {self.type.value} fields")
+            raise ValueError(f"{self.key}: a classes file does not take choice fields yet")
         if self.type is FieldType.ITEM:
             if self.unit is not None or self.required:
                 raise ValueError(f"{self.key}: an item field has min and max, not unit or required")

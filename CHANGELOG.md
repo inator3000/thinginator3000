@@ -520,7 +520,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   search reads them as `lens.serviced>2025-01-01` (dates as `bought` takes
   them), `lens.mount:rf` (an option it does not have is refused, naming
   them) and `lens.stabilised:yes`/`:no`; a yes/no answer is no word of a
-  plain-word search (migration `0054_date_choice_boolean_fields`).
+  plain-word search (migration `0054_date_choice_boolean_fields`). A classes
+  file carries date and yes/no fields (`default: true` reads as Yes); a choice
+  field is not in it yet, nor in a Thinginator export's import, which leaves
+  these three types out with their values. A value a class save changes (a
+  renamed option, a new type) is in the Thing's history.
 - **Classes and slots.** A class (Server, Phone, Camera; a workspace being
   created starts with Desktop PC, Laptop, Server, Phone, Display, Memory
   module and Drive, their RAM and storage slots accepting the last two,

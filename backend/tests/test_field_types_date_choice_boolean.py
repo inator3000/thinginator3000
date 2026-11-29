@@ -606,10 +606,57 @@ async def test_imports_leave_out_the_fields_they_cannot_bring_whole(api_database
     lens = (await things_by_name(bob))["Lens"]
     assert _value(lens, "Notes") == "kept"
 
-    file = {
-        "kind": "classes",
-        "version": 1,
-        "classes": [{"name": "Cap", "fields": [{"name": "Mount", "type": "choice"}]}],
-    }
-    status, _body, _ = await bob.call("POST", "/api/classes/import/preview", {"file": file})
-    assert status == 422
+
+async def test_a_classes_file_brings_dates_and_yes_nos_and_leaves_choices_out(api_database) -> None:
+    """Classes → Export writes what Classes → Import reads: a date or a yes/no
+    as it is, a choice not (its options are not in the file yet)."""
+
+    alice = await member(api_database, "types-file")
+    bob = await member(api_database, "types-file-bob")
+    await alice.ok(
+        "POST", "/api/classes", {"name": "Box", "fields": [{"name": "Size", "type": "text"}]}
+    )
+    await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Lens",
+            "fields": [
+                {"name": "Got", "type": "date", "follows": {"column": "purchased_at"}},
+                {"name": "Serviced", "type": "date", "default": "2026-01-02"},
+                {"name": "Mount", "type": "choice", "options": ["EF", "RF"], "default": "RF"},
+                {"name": "Sealed", "type": "boolean", "required": True, "default": "true"},
+            ],
+        },
+    )
+    file = await alice.ok("GET", "/api/classes/export")
+    done = await bob.ok("POST", "/api/classes/import", {"file": file})
+    assert sorted(item["name"] for item in done["created"]) == ["Box", "Lens"]
+    lens = next(c for c in (await bob.ok("GET", "/api/classes"))["items"] if c["name"] == "Lens")
+    assert [(f["name"], f["type"], f["default"]) for f in lens["fields"]] == [
+        ("Got", "date", None),
+        ("Serviced", "date", "2026-01-02"),
+        ("Sealed", "boolean", "true"),
+    ]
+    assert lens["fields"][0]["follows"]["column"] == "purchased_at"
+
+    def one(field: dict) -> dict:
+        return {"kind": "classes", "version": 1, "classes": [{"name": "Cap", "fields": [field]}]}
+
+    # A file made by hand: a choice comes with no list, a default that is no
+    # date or yes/no; YAML's own ``true`` is a yes/no's.
+    for field in (
+        {"name": "Mount", "type": "choice"},
+        {"name": "When", "type": "date", "default": "soon"},
+        {"name": "Ok", "type": "boolean", "default": "maybe"},
+        {"name": "Ok", "type": "number", "default": True},
+    ):
+        status, _body, _ = await bob.call("POST", "/api/classes/import", {"file": one(field)})
+        assert status == 422, field
+    await bob.ok(
+        "POST",
+        "/api/classes/import",
+        {"file": one({"name": "Ok", "type": "boolean", "default": True})},
+    )
+    cap = next(c for c in (await bob.ok("GET", "/api/classes"))["items"] if c["name"] == "Cap")
+    assert [(f["name"], f["default"]) for f in cap["fields"]] == [("Ok", "true")]

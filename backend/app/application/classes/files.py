@@ -114,6 +114,13 @@ def _column_of(block: builtin_fields.BuiltinBlockSpec, key: str) -> str | None:
 # -- export --------------------------------------------------------------------
 
 
+def _in_file(item: ClassField) -> bool:
+    """Whether a field goes into the file: a choice does not, as Import does
+    not read one (its options are not in the file yet)."""
+
+    return item.field_type != FieldType.CHOICE
+
+
 async def export_classes(
     class_ids: list[UUID], builtin_order: bool, workspace: OperationContext, db: AsyncSession
 ) -> ClassFileOut:
@@ -189,7 +196,7 @@ async def export_classes(
             name=cls.name,
             description=cls.description,
             name_template=cls.name_template,
-            fields=[field_out(item) for item in cls.fields],
+            fields=[field_out(item) for item in cls.fields if _in_file(item)],
         )
         for cls in classes
         if cls.id in chosen
@@ -200,14 +207,20 @@ async def export_classes(
             row = rows.get(spec.key)
             if row is None or not (row.field_order or row.fields):
                 continue
-            custom_keys = {str(item.id): ref_key(item.name) for item in row.fields}
+            custom_keys = {
+                str(item.id): ref_key(item.name) for item in row.fields if _in_file(item)
+            }
             columns = {item.column: item.key for item in spec.fields}
             order = builtin_fields.order_of(spec, list(custom_keys), row.field_order)
             orders.append(
                 ClassFileBuiltinOut(
                     block=spec.key,
-                    fields=[field_out(item) for item in row.fields] or None,
-                    order=[columns.get(entry) or custom_keys[entry] for entry in order],
+                    fields=[field_out(item) for item in row.fields if _in_file(item)] or None,
+                    order=[
+                        columns.get(entry) or custom_keys[entry]
+                        for entry in order
+                        if entry in columns or entry in custom_keys
+                    ],
                 )
             )
     if len(out) > MAX_CLASSES:
