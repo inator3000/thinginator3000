@@ -32,6 +32,7 @@ from inator_backend_kit import (
 from pydantic import BeforeValidator, Field, model_validator
 
 from app.contracts.classes import (
+    CLASS_FIELDS_MAX,
     ClassName,
     FieldName,
     FieldType,
@@ -129,8 +130,8 @@ class ClassFileClassIn(StrictRequestModel):
     key: Key | None = None
     name: ClassName
     description: OptionalDescription = None
-    fields: Annotated[list[ClassFileFieldIn], bounded_collection(max_length=64)] = Field(
-        default_factory=list
+    fields: Annotated[list[ClassFileFieldIn], bounded_collection(max_length=CLASS_FIELDS_MAX)] = (
+        Field(default_factory=list)
     )
 
     @model_validator(mode="after")
@@ -153,8 +154,8 @@ class ClassFileBuiltinIn(StrictRequestModel):
     (``maker``, ``price``), its custom fields by key."""
 
     block: BuiltinBlock
-    fields: Annotated[list[ClassFileFieldIn], bounded_collection(max_length=64)] = Field(
-        default_factory=list
+    fields: Annotated[list[ClassFileFieldIn], bounded_collection(max_length=CLASS_FIELDS_MAX)] = (
+        Field(default_factory=list)
     )
     order: Annotated[list[Key], bounded_collection(max_length=96)]
 

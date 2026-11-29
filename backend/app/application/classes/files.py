@@ -60,7 +60,13 @@ from app.contracts.class_files import (
     ClassImportNewOut,
     ClassImportPreviewOut,
 )
-from app.contracts.classes import ClassFieldIn, FieldSourceIn, FieldType, ref_key
+from app.contracts.classes import (
+    CLASS_FIELDS_MAX,
+    ClassFieldIn,
+    FieldSourceIn,
+    FieldType,
+    ref_key,
+)
 from app.contracts.things import BuiltinBlock
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import ClassField, ThingClass, utc_now
@@ -355,6 +361,33 @@ def _field_state(
     return _Field(spec, BuiltinFieldState.NEW)
 
 
+def _fields_states(
+    block: builtin_fields.BuiltinBlockSpec,
+    row: ThingClass | None,
+    specs: list[ClassFileFieldIn],
+) -> dict[str, _Field]:
+    """Each of the file's fields of a built-in class, by key: here, new or a
+    clash, and a new one past what the class takes (its fields and the new
+    ones before it, ``CLASS_FIELDS_MAX`` at most) is a clash too, whatever is
+    skipped before it: the class editor could save neither the class nor its
+    export be read back."""
+
+    room = CLASS_FIELDS_MAX - len(row.fields if row else [])
+    states = {}
+    for spec in specs:
+        found = _field_state(block, row, spec)
+        if found.state is BuiltinFieldState.NEW:
+            if room <= 0:
+                found = _Field(
+                    spec,
+                    BuiltinFieldState.CLASH,
+                    f"{block.name} takes {CLASS_FIELDS_MAX} fields at most: it is full before this one",
+                )
+            room -= 1
+        states[spec.key] = found
+    return states
+
+
 @dataclass
 class _Plan:
     file: ClassFileIn
@@ -377,7 +410,7 @@ async def _plan(db: AsyncSession, workspace_id: UUID, file: ClassFileIn) -> _Pla
     for entry in file.builtin:
         block = SECTIONS[entry.block.value]
         row = plan.rows.get(block.key)
-        plan.fields[block.key] = {spec.key: _field_state(block, row, spec) for spec in entry.fields}
+        plan.fields[block.key] = _fields_states(block, row, entry.fields)
     for owner, fields in _holders(file):
         for spec in fields:
             head, tail = _split(spec.follows or "")

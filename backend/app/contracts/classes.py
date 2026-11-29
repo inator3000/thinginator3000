@@ -132,7 +132,10 @@ class ClassFieldIn(StrictRequestModel):
         return self
 
 
-ClassFields = Annotated[list[ClassFieldIn], bounded_collection(max_length=64)]
+# The most fields a class takes, a built-in class's added ones too.
+CLASS_FIELDS_MAX = 64
+
+ClassFields = Annotated[list[ClassFieldIn], bounded_collection(max_length=CLASS_FIELDS_MAX)]
 
 
 # What a key name in the search cannot hold: anything but letters, digits, ``_`` and ``-``.
@@ -242,8 +245,8 @@ class BuiltinClassIn(StrictRequestModel):
     hidden_fields: Annotated[list[BuiltinColumn], bounded_collection(max_length=16)] = Field(
         default_factory=list
     )
-    fields: Annotated[list[BuiltinFieldIn], bounded_collection(max_length=64)] = Field(
-        default_factory=list
+    fields: Annotated[list[BuiltinFieldIn], bounded_collection(max_length=CLASS_FIELDS_MAX)] = (
+        Field(default_factory=list)
     )
     # The block's fields in the order its pages and form show them, built-in
     # and custom mixed: each column by its name (``quantity``) and each custom

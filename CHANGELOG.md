@@ -629,7 +629,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   the workspace already has (by key), each to Replace, Keep both (under a
   free name, "Server 2") or Skip, and each built-in class's field: already
   here (nothing asked), new (Add or Skip, Add first) or one the class cannot
-  take, a field of that name of another type (skipped, saying why); it saves
+  take, a field of that name of another type or one past the 64 fields a
+  class takes (skipped, saying why); it saves
   it all at once or nothing, the order then applying to the fields the class
   has. A file with built-in classes' fields is version 2 (an older
   Thinginator says the file is newer), any other still version 1, and both

@@ -455,3 +455,63 @@ async def test_a_built_in_class_holds_no_slot(api_database) -> None:
     }
     status, body, _ = await bob.call("POST", "/api/classes/import/preview", {"file": file})
     assert status == 422 and "a built-in class has no slots" in str(body)
+
+
+async def test_a_built_in_class_takes_no_more_new_fields_than_it_holds(api_database) -> None:
+    """A new field past what the built-in class takes (64: its fields and the
+    new ones before it) is a clash: imported, the class could not be saved
+    again, nor its export be read back."""
+
+    dave = await member(api_database, "dave")
+    await dave.edit_class_ok(
+        "/api/classes/builtin/details",
+        {"fields": [{"name": f"Spec {n}", "type": "text"} for n in range(62)]},
+    )
+    file = {
+        "kind": "classes",
+        "version": 2,
+        "builtin": [
+            {
+                "block": "details",
+                "fields": [{"name": f"Extra {n}", "type": "text"} for n in range(4)],
+                "order": [],
+            }
+        ],
+    }
+    preview = await dave.ok("POST", "/api/classes/import/preview", {"file": file})
+    full = "Details takes 64 fields at most: it is full before this one"
+    assert [
+        (item["name"], item["state"], item["reason"]) for item in preview["builtin"][0]["fields"]
+    ] == [
+        ("Extra 0", "new", None),
+        ("Extra 1", "new", None),
+        ("Extra 2", "clash", full),
+        ("Extra 3", "clash", full),
+    ]
+
+    # Add for one past it is refused, and nothing is saved.
+    status, body, _ = await dave.call(
+        "POST",
+        "/api/classes/import",
+        {"file": file, "builtin_fields": {"details": {"extra_3": "add"}}},
+    )
+    assert (status, _code(body)) == (409, "class.stale")
+
+    imported = await dave.ok("POST", "/api/classes/import", {"file": file})
+    assert [item["name"] for item in imported["added_fields"]] == ["Extra 0", "Extra 1"]
+    items = (await dave.ok("GET", "/api/classes/builtin"))["items"]
+    details = next(item for item in items if item["key"] == "details")
+    assert len(details["custom_fields"]) == 64
+
+    # The class saves again as it is, and its export reads back.
+    await dave.edit_class_ok(
+        "/api/classes/builtin/details",
+        {
+            "fields": [
+                {"id": item["id"], "name": item["name"], "type": item["type"]}
+                for item in details["custom_fields"]
+            ]
+        },
+    )
+    again = await dave.ok("GET", "/api/classes/export", builtin_order="true")
+    await dave.ok("POST", "/api/classes/import/preview", {"file": again})
