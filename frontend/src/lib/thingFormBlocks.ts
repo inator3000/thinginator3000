@@ -18,6 +18,20 @@ export type BlockField = {
   type: string
   unit?: string | null
   required: boolean
+  /** The source it follows, named as the class editor names it. */
+  follows?: { name: string } | null
+  /** It follows, but was changed by hand on this thing: it no longer does there. */
+  unfollowed?: boolean
+}
+
+/** What the form says under a field that follows another: that changing it
+ * here stops following, or that it was changed by hand and no longer follows. */
+export function followNote(field: Pick<BlockField, 'follows' | 'unfollowed'>): string {
+  if (!field.follows) return ''
+  const name = field.follows.name
+  return field.unfollowed
+    ? `Changed by hand: no longer follows ${name}.`
+    : `Follows ${name}. Changing it here stops following on this thing.`
 }
 
 export type FormClass = {
