@@ -172,3 +172,51 @@ async def test_each_parent_holds_its_contents_in_the_order_its_search_says(api_d
         "GET", _children(lab["hulk"]["id"], extra="q=sort:nosuchfield.x(")
     )
     assert (status, body["detail"]["code"]) == (422, "thing.query_invalid")
+
+
+async def test_each_parent_holds_its_contents_in_a_total_order_its_search_says(
+    api_database,
+) -> None:
+    """Rei, #473 r1: the tree asks a parent's contents in the page's ``sort:``,
+    ``total(...)`` too. Each row then carries its total beside it for the
+    window that ranks it and for its cursor; here, on SQLite and PostgreSQL."""
+
+    alice = await member(api_database, "alice")
+    lab = await _homelab(alice)
+    hulk = lab["hulk"]["id"]
+    parts = {
+        item["name"]: item
+        for item in (await alice.ok("GET", f"/api/things?parent_id={hulk}&{KEPT}"))["items"]
+    }
+    for name, price in (("SSD", "120"), ("CPU", "300"), ("RAM", "80")):
+        await alice.ok(
+            "PATCH", f"/api/things/{parts[name]['id']}", {"price": price, "currency": "EUR"}
+        )
+    # Inside the RAM, a heatsink: the RAM adds up to 80 + 500, the dearest in
+    # total though the cheapest itself, and last by name and by when it came.
+    sink = await alice.thing("Heatsink", parent_id=parts["RAM"]["id"])
+    await alice.ok("PATCH", f"/api/things/{sink['id']}", {"price": "500", "currency": "EUR"})
+
+    for q in ("sort:total(price):desc", "total(price)>=200 sort:total(price):desc"):
+        batch = await alice.ok(
+            "GET", _children(hulk, lab["nas"]["id"], extra=f"{KEPT}&limit=1&q={q}")
+        )
+        page = batch["parents"][0]
+        single = await alice.ok("GET", f"/api/things?parent_id={hulk}&{KEPT}&limit=1&q={q}")
+        # The parent's first page is its single list's, in the totals' order.
+        assert page["items"] == single["items"]
+        assert (_names(page), page["total"], page["has_more"]) == (
+            ["RAM"],
+            single["total"],
+            True,
+        )
+        # Its cursor goes on in that list, with nothing seen twice or missed.
+        seen = _names(page)
+        cursor = page["next_cursor"]
+        while cursor:
+            rest = await alice.ok(
+                "GET", f"/api/things?parent_id={hulk}&{KEPT}&limit=1&q={q}&cursor={cursor}"
+            )
+            seen += _names(rest)
+            cursor = rest["next_cursor"] if rest["has_more"] else None
+        assert seen == (["RAM", "CPU", "SSD"] if q.startswith("sort:") else ["RAM", "CPU"])
