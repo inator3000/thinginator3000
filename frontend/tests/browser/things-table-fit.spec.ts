@@ -152,6 +152,7 @@ function measure() {
   }
   return {
     bottom: table.getBoundingClientRect().bottom,
+    cardBottom: table.closest('.ik-card')!.getBoundingClientRect().bottom,
     end,
     pageScroll: pane.scrollHeight - pane.clientHeight,
     sideways: table.scrollWidth > table.clientWidth,
@@ -169,22 +170,50 @@ function expectFits(what: string) {
   expect(at.pageScroll, `${what}: the page has nothing left to scroll`).toBeLessThanOrEqual(1)
 }
 
+// Misaka 2026-11-29, after the fit: "too much empty space below": the
+// card ended 76px above the window's foot (the page's bottom space, the
+// pane's padding and the gap above the idle load-more row). Now one card
+// gap under it, as between two cards; on a phone as much above the tab bar.
+function expectTight(what: string) {
+  const at = measure()
+  const gap = at.end - at.cardBottom
+  expect(gap, `${what}: the space under the table's card`).toBeLessThanOrEqual(24)
+  expect(gap, `${what}: the space under the table's card`).toBeGreaterThanOrEqual(8)
+}
+
 for (const [width, height] of [
   [1200, 970],
   [1280, 900],
+  [1440, 900],
+  [1200, 720],
   [390, 844],
 ] as const) {
-  it(`at ${width}×${height} the table's foot and scrollbar are on screen without a page scroll`, async () => {
+  it(`at ${width}×${height} the table's foot and scrollbar are on screen without a page scroll, one card gap under its card`, async () => {
     await openTable(width, height)
     expectFits(`${width}×${height}`)
+    expectTight(`${width}×${height}`)
   })
 }
+
+it('on a phone the last row scrolls out from under the + button inside the table', async () => {
+  await openTable(390, 844)
+  const table = document.querySelector<HTMLElement>('.ik-data-table')!
+  table.scrollTop = table.scrollHeight
+  await settle()
+  const button = document.querySelector<HTMLElement>('.ik-page-action--floating')
+  expect(button, 'the + button floats over the page').not.toBeNull()
+  const rows = table.querySelectorAll('tbody tr')
+  expect(rows[rows.length - 1]!.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    button!.getBoundingClientRect().top,
+  )
+})
 
 it('a window made shorter fits the table to it again', async () => {
   await openTable(1200, 970)
   await page.viewport(1200, 720)
   await settle()
   expectFits('1200×720')
+  expectTight('1200×720')
 })
 
 it('while selecting, the table ends above the selection bar', async () => {
