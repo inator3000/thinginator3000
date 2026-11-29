@@ -589,7 +589,8 @@ def _cursor_query(
     """The filters a list's cursor is bound to: it pages on only where they are the same."""
 
     return {
-        "q": q or "",
+        # What it finds, in its order: a change of its layout alone is no other listing.
+        "q": thing_query.without_layout(q) if q else "",
         "parent_id": parent_id,
         "top_level": top_level,
         "within": within,

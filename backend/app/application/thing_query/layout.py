@@ -89,4 +89,30 @@ def tree_for_rows(text: str) -> str:
     return text
 
 
-__all__ = ["LAYOUTS", "is_layout", "layout_of", "tree_for_rows"]
+def without_layout(text: str) -> str:
+    """``text`` without its top-level ``layout:`` terms (``layout:any`` too):
+    what it finds and in what order, which a page cursor is bound to, so a
+    cursor of one layout goes on in another. Only the space beside a term cut
+    out is read again (one between what is left), so two queries that differ
+    in anything else still differ here. As it was when it cannot be read."""
+
+    try:
+        node = parse(text)
+    except QueryError:
+        return text
+    if node is None:
+        return text
+    top = node.items if isinstance(node, All) else (node,)
+    spans = [item.span for item in top if is_layout(item)]
+    if not spans:
+        return text
+    pieces: list[str] = []
+    at = 0
+    for span in sorted(spans, key=lambda one: one.start):
+        pieces.append(text[at : span.start])
+        at = span.end
+    pieces.append(text[at:])
+    return " ".join(piece.strip() for piece in pieces if piece.strip())
+
+
+__all__ = ["LAYOUTS", "is_layout", "layout_of", "tree_for_rows", "without_layout"]

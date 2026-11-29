@@ -36,7 +36,7 @@ from app.application.thing_query.catalog import (
     stored_currencies,
 )
 from app.application.thing_query.compiler import KEYS, compile_query
-from app.application.thing_query.layout import layout_of
+from app.application.thing_query.layout import layout_of, without_layout
 from app.application.thing_query.sorting import SORT_KEYS, SortTerm, names_fields, sort_terms
 from app.application.thing_query.syntax import (
     MAX_DEPTH,
@@ -243,4 +243,5 @@ __all__ = [
     "sort_terms",
     "total_of_path",
     "walk",
+    "without_layout",
 ]
