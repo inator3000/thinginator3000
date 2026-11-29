@@ -719,3 +719,54 @@ async def test_a_thing_named_by_a_choice_takes_the_renamed_option(api_database) 
     while await auto_names.refresh_stale(api_database.session_factory):
         pass
     assert (await alice.ok("GET", f"/api/things/{lens['id']}"))["name"] == "Canon EF Lens"
+
+
+async def test_an_import_keeps_the_names_a_template_made_from_fields_it_leaves_out(
+    api_database,
+) -> None:
+    """Until an import brings these fields, a template naming them loses those
+    tokens, and a Thing it named keeps the name it came with."""
+
+    alice = await member(api_database, "types-import-names")
+    bob = await member(api_database, "types-import-names-bob")
+    cls = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Lens",
+            "name_template": "{Mount} {class} ({Serviced}) {Notes}",
+            "fields": [
+                {"name": "Mount", "type": "choice", "options": ["EF", "RF"]},
+                {"name": "Serviced", "type": "date"},
+                {"name": "Notes", "type": "text"},
+            ],
+        },
+    )
+    ids = _ids(cls)
+    lens = await alice.ok(
+        "POST",
+        "/api/things",
+        {
+            "class_ids": [cls["id"]],
+            "field_values": [
+                {"field_id": ids["Mount"], "value": "EF"},
+                {"field_id": ids["Serviced"], "value": "2026-11-29"},
+                {"field_id": ids["Notes"], "value": "kept"},
+            ],
+        },
+    )
+    assert lens["name"] == "EF Lens (2026-11-29) kept"
+    await import_own(api_database, bob, (await fetch_export(alice)).raw)
+    (imported,) = (await bob.ok("GET", "/api/classes"))["items"]
+    assert imported["name_template"] == "{class} {Notes}"
+    assert imported["name_template_unknown"] == []
+    there = (await things_by_name(bob))["EF Lens (2026-11-29) kept"]
+    assert there["name_is_auto"] is False
+
+
+async def test_a_template_without_a_fields_tokens_keeps_no_brackets_or_separators_of_them() -> None:
+    from app.contracts.name_templates import without_tokens
+
+    assert without_tokens("{class} ({Mount})", ["mount"]) == "{class}"
+    assert without_tokens("{Mount} - {class}", ["Mount"]) == "{class}"
+    assert without_tokens("{Mount}", ["Mount"]) is None

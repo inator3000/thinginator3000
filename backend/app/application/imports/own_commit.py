@@ -526,6 +526,9 @@ class ClassPlan:
     # The fields left out whose path the class here has for a field of another
     # kind: a list naming ``server.ram`` finds this workspace's own one now.
     skipped_here: set[tuple[str, str]] = field(default_factory=set)
+    # The classes whose template lost tokens on the way (``OwnClass.names_kept``):
+    # their Things keep the names they came with.
+    names_kept: set[str] = field(default_factory=set)
 
 
 def _new_field(
@@ -819,6 +822,7 @@ async def resolve_classes(
     # A slot accepts classes that may come after it in the export; one not added
     # here, it accepts no more.
     plan = making.plan
+    plan.names_kept = {cls.ref for cls in export.classes if cls.names_kept}
     for spec, item in making.made:
         item.set_accepts([plan.classes[ref] for ref in spec.accepts_refs if ref in plan.classes])
     for entity in export.entities:
@@ -973,7 +977,7 @@ async def add_thing(
         asset_id=asset_id,
         import_ref=entity.import_ref,
         name=entity.name,
-        name_is_auto=entity.name_is_auto,
+        name_is_auto=entity.name_is_auto and not plan.names_kept.intersection(entity.class_refs),
         notes=entity.notes,
         is_place=entity.is_place,
         status=entity.status,

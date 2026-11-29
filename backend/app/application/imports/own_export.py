@@ -62,7 +62,13 @@ from app.contracts.lists import (
     ListIn,
 )
 from app.contracts.maintenance import MAINTENANCE_MAX, MAINTENANCE_SERIES_MAX
-from app.contracts.name_templates import TEMPLATE_MAX_LENGTH, UNTITLED
+from app.contracts.name_templates import (
+    TEMPLATE_MAX_LENGTH,
+    UNTITLED,
+    field_names,
+    unknown_tokens,
+    without_tokens,
+)
 from app.contracts.things import (
     NAME_MAX_LENGTH,
     NOTES_MAX_LENGTH,
@@ -143,6 +149,9 @@ class OwnClass:
     description: str | None
     fields: list[OwnField]
     name_template: str | None = None
+    # Its template named a field the import leaves out (a date, a choice, a
+    # yes/no): those tokens are gone, and its Things keep the names they came with.
+    names_kept: bool = False
 
 
 @dataclass
@@ -411,15 +420,17 @@ def _read_classes(rows: Any, seen: set[str], left: _Left) -> list[OwnClass]:
             continue
         refs.add(ref)
         names.add(name.casefold())
+        fields = _read_fields(raw.get("fields"), seen, left, IMPORTED_TYPES)
+        template = short_text(raw.get("name_template"), TEMPLATE_MAX_LENGTH, left.cut, left.joined)
+        unknown = unknown_tokens(template, field_names(fields)) if template else []
         classes.append(
             OwnClass(
                 ref=ref,
                 name=name,
                 description=short_text(raw.get("description"), DESCRIPTION_MAX, left.cut),
-                fields=_read_fields(raw.get("fields"), seen, left, IMPORTED_TYPES),
-                name_template=short_text(
-                    raw.get("name_template"), TEMPLATE_MAX_LENGTH, left.cut, left.joined
-                ),
+                fields=fields,
+                name_template=without_tokens(template, unknown) if unknown else template,
+                names_kept=bool(unknown),
             )
         )
     return classes
