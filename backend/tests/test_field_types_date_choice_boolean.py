@@ -506,6 +506,31 @@ async def test_values_a_save_carries_over_are_in_each_things_history(api_databas
         ("Mount", "EF", "Canon EF")
     ]
 
+    # A yes/no turned text: History has both sides' types, to read "true" as Yes.
+    flag = await alice.thing("Cap", class_ids=[cls["id"]])
+    await alice.ok(
+        "PUT",
+        f"/api/things/{flag['id']}/fields",
+        {"values": [{"field_id": _ids(cls)["Stabilised"], "value": "true"}]},
+    )
+    now = await alice.ok("GET", f"/api/classes/{cls['id']}")
+    await alice.edit_class_ok(
+        f"/api/classes/{cls['id']}",
+        {
+            "name": "Lens",
+            "fields": [
+                _spec(item, type="text") if item["name"] == "Stabilised" else _spec(item)
+                for item in now["fields"]
+            ],
+        },
+    )
+    events = (await alice.ok("GET", f"/api/things/{flag['id']}/events", limit=1))["items"]
+    payload = events[0]["payload"]
+    assert payload["reason"] == "type_changed"
+    assert [
+        (c["field"], c["from_type"], c["from"], c["type"], c["to"]) for c in payload["changes"]
+    ] == [("Stabilised", "boolean", "true", "text", "Yes")]
+
 
 async def test_an_undo_puts_back_no_value_the_field_no_longer_takes(api_database) -> None:
     alice = await member(api_database, "types-undo")

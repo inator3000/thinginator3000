@@ -404,16 +404,20 @@ async def _rewrite(
     for row, was, value, spec in rewrites:
         row.text_value = value.text if value.number is None else None
         row.number_value = value.number
-        retyped = existing[row.field_id].field_type != spec.type.value
+        old_type = existing[row.field_id].field_type
+        retyped = old_type != spec.type.value
         reason = "type_changed" if retyped else "option_renamed"
-        by_thing.setdefault(row.thing_id, {}).setdefault(reason, []).append(
-            {
-                "class": presenters.class_ref(cls),
-                "field": spec.name,
-                "from": was,
-                "to": value.text,
-            }
-        )
+        change = {
+            "class": presenters.class_ref(cls),
+            "field": spec.name,
+            # How History reads each side: "true" as Yes, a date as dates are written.
+            "type": spec.type.value,
+            "from": was,
+            "to": value.text,
+        }
+        if retyped:
+            change["from_type"] = old_type
+        by_thing.setdefault(row.thing_id, {}).setdefault(reason, []).append(change)
     for thing_id, reasons in by_thing.items():
         for reason, changes in reasons.items():
             db.add(
