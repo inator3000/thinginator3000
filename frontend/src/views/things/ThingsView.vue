@@ -89,7 +89,6 @@ import {
   builtinSections,
   refName,
   DEFAULT_SEARCH,
-  EVERY_PLACE,
   QUERY_MAX_LENGTH,
   defaultFilters,
   hiddenByLabel,
@@ -385,15 +384,14 @@ if (layoutAsked && !queryLayout(query.value)) {
 // And one from the tree's All places and Places only (`?places=all`): the
 // places alone, which `is:place` asks for now. With nothing to find of its
 // own (an order is none), as the old /places and the dashboard's Places had
-// it, every place it showed, the wanted and gone ones too; else the places
-// its search finds.
+// it, every place it showed, searched by alone as those open it now; else
+// the places its search finds, over the default search if it was.
 if (firstQueryValue(route.query.places) === 'all' && queryPlaces(query.value) !== 'only') {
   const findsNothing =
     !withQueryTerm(withQueryLayout(query.value, null), 'sort', null) &&
     !UUID.test(firstQueryValue(route.query.place) ?? '')
-  query.value = findsNothing
-    ? `${EVERY_PLACE} ${query.value}`.trim()
-    : withQueryPlaces(query.value, 'only')
+  if (findsNothing) overDefault.value = false
+  query.value = withQueryPlaces(query.value, 'only')
 }
 if (
   route.query.sort !== undefined ||

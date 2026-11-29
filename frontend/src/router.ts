@@ -92,7 +92,7 @@ export const router = createRouter({
     // place, the wanted and gone ones too, as this page listed them.
     {
       path: '/places',
-      redirect: { path: '/things', query: { q: `${EVERY_PLACE} layout:tree`, default: '1' } },
+      redirect: { path: '/things', query: { q: EVERY_PLACE } },
     },
     {
       path: '/maintenance',

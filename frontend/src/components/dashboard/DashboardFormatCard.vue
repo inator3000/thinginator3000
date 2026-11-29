@@ -161,12 +161,10 @@ const action = computed(() => {
   }
   if (props.format === 'classes') return { label: 'All classes', to: '/classes' }
   // Places opens the tree of every place, the wanted and gone ones too, as
-  // the Places page did and the Counts group counts them.
+  // the Places page did and the Counts group counts them: searched by alone,
+  // as every card's search is.
   if (props.format === 'places') {
-    return {
-      label: `Open ${props.title}`,
-      to: { path: '/things', query: { q: `${EVERY_PLACE} layout:tree`, default: '1' } },
-    }
+    return { label: `Open ${props.title}`, to: thingsLink(EVERY_PLACE) }
   }
   // Warranties ending opens its search in the workspace's window it lists,
   // Needs attention with is:incomplete: what it counts.

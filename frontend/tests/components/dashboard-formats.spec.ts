@@ -153,9 +153,10 @@ describe('the built-in formats', () => {
       }),
     ])
     const link = card('places')?.querySelector<HTMLAnchorElement>('a[aria-label="Open Places"]')
-    // By the search terms, over the default search, not an older ?view=: the
-    // wanted and gone places too, as the Counts group counts them.
-    expect(link?.getAttribute('href')).toBe('/things?q=is:place+status:any+layout:tree&default=1')
+    // By the search terms, not an older ?view=, searched by alone as every
+    // card's search is: the wanted and gone places too, as the Counts group
+    // counts them.
+    expect(link?.getAttribute('href')).toBe('/things?q=is:place+layout:tree')
   })
 
   it('says what each thing of Needs attention misses, and how many miss something', async () => {

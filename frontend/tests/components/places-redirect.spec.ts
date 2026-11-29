@@ -1,6 +1,6 @@
 // The Places page is the Things page's tree now: an old link or bookmark to
-// /places opens the tree of every place (is:place status:any). The app's own
-// router runs; only the network under it is replaced.
+// /places opens the tree of every place (is:place), searched by alone. The
+// app's own router runs; only the network under it is replaced.
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -43,12 +43,9 @@ beforeEach(() => {
   setTokensFromResponse({ access_token: 'this-tab-access-token' })
 })
 
-it('opens /places as the Things tree of every place, over the default search', async () => {
+it('opens /places as the Things tree of every place, searched by alone', async () => {
   await router.push('/places')
   await flushPromises()
   expect(router.currentRoute.value.path).toBe('/things')
-  expect(router.currentRoute.value.query).toEqual({
-    q: 'is:place status:any layout:tree',
-    default: '1',
-  })
+  expect(router.currentRoute.value.query).toEqual({ q: 'is:place layout:tree' })
 })
