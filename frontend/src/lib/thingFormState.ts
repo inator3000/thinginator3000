@@ -148,25 +148,30 @@ export function useThingFormState(
   // A column's value before this form: the Thing's, none on a new one.
   const columnBefore = (column: string) =>
     source.thing ? columnText(draftFrom(source.thing, settings.defaultCurrency), column) : ''
+  // A source's value before this save: what its block holds (a class added
+  // here: its default), a built-in block's custom field's, a column's.
+  const sourceBefore = (follows: FollowSource, blocks: readonly FormClass[]) => {
+    if (follows.column) return columnBefore(follows.column)
+    const id = follows.field_id ?? ''
+    return (
+      builtinStored.value[id] ??
+      blocks.find((block) => block.fields.some((field) => field.id === id))?.stored[id] ??
+      ''
+    )
+  }
   const formClasses = computed<FormClass[]>(() => {
     const blocks = formClassesOf(source.thing?.applied_classes ?? [], classIds.value, classes.value)
-    // A source's value before this save: what its block holds (a class added
-    // here: its default), a built-in block's custom field's, a column's.
-    const before = (follows: FollowSource) => {
-      if (follows.column) return columnBefore(follows.column)
-      const id = follows.field_id ?? ''
-      return (
-        builtinStored.value[id] ??
-        blocks.find((block) => block.fields.some((field) => field.id === id))?.stored[id] ??
-        ''
-      )
-    }
     // A class added here starts as the server applies it: a field that
     // follows another with the source's value, else its default.
     return blocks.map((block) =>
       block.applied
         ? block
-        : { ...block, stored: appliedStart(block.fields, block.stored, before) },
+        : {
+            ...block,
+            stored: appliedStart(block.fields, block.stored, (follows) =>
+              sourceBefore(follows, blocks),
+            ),
+          },
     )
   })
   const kept = (block: FormClass) => classIds.value.includes(block.id)
@@ -218,6 +223,7 @@ export function useThingFormState(
       // it holds (`changedValues`); the server copies it into the follower.
       let now: string
       let was: string
+      let filled = false
       if (follows.column) {
         now = columnText(draft.value, follows.column)
         was = columnBefore(follows.column)
@@ -227,10 +233,14 @@ export function useThingFormState(
           return { changed: false, value: '' }
         now = (fieldValues.value[id] ?? '').trim()
         was = storedValue(id)
+        // A source in a class this Save adds is filled with its default,
+        // which the server passes on to every follower the Thing has (one
+        // of a class it carries too), as any change of the source.
+        filled = formClasses.value.some(
+          (block) => !block.applied && block.fields.some((field) => field.id === id),
+        )
       }
-      // A follower this Save applies (an added class's) starts with its
-      // source's value before the save (`appliedStart`), as the server fills it.
-      return { changed: now !== was, value: now }
+      return { changed: now !== was || (filled && now !== ''), value: now }
     },
   })
   // The field a Save the server refused named, said at that field until its value changes.
@@ -324,7 +334,14 @@ export function useThingFormState(
           ...builtins.items.map((cls) => classDefaults({ fields: cls.custom_fields })),
         ) as Record<string, string>
         builtinStored.value = defaults
-        fillDefaults(defaults)
+        // Shown with the new Thing's classes, a following custom field starts
+        // with its source's value, as the server fills it (`appliedStart`).
+        const custom = builtins.items.flatMap((cls) => cls.custom_fields)
+        const start = appliedStart(custom, defaults, (follows) =>
+          sourceBefore(follows, formClasses.value),
+        )
+        builtinStored.value = start
+        fillDefaults(start)
       }
     } catch {
       // The pickers stay empty; typing a tag still works.

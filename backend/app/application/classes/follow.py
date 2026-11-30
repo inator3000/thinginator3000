@@ -441,8 +441,10 @@ async def fill_applied(
     """``fields`` start to apply to the Thing (a class applied, a block shown):
     each empty one gets its source's value, else its default. A source follows
     nothing, so those that follow nothing are filled first: a follower takes
-    the default its source was just given, whatever the fields' order. The
-    changes, for the history."""
+    the default its source was just given, whatever the fields' order. A
+    follower the Thing carried already (another class's, a block's) takes it
+    too, as from any change of its source (``propagate``). The changes, for
+    the history."""
 
     wanted = sorted(
         (
@@ -457,6 +459,7 @@ async def fill_applied(
     await db.flush()
     classes = (await state.load(db, workspace_id, [thing.id]))[thing.id]
     changes = []
+    sources: list[UUID] = []
     for item in wanted:
         found = classes.field(item.id)
         if found is None or _field_value(classes, item) is not None:
@@ -468,8 +471,10 @@ async def fill_applied(
             continue
         await _write(db, workspace_id, thing.id, classes, item, value)
         changes.append(_change(found[0], item, None, value.text))
+        if not follows(item):
+            sources.append(item.id)
     await db.flush()
-    return changes
+    return changes + await propagate(db, workspace_id, thing, field_ids=sources)
 
 
 async def propagate(

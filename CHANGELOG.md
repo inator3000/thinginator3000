@@ -750,8 +750,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   While it follows, it shows what its source is typed to at once (Cores
   12, Threads 12), which is what Save leaves in it; typing into it (not
   just clicking into it) stops it following. An empty number field shows
-  no grey 0. Each field of a Thing in the API carries `follows` (its source and name)
-  and `unfollowed`.
+  no grey 0. A source that starts to apply with its default (its class
+  applied, its block shown) passes the default on to every follower the
+  Thing has, whatever the order of the fields and classes, and whether the
+  follower's class or block came in the same save or earlier. Each field of
+  a Thing in the API carries `follows` (its source and name) and
+  `unfollowed`.
 - **Classes as a file.** Classes → Export writes all custom classes, or the
   ones picked with Select classes… (with every class they refer to), as a
   `.classes.yaml` file (YAML only): names, fields in order with their
