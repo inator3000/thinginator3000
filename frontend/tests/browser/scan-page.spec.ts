@@ -407,11 +407,18 @@ describe('Scan’s sound switch', () => {
       it(`at ${width}, ${state === 'live' ? 'with' : 'without'} a camera: top right, on the title’s line`, async () => {
         if (state === 'live') cameraCount = 2
         await open(state, width)
+        // In Open it is not seen, and the mode picker is where it stays in Scan several.
+        expect(speaker().checkVisibility({ visibilityProperty: true })).toBe(false)
+        const picker = () =>
+          document.querySelector<HTMLElement>('.t-scan__modes')!.getBoundingClientRect().top
+        const pickerTop = picker()
         // "Scan several", "Several" by its short name at 300.
         ;[...document.querySelectorAll<HTMLElement>('[role="radio"]')]
           .find((one) => /several/i.test(one.textContent ?? ''))!
           .click()
         await flushPromises()
+        expect(picker()).toBe(pickerTop)
+        expect(speaker().checkVisibility({ visibilityProperty: true })).toBe(true)
         expect(document.querySelectorAll('button[aria-label="Mute scanner sound"]')).toHaveLength(1)
         const header = document.querySelector<HTMLElement>('.ik-page-header')!
         expect(header.querySelector('.ik-page-header__actions')!.contains(speaker())).toBe(true)

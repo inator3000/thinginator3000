@@ -83,8 +83,15 @@ const ago = (at: number) => {
 <template>
   <PageShell>
     <PageHeader title="Scan" description="A label’s QR code or its number opens its thing.">
-      <!-- Only Scan several beeps (useScan's collect); Open and What's inside are quiet. -->
-      <template v-if="mode === 'several'" #actions><ScanSoundToggle /></template>
+      <!-- Only Scan several beeps (useScan's collect); in Open and What's inside
+           the speaker keeps its place, unseen and out of reach, so the
+           header is as tall in every mode and the picker under it stays put. -->
+      <template #actions>
+        <ScanSoundToggle
+          :class="{ 't-scan__sound--away': mode !== 'several' }"
+          :inert="mode !== 'several'"
+        />
+      </template>
     </PageHeader>
     <SegmentedPicker
       class="t-scan__modes"
@@ -227,6 +234,9 @@ const ago = (at: number) => {
 </template>
 
 <style scoped>
+.t-scan__sound--away {
+  visibility: hidden;
+}
 .t-scan {
   width: 100%;
   display: grid;

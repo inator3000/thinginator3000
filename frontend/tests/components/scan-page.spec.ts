@@ -1030,14 +1030,16 @@ describe('Scan several', () => {
       expect(speaker()!.getAttribute('aria-pressed')).toBe('false')
     })
 
-    it('the speaker is there in Scan several only, the one mode that beeps', async () => {
+    it('the speaker can be pressed in Scan several only, the one mode that beeps', async () => {
+      // Elsewhere it keeps its place out of reach (inert), so the header does not change height.
       await open()
-      expect(speaker()).toBeNull()
+      expect(speaker()!.inert).toBe(true)
       lookInside()
       await flushPromises()
-      expect(speaker()).toBeNull()
+      expect(speaker()!.inert).toBe(true)
       several()
       await flushPromises()
+      expect(speaker()!.inert).toBe(false)
       expect(speaker()!.closest('.ik-page-header__actions')).not.toBeNull()
     })
 
