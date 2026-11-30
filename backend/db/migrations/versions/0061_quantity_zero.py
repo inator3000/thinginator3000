@@ -1,7 +1,7 @@
 """quantity zero: a Thing may be out of stock and stay where it is
 
-Revision ID: 0060_quantity_zero
-Revises: 0059_maintenance_rules
+Revision ID: 0061_quantity_zero
+Revises: 0060_maintenance_rules
 Create Date: 2026-11-30 19:30:00
 
 ``things.quantity`` takes 0 as well (``ck_things_quantity``: ``quantity >= 0``):
@@ -19,8 +19,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0060_quantity_zero"
-down_revision: Union[str, Sequence[str], None] = "0059_maintenance_rules"
+revision: str = "0061_quantity_zero"
+down_revision: Union[str, Sequence[str], None] = "0060_maintenance_rules"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

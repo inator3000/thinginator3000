@@ -21,7 +21,7 @@ from tests.test_maintenance_records_migration import _alembic
 
 pytestmark = pytest.mark.asyncio
 
-BEFORE = "0059_maintenance_rules"
+BEFORE = "0060_maintenance_rules"
 NOON = datetime(2026, 11, 30, 12, tzinfo=UTC)
 THING = (
     "INSERT INTO things (id, workspace_id, name, name_key, is_place, status,"

@@ -900,7 +900,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 - **Out of stock.** A Thing's quantity may be 0: it stays where it is, with its
   status and history, shows "0 · out of stock" on its page and Out of stock in
   lists and tiles, and `quantity:0` finds it. The quantity's − goes down to 0. An
-  import keeps a 0 as it came (migration `0060_quantity_zero`; the downgrade
+  import keeps a 0 as it came (migration `0061_quantity_zero`; the downgrade
   stops while a Thing is at 0).
 - **Notifications.** A bell beside Search at the top of the sidebar (in the
   top bar on a phone) opens the account's inbox (`/api/notifications`):
