@@ -11,7 +11,7 @@ import { thing } from './thing-page-support'
 const CORES = { field_id: 'f-cores', column: null, name: 'CPU → Cores' }
 const PRICE = { field_id: null, column: 'price', name: 'Purchase & warranty → Price' }
 
-const classField = (id: string, name: string, follows: unknown) => ({
+const classField = (id: string, name: string, follows: unknown, value: string | null = null) => ({
   id,
   name,
   type: 'number',
@@ -20,7 +20,7 @@ const classField = (id: string, name: string, follows: unknown) => ({
   min: 0,
   max: null,
   accepts_classes: [],
-  default: null,
+  default: value,
   follows,
   values_count: 0,
   slotted_count: 0,
@@ -152,6 +152,38 @@ describe('a field that follows another, as its source is typed', () => {
     const sent = api.createThing.mock.calls[0]?.[0] as Record<string, unknown>
     // Threads still follows: the server fills it with Cores' 12.
     expect(sent.field_values).toEqual([{ field_id: 'f-cores', value: '12' }])
+  })
+
+  it('on a new thing: shows the default its source starts with, as the server applies the class', async () => {
+    const [cls] = (await api.classes()).items as { fields: unknown[] }[]
+    cls!.fields = [
+      classField('f-cores', 'Cores', null, '4'),
+      classField('f-threads', 'Threads', CORES),
+    ]
+    api.classes.mockResolvedValue({ items: [cls] })
+    await openForm({ initialClasses: ['c-cpu'] })
+    expect(input('Cores').value).toBe('4')
+    expect(input('Threads').value).toBe('4')
+    // That is where the form starts, not a change: Cancel does not ask.
+    await press('Cancel')
+    expect(document.querySelector('.ik-confirm[open]')).toBeNull()
+    expect(wrapper?.emitted('update:show')?.at(-1)).toEqual([false])
+    wrapper?.unmount()
+    await openForm({ initialClasses: ['c-cpu'] })
+
+    await type('Cores', '12')
+    expect(input('Threads').value).toBe('12')
+    await type('Cores', '4')
+    expect(input('Threads').value).toBe('4')
+    await type('Cores', '')
+    expect(input('Threads').value).toBe('')
+
+    await type('Cores', '4')
+    await type('Name', 'Ryzen 3')
+    await press('Add thing')
+    const sent = api.createThing.mock.calls[0]?.[0] as Record<string, unknown>
+    // Nothing differs from the defaults: the server gives Threads Cores' 4.
+    expect(sent.field_values).toEqual([])
   })
 
   it('stops following once typed into, not when only focused', async () => {

@@ -15,6 +15,7 @@ import {
 import { currencyChoices as currencyChoicesFor } from './currency'
 import { createPayload, draftFrom, emptyDraft, patchPayload, type ThingDraft } from './thingForm'
 import {
+  appliedStart,
   changedValues,
   classChanges,
   classDefaults,
@@ -34,7 +35,7 @@ import { uploadEach } from './uploads'
 import { useSettingsStore } from '../stores/settings'
 import { saveFailureMessage } from './saveFailure'
 import { renderName } from './nameTemplates'
-import { useFollowing } from './following'
+import { type FollowSource, useFollowing } from './following'
 
 /** A built-in column's value in the draft, as a field following it takes it. */
 function columnText(draft: ThingDraft, column: string): string {
@@ -144,9 +145,30 @@ export function useThingFormState(
     (block === 'details' ? detailsShown.value : purchaseShown.value) && !removed.value[block]
   // One block per class: those the Thing carries, in their order, then those
   // picked here. A carried class taken off folds until Save; one picked here just goes.
-  const formClasses = computed<FormClass[]>(() =>
-    formClassesOf(source.thing?.applied_classes ?? [], classIds.value, classes.value),
-  )
+  // A column's value before this form: the Thing's, none on a new one.
+  const columnBefore = (column: string) =>
+    source.thing ? columnText(draftFrom(source.thing, settings.defaultCurrency), column) : ''
+  const formClasses = computed<FormClass[]>(() => {
+    const blocks = formClassesOf(source.thing?.applied_classes ?? [], classIds.value, classes.value)
+    // A source's value before this save: what its block holds (a class added
+    // here: its default), a built-in block's custom field's, a column's.
+    const before = (follows: FollowSource) => {
+      if (follows.column) return columnBefore(follows.column)
+      const id = follows.field_id ?? ''
+      return (
+        builtinStored.value[id] ??
+        blocks.find((block) => block.fields.some((field) => field.id === id))?.stored[id] ??
+        ''
+      )
+    }
+    // A class added here starts as the server applies it: a field that
+    // follows another with the source's value, else its default.
+    return blocks.map((block) =>
+      block.applied
+        ? block
+        : { ...block, stored: appliedStart(block.fields, block.stored, before) },
+    )
+  })
   const kept = (block: FormClass) => classIds.value.includes(block.id)
 
   /** Defaults into the fields still empty. A form nobody has changed yet
@@ -190,22 +212,31 @@ export function useThingFormState(
     fields: () => shownFields.value,
     values: () => fieldValues.value,
     stored: storedValue,
-    source: (follows) => {
+    source: (follows, follower) => {
+      // The source as it is now and as it was before this form: Save sends a
+      // column that differs from the Thing's, a field that differs from what
+      // it holds (`changedValues`); the server copies it into the follower.
+      let now: string
+      let was: string
       if (follows.column) {
-        // Save sends a column that differs from the Thing's; a new Thing's
-        // follower takes the column's value if it has one.
-        const now = columnText(draft.value, follows.column)
-        const thing = source.thing
-        const was = thing
-          ? columnText(draftFrom(thing, settings.defaultCurrency), follows.column)
-          : ''
-        return { changed: now !== was, value: now }
+        now = columnText(draft.value, follows.column)
+        was = columnBefore(follows.column)
+      } else {
+        const id = follows.field_id ?? ''
+        if (!shownFields.value.some((field) => field.id === id))
+          return { changed: false, value: '' }
+        now = (fieldValues.value[id] ?? '').trim()
+        was = storedValue(id)
       }
-      const id = follows.field_id ?? ''
-      if (!shownFields.value.some((field) => field.id === id)) return { changed: false, value: '' }
-      // Save sends a field that differs from what it holds (`changedValues`).
-      const now = (fieldValues.value[id] ?? '').trim()
-      return { changed: now !== storedValue(id), value: now }
+      // A follower this Save applies (a new Thing's, an added class's) also
+      // takes a source that has a value as it is applied (`fill_applied`),
+      // a default the source was just given included.
+      const applied =
+        !source.thing ||
+        formClasses.value.some(
+          (block) => !block.applied && block.fields.some((field) => field.id === follower.id),
+        )
+      return { changed: now !== was || (applied && now !== ''), value: now }
     },
   })
   // The field a Save the server refused named, said at that field until its value changes.

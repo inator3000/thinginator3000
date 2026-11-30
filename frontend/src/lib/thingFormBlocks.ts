@@ -102,6 +102,22 @@ export function classDefaults(cls: Pick<ThingClass, 'fields'>): Record<string, s
   )
 }
 
+/** What a class's fields start with as the server applies it (`follow.fill_applied`):
+ * a field that follows another takes the source's value (`source`, as it stands
+ * before the save), else its default; any other field its default. */
+export function appliedStart(
+  fields: readonly BlockField[],
+  defaults: Record<string, string>,
+  source: (follows: NonNullable<BlockField['follows']>) => string,
+): Record<string, string> {
+  const start = { ...defaults }
+  for (const field of fields) {
+    const value = field.follows ? source(field.follows) : ''
+    if (value) start[field.id] = value
+  }
+  return start
+}
+
 /** How many of these fields hold a value. */
 export function filledCount(fields: readonly BlockField[], values: Record<string, string>): number {
   return fields.filter((field) => values[field.id]?.trim()).length
