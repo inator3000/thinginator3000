@@ -452,3 +452,42 @@ it('steps a counted thing (low stock) from its row, saved at once, and shows a v
   expect(document.body.querySelector('button[aria-label="One more Fuse"]')).toBeNull()
   expect(row()?.textContent).toContain('Quantity 1')
 })
+
+it('Buy more on a counted row adds to the count the row shows after its − and +', async () => {
+  const low = {
+    ...rule,
+    name: 'Low stock',
+    q: 'class:consumable quantity<consumable.keep',
+    due_key: null,
+    due_name: null,
+    matching: 1,
+    overdue: 0,
+    ignored: 0,
+  } as unknown as MaintenanceRule
+  const fuse = {
+    ...thing(SIM1, 'Fuse'),
+    quantity: 1,
+    counted: true,
+  } as unknown as MaintenanceRuleThing['thing']
+  api.maintenanceRules.mockResolvedValue({ items: [low], today: '2026-11-02' })
+  api.maintenanceRuleThings.mockResolvedValue({
+    items: [
+      { thing: fuse, due_on: '2026-11-02', overdue: false, snoozed_until: null, ignored: false },
+    ],
+    total: 1,
+    today: '2026-11-02',
+  })
+  api.updateThing.mockImplementation(async (id: string, patch: { quantity: number }) => ({
+    ...fuse,
+    id,
+    quantity: patch.quantity,
+  }))
+  api.purchases.mockResolvedValue({ items: [], stats: [] })
+  await open('/maintenance?view=rules')
+  document.body.querySelector<HTMLButtonElement>('button[aria-label="One more Fuse"]')?.click()
+  await flushPromises()
+
+  await rowMenu('Fuse', 'Buy more')
+
+  expect(dialog()?.textContent).toContain('Add 1 to the quantity (2 → 3)')
+})

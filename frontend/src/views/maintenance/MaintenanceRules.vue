@@ -152,7 +152,13 @@ function plusDays(days: number): string {
   return dayKey(day)
 }
 
-const buying = ref<{ rule: MaintenanceRule; item: MaintenanceRuleThing } | null>(null)
+// ``quantity``: the count the row shows (its − and + may be ahead of the
+// server's answer), so Buy more adds to what was seen.
+const buying = ref<{
+  rule: MaintenanceRule
+  item: MaintenanceRuleThing
+  quantity: number
+} | null>(null)
 const buyingLatest = ref<Purchase | null>(null)
 const buyOpen = ref(false)
 
@@ -163,7 +169,7 @@ async function buyMore(rule: MaintenanceRule, item: MaintenanceRuleThing) {
     toast.error(requestFailureMessage(error, 'The purchases could not be loaded'))
     return
   }
-  buying.value = { rule, item }
+  buying.value = { rule, item, quantity: quantitySteps.count(item.thing) }
   buyOpen.value = true
 }
 
@@ -389,7 +395,7 @@ defineExpose({ create })
       v-if="buying"
       v-model:show="buyOpen"
       :thing-id="buying.item.thing.id"
-      :thing-quantity="buying.item.thing.quantity"
+      :thing-quantity="buying.quantity"
       :latest="buyingLatest"
       @saved="bought"
     />
