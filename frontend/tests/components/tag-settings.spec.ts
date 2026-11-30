@@ -1,7 +1,7 @@
 // The Tags page's list, laid out as Classes: the workspace's tags as a tree,
 // each a step in from the tag it sits under, its chip as a Thing shows it; a
-// search that keeps the tags above a match; New tag in the header; a ⋯ per
-// row with Edit and Delete. Edit puts a tag under another (never under
+// search that keeps the tags above a match; New tag in the header; a row
+// (its chip) opens Things filtered by the tag; a ⋯ per row with Edit and Delete. Edit puts a tag under another (never under
 // itself or a tag under it), or under a new tag typed in, and gives it an
 // icon and a colour; Delete says what it takes the tag off first; a viewer
 // has neither. What the server refuses (a sixth level) is said in the dialog.
@@ -10,6 +10,7 @@
 import { ConfirmHost } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 const mocks = vi.hoisted(() => ({
   api: { tags: vi.fn(), createTag: vi.fn(), updateTag: vi.fn(), deleteTag: vi.fn() },
@@ -27,7 +28,7 @@ vi.mock('@inator/ui-kit/v2', async (original) => ({
 import { ApiError } from '@inator/ui-kit/api'
 import { workspaceStore } from '../../src/api/client'
 import type { Tag } from '../../src/api/contracts'
-import { resetTagLooks, tagLook } from '../../src/lib/tagLooks'
+import { resetTagLooks, tagColorCss, tagLook } from '../../src/lib/tagLooks'
 import WorkspaceTags from '../../src/views/tags/WorkspaceTags.vue'
 
 const id = (n: number) => `019f0000-0000-7000-8000-00000000000${n}`
@@ -100,8 +101,19 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+let router: Router
+
 async function open(canEdit = true) {
-  wrapper = mount(WorkspaceTags, { props: { id: 'w1', canEdit }, attachTo: document.body })
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:rest(.*)*', component: { template: '<p />' } }],
+  })
+  await router.push('/tags')
+  wrapper = mount(WorkspaceTags, {
+    props: { id: 'w1', canEdit },
+    attachTo: document.body,
+    global: { plugins: [router] },
+  })
   // Where a confirmation shows, as the app has it.
   host = mount(ConfirmHost, {
     attachTo: document.body,
@@ -285,7 +297,7 @@ describe('Tags', () => {
     await flushPromises()
     // The chip in the dialog shows it before it is saved.
     const preview = dialog().querySelector<HTMLElement>('.t-tag-preview .ik-chip')
-    expect(preview?.style.getPropertyValue('--ik-chip-color')).toBe('#30a46c')
+    expect(preview?.style.getPropertyValue('--ik-chip-color')).toBe(tagColorCss('green'))
     expect(swatch('Green').checked).toBe(true)
     expect(swatch('No color').checked).toBe(false)
     button('Save', dialog()).click()
@@ -356,8 +368,9 @@ describe('Tags', () => {
     expect(rows()).toHaveLength(4)
     expect(document.body.querySelector('[aria-label="Garden actions"]')).toBeNull()
     expect(() => button('New tag')).toThrow()
-    // A row of a viewer opens nothing: it is not a button.
+    // A viewer's row opens the tag's Things too, and offers no Edit.
     expect(document.body.querySelector('.t-tag-row button.ik-row__main')).toBeNull()
+    expect(document.body.querySelector('.t-tag-row a.ik-row__main')).not.toBeNull()
   })
 })
 
@@ -399,15 +412,33 @@ describe('Tags as Classes has them', () => {
     expect(document.body.textContent).toContain('No tag matches')
   })
 
-  it('opens a tag to edit with its row, as Classes opens a class', async () => {
+  it('opens Things filtered by a tag from its chip, as a Thing’s tag chip does', async () => {
     await open()
     const row = [...document.body.querySelectorAll<HTMLElement>('.t-tag-row')].find(
       (one) => one.querySelector('.ik-chip')?.textContent?.trim() === 'Garden',
     )
-    row?.querySelector<HTMLButtonElement>('button.ik-row__main')?.click()
+    const link = row?.querySelector<HTMLAnchorElement>('a.ik-row__main')
+    expect(link?.getAttribute('href')).toBe('/things?tag=Garden')
+    expect(link?.getAttribute('aria-label')).toContain('Things tagged Garden')
+    row?.querySelector<HTMLElement>('.ik-chip')?.click()
     await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/things')
+    expect(router.currentRoute.value.query).toEqual({ tag: 'Garden' })
+    // Nothing opened to edit on the way.
+    expect(document.body.querySelector('dialog[open]')).toBeNull()
+  })
+
+  it('still edits a tag from its ⋯', async () => {
+    await open()
+    await choose('Garden', 'Edit')
     expect(dialog().textContent).toContain('Edit tag')
     expect(dialog().textContent).toContain('Garden')
+    expect(router.currentRoute.value.path).toBe('/tags')
+  })
+
+  it('says no hint above the list', async () => {
+    await open()
+    expect(document.body.textContent).not.toContain('Put a tag under another')
   })
 
   it('offers Edit and Delete in each row’s ⋯', async () => {

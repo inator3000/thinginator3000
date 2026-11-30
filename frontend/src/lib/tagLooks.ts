@@ -12,17 +12,23 @@ export interface TagLook {
   color: TagColor | null
 }
 
-/** The colours a tag can have, in the order the picker shows them, each the chip's ink. */
+/**
+ * The colours a tag can have, in the order the picker shows them, each the
+ * chip's ink (its name, its icon, its border and tint) and the swatch the
+ * picker shows. Each is light enough that a chip's name reads at 4.5:1 or more
+ * on any of the app's surfaces (cards, dialogs, menus, a row under the
+ * pointer); the app has only its dark theme.
+ */
 export const TAG_COLORS: readonly { value: TagColor; label: string; css: string }[] = [
-  { value: 'red', label: 'Red', css: '#e5484d' },
-  { value: 'orange', label: 'Orange', css: '#f76b15' },
+  { value: 'red', label: 'Red', css: '#ee888b' },
+  { value: 'orange', label: 'Orange', css: '#f8863f' },
   { value: 'yellow', label: 'Yellow', css: '#d9a200' },
-  { value: 'green', label: 'Green', css: '#30a46c' },
-  { value: 'teal', label: 'Teal', css: '#12a594' },
-  { value: 'blue', label: 'Blue', css: '#3e7bfa' },
-  { value: 'purple', label: 'Purple', css: '#8e4ec6' },
-  { value: 'pink', label: 'Pink', css: '#d6409f' },
-  { value: 'grey', label: 'Gray', css: '#8b8d98' },
+  { value: 'green', label: 'Green', css: '#5bb78b' },
+  { value: 'teal', label: 'Teal', css: '#41b7a9' },
+  { value: 'blue', label: 'Blue', css: '#7ca5fc' },
+  { value: 'purple', label: 'Purple', css: '#bc97dd' },
+  { value: 'pink', label: 'Pink', css: '#e587c3' },
+  { value: 'grey', label: 'Gray', css: '#a5a6af' },
 ]
 
 /** The CSS colour a tag's chip is drawn in; '' (the chip's own) for none. */

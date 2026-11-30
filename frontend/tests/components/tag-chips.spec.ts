@@ -13,7 +13,7 @@ vi.mock('../../src/api/client', async (original) => {
 
 import type { Thing } from '../../src/api/contracts'
 import ThingNotesCard from '../../src/components/ThingNotesCard.vue'
-import { resetTagLooks } from '../../src/lib/tagLooks'
+import { resetTagLooks, tagColorCss } from '../../src/lib/tagLooks'
 
 const kettle = {
   id: '019f0000-0000-7000-8000-0000000000c1',
@@ -55,7 +55,7 @@ describe('Tag chips', () => {
   it('draw a tag in its icon and colour, whatever the case of its name', async () => {
     const { Kitchen } = await chips()
     expect(Kitchen.textContent).toContain('🍳')
-    expect(Kitchen.style.getPropertyValue('--ik-chip-color')).toBe('#f76b15')
+    expect(Kitchen.style.getPropertyValue('--ik-chip-color')).toBe(tagColorCss('orange'))
   })
 
   it('draw a tag without an icon or a colour as before', async () => {

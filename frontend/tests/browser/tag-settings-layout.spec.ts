@@ -13,7 +13,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ConfirmHost } from '@inator/ui-kit/v2'
 import { page, userEvent } from 'vitest/browser'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import type { Tag } from '../../src/api/contracts'
+import TagChip from '../../src/components/TagChip.vue'
+import { TAG_COLORS } from '../../src/lib/tagLooks'
 
 const tags: Tag[] = [
   {
@@ -53,7 +56,16 @@ afterEach(() => {
 
 async function open() {
   api.tags.mockResolvedValue(tags)
-  wrapper = mount(WorkspaceTags, { props: { id: 'w1', canEdit: true }, attachTo: document.body })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:rest(.*)*', component: { template: '<p />' } }],
+  })
+  await router.push('/tags')
+  wrapper = mount(WorkspaceTags, {
+    props: { id: 'w1', canEdit: true },
+    attachTo: document.body,
+    global: { plugins: [router] },
+  })
   host = mount(ConfirmHost, { attachTo: document.body })
   await flushPromises()
 }
@@ -88,7 +100,15 @@ describe.each([
     expect(Math.round(chipLeft('Cables') - chipLeft('Electronics'))).toBe(22)
     expect(Math.round(chipLeft('USB') - chipLeft('Cables'))).toBe(22)
 
-    row('Cables').querySelector<HTMLButtonElement>('button.ik-row__main')!.click()
+    // Edit from the row's ⋯ (the row itself opens the tag's Things).
+    const trigger = row('Cables').querySelector<HTMLButtonElement>('[aria-label="Cables actions"]')!
+    trigger.click()
+    await flushPromises()
+    const menu = document.getElementById(trigger.getAttribute('aria-controls') ?? '')!
+    const editItem = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (one) => one.textContent?.trim() === 'Edit',
+    )!
+    editItem.click()
     await flushPromises()
     await settle()
     const swatches = [...document.querySelectorAll<HTMLElement>('.t-tag-color')]
@@ -129,7 +149,7 @@ describe.each([
   it('reaches a row and its ⋯ from the keyboard, and asks before a Delete', async () => {
     await page.viewport(width, height)
     await open()
-    const main = row('Cables').querySelector<HTMLButtonElement>('button.ik-row__main')!
+    const main = row('Cables').querySelector<HTMLAnchorElement>('a.ik-row__main')!
     main.focus()
     await userEvent.keyboard('{Tab}')
     const trigger = document.activeElement as HTMLElement
@@ -172,4 +192,60 @@ describe.each([
     }
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth)
   })
+})
+
+/** A computed colour's channels, 0–255, and its alpha: `rgb()`, `rgba()` or `color(srgb …)`. */
+function channels(css: string): [number, number, number, number] {
+  const parts = (css.match(/[\d.]+/g) ?? []).map(Number)
+  const scale = css.startsWith('color(') ? 255 : 1
+  return [parts[0]! * scale, parts[1]! * scale, parts[2]! * scale, parts[3] ?? 1]
+}
+
+// WCAG's ratio of two opaque colours.
+function contrast(a: number[], b: number[]): number {
+  const lum = ([r, g, bl]: number[]) =>
+    [r!, g!, bl!]
+      .map((part) => {
+        const c = part / 255
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+      })
+      .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0)
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x)
+  return (hi! + 0.05) / (lo! + 0.05)
+}
+
+/** A chip's tint (its ink at the chip's alpha) laid on the surface under it. */
+function onSurface(tint: string, surface: string): number[] {
+  const t = channels(tint)
+  const s = channels(surface)
+  return [0, 1, 2].map((i) => t[i]! * t[3] + s[i]! * (1 - t[3]))
+}
+
+describe('Tag colours', () => {
+  // The surfaces a chip stands on: a card, a dialog, a menu or tile.
+  const surfaces = ['--color-surface-1', '--color-surface-raised', '--color-surface-2']
+
+  it.each(TAG_COLORS.map((one) => [one.label, one.value] as const))(
+    'draws a %s chip whose name reads at 4.5:1 on every surface',
+    async (_label, value) => {
+      for (const surface of surfaces) {
+        const box = document.createElement('div')
+        box.style.background = `var(${surface})`
+        document.body.append(box)
+        const chip = mount(TagChip, {
+          props: { name: 'Garden', look: { icon: null, color: value } },
+          attachTo: box,
+        })
+        const element = chip.element as HTMLElement
+        const behind = onSurface(
+          getComputedStyle(element).backgroundColor,
+          getComputedStyle(box).backgroundColor,
+        )
+        const ratio = contrast(channels(getComputedStyle(element).color), behind)
+        expect(ratio, `${value} on ${surface}`).toBeGreaterThanOrEqual(4.5)
+        chip.unmount()
+        box.remove()
+      }
+    },
+  )
 })

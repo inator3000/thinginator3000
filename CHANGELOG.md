@@ -1034,8 +1034,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   them looks as before. Tags, a page of the main menu (`/tags`; the old
   `/settings/tags` opens it), shows the tags as a tree; Edit (owners and
   editors) puts a tag under another or under a new one typed in, and picks
-  its icon (the kit's set or an emoji) and color; a
-  Thing's tag chips show them. Filtering by a tag (the Tag filter, `tag:`, a list's
+  its icon (the kit's set or an emoji) and color (each light enough that a
+  chip's name reads at 4.5:1 on the app's surfaces); a
+  Thing's tag chips and the bulk edit's tags show them. Filtering by a tag (the Tag filter, `tag:`, a list's
   tag, Maintenance's tag) finds the Things of the tags below it too:
   `tag:electronics` finds the USB cable. A Homebox import keeps its tag tree,
   icons (the closest of the app's; one with no match is left out with a
@@ -1048,7 +1049,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   Classes: **New tag** in the header (a name, and optionally the tag it sits
   under, an icon and a color), a search that keeps the tags above a match,
   and a ⋯ per row (shown on hover or focus, always on a touch screen) with
-  Edit and Delete; a row opens the tag's Edit. Delete says first how many
+  Edit and Delete; a row (its chip or its count) opens Things filtered by
+  the tag, as a Thing's tag chip does. Delete says first how many
   things have the tag ("Remove from 12 things and delete?"), then takes it
   off them, each with a History entry as a bulk tag removal writes, and
   deletes it; the tags under it move up a level. `DELETE

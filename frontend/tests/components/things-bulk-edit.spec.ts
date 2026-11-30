@@ -37,6 +37,7 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import { workspaceStore } from '../../src/api/client'
+import { resetTagLooks, tagColorCss } from '../../src/lib/tagLooks'
 import ThingsView from '../../src/views/things/ThingsView.vue'
 
 const id = (name: string) => `019f0000-0000-7000-8000-${name.padStart(12, '0').slice(-12)}`
@@ -254,6 +255,26 @@ describe('Edit N things', () => {
     expect(stateOf('RAM')).toBe('Mixed · keep')
     // Nothing named yet: nothing to preview.
     expect(button('Preview', dialog() ?? document)?.disabled).toBe(true)
+  })
+
+  it('draws the things’ tags in their colours, and one to remove in the danger tone', async () => {
+    resetTagLooks()
+    api.tags.mockResolvedValue([
+      { id: 'tg1', name: 'Tools', things_count: 2, parent_id: null, icon: null, color: 'teal' },
+      { id: 'tg2', name: 'red', things_count: 1, parent_id: null, icon: null, color: null },
+    ])
+    await editing('amp', 'cable')
+    await settle()
+    const chip = (name: string) =>
+      [...(dialog()?.querySelectorAll<HTMLElement>('.t-bulk-edit__tag .ik-chip') ?? [])].find(
+        (one) => one.textContent?.trim().startsWith(name),
+      )
+    expect(chip('tools')?.style.getPropertyValue('--ik-chip-color')).toBe(tagColorCss('teal'))
+    expect(chip('tools')?.textContent).toContain('· 2')
+    expect(chip('red')?.style.getPropertyValue('--ik-chip-color')).toBe('')
+    click(button('Remove tools', dialog() ?? document))
+    await flushPromises()
+    expect(chip('tools')?.classList.contains('ik-chip--danger')).toBe(true)
   })
 
   it('Set and Clear go into the preview (was → will be), Apply sends the same edit, and Undo puts it back', async () => {

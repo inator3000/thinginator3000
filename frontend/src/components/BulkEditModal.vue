@@ -43,6 +43,8 @@ import {
 } from '../lib/bulkEdit'
 import { changedCount } from '../lib/bulkSearch'
 import { STATUS_LABELS } from '../lib/things'
+import { loadTagLooks } from '../lib/tagLooks'
+import TagChip from './TagChip.vue'
 
 // Edit N things: one form over the Things picked (`ids`, in the page's
 // order) or every Thing the search finds less those let go (`search`).
@@ -84,6 +86,8 @@ watch(
   show,
   async (open) => {
     if (!open) return
+    // The tags' chips in their colours and icons, as the Tags page draws them.
+    void loadTagLooks()
     step.value = 'form'
     failure.value = ''
     preview.value = null
@@ -376,10 +380,12 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
           <CardHeader title="Tags" />
           <div v-if="summary.tags.length" class="t-bulk-edit__tags">
             <span v-for="tag in summary.tags" :key="tag.name" class="t-bulk-edit__tag">
-              <ToneChip :tone="form.removeTags.includes(tag.name) ? 'danger' : 'neutral'"
+              <!-- A tag to be removed in the danger tone; one kept as its chip shows it elsewhere. -->
+              <ToneChip v-if="form.removeTags.includes(tag.name)" tone="danger"
                 >{{ tag.name }}
                 · {{ tag.count }}</ToneChip
               >
+              <TagChip v-else :name="tag.name">{{ tag.name }} · {{ tag.count }}</TagChip>
               <Button
                 variant="quiet"
                 size="small"

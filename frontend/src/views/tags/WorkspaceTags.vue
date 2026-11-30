@@ -26,15 +26,19 @@ import TagEditDialog from '../../components/TagEditDialog.vue'
 import { matchesWords, searchWords } from '../../lib/classes'
 import { rememberTags } from '../../lib/tagLooks'
 import { tagTree, tagTreeMatching } from '../../lib/tagTree'
+// The page's shared pieces (the list's stack): its own, not left to the page
+// that happened to load them first.
+import '../../styles/things.css'
 
 // The Tags page (/tags, in the main menu; Settings had it as a tab), laid out
 // as Classes is: New tag in the header, a search above the list, a row per
 // tag. The workspace's tags as a tree, each under the tag it sits under, with
 // its chip as it shows on a Thing; a search keeps the tags above a match, so
-// it shows where it sits. Owners and editors open a tag to edit it (the row,
-// or its ⋯ → Edit), put it under another, give it an icon and a color, and
-// delete it (⋯ → Delete: off every thing that has it, the tags under it up a
-// level); a viewer only sees them.
+// it shows where it sits. A row (its chip and its count) opens Things
+// filtered by the tag, as a Thing's tag chip does; owners and editors edit a
+// tag from its ⋯ → Edit (put it under another, give it an icon and a color)
+// and delete it (⋯ → Delete: off every thing that has it, the tags under it
+// up a level); a viewer only sees them.
 const props = defineProps<{ id: string; canEdit: boolean }>()
 
 const tags = ref<Tag[] | null>(null)
@@ -153,6 +157,9 @@ function thingsText(count: number): string {
   if (count === 0) return 'No things of its own'
   return thingsWord(count)
 }
+
+/** Things filtered by the tag, as a Thing's tag chip opens them (the tags under it too). */
+const thingsOf = (tag: Tag) => ({ path: '/things', query: { tag: tag.name } })
 </script>
 
 <template>
@@ -203,42 +210,39 @@ function thingsText(count: number): string {
         compact
       />
     </Card>
-    <template v-else>
-      <p class="t-meta">
-        Put a tag under another to group them: filtering by a tag also finds the things with the
-        tags under it.
-      </p>
-      <Card>
-        <!-- Each level one step in (the row's indent): the tree reads from the chips' left edges. -->
-        <CardRows>
-          <Row
-            v-for="node in shown"
-            :key="node.tag.id"
-            class="t-tag-row"
-            :class="{ 't-tag-row--context': !node.match }"
-            :interactive="canEdit"
-            :indent="node.depth"
-            @activate="edit(node.tag)"
-          >
+    <Card v-else>
+      <!-- Each level one step in (the row's indent): the tree reads from the chips' left edges. -->
+      <CardRows>
+        <Row
+          v-for="node in shown"
+          :key="node.tag.id"
+          class="t-tag-row"
+          :class="{ 't-tag-row--context': !node.match }"
+          interactive
+          :to="thingsOf(node.tag)"
+          :aria-label="`Things tagged ${node.tag.name}, ${thingsText(node.tag.things_count)}`"
+          :indent="node.depth"
+        >
+          <span class="t-tag-row__line">
             <span class="t-tag-row__name">
               <TagChip
                 :name="node.tag.name"
                 :look="{ icon: node.tag.icon ?? null, color: node.tag.color ?? null }"
               />
             </span>
-            <span class="t-meta">{{ thingsText(node.tag.things_count) }}</span>
-            <template v-if="canEdit" #actions>
-              <ActionMenu
-                variant="quiet"
-                :options="menu"
-                :aria-label="`${node.tag.name} actions`"
-                @select="(key: string | number) => onMenu(node.tag, key)"
-              />
-            </template>
-          </Row>
-        </CardRows>
-      </Card>
-    </template>
+            <span class="t-tag-row__count">{{ thingsText(node.tag.things_count) }}</span>
+          </span>
+          <template v-if="canEdit" #actions>
+            <ActionMenu
+              variant="quiet"
+              :options="menu"
+              :aria-label="`${node.tag.name} actions`"
+              @select="(key: string | number) => onMenu(node.tag, key)"
+            />
+          </template>
+        </Row>
+      </CardRows>
+    </Card>
   </div>
   <TagEditDialog
     v-model:show="editOpen"
@@ -250,8 +254,22 @@ function thingsText(count: number): string {
 </template>
 
 <style scoped>
+/* The chip and its count on one line, whichever page loaded first. */
+.t-tag-row__line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
 .t-tag-row__name {
   display: inline-flex;
+  min-width: 0;
+}
+.t-tag-row__count {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+  white-space: nowrap;
 }
 /* Shown for a match under it, not a match itself: quiet, as the tree's context rows. */
 .t-tag-row--context .t-tag-row__name {
