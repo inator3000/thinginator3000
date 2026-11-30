@@ -80,8 +80,8 @@ export type OptionDraft = { key: string; text: string; was: string | null }
 export const OPTIONS_MAX = 100
 export const OPTION_LENGTH = 64
 
-/** The types whose values are read anew on a type change (a default of the
- * old type means nothing there). */
+/** The types a default typed for another type is no value of (nor theirs of
+ * another type): a type change to or from one clears the field's default. */
 export const CONVERTING_TYPES: readonly FieldType[] = ['date', 'choice', 'boolean']
 
 /** The types a field of `type` may take while things have values in it: any
