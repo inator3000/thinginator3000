@@ -36,6 +36,7 @@ from db.models import (
     MaintenanceSeries,
     Tag,
     Thing,
+    ThingArchivedValue,
     ThingClass,
     ThingClassLink,
     ThingEvent,
@@ -320,6 +321,7 @@ class _Page:
     limits: dict[UUID, list[ThingSlotOverride]]
     files: dict[UUID, list[ThingFile]]
     events: dict[UUID, list[ThingEvent]]
+    archived: dict[UUID, list[ThingArchivedValue]]
     maintenance: dict[UUID, list[ThingMaintenance]]
     series: dict[UUID, list[MaintenanceSeries]]
 
@@ -342,6 +344,7 @@ async def _read_page(db: AsyncSession, workspace_id: UUID, page: list[UUID]) -> 
         limits=defaultdict(list),
         files=defaultdict(list),
         events=defaultdict(list),
+        archived=defaultdict(list),
         maintenance=defaultdict(list),
         series=defaultdict(list),
     )
@@ -385,6 +388,16 @@ async def _read_page(db: AsyncSession, workspace_id: UUID, page: list[UUID]) -> 
     for row in rows.scalars():
         out.events[row.thing_id].append(row)
     rows = await db.execute(
+        select(ThingArchivedValue)
+        .where(
+            ThingArchivedValue.workspace_id == workspace_id,
+            ThingArchivedValue.thing_id.in_(page),
+        )
+        .order_by(ThingArchivedValue.archived_at, ThingArchivedValue.id)
+    )
+    for row in rows.scalars():
+        out.archived[row.thing_id].append(row)
+    rows = await db.execute(
         select(ThingMaintenance)
         .where(ThingMaintenance.workspace_id == workspace_id, ThingMaintenance.thing_id.in_(page))
         .order_by(ThingMaintenance.created_at, ThingMaintenance.id)
@@ -414,6 +427,20 @@ def _value_out(row: ThingFieldValue, ids: _ClassIds) -> dict | None:
     if row.number_value is not None:
         return {"field": field, "number": number_text(row.number_value)}
     return {"field": field, "text": row.text_value or ""}
+
+
+def _archived_out(row: ThingArchivedValue) -> dict:
+    return _present(
+        {
+            "class": row.class_name,
+            "field": row.field_name,
+            "type": row.field_type,
+            "unit": row.unit,
+            "value": row.value,
+            "reason": row.reason,
+            "archived_at": row.archived_at.isoformat(),
+        }
+    )
 
 
 def _limit_out(row: ThingSlotOverride, ids: _ClassIds) -> dict | None:
@@ -488,6 +515,9 @@ class _Writer:
                     ],
                     "values": [value for value in values if value is not None],
                     "slot_limits": [limit for limit in limits if limit is not None],
+                    "archived_values": [
+                        _archived_out(row) for row in page.archived.get(thing.id, [])
+                    ],
                     "photos": [self._file_out(row) for row in files if row.role == PHOTO],
                     "documents": [self._file_out(row) for row in files if row.role != PHOTO],
                     "maintenance_series": [

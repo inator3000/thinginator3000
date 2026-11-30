@@ -198,6 +198,19 @@ class OwnEvent:
 
 
 @dataclass
+class OwnArchivedValue:
+    """A value the Thing kept from a field it lost (``things.archive``)."""
+
+    class_name: str
+    field_name: str
+    type: str
+    unit: str | None
+    value: str
+    reason: str
+    archived_at: datetime | None
+
+
+@dataclass
 class OwnEntity(Entity):
     currency: str | None = None
     details_shown: bool = True
@@ -208,6 +221,7 @@ class OwnEntity(Entity):
     slot_limits: list[OwnSlotLimit] = field(default_factory=list)
     events: list[OwnEvent] = field(default_factory=list)
     maintenance_series: list[OwnSeries] = field(default_factory=list)
+    archived_values: list[OwnArchivedValue] = field(default_factory=list)
 
 
 @dataclass
@@ -761,6 +775,52 @@ def _read_values(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[Ow
     return values
 
 
+ARCHIVE_REASONS = (
+    "class_removed",
+    "class_deleted",
+    "field_deleted",
+    "type_changed",
+    "option_removed",
+)
+VALUE_TYPES = ("text", "number", "url", "date", "choice", "boolean")
+
+
+def _read_archived(rows: Any, left: _Left) -> list[OwnArchivedValue]:
+    """A Thing's ``archived_values``: kept as they were written, never read as
+    a field's value (they are matched to one by name, here as there)."""
+
+    out: list[OwnArchivedValue] = []
+    for raw in object_rows(rows):
+        class_name = short_text(raw.get("class"), 120, left.cut, left.joined)
+        field_name = short_text(raw.get("field"), 80, left.cut, left.joined)
+        value = raw.get("value")
+        kind = raw.get("type")
+        if (
+            not class_name
+            or not field_name
+            or not isinstance(value, str)
+            or not value
+            or kind not in VALUE_TYPES
+            or len(out) >= THING_VALUES_MAX
+        ):
+            left.values += 1
+            continue
+        unit = raw.get("unit")
+        reason = raw.get("reason")
+        out.append(
+            OwnArchivedValue(
+                class_name=class_name,
+                field_name=field_name,
+                type=kind,
+                unit=unit[:16] if isinstance(unit, str) and unit else None,
+                value=value[:VALUE_MAX],
+                reason=reason if reason in ARCHIVE_REASONS else "class_removed",
+                archived_at=instant_of(raw.get("archived_at")),
+            )
+        )
+    return out
+
+
 READ_TYPES = ("date", "boolean", "choice")
 _NO_ID = UUID(int=0)
 
@@ -873,6 +933,7 @@ def _read_thing(
             ("documents", list),
             ("values", list),
             ("slot_limits", list),
+            ("archived_values", list),
             ("events", list),
             ("maintenance", list),
             ("maintenance_series", list),
@@ -935,6 +996,7 @@ def _read_thing(
         values=_read_values(raw.get("values"), fields, left),
         slot_ref=str_id(raw.get("slot")),
         slot_limits=_read_limits(raw.get("slot_limits"), fields, left),
+        archived_values=_read_archived(raw.get("archived_values"), left),
         events=[entry for entry in events if entry.type != HISTORY_MAINTENANCE],
         maintenance=maintenance,
         maintenance_series=[row for row in series if row.ref in used],

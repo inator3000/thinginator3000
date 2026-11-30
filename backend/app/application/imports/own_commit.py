@@ -72,6 +72,7 @@ from db.models import (
     ClassField,
     MaintenanceSeries,
     Thing,
+    ThingArchivedValue,
     ThingClass,
     ThingClassLink,
     ThingFieldValue,
@@ -1010,6 +1011,29 @@ def _add_values(
     return dropped
 
 
+def _add_archived(db: AsyncSession, workspace_id: UUID, entity: OwnEntity, thing: Thing) -> None:
+    """Its archived values, matched here by their class's name: a class of
+    that name applied later takes them back like the one they came from."""
+
+    for kept in entity.archived_values:
+        db.add(
+            ThingArchivedValue(
+                workspace_id=workspace_id,
+                thing_id=thing.id,
+                class_id=None,
+                class_name=kept.class_name,
+                class_key=name_key(kept.class_name),
+                field_name=kept.field_name,
+                field_key=name_key(kept.field_name),
+                field_type=kept.type,
+                unit=kept.unit,
+                value=kept.value,
+                reason=kept.reason,
+                archived_at=kept.archived_at or utc_now(),
+            )
+        )
+
+
 async def add_thing(
     db: AsyncSession,
     job: ImportJob,
@@ -1068,6 +1092,7 @@ async def add_thing(
     photos, documents = thing_commit.add_files(db, workspace_id, thing, stored)
     applied = _add_classes(db, workspace_id, entity, thing, plan)
     dropped = _add_values(db, workspace_id, entity, thing, plan, applied)
+    _add_archived(db, workspace_id, entity, thing)
     if dropped:
         progress.warn("value_left_out", f"{entity.name}: {dropped} of its values left out")
     await auto_names.refresh(db, workspace_id, [thing.id])
