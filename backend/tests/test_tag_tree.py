@@ -62,10 +62,11 @@ async def test_a_tag_sits_under_another_and_is_listed_for_the_tags_below_it(api_
     # Without an icon or a colour a tag says none, as every tag did before.
     assert (tags["Garden"]["icon"], tags["Garden"]["color"]) == (None, None)
 
-    # Back to the top: Electronics carries nothing and nothing sits under it now.
+    # Back to the top: Electronics carries nothing and nothing sits under it,
+    # and is listed still: a tag stays until it is deleted.
     await alice.ok("PATCH", f"/api/things/tags/{created['Cables']['id']}", {"parent_id": None})
     tags = _by_name(await alice.ok("GET", "/api/things/tags"))
-    assert "Electronics" not in tags
+    assert tags["Electronics"]["things_count"] == 0
     assert tags["Cables"]["parent_id"] is None
 
 

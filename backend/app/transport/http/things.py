@@ -35,7 +35,7 @@ from app.contracts.bulk import (
 from app.contracts.bulk_edit import BulkEditOut, BulkEditUndoOut, ThingBulkEditIn
 from app.contracts.history import HistoryKind, ThingEventPageOut
 from app.contracts.query_text import QueryText
-from app.contracts.tags import TagCreate, TagOut, TagPatch
+from app.contracts.tags import TagCreate, TagDeletedOut, TagOut, TagPatch
 from app.contracts.things import (
     ChildrenPolicy,
     NextAssetIdOut,
@@ -418,10 +418,10 @@ async def list_tags(
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """The tags at least one Thing carries and every tag above one of them,
-    by name: each with the tag it sits under (``parent_id``), its icon and
-    color. ``things_count`` counts the Things of the tag itself; filtering
-    by a tag (``?tag=``, ``tag:``) finds those of the tags below it too."""
+    """Every tag of the workspace, by name, whether a Thing has it or not:
+    each with the tag it sits under (``parent_id``), its icon and color.
+    ``things_count`` counts the Things of the tag itself; filtering by a tag
+    (``?tag=``, ``tag:``) finds those of the tags below it too."""
 
     return await queries.list_tags(workspace=workspace, db=db)
 
@@ -438,7 +438,7 @@ async def create_tag(
 ):
     """The workspace's tag of that name, whatever its case, made when there
     is none (as a Thing's tags are), with the parent, icon and color given
-    set on it. A tag no Thing carries and none sits under is not listed."""
+    set on it. It is listed until it is deleted, whether a Thing has it or not."""
 
     return await tags.create_tag(
         payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
@@ -472,6 +472,26 @@ async def update_tag(
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.delete(
+    "/things/tags/{tag_id}",
+    response_model=TagDeletedOut,
+    responses=error_responses(errors.TAG_NOT_FOUND),
+)
+async def delete_tag(
+    tag_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete the tag: it is taken off every Thing that has it (each gets a
+    History entry, as a bulk edit's tag removal writes) and the tags under it
+    move up to the tag it sat under, or to the top. All at once, or nothing.
+    Answers how many Things it was taken off and how many tags moved up."""
+
+    return await tags.delete_tag(
+        tag_id=tag_id, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
     )
 
 

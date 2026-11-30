@@ -2427,10 +2427,10 @@ export interface paths {
         };
         /**
          * List Tags
-         * @description The tags at least one Thing carries and every tag above one of them,
-         *     by name: each with the tag it sits under (``parent_id``), its icon and
-         *     color. ``things_count`` counts the Things of the tag itself; filtering
-         *     by a tag (``?tag=``, ``tag:``) finds those of the tags below it too.
+         * @description Every tag of the workspace, by name, whether a Thing has it or not:
+         *     each with the tag it sits under (``parent_id``), its icon and color.
+         *     ``things_count`` counts the Things of the tag itself; filtering by a tag
+         *     (``?tag=``, ``tag:``) finds those of the tags below it too.
          */
         get: operations["list_tags_api_things_tags_get"];
         put?: never;
@@ -2438,7 +2438,7 @@ export interface paths {
          * Create Tag
          * @description The workspace's tag of that name, whatever its case, made when there
          *     is none (as a Thing's tags are), with the parent, icon and color given
-         *     set on it. A tag no Thing carries and none sits under is not listed.
+         *     set on it. It is listed until it is deleted, whether a Thing has it or not.
          */
         post: operations["create_tag_api_things_tags_post"];
         delete?: never;
@@ -2457,7 +2457,14 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Tag
+         * @description Delete the tag: it is taken off every Thing that has it (each gets a
+         *     History entry, as a bulk edit's tag removal writes) and the tags under it
+         *     move up to the tag it sat under, or to the top. All at once, or nothing.
+         *     Answers how many Things it was taken off and how many tags moved up.
+         */
+        delete: operations["delete_tag_api_things_tags__tag_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -7237,6 +7244,13 @@ export interface components {
             name: string;
             /** Parent Id */
             parent_id?: string | null;
+        };
+        /** TagDeletedOut */
+        TagDeletedOut: {
+            /** Moved Up */
+            moved_up: number;
+            /** Things Count */
+            things_count: number;
         };
         /** TagOut */
         TagOut: {
@@ -27756,6 +27770,131 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    delete_tag_api_things_tags__tag_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                tag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TagDeletedOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: tag.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "tag.not_found" | "workspace_not_found";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

@@ -82,6 +82,7 @@ import type {
   ThingList,
   ThingListRef,
   Tag,
+  TagDeleted,
   TagCreate,
   TagPatch,
   Thing,
@@ -329,6 +330,8 @@ export const api = {
     request<Tag>('/things/tags', { ...init, method: 'POST', json: data }),
   updateTag: (id: string, data: TagPatch, init: ApiRequestOptions = {}) =>
     request<Tag>(path`/things/tags/${id}`, { ...init, method: 'PATCH', json: data }),
+  deleteTag: (id: string, init: ApiRequestOptions = {}) =>
+    request<TagDeleted>(path`/things/tags/${id}`, { ...init, method: 'DELETE' }),
   places: (init: ApiRequestOptions = {}) => request<{ items: PlaceSummary[] }>('/places', init),
   placeTree: (init: ApiRequestOptions = {}) =>
     request<{ items: PlaceNode[] }>('/places/tree', init),

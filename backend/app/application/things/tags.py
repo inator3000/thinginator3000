@@ -7,6 +7,11 @@ that carry it or any tag below it (``tagged_things``), as Homebox does.
 
 A tag's icon and colour are only how it is drawn; a tag without them looks as
 it always did.
+
+A tag is made on first use or on its own (``create_tag``), and stays until it
+is deleted (``delete_tag``): deleting one takes it off every Thing that has it,
+each with a History entry as a bulk edit's tag removal writes, and the tags
+under it move up to the tag it sat under.
 """
 
 from __future__ import annotations
@@ -15,16 +20,18 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
+from inator_backend_kit import uuid7
 from inator_backend_kit.context import OperationContext
-from sqlalchemy import Select, func, select
+from sqlalchemy import Select, delete, func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.application import errors
+from app.application.things import tree
 from app.contracts.tags import TAG_DEPTH_MAX, TagCreate, TagPatch
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import Tag, ThingTag, name_key
+from db.models import Tag, Thing, ThingEvent, ThingTag, name_key, utc_now
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,7 +179,7 @@ def _out(tag: Tag, things_count: int) -> dict:
 
 
 async def list_tags(workspace: OperationContext, db: AsyncSession) -> list[dict]:
-    """Tags at least one Thing carries and every tag above one of them, by name."""
+    """Every tag of the workspace, by name, with the Things that carry it."""
 
     counts = (
         select(ThingTag.tag_id, func.count(ThingTag.thing_id).label("count"))
@@ -188,14 +195,7 @@ async def list_tags(workspace: OperationContext, db: AsyncSession) -> list[dict]
             .order_by(Tag.name_key, Tag.id)
         )
     ).all()
-    parents = {tag.id: tag.parent_id for tag, _count in rows}
-    shown: set[UUID] = set()
-    for tag, count in rows:
-        at = tag.id if count else None
-        while at is not None and at not in shown:
-            shown.add(at)
-            at = parents.get(at)
-    return [_out(tag, count) for tag, count in rows if tag.id in shown]
+    return [_out(tag, count) for tag, count in rows]
 
 
 async def _things_count(db: AsyncSession, workspace_id: UUID, tag_id: UUID) -> int:
@@ -266,6 +266,90 @@ async def update_tag(
         out = _out(tag, await _things_count(db, workspace_id, tag.id))
         await uow.commit()
         return out
+
+
+async def delete_tag(
+    tag_id: UUID,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> dict:
+    """Delete the tag: off every Thing that has it, then gone; the tags under
+    it move up to the tag it sat under (or to the top). All of it or nothing.
+
+    Each Thing it is taken off is stamped as changed and gets the History
+    entry a bulk edit's tag removal writes (``updated``, ``tags.removed``).
+    The tag's row is locked before its Things are read: a save that gives a
+    Thing the tag meanwhile either lands first and is read here, or waits and
+    then finds no tag."""
+
+    workspace_id = workspace.workspace_id
+    actor = workspace.actor_id
+    async with uow_factory() as uow:
+        # The Things' tree lock before the tags' one, as an import takes them.
+        await tree.lock_tree(db, workspace_id)
+        await lock_tag_tree(db, workspace_id)
+        tag = await db.scalar(
+            select(Tag).where(Tag.workspace_id == workspace_id, Tag.id == tag_id).with_for_update()
+        )
+        if tag is None:
+            raise errors.tag_not_found()
+        thing_ids = list(
+            (
+                await db.scalars(
+                    select(ThingTag.thing_id)
+                    .where(ThingTag.workspace_id == workspace_id, ThingTag.tag_id == tag_id)
+                    .order_by(ThingTag.thing_id)
+                )
+            ).all()
+        )
+        now = utc_now()
+        await db.execute(
+            delete(ThingTag).where(
+                ThingTag.workspace_id == workspace_id, ThingTag.tag_id == tag_id
+            ),
+            execution_options={"synchronize_session": False},
+        )
+        payload = {
+            "fields": ["tags"],
+            "changes": {},
+            "tags": {"added": [], "removed": [tag.name]},
+        }
+        for start in range(0, len(thing_ids), 1000):
+            chunk = thing_ids[start : start + 1000]
+            await db.execute(
+                update(Thing)
+                .where(Thing.workspace_id == workspace_id, Thing.id.in_(chunk))
+                .values(updated_at=now, updated_by_id=actor)
+                .execution_options(synchronize_session=False)
+            )
+            await db.execute(
+                insert(ThingEvent.__table__),
+                [
+                    {
+                        "id": uuid7(),
+                        "workspace_id": workspace_id,
+                        "thing_id": thing_id,
+                        "event_type": "updated",
+                        "payload": payload,
+                        "save_id": uuid7(),
+                        "created_by_id": actor,
+                        "updated_by_id": actor,
+                        "created_at": now,
+                    }
+                    for thing_id in chunk
+                ],
+            )
+        moved = await db.execute(
+            update(Tag)
+            .where(Tag.workspace_id == workspace_id, Tag.parent_id == tag_id)
+            .values(parent_id=tag.parent_id)
+            .execution_options(synchronize_session=False)
+        )
+        await db.delete(tag)
+        await db.flush()
+        await uow.commit()
+        return {"things_count": len(thing_ids), "moved_up": moved.rowcount or 0}
 
 
 # -- imports --------------------------------------------------------------------

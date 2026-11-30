@@ -72,6 +72,13 @@ class TagOut(StrictResponseModel):
     color: TagColor | None = None
 
 
+class TagDeletedOut(StrictResponseModel):
+    # The Things the tag was taken off.
+    things_count: int
+    # The tags that sat under it, now under the tag it sat under (or at the top).
+    moved_up: int
+
+
 class TagCreate(StrictRequestModel):
     """The workspace's tag of this name, whatever its case, made when it has
     none (as a Thing's tags are), with what else is given set on it."""
