@@ -1,6 +1,7 @@
 // Classes → Export and Import as a file (`kind: classes`, `version` 1; 2
 // when it carries the fields a workspace added to the built-in classes; 3
-// when a field is a choice, with its options):
+// when a field is a choice, with its options; 4 when a class extends another;
+// 5 when a class is counted):
 // written and read as YAML by the kit's data-format (loaded with the action,
 // never with the page), sent to the server as JSON.
 import { isApiError } from '@inator/ui-kit/api'
@@ -10,8 +11,8 @@ import type { loadDataFormat } from './dataFormat'
 type DataFormat = Awaited<ReturnType<typeof loadDataFormat>>
 
 const CLASS_FILE_KIND = 'classes'
-const CLASS_FILE_VERSIONS: readonly unknown[] = [1, 2, 3]
-const VERSIONS = 'versions 1, 2 and 3'
+const CLASS_FILE_VERSIONS: readonly unknown[] = [1, 2, 3, 4, 5]
+const VERSIONS = 'versions 1 to 5'
 export const CLASS_FILE_MIME = 'application/yaml'
 export const CLASS_FILE_ACCEPT =
   '.yaml,.yml,application/yaml,application/x-yaml,text/yaml,text/x-yaml,text/plain'

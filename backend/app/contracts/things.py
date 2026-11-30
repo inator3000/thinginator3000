@@ -408,6 +408,9 @@ class ThingSummaryOut(StrictResponseModel):
     # The parent's item field this Thing fills, if any.
     slot_field_id: UUID | None
     classes: list[ClassRefOut]
+    # One of its classes (or one they extend) is counted: its quantity has −
+    # and + on its page and in lists.
+    counted: bool
     # Names of required fields left empty and slots holding fewer Things than
     # their minimum; empty = nothing missing.
     missing_required: list[str]

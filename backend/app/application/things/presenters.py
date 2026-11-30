@@ -79,6 +79,8 @@ def _summary(
         "slot_field_id": thing.slot_field_id,
         # The classes it was given; those they extend are carried, not named.
         "classes": [class_ref(cls) for cls in classes.own()],
+        # Counted (a consumable): one of its classes, or one they extend, is.
+        "counted": any(cls.counted for cls in classes.classes),
         "missing_required": classes.missing_required(),
         "hidden_fields": hidden,
         "cover": cover,

@@ -4814,6 +4814,11 @@ export interface components {
         };
         /** ClassFileClassIn */
         ClassFileClassIn: {
+            /**
+             * Counted
+             * @default false
+             */
+            counted?: boolean;
             /** Description */
             description?: string | null;
             /** Extends */
@@ -4829,6 +4834,8 @@ export interface components {
         };
         /** ClassFileClassOut */
         ClassFileClassOut: {
+            /** Counted */
+            counted?: boolean | null;
             /** Description */
             description?: string | null;
             /** Extends */
@@ -4917,7 +4924,7 @@ export interface components {
              * Version
              * @enum {integer}
              */
-            version: 1 | 2 | 3 | 4;
+            version: 1 | 2 | 3 | 4 | 5;
         };
         /**
          * ClassFileOut
@@ -4940,7 +4947,7 @@ export interface components {
              * @default 1
              * @enum {integer}
              */
-            version?: 1 | 2 | 3 | 4;
+            version?: 1 | 2 | 3 | 4 | 5;
         };
         /** ClassImportBuiltinFieldOut */
         ClassImportBuiltinFieldOut: {
@@ -5058,6 +5065,11 @@ export interface components {
          * @description A whole class (fields in order, see ``ClassFieldIn.id``).
          */
         ClassIn: {
+            /**
+             * Counted
+             * @default false
+             */
+            counted?: boolean;
             /** Description */
             description?: string | null;
             /** Fields */
@@ -5076,6 +5088,10 @@ export interface components {
         };
         /** ClassOut */
         ClassOut: {
+            /** Counted */
+            counted: boolean;
+            /** Counted Inherited */
+            counted_inherited: boolean;
             /**
              * Created At
              * Format: date-time
@@ -5150,6 +5166,11 @@ export interface components {
              * @default false
              */
             confirm_parent_change?: boolean;
+            /**
+             * Counted
+             * @default false
+             */
+            counted?: boolean;
             /** Description */
             description?: string | null;
             /**
@@ -7999,6 +8020,8 @@ export interface components {
             children_count: number;
             /** Classes */
             classes: components["schemas"]["ClassRefOut"][];
+            /** Counted */
+            counted: boolean;
             cover: components["schemas"]["ThingCoverOut"] | null;
             /**
              * Created At
@@ -8110,6 +8133,8 @@ export interface components {
             /** Classes */
             classes: components["schemas"]["ClassRefOut"][];
             contents_value: components["schemas"]["ContentsValueOut"];
+            /** Counted */
+            counted: boolean;
             cover: components["schemas"]["ThingCoverOut"] | null;
             /**
              * Created At
@@ -8434,6 +8459,8 @@ export interface components {
             children_count: number;
             /** Classes */
             classes: components["schemas"]["ClassRefOut"][];
+            /** Counted */
+            counted: boolean;
             cover: components["schemas"]["ThingCoverOut"] | null;
             /**
              * Created At

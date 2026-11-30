@@ -701,6 +701,7 @@ async def _resolve_custom(
                 name=name,
                 description=cls.description,
                 name_template=cls.name_template,
+                counted=cls.counted,
             )
             db.add(row)
             await db.flush()

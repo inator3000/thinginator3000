@@ -14,7 +14,9 @@ Version 2 adds the custom fields a workspace gave the built-in classes
 Thinginator that reads version 1 only still reads it. Version 3 adds a choice
 field's ``options``: a file without a choice is 1 or 2, as before. Version 4
 adds ``extends``, the key of the class a class extends (a class of the file, or
-one the workspace has): a file without it is 1, 2 or 3. A server refuses keys
+one the workspace has): a file without it is 1, 2 or 3. Version 5 adds
+``counted: true``, a class whose Things are counted: a file without one is 1
+to 4. A server refuses keys
 it does not know, so a version 1 reader would refuse a file with them: the
 version says so by name instead.
 """
@@ -55,7 +57,7 @@ from app.contracts.things import BuiltinBlock
 CLASS_FILE_KIND = "classes"
 # Every version this server reads: Export writes the lowest that holds what
 # the file has (``ClassFileOut.version``).
-CLASS_FILE_VERSIONS = (1, 2, 3, 4)
+CLASS_FILE_VERSIONS = (1, 2, 3, 4, 5)
 # The most classes a file holds: what Export writes and Import reads (a
 # workspace with more exports them in parts).
 CLASS_FILE_MAX_CLASSES = 500
@@ -169,6 +171,8 @@ class ClassFileClassIn(StrictRequestModel):
     # The key of the class it extends (version 4): a class of the file, or the
     # workspace's of that key. Its template may name that one's fields too.
     extends: Key | None = None
+    # Its Things are counted (version 5), as ``ClassIn.counted``.
+    counted: bool = False
 
     @model_validator(mode="after")
     def _fit(self) -> ClassFileClassIn:
@@ -249,7 +253,7 @@ class ClassFileIn(StrictRequestModel):
     """A classes file (``kind: classes``, ``version`` 1 to 4)."""
 
     kind: Literal["classes"]
-    version: Literal[1, 2, 3, 4]
+    version: Literal[1, 2, 3, 4, 5]
     classes: Annotated[
         list[ClassFileClassIn], bounded_collection(max_length=CLASS_FILE_MAX_CLASSES)
     ] = Field(default_factory=list)
@@ -319,6 +323,8 @@ class ClassFileClassOut(StrictResponseModel):
     name_template: str | None = None
     fields: list[ClassFileFieldOut]
     extends: str | None = None
+    # ``true`` for a counted class (version 5); left out otherwise.
+    counted: bool | None = None
 
 
 class ClassFileBuiltinOut(StrictResponseModel):
@@ -336,7 +342,7 @@ class ClassFileOut(StrictResponseModel):
     # 4 when a class extends another (``extends``); else 3 when a field is a
     # choice (``options``); else 2 when a built-in class carries fields
     # (``builtin[].fields``); else 1.
-    version: Literal[1, 2, 3, 4] = 1
+    version: Literal[1, 2, 3, 4, 5] = 1
     classes: list[ClassFileClassOut]
     builtin: list[ClassFileBuiltinOut] | None = None
 

@@ -241,6 +241,10 @@ class ClassIn(StrictRequestModel):
     # ``{class} {maker} {model}``; left out of a ``PUT``: kept as it is. A
     # token naming nothing the class has answers 422 ``class.name_template_unknown``.
     name_template: NameTemplate = None
+    # Its Things are counted, as consumables are: − and + beside their
+    # quantity on their page and in lists; a class extending it counts its
+    # Things too. Left out of a ``PUT``: kept as it is.
+    counted: bool = False
     fields: ClassFields = Field(default_factory=list)
     # The class it extends (SSD extends Storage): its Things carry that one's
     # fields too, and count as it wherever a class is matched. ``null``: none;
@@ -418,6 +422,9 @@ class ClassOut(StrictResponseModel):
     # Its tokens that name nothing the class has (a field deleted since, as
     # written): they name nothing, and the class editor asks to fix them.
     name_template_unknown: list[str]
+    # Its own setting; ``counted_inherited``: a class it extends is counted.
+    counted: bool
+    counted_inherited: bool
     fields: list[ClassFieldOut]
     # Things the class is applied to.
     things_count: int

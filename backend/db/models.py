@@ -567,6 +567,9 @@ class ThingClass(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMix
     # How its Things nobody named are named (``app.contracts.name_templates``);
     # ``NULL``: the default, ``{class} {maker} {model}``.
     name_template: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    # Its Things are counted (consumables): − and + beside their quantity on
+    # their page and in lists. A class extending it is counted too.
+    counted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # Set on a workspace's row of a built-in class (``app.application.things.builtin``):
     # its fields are the custom fields Things showing the block fill. Never a
     # custom class: never listed, applied or accepted by a slot.

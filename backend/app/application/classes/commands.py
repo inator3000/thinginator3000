@@ -280,6 +280,7 @@ async def create_class(
             name=payload.name,
             description=payload.description,
             name_template=checked_template(payload.name_template, payload.fields, inherited),
+            counted=payload.counted,
             parent_id=payload.parent_id,
         )
         db.add(cls)
@@ -331,6 +332,8 @@ async def update_class(
         cls.name = payload.name
         cls.description = payload.description
         cls.name_template = template
+        if "counted" in payload.model_fields_set:
+            cls.counted = payload.counted
         if parent_id != cls.parent_id:
             await reparent(db, workspace_id, cls, parent_id)
         # Its name, template or fields may rename the Things it names.

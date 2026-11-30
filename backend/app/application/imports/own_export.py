@@ -166,6 +166,8 @@ class OwnClass:
     name_template: str | None = None
     # The export's id of the class it extends.
     extends: str | None = None
+    # Its Things are counted (``true`` in the export; anything else is not).
+    counted: bool = False
     # Its template named a field the import leaves out (one it cannot read):
     # those tokens are gone, and its Things keep the names they came with.
     names_kept: bool = False
@@ -502,6 +504,7 @@ def _read_classes(rows: Any, seen: set[str], left: _Left) -> list[OwnClass]:
                 fields=fields,
                 name_template=template,
                 extends=str_id(raw.get("extends")),
+                counted=raw.get("counted") is True,
             )
         )
     by_ref = {cls.ref: cls for cls in classes}

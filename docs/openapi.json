@@ -3256,6 +3256,11 @@
       "ClassFileClassIn": {
         "additionalProperties": false,
         "properties": {
+          "counted": {
+            "default": false,
+            "title": "Counted",
+            "type": "boolean"
+          },
           "description": {
             "anyOf": [
               {
@@ -3331,6 +3336,17 @@
       "ClassFileClassOut": {
         "additionalProperties": false,
         "properties": {
+          "counted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Counted"
+          },
           "description": {
             "anyOf": [
               {
@@ -3652,7 +3668,8 @@
               1,
               2,
               3,
-              4
+              4,
+              5
             ],
             "title": "Version",
             "type": "integer"
@@ -3702,7 +3719,8 @@
               1,
               2,
               3,
-              4
+              4,
+              5
             ],
             "title": "Version",
             "type": "integer"
@@ -4031,6 +4049,11 @@
         "additionalProperties": false,
         "description": "A whole class (fields in order, see ``ClassFieldIn.id``).",
         "properties": {
+          "counted": {
+            "default": false,
+            "title": "Counted",
+            "type": "boolean"
+          },
           "description": {
             "anyOf": [
               {
@@ -4109,6 +4132,14 @@
       "ClassOut": {
         "additionalProperties": false,
         "properties": {
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
+          },
+          "counted_inherited": {
+            "title": "Counted Inherited",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -4194,6 +4225,8 @@
           "inherited_fields",
           "name_template",
           "name_template_unknown",
+          "counted",
+          "counted_inherited",
           "fields",
           "things_count",
           "created_at",
@@ -4254,6 +4287,11 @@
           "confirm_parent_change": {
             "default": false,
             "title": "Confirm Parent Change",
+            "type": "boolean"
+          },
+          "counted": {
+            "default": false,
+            "title": "Counted",
             "type": "boolean"
           },
           "description": {
@@ -12579,6 +12617,10 @@
             "title": "Classes",
             "type": "array"
           },
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
+          },
           "cover": {
             "anyOf": [
               {
@@ -12796,6 +12838,7 @@
           "inside_count",
           "slot_field_id",
           "classes",
+          "counted",
           "missing_required",
           "hidden_fields",
           "cover",
@@ -12949,6 +12992,10 @@
           },
           "contents_value": {
             "$ref": "#/components/schemas/ContentsValueOut"
+          },
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
           },
           "cover": {
             "anyOf": [
@@ -13216,6 +13263,7 @@
           "inside_count",
           "slot_field_id",
           "classes",
+          "counted",
           "missing_required",
           "hidden_fields",
           "cover",
@@ -14028,6 +14076,10 @@
             "title": "Classes",
             "type": "array"
           },
+          "counted": {
+            "title": "Counted",
+            "type": "boolean"
+          },
           "cover": {
             "anyOf": [
               {
@@ -14231,6 +14283,7 @@
           "inside_count",
           "slot_field_id",
           "classes",
+          "counted",
           "missing_required",
           "hidden_fields",
           "cover",

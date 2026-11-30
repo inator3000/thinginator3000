@@ -306,6 +306,8 @@ def _classes_out(classes: list[ThingClass], ids: _ClassIds) -> list[dict]:
                 "fields": [_field_out(item, ids) for item in row.fields],
                 # The class it extends, by its id in the export.
                 "extends": ids.classes.get(row.parent_id),
+                # Its Things are counted; left out when they are not.
+                "counted": True if row.counted else None,
             }
         )
         for row in classes

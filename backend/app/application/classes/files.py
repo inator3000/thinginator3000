@@ -195,6 +195,7 @@ async def export_classes(
             name_template=cls.name_template,
             fields=[field_out(item) for item in cls.fields],
             extends=ref_key(by_id[cls.parent_id].name) if cls.parent_id in by_id else None,
+            counted=True if cls.counted else None,
         )
         for cls in classes
         if cls.id in chosen
@@ -227,7 +228,9 @@ async def export_classes(
     # refusing the key it does not know.
     written = [item for cls in out for item in cls.fields]
     written += [item for row in orders for item in row.fields or ()]
-    if any(item.extends for item in out):
+    if any(item.counted for item in out):
+        version = 5
+    elif any(item.extends for item in out):
         version = 4
     elif any(item.options for item in written):
         version = 3
@@ -595,6 +598,7 @@ async def import_classes(
                     name=name,
                     description=source.description,
                     name_template=source.name_template,
+                    counted=source.counted,
                 )
                 new.append(cls)
             else:
@@ -630,6 +634,7 @@ async def import_classes(
                 target.cls.name = target.source.name
                 target.cls.description = target.source.description
                 target.cls.name_template = target.source.name_template
+                target.cls.counted = target.source.counted
                 target.cls.updated_at = utc_now()
                 await auto_names.mark_class_stale(db, workspace_id, [target.cls.id])
                 await commands.replace_fields(db, workspace_id, target.cls, specs)

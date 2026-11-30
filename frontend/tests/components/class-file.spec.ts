@@ -109,14 +109,14 @@ describe('a classes file as text', () => {
   })
 
   it('names a file of another version, or of another kind, before asking the server', () => {
-    const later = readClassFile(codec, 'kind: classes\nversion: 4\nclasses: []\n')
+    const later = readClassFile(codec, 'kind: classes\nversion: 6\nclasses: []\n')
     expect(later).toEqual({
       problem:
-        'The file is version 4 of the classes format; this Thinginator reads versions 1, 2 and 3 only',
+        'The file is version 6 of the classes format; this Thinginator reads versions 1 to 5 only',
     })
-    // Version 2 carries the built-in classes' fields, 3 a choice's options:
-    // read, and the server checks the rest.
-    for (const version of [2, 3]) {
+    // Version 2 carries the built-in classes' fields, 3 a choice's options,
+    // 4 a class it extends, 5 a counted class: read, and the server checks the rest.
+    for (const version of [2, 3, 4, 5]) {
       expect(readClassFile(codec, `kind: classes\nversion: ${version}\nclasses: []\n`)).toEqual({
         value: { kind: 'classes', version, classes: [] },
       })
@@ -548,8 +548,8 @@ describe('Classes → Import', () => {
 
   it('shows a file of another version as the problem, and asks the server nothing', async () => {
     await open()
-    await paste('kind: classes\nversion: 4\nclasses: []\n')
-    expect(text(dialog())).toContain('The file is version 4 of the classes format')
+    await paste('kind: classes\nversion: 6\nclasses: []\n')
+    expect(text(dialog())).toContain('The file is version 6 of the classes format')
     expect(button('Preview', dialog() ?? document).disabled).toBe(true)
     expect(api.previewClassImport).not.toHaveBeenCalled()
   })

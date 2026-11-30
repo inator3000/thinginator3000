@@ -116,6 +116,8 @@ async def present(db: AsyncSession, workspace_id: UUID, classes: list[ThingClass
                     [*(item for one in above[cls.id] for item in one.fields), *cls.fields]
                 ),
             ),
+            "counted": cls.counted,
+            "counted_inherited": any(one.counted for one in above[cls.id]),
             "fields": [field_out(item) for item in cls.fields],
             "things_count": counts[cls.id],
             "created_at": cls.created_at,
