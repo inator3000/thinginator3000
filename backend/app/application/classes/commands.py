@@ -359,7 +359,7 @@ async def reparent(
     await db.flush()
     thing_ids = await _carrying(db, workspace_id, cls.id)
     await class_links.sync_inherited(db, workspace_id, thing_ids, "parent_changed")
-    await archive_stamp(db, workspace_id, thing_ids)
+    await archive.stamp(db, workspace_id, thing_ids)
     await auto_names.mark_stale(db, workspace_id, thing_ids)
 
 

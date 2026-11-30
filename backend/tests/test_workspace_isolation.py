@@ -564,8 +564,11 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
         # The page opened last, by its id.
         "PUT /api/dashboards/last": ids(id="dashboard_id"),
         "PUT /api/label-template-defaults": ids(template="template_id"),
-        # An item field accepts Things of these classes; a text field follows a field.
-        "POST /api/classes": ids(accepts_class_id="class_id", field_id="text_field_id"),
+        # An item field accepts Things of these classes; a text field follows a
+        # field; the class extends another.
+        "POST /api/classes": ids(
+            accepts_class_id="class_id", field_id="text_field_id", parent_id="class_id"
+        ),
         # A static list's reservations: B's list with B's visitor's, A's with A's.
         **{
             route: ids(list_id="static_list_id")
@@ -576,7 +579,10 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
             )
         },
         "PUT /api/classes/{class_id}": ids(
-            class_id="spare_class_id", accepts_class_id="class_id", field_id="text_field_id"
+            class_id="spare_class_id",
+            accepts_class_id="class_id",
+            field_id="text_field_id",
+            parent_id="class_id",
         ),
         "DELETE /api/classes/{class_id}": ids(class_id="spare_class_id"),
         # Starting A's pending import makes it run: the delete takes the one that ran.
@@ -603,6 +609,7 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
 def _class_body(name: str, ids: dict[str, str]) -> dict:
     return {
         "name": name,
+        "parent_id": ids["parent_id"],
         "fields": [
             {"name": "Bay", "type": "item", "accepts_class_ids": [ids["accepts_class_id"]]},
             # Following another workspace's field. Values are copied only from a
