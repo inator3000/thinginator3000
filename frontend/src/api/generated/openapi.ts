@@ -4908,7 +4908,7 @@ export interface components {
         };
         /**
          * ClassFileIn
-         * @description A classes file (``kind: classes``, ``version`` 1 to 4).
+         * @description A classes file (``kind: classes``, ``version`` 1 to 5).
          */
         ClassFileIn: {
             /** Builtin */

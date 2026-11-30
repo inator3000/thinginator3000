@@ -250,7 +250,7 @@ def _known_format(data: object) -> object:
 
 
 class ClassFileIn(StrictRequestModel):
-    """A classes file (``kind: classes``, ``version`` 1 to 4)."""
+    """A classes file (``kind: classes``, ``version`` 1 to 5)."""
 
     kind: Literal["classes"]
     version: Literal[1, 2, 3, 4, 5]
@@ -339,9 +339,9 @@ class ClassFileOut(StrictResponseModel):
     response leaves out what is ``null``), so the file reads short."""
 
     kind: Literal["classes"] = CLASS_FILE_KIND
-    # 4 when a class extends another (``extends``); else 3 when a field is a
-    # choice (``options``); else 2 when a built-in class carries fields
-    # (``builtin[].fields``); else 1.
+    # 5 when a class is counted (``counted``); else 4 when a class extends
+    # another (``extends``); else 3 when a field is a choice (``options``);
+    # else 2 when a built-in class carries fields (``builtin[].fields``); else 1.
     version: Literal[1, 2, 3, 4, 5] = 1
     classes: list[ClassFileClassOut]
     builtin: list[ClassFileBuiltinOut] | None = None
