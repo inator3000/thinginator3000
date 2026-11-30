@@ -10,6 +10,7 @@ workspace's tree lock (see ``tree.lock_tree``).
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from uuid import UUID
 
 from inator_backend_kit import workspace_owned_row_or_error
@@ -177,15 +178,20 @@ async def sync_inherited(
 
 
 async def inherited_via(
-    db: AsyncSession, workspace_id: UUID, thing_id: UUID, cls: ThingClass
+    db: AsyncSession,
+    workspace_id: UUID,
+    thing_id: UUID,
+    cls: ThingClass,
+    leaving: Collection[UUID] = (),
 ) -> ThingClass | None:
-    """The Thing's own class that brings ``cls``, when it carries ``cls`` only so."""
+    """The Thing's own class that brings ``cls``, when it carries ``cls`` only
+    so; one of ``leaving`` (removed with it) brings it no more."""
 
     classes = (await state.load(db, workspace_id, [thing_id]))[thing_id]
     if cls.id not in classes.inherited:
         return None
     for own in classes.own():
-        if cls in classes.lineage(own):
+        if own.id not in leaving and cls in classes.lineage(own):
             return own
     return None
 
@@ -292,8 +298,14 @@ async def change_classes(
     adding = [await owned_class(db, workspace_id, class_id) for class_id in add]
     applied = (await state.class_ids_of(db, workspace_id, [thing.id]))[thing.id]
     changed = False
+    # SSD and Storage removed together: Storage goes with SSD, nothing to refuse.
+    leaving = {cls.id for cls in removing}
     for cls in removing:
-        via = await inherited_via(db, workspace_id, thing.id, cls) if cls.id in applied else None
+        via = (
+            await inherited_via(db, workspace_id, thing.id, cls, leaving)
+            if cls.id in applied
+            else None
+        )
         if via is not None:
             raise errors.class_inherited(cls.name, via.name)
     for cls in removing:

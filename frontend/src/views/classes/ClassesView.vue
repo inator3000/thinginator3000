@@ -299,14 +299,11 @@ onMounted(load)
             v-for="{ cls, depth } in shownTree"
             :key="cls.id"
             :selected="selecting ? sel.picked.value.has(cls.id) : undefined"
+            :indent="depth"
             :data-depth="depth"
             @activate="onRow($event, cls)"
           >
-            <template #leading>
-              <span class="c-tree" :style="{ '--c-depth': depth }">
-                <ThingAvatar :name="cls.name" />
-              </span>
-            </template>
+            <template #leading><ThingAvatar :name="cls.name" /></template>
             <span class="t-line t-strong">{{ cls.name }}</span>
             <span class="t-meta"><span class="t-line">{{ classMeta(cls) }}</span></span>
             <template #trailing>
@@ -418,11 +415,6 @@ onMounted(load)
   .c-group__toggle :deep(svg) {
     transition: none;
   }
-}
-/* A class that extends another sits indented under it. */
-.c-tree {
-  display: inline-flex;
-  padding-inline-start: calc(min(var(--c-depth, 0), 4) * 20px);
 }
 .c-list__name {
   display: flex;

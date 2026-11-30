@@ -628,6 +628,7 @@ useDiscardGuard({
                     <Select
                       v-model="draft.parent_id"
                       :options="parentOptions"
+                      clearable
                       placeholder="No class"
                       aria-label="Extends"
                     />

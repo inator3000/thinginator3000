@@ -759,7 +759,7 @@ async def _set_parents(
             workspace_id,
             target.cls.id,
             parent_id,
-            [ClassFieldIn(name=item.name, type=item.field_type) for item in target.cls.fields],
+            [item.name for item in target.cls.fields],
         )
         if target.how == ClassConflict.REPLACE.value:
             await commands.reparent(db, workspace_id, target.cls, parent_id)

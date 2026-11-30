@@ -87,11 +87,12 @@ async def check_lineage(
     workspace_id: UUID,
     class_id: UUID | None,
     parent_id: UUID | None,
-    fields: list[ClassFieldIn],
+    field_names: Sequence[str],
 ) -> list[ClassField]:
     """``parent_id`` as the class's parent (``lineage.check_parent``), and no
-    field of ``fields`` named as one of a class it would extend or that
-    extends it. The fields it has from the classes it extends, root first."""
+    field of its own (``field_names``) or of a class extending it named as
+    one of a class it would extend (nor its own as one of a class extending
+    it). The fields it has from the classes it extends, root first."""
 
     tree = await lineage.parents(db, workspace_id)
     lineage.check_parent(tree, class_id, parent_id)
@@ -102,11 +103,14 @@ async def check_lineage(
     if class_id is None and parent_id is not None:
         above = [parent_id, *lineage.ancestors(after, parent_id)]
     below = lineage.descendants(after, class_id) if class_id is not None else set()
-    related = await state.classes_by_id(db, workspace_id, [*above, *below])
-    lineage.check_names(
-        [spec.name for spec in fields],
-        [(related[i], [item.name for item in related[i].fields]) for i in [*above, *below]],
-    )
+    # Fresh: a class an import made has its fields added since it was read.
+    related = await state.classes_by_id(db, workspace_id, [*above, *below], fresh=True)
+    names = {i: [item.name for item in related[i].fields] for i in [*above, *below]}
+    lineage.check_names(field_names, [(related[i], names[i]) for i in [*above, *below]])
+    # Nor may a class extending it share one with a class it now extends:
+    # NVMe (under SSD) has Cells, and SSD moves under Flash, which has Cells.
+    for i in below:
+        lineage.check_names(names[i], [(related[j], names[j]) for j in above])
     return [item for i in reversed(above) for item in related[i].fields]
 
 
@@ -259,13 +263,17 @@ async def create_class(
         if any(spec.id is not None for spec in payload.fields):
             raise errors.class_field_unknown()
         await _name_free(db, workspace_id, payload.name)
-        if any(spec.accepts_class_ids for spec in payload.fields):
-            # A class deleted meanwhile clears the slots that ask for it under
-            # this lock; without it, one deleted after the check below fails
-            # the field's foreign key with a 500 instead of a 404.
+        if payload.parent_id is not None or any(spec.accepts_class_ids for spec in payload.fields):
+            # A class deleted meanwhile clears the slots that ask for it (and
+            # re-parents the classes extending it) under this lock; without
+            # it, one deleted after the checks below fails the foreign key
+            # with a 500 instead of a 404, and a chain re-parented meanwhile
+            # could pass the depth check.
             await tree.lock_tree(db, workspace_id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, None)
-        inherited = await check_lineage(db, workspace_id, None, payload.parent_id, payload.fields)
+        inherited = await check_lineage(
+            db, workspace_id, None, payload.parent_id, [spec.name for spec in payload.fields]
+        )
         await check_sources(db, workspace_id, payload.fields)
         cls = ThingClass(
             workspace_id=workspace_id,
@@ -303,7 +311,9 @@ async def update_class(
         await _name_free(db, workspace_id, payload.name, cls.id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, cls.id)
         parent_id = payload.parent_id if "parent_id" in payload.model_fields_set else cls.parent_id
-        inherited = await check_lineage(db, workspace_id, cls.id, parent_id, payload.fields)
+        inherited = await check_lineage(
+            db, workspace_id, cls.id, parent_id, [spec.name for spec in payload.fields]
+        )
         if parent_id != cls.parent_id and not payload.confirm_parent_change:
             carrying = await _carrying(db, workspace_id, cls.id)
             if carrying:

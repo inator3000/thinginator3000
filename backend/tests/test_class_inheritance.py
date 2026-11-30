@@ -441,3 +441,46 @@ async def test_an_own_export_brings_the_parent_and_the_things_back(api_database)
     page = await _get(bob, disk)
     assert [name for name, _f in _blocks(page)] == ["SSD"]
     assert _values(page)["Capacity"] == "512"
+
+
+async def test_a_class_extending_it_may_not_share_a_name_with_its_new_parent(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    _storage_cls, ssd = await _storage(alice)
+    nvme = await alice.ok(
+        "POST",
+        "/api/classes",
+        {"name": "NVMe", "parent_id": ssd["id"], "fields": [{"name": "Cells", "type": "text"}]},
+    )
+    flash = await alice.ok(
+        "POST", "/api/classes", {"name": "Flash", "fields": [{"name": "cells", "type": "text"}]}
+    )
+    own_field = {"id": ssd["fields"][0]["id"], "name": "TBW", "type": "number"}
+    # SSD under Flash would give NVMe two fields named Cells.
+    status, body, _ = await alice.edit_class(
+        f"/api/classes/{ssd['id']}",
+        {"name": "SSD", "parent_id": flash["id"], "fields": [own_field]},
+    )
+    assert (status, body["detail"]["code"]) == (409, "class.field_inherited")
+    assert body["detail"]["params"]["class"] == "Flash"
+    fields = await alice.ok("GET", f"/api/classes/{nvme['id']}")
+    assert [f["name"] for f in [*fields["inherited_fields"], *fields["fields"]]] == [
+        "Capacity",
+        "Interface",
+        "TBW",
+        "Cells",
+    ]
+
+
+async def test_removing_a_class_with_the_class_it_extends_removes_both(api_database) -> None:
+    alice = await member(api_database, "alice")
+    storage, ssd = await _storage(alice)
+    disk = await alice.thing("Disk", class_ids=[ssd["id"]])
+    page = await alice.ok(
+        "PATCH",
+        f"/api/things/{disk['id']}",
+        {"remove_class_ids": [ssd["id"], storage["id"]]},
+    )
+    assert page["applied_classes"] == []
+    assert await _names(alice, "class:Storage") == []

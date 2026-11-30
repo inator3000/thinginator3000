@@ -188,6 +188,21 @@ describe('the class editor', () => {
   })
 })
 
+describe('extending nothing again', () => {
+  it('lets the editor set Extends back to none', async () => {
+    api.updateClass.mockResolvedValueOnce({ ...ssd, parent: null, inherited_fields: [] })
+    await at(`/classes/${ssd.id}`)
+    const select = document.body.querySelector<HTMLSelectElement>('select[aria-label="Extends"]')!
+    const none = [...select.options].find((option) => option.textContent?.trim() === 'No class')!
+    expect(none.disabled).toBe(false)
+    select.value = none.value
+    select.dispatchEvent(new Event('change'))
+    await flushPromises()
+    await press('Save changes')
+    expect(api.updateClass.mock.calls[0][1]).toMatchObject({ parent_id: null })
+  })
+})
+
 describe("a Thing's class block", () => {
   it('says which fields come from the class it extends', async () => {
     const value = (n: number, name: string, from: typeof ref | null) => ({

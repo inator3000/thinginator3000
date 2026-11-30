@@ -44,7 +44,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.application.classes import lineage
+from app.application.classes import commands as class_commands
 from app.application.classes import state as class_state
 from app.application.classes import values as field_values
 from app.application.errors import InvalidInputError
@@ -750,28 +750,20 @@ async def _link_parents(
     in. A class here is never given a new parent; a parent that would make a
     loop, a chain too long or two fields of one name is left out."""
 
-    tree = await lineage.parents(db, making.workspace_id)
     for cls in export.classes:
         row = created.get(cls.ref)
         parent_id = making.plan.classes.get(cls.extends or "")
         if row is None or parent_id is None:
             continue
         try:
-            lineage.check_parent(tree, row.id, parent_id)
-            above = [parent_id, *lineage.ancestors(tree, parent_id)]
-            below = lineage.descendants(tree, row.id)
-            related = await class_state.classes_by_id(
-                db, making.workspace_id, [*above, *below], fresh=True
-            )
-            lineage.check_names(
-                [spec.name for spec in cls.fields],
-                [(related[i], [item.name for item in related[i].fields]) for i in [*above, *below]],
+            # The class editor's checks, the classes linked so far included.
+            await class_commands.check_lineage(
+                db, making.workspace_id, row.id, parent_id, [spec.name for spec in cls.fields]
             )
         except ConflictError, NotFoundError:
             continue
         row.parent_id = parent_id
-        tree[row.id] = parent_id
-    await db.flush()
+        await db.flush()
 
 
 async def _resolve_block(
