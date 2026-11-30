@@ -12,9 +12,11 @@ import json
 from io import BytesIO
 
 import pytest
+from inator_backend_kit.oidc import ProviderSettings
 from PIL import Image
 from sqlalchemy import select, update
 
+from app import main
 from db.models import OidcIdentity, User, UserAvatar
 from tests.app_http import app_request_raw
 from tests.files_support import download, image_bytes, multipart
@@ -23,6 +25,7 @@ from tests.things_support import member
 
 pytestmark = pytest.mark.asyncio
 
+ISSUER = "https://auth.example.test/application/o/thinginator/"
 WHOLE = {"crop_x": "0", "crop_y": "0", "crop_w": "1", "crop_h": "1"}
 
 
@@ -122,9 +125,22 @@ async def test_the_admin_users_list_shows_each_account_s_picture(api_database) -
     assert (await download(boss.token, boss.host, url))[0] == 200
 
 
-async def test_me_says_whether_the_picture_came_from_single_sign_on(api_database) -> None:
-    # Settings → Account marks a picture single sign-on brought and keeps
-    # Remove off for it; an uploaded one is the account's own.
+async def test_me_says_whether_the_picture_came_from_single_sign_on(
+    api_database, monkeypatch
+) -> None:
+    # Settings → Account marks a picture single sign-on brought (and would
+    # bring back) and keeps Remove off for it; an uploaded one is the
+    # account's own.
+    monkeypatch.setattr(
+        main.sso,
+        "provider",
+        ProviderSettings(
+            slug="authentik",
+            label="Authentik",
+            issuer=ISSUER,
+            client_id="thinginator",
+        ),
+    )
     alice = await member(api_database, "alice")
     assert ((await me(alice))["avatar_source"], (await me(alice))["avatar_sso_label"]) == (
         None,
@@ -157,7 +173,10 @@ async def test_me_says_whether_the_picture_came_from_single_sign_on(api_database
             )
         )
         await db.commit()
-    assert (await me(alice))["avatar_source"] == "sso"
+    assert ((await me(alice))["avatar_source"], (await me(alice))["avatar_sso_label"]) == (
+        "sso",
+        "Authentik",
+    )
 
     await alice.ok("DELETE", "/api/auth/avatar")
     assert ((await me(alice))["avatar_source"], (await me(alice))["avatar_sso_label"]) == (
