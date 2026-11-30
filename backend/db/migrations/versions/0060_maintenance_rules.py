@@ -1,7 +1,7 @@
 """maintenance rules: a name and a search, a Thing's snooze or ignore under one
 
-Revision ID: 0059_maintenance_rules
-Revises: 0058_class_inheritance
+Revision ID: 0060_maintenance_rules
+Revises: 0059_browser_session_oidc_sid
 Create Date: 2026-11-30 16:00:00
 
 New tables, nothing written:
@@ -24,8 +24,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0059_maintenance_rules"
-down_revision: Union[str, Sequence[str], None] = "0058_class_inheritance"
+revision: str = "0060_maintenance_rules"
+down_revision: Union[str, Sequence[str], None] = "0059_browser_session_oidc_sid"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
