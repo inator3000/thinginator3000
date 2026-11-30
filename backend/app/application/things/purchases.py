@@ -1,0 +1,447 @@
+"""A Thing's purchases: each time it was bought, how many and what they cost.
+
+A purchase stores what all of it cost together (``total``); the price of one
+is ``total / quantity`` to the cent. The Thing's own purchase columns read as
+its latest purchase (the latest day; one with no day after all dated ones; the
+newest recorded on a tie), its ``price`` being the price of one, as before.
+Both are kept in step in the same transaction, whichever side is written:
+
+- the purchase commands below write the rows and set the Thing's columns from
+  the latest one (``_show_latest``);
+- every other path that writes the Thing's columns (its form, a bulk edit, an
+  import, a duplicate) calls ``follow_thing``: the latest row takes the
+  columns' values, the first row is made when the Thing has none yet, and the
+  only row goes when they are all cleared.
+
+Recording a purchase may add its quantity to the Thing's (``add_to_stock``):
+by default every purchase but the first, which the Thing's quantity counts
+already. One History entry says so (``purchase_added``, with the quantity's
+change), never carried on by a run of − and + presses. Changing or deleting a
+purchase never changes the Thing's quantity: that is the stock, set apart.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, date, datetime
+from decimal import ROUND_HALF_UP, Decimal
+from uuid import UUID
+
+from inator_backend_kit.context import OperationContext
+from sqlalchemy import delete, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.application.errors import (
+    purchase_limit,
+    purchase_not_found,
+    purchase_receipt_not_found,
+    purchase_stock_full,
+)
+from app.application.settings.commands import default_currency
+from app.application.things.history import event
+from app.application.things.queries import get_owned_thing
+from app.contracts.purchases import (
+    PURCHASE_MAX,
+    PurchaseCheapestOut,
+    PurchaseDeletedOut,
+    PurchaseIn,
+    PurchaseListOut,
+    PurchaseOut,
+    PurchasePatch,
+    PurchaseSavedOut,
+    PurchaseStatsOut,
+)
+from app.contracts.things import QUANTITY_MAX
+from app.ports.persistence import UnitOfWorkFactory
+from db.models import Thing, ThingFile, ThingPurchase
+
+CENT = Decimal("0.01")
+# The Thing's columns a purchase gives it; ``price`` is one of it.
+COLUMNS = ("purchased_at", "price", "currency", "vendor", "link")
+# Those that record a purchase: a currency alone does not.
+RECORDED = ("purchased_at", "price", "vendor", "link")
+
+
+def unit_price(total: Decimal | None, quantity: int) -> Decimal | None:
+    if total is None:
+        return None
+    return (Decimal(total) / max(quantity, 1)).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def _stamp(at: datetime) -> datetime:
+    return at if at.tzinfo is not None else at.replace(tzinfo=UTC)
+
+
+def latest_first(rows: list[ThingPurchase]) -> list[ThingPurchase]:
+    return sorted(
+        rows,
+        key=lambda row: (
+            row.purchased_at is not None,
+            row.purchased_at or date.min,
+            _stamp(row.created_at),
+            row.id,
+        ),
+        reverse=True,
+    )
+
+
+async def _rows(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> list[ThingPurchase]:
+    found = (
+        await db.execute(
+            select(ThingPurchase).where(
+                ThingPurchase.workspace_id == workspace_id, ThingPurchase.thing_id == thing_id
+            )
+        )
+    ).scalars()
+    return latest_first(list(found))
+
+
+def _show_latest(thing: Thing, rows: list[ThingPurchase]) -> None:
+    """The Thing's purchase columns as its latest purchase; none: all cleared."""
+
+    latest = rows[0] if rows else None
+    if latest is None:
+        for column in COLUMNS:
+            setattr(thing, column, None)
+        return
+    thing.purchased_at = latest.purchased_at
+    thing.vendor = latest.vendor
+    thing.link = latest.link
+    thing.price = unit_price(latest.total, latest.quantity)
+    thing.currency = latest.currency
+
+
+async def follow_thing(
+    db: AsyncSession, thing: Thing, rows: list[ThingPurchase] | None = None
+) -> None:
+    """The Thing's purchase columns were written another way: its latest
+    purchase takes them (the first one is made from them, the only one goes
+    when they are all cleared). A latest purchase moved to an earlier day
+    hands the columns to the one that is latest now. ``rows``: its purchases,
+    when the caller read them already."""
+
+    if rows is None:
+        rows = await _rows(db, thing.workspace_id, thing.id)
+    rows = latest_first(rows)
+    if not thing.purchase_shown:
+        # Its Purchase block hidden: its values and its purchases are gone.
+        for row in rows:
+            await db.delete(row)
+        return
+    recorded = any(getattr(thing, column) is not None for column in RECORDED)
+    if not rows:
+        if recorded:
+            quantity = max(thing.quantity or 1, 1)
+            db.add(
+                ThingPurchase(
+                    workspace_id=thing.workspace_id,
+                    thing_id=thing.id,
+                    purchased_at=thing.purchased_at,
+                    vendor=thing.vendor,
+                    link=thing.link,
+                    quantity=quantity,
+                    total=None if thing.price is None else Decimal(thing.price) * quantity,
+                    currency=thing.currency,
+                )
+            )
+        return
+    latest = rows[0]
+    if not recorded and len(rows) == 1:
+        await db.delete(latest)
+        return
+    latest.purchased_at = thing.purchased_at
+    latest.vendor = thing.vendor
+    latest.link = thing.link
+    latest.currency = thing.currency
+    if thing.price is None:
+        latest.total = None
+    elif unit_price(latest.total, latest.quantity) != thing.price:
+        latest.total = Decimal(thing.price) * latest.quantity
+    now_latest = latest_first(rows)
+    if now_latest[0] is not latest:
+        _show_latest(thing, now_latest)
+
+
+async def follow_things(db: AsyncSession, workspace_id: UUID, thing_ids: list[UUID]) -> None:
+    """``follow_thing`` for Things whose columns a set-based update wrote."""
+
+    for start in range(0, len(thing_ids), 1000):
+        chunk = thing_ids[start : start + 1000]
+        things = (
+            await db.execute(
+                select(Thing)
+                .where(Thing.workspace_id == workspace_id, Thing.id.in_(chunk))
+                .execution_options(populate_existing=True)
+            )
+        ).scalars()
+        held: dict[UUID, list[ThingPurchase]] = {}
+        for row in (
+            await db.execute(
+                select(ThingPurchase).where(
+                    ThingPurchase.workspace_id == workspace_id, ThingPurchase.thing_id.in_(chunk)
+                )
+            )
+        ).scalars():
+            held.setdefault(row.thing_id, []).append(row)
+        for thing in list(things):
+            await follow_thing(db, thing, held.get(thing.id, []))
+
+
+async def drop_all(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> int:
+    """Delete every purchase of the Thing (its Purchase block hidden); how many."""
+
+    count = await db.scalar(
+        select(func.count())
+        .select_from(ThingPurchase)
+        .where(ThingPurchase.workspace_id == workspace_id, ThingPurchase.thing_id == thing_id)
+    )
+    await db.execute(
+        delete(ThingPurchase).where(
+            ThingPurchase.workspace_id == workspace_id, ThingPurchase.thing_id == thing_id
+        ),
+        execution_options={"synchronize_session": False},
+    )
+    return count or 0
+
+
+async def _receipts(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> dict[UUID, str]:
+    rows = await db.execute(
+        select(ThingFile.id, ThingFile.name).where(
+            ThingFile.workspace_id == workspace_id,
+            ThingFile.thing_id == thing_id,
+            ThingFile.role == "document",
+        )
+    )
+    return {file_id: name for file_id, name in rows}
+
+
+async def _check_receipt(
+    db: AsyncSession, workspace_id: UUID, thing_id: UUID, file_id: UUID | None
+) -> None:
+    if file_id is not None and file_id not in await _receipts(db, workspace_id, thing_id):
+        raise purchase_receipt_not_found()
+
+
+def purchase_out(row: ThingPurchase, receipts: dict[UUID, str]) -> PurchaseOut:
+    return PurchaseOut(
+        id=row.id,
+        purchased_at=row.purchased_at,
+        vendor=row.vendor,
+        link=row.link,
+        quantity=row.quantity,
+        total=row.total,
+        unit_price=unit_price(row.total, row.quantity),
+        currency=row.currency,
+        receipt_file_id=row.receipt_file_id,
+        receipt_name=receipts.get(row.receipt_file_id) if row.receipt_file_id else None,
+        created_at=row.created_at,
+    )
+
+
+def stats(rows: list[ThingPurchase]) -> list[PurchaseStatsOut]:
+    """Per currency, the latest purchase's first: the average price of one
+    (all of them together over how many) and the cheapest one. Prices in two
+    currencies are never averaged together."""
+
+    by_currency: dict[str, list[ThingPurchase]] = {}
+    for row in rows:
+        if row.total is not None and row.currency is not None:
+            by_currency.setdefault(row.currency, []).append(row)
+    lines = []
+    for currency, priced in by_currency.items():
+        total = sum((Decimal(row.total) for row in priced), Decimal(0))
+        bought = sum(row.quantity for row in priced)
+        # The cheapest one; the latest of those that cost as little.
+        cheapest = min(priced, key=lambda row: unit_price(row.total, row.quantity))
+        lines.append(
+            PurchaseStatsOut(
+                currency=currency,
+                purchases=len(priced),
+                average_unit_price=unit_price(total, bought),
+                cheapest=PurchaseCheapestOut(
+                    purchase_id=cheapest.id,
+                    vendor=cheapest.vendor,
+                    unit_price=unit_price(cheapest.total, cheapest.quantity),
+                ),
+            )
+        )
+    return lines
+
+
+async def _listed(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> PurchaseListOut:
+    rows = await _rows(db, workspace_id, thing_id)
+    receipts = await _receipts(db, workspace_id, thing_id)
+    return PurchaseListOut(items=[purchase_out(row, receipts) for row in rows], stats=stats(rows))
+
+
+async def list_purchases(
+    thing_id: UUID, workspace: OperationContext, db: AsyncSession
+) -> PurchaseListOut:
+    thing = await get_owned_thing(db, workspace.workspace_id, thing_id)
+    return await _listed(db, workspace.workspace_id, thing.id)
+
+
+def _ref(row: ThingPurchase) -> dict:
+    """How the history names a purchase."""
+
+    return {
+        "id": row.id,
+        "purchased_at": row.purchased_at,
+        "vendor": row.vendor,
+        "quantity": row.quantity,
+        "total": row.total,
+        "currency": row.currency,
+    }
+
+
+async def _currency(
+    db: AsyncSession, thing: Thing, total: Decimal | None, currency: str | None
+) -> str | None:
+    """A priced purchase keeps its currency: the Thing's, else the workspace's."""
+
+    if total is None or currency is not None:
+        return currency
+    return thing.currency or await default_currency(db, thing.workspace_id)
+
+
+async def _owned(
+    db: AsyncSession, workspace_id: UUID, thing_id: UUID, purchase_id: UUID
+) -> ThingPurchase:
+    row = await db.scalar(
+        select(ThingPurchase).where(
+            ThingPurchase.id == purchase_id,
+            ThingPurchase.workspace_id == workspace_id,
+            ThingPurchase.thing_id == thing_id,
+        )
+    )
+    if row is None:
+        raise purchase_not_found()
+    return row
+
+
+async def add_purchase(
+    thing_id: UUID,
+    payload: PurchaseIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> PurchaseSavedOut:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        # The Thing's row lock: two purchases at once add up, one after the other.
+        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        rows = await _rows(db, workspace_id, thing.id)
+        if len(rows) >= PURCHASE_MAX:
+            raise purchase_limit(PURCHASE_MAX)
+        await _check_receipt(db, workspace_id, thing.id, payload.receipt_file_id)
+        total = payload.total
+        if total is None and payload.unit_price is not None:
+            total = payload.unit_price * payload.quantity
+        total = None if total is None else Decimal(total).quantize(CENT)
+        stocked = payload.add_to_stock if payload.add_to_stock is not None else bool(rows)
+        before = thing.quantity
+        if stocked:
+            if before + payload.quantity > QUANTITY_MAX:
+                raise purchase_stock_full(before, QUANTITY_MAX)
+            thing.quantity = before + payload.quantity
+        row = ThingPurchase(
+            workspace_id=workspace_id,
+            thing_id=thing.id,
+            purchased_at=payload.purchased_at,
+            vendor=payload.vendor,
+            link=payload.link,
+            quantity=payload.quantity,
+            total=total,
+            currency=await _currency(db, thing, total, payload.currency),
+            receipt_file_id=payload.receipt_file_id,
+        )
+        db.add(row)
+        await db.flush()
+        _show_latest(thing, latest_first([row, *rows]))
+        recorded: dict = {"purchase": _ref(row)}
+        if stocked:
+            recorded["quantity"] = {"from": before, "to": thing.quantity}
+        db.add(event(workspace_id, thing.id, "purchase_added", recorded))
+        result = PurchaseSavedOut(
+            purchase=purchase_out(row, await _receipts(db, workspace_id, thing.id)),
+            thing_quantity=thing.quantity,
+        )
+        await uow.commit()
+        return result
+
+
+async def update_purchase(
+    thing_id: UUID,
+    purchase_id: UUID,
+    payload: PurchasePatch,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> PurchaseSavedOut:
+    workspace_id = workspace.workspace_id
+    sent = payload.model_fields_set
+    async with uow_factory() as uow:
+        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        row = await _owned(db, workspace_id, thing.id, purchase_id)
+        if "receipt_file_id" in sent:
+            await _check_receipt(db, workspace_id, thing.id, payload.receipt_file_id)
+        before = _ref(row)
+        for field in ("purchased_at", "vendor", "link", "receipt_file_id"):
+            if field in sent:
+                setattr(row, field, getattr(payload, field))
+        quantity_was = row.quantity
+        if payload.quantity is not None:
+            row.quantity = payload.quantity
+        if "total" in sent:
+            row.total = None if payload.total is None else Decimal(payload.total).quantize(CENT)
+        elif "unit_price" in sent:
+            row.total = None if payload.unit_price is None else payload.unit_price * row.quantity
+        elif row.quantity != quantity_was and row.total is not None:
+            # The price of one stays: how many changed, not what one cost.
+            row.total = unit_price(row.total, quantity_was) * row.quantity
+        if "currency" in sent:
+            row.currency = payload.currency
+        row.currency = await _currency(db, thing, row.total, row.currency)
+        rows = await _rows(db, workspace_id, thing.id)
+        _show_latest(thing, rows)
+        after = _ref(row)
+        changes = {
+            key: {"from": before[key], "to": after[key]}
+            for key in after
+            if key != "id" and before[key] != after[key]
+        }
+        if changes:
+            db.add(
+                event(
+                    workspace_id,
+                    thing.id,
+                    "purchase_updated",
+                    {"purchase": after, "changes": changes},
+                )
+            )
+        result = PurchaseSavedOut(
+            purchase=purchase_out(row, await _receipts(db, workspace_id, thing.id)),
+            thing_quantity=thing.quantity,
+        )
+        await uow.commit()
+        return result
+
+
+async def remove_purchase(
+    thing_id: UUID,
+    purchase_id: UUID,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> PurchaseDeletedOut:
+    """Deletes one purchase; the Thing's quantity stays as it is."""
+
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        row = await _owned(db, workspace_id, thing.id, purchase_id)
+        db.add(event(workspace_id, thing.id, "purchase_removed", {"purchase": _ref(row)}))
+        await db.delete(row)
+        await db.flush()
+        _show_latest(thing, await _rows(db, workspace_id, thing.id))
+        await uow.commit()
+        return PurchaseDeletedOut(id=purchase_id)

@@ -67,7 +67,7 @@ from app.application.imports.preview import imported_refs
 from app.application.imports.run_state import ImportJob, RunProgress
 from app.application.thing_query.catalog import ref_key
 from app.application.thing_query.sections import reserved_section
-from app.application.things import auto_names, class_links
+from app.application.things import auto_names, class_links, purchases
 from app.application.things.builtin import BLOCKS, PURCHASE
 from app.application.things.history import event
 from db.models import (
@@ -1117,6 +1117,8 @@ async def add_thing(
             setattr(thing, block.flag, True)
     db.add(thing)
     await db.flush()
+    # What it records of its purchase is its first purchase.
+    await purchases.follow_thing(db, thing)
 
     await thing_commit.add_tags(db, job, entity, thing, progress)
     photos, documents = thing_commit.add_files(db, workspace_id, thing, stored)

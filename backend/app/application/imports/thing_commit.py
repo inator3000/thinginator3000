@@ -21,7 +21,7 @@ from app.application.files.presenters import PHOTO
 from app.application.imports import homebox
 from app.application.imports.file_staging import StagedFile
 from app.application.imports.run_state import ImportJob, RunProgress
-from app.application.things import auto_names, builtin, presenters
+from app.application.things import auto_names, builtin, presenters, purchases
 from app.application.things.history import event
 from app.application.things.tags import tag_ids_for
 from app.contracts.asset_ids import MAX_ASSET_ID
@@ -139,6 +139,8 @@ async def add_thing(
         setattr(thing, flag, shown)
     db.add(thing)
     await db.flush()
+    # What it records of its purchase is its first purchase.
+    await purchases.follow_thing(db, thing)
     await auto_names.refresh(db, workspace_id, [thing.id])
 
     tags = await add_tags(db, job, entity, thing, progress)

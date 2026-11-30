@@ -28,6 +28,7 @@ from app.application.things import (
     class_links,
     file_copies,
     presenters,
+    purchases,
     slots,
     split,
     tree,
@@ -159,6 +160,8 @@ async def create_thing(
         db.add(thing)
         await db.flush()
         await _set_tags(db, workspace_id, thing.id, payload.tags)
+        # A purchase recorded with it is its first purchase.
+        await purchases.follow_thing(db, thing)
         created = {
             "name": thing.name,
             "asset_id": thing.asset_id,
@@ -336,6 +339,9 @@ async def update_thing(
             else:
                 blocks += await builtin.hide_block(db, workspace_id, thing, block)
         db.add_all(blocks)
+        if any(column in changes for column in purchases.COLUMNS):
+            # Its purchase fields are its latest purchase's.
+            await purchases.follow_thing(db, thing)
         # A block shown by this save: its custom fields' defaults and sources.
         newly_shown = [
             block

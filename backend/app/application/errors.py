@@ -712,6 +712,38 @@ def maintenance_rule_limit(limit: int) -> ConflictError:
     )
 
 
+PURCHASE_NOT_FOUND = "purchase.not_found"
+PURCHASE_LIMIT = "purchase.limit_reached"
+PURCHASE_STOCK_FULL = "purchase.stock_full"
+PURCHASE_RECEIPT_NOT_FOUND = "purchase.receipt_not_found"
+
+
+def purchase_not_found() -> NotFoundError:
+    # Another Thing's purchase answers like one that never existed.
+    return NotFoundError(PURCHASE_NOT_FOUND, "Purchase not found")
+
+
+def purchase_limit(limit: int) -> ConflictError:
+    return ConflictError(
+        PURCHASE_LIMIT, f"A thing holds at most {limit} purchases", params={"limit": limit}
+    )
+
+
+def purchase_stock_full(quantity: int, limit: int) -> ConflictError:
+    return ConflictError(
+        PURCHASE_STOCK_FULL,
+        f"There are {quantity} of this thing: adding this purchase would pass {limit}",
+        params={"quantity": quantity, "limit": limit},
+    )
+
+
+def purchase_receipt_not_found() -> InvalidInputError:
+    # A receipt is one of the Thing's own documents, never another Thing's.
+    return InvalidInputError(
+        PURCHASE_RECEIPT_NOT_FOUND, "The receipt must be one of this thing's documents"
+    )
+
+
 FILE_NOT_FOUND = "file.not_found"
 FILE_MISSING = "file.missing"
 FILE_TOO_LARGE = "file.too_large"

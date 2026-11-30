@@ -18,6 +18,7 @@ from app.transport.http import (
     places,
     preferences,
     public_lists,
+    purchases,
     push,
     scan,
     search,
@@ -42,6 +43,7 @@ router.include_router(files.router, prefix="/api")
 router.include_router(maintenance.router, prefix="/api")
 router.include_router(maintenance_digest.router, prefix="/api")
 router.include_router(maintenance_rules.router, prefix="/api")
+router.include_router(purchases.router, prefix="/api")
 router.include_router(push.router, prefix="/api")
 router.include_router(avatars.router, prefix="/api")
 router.include_router(preferences.router, prefix="/api")

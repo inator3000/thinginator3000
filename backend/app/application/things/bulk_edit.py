@@ -46,7 +46,7 @@ from app.application import errors
 from app.application.classes import follow, state
 from app.application.classes import values as field_values
 from app.application.settings.commands import default_currency
-from app.application.things import auto_names, bulk_search, presenters, tree
+from app.application.things import auto_names, bulk_search, presenters, purchases, tree
 from app.application.things.builtin import BLOCK_BY_FLAG, BLOCKS, PURCHASE
 from app.application.things.tags import tag_ids_for
 from app.contracts.asset_ids import asset_label
@@ -754,6 +754,11 @@ async def _apply(db: AsyncSession, workspace: OperationContext, prepared: _Prepa
             ),
             [{**row, **stamp} for row in prepared.things],
         )
+        if any(key in (*purchases.COLUMNS, PURCHASE.flag) for key in prepared.keys):
+            # Their purchase fields are their latest purchases'.
+            await purchases.follow_things(
+                db, workspace_id, [row["b_id"] for row in prepared.things]
+            )
 
     adding = sorted({name for _thing, name in prepared.tags_added}, key=name_key)
     tag_ids = dict(zip(map(name_key, adding), await tag_ids_for(db, workspace_id, adding)))

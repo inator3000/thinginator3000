@@ -23,7 +23,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application.files.cleanup import remove_unless_committed
-from app.application.things import asset_ids, presenters, tree
+from app.application.things import asset_ids, presenters, purchases, tree
 from app.application.things.file_copies import FileCopies, copy_files
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing, reloaded_thing
@@ -190,6 +190,8 @@ async def _duplicate(
         )
         db.add(copy)
         await db.flush()
+        # Its purchase fields are its own first purchase: the source's history stays.
+        await purchases.follow_thing(db, copy)
         await copy_rows(db, workspace_id, source.id, copy.id)
         # Stored before the lock (``duplicate_thing`` staged them), their rows with the COMMIT.
         await copy_files(db, workspace_id, source.id, copy.id, copies)

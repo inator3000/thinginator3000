@@ -29,7 +29,7 @@ from app.application.classes import commands as class_commands
 from app.application.classes import follow
 from app.application.classes import queries as class_queries
 from app.application.classes import state as class_state
-from app.application.things import tree
+from app.application.things import purchases, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing, reloaded_thing
 from app.contracts.classes import BuiltinClassIn
@@ -166,6 +166,9 @@ async def hide_block(db: AsyncSession, workspace_id: UUID, thing: Thing, block: 
     cleared = block.recorded(before)
     changes = {column: {"from": before[column], "to": block.empty[column]} for column in cleared}
     custom = await _clear_custom_values(db, workspace_id, thing, block)
+    if block.key == BuiltinBlock.PURCHASE:
+        # Its purchases go with the values: the Thing shows none of them now.
+        await purchases.drop_all(db, workspace_id, thing.id)
     for column, empty in block.empty.items():
         setattr(thing, column, empty)
     setattr(thing, block.flag, False)

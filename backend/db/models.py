@@ -924,6 +924,59 @@ class ThingFile(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixi
     )
 
 
+class ThingPurchase(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """One purchase of a Thing: when, where, how many and what they cost
+    together (``total``, in ``currency``; one of them is ``total / quantity``).
+
+    The Thing's own purchase columns (``purchased_at``, ``price`` per unit,
+    ``currency``, ``vendor``, ``link``) read as its latest purchase
+    (``application.things.purchases``): kept in step in the same transaction.
+    ``receipt_file_id`` names one of the Thing's documents; that key is the
+    file id alone, so a deleted document only clears it (the workspace column
+    is never nulled with it). Rows go with their Thing.
+    """
+
+    __tablename__ = "thing_purchases"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["thing_id", "workspace_id"],
+            ["things.id", "things.workspace_id"],
+            name="fk_thing_purchases_thing_workspace",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint("quantity >= 1", name="ck_thing_purchases_quantity"),
+        CheckConstraint("total IS NULL OR total >= 0", name="ck_thing_purchases_total"),
+        CheckConstraint(
+            "currency IS NULL OR (length(currency) = 3 AND upper(currency) = currency)",
+            name="ck_thing_purchases_currency",
+        ),
+        CheckConstraint(
+            "total IS NULL OR currency IS NOT NULL", name="ck_thing_purchases_priced_currency"
+        ),
+        Index("ix_thing_purchases_workspace_thing", "workspace_id", "thing_id"),
+        Index("ix_thing_purchases_receipt", "receipt_file_id"),
+    )
+
+    thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
+    purchased_at: Mapped[date | None] = mapped_column(Date, nullable=True)
+    vendor: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    link: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    quantity: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
+    total: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    receipt_file_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("thing_files.id", name="fk_thing_purchases_receipt", ondelete="SET NULL"),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
+    )
+
+
 class MaintenanceSeries(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
     """A Thing's repeating maintenance: the rule (``every`` ``unit``s, counted
     from the day it was done or on its own calendar from ``starts_on``) and

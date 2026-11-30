@@ -21,7 +21,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application.things import asset_ids, presenters
+from app.application.things import asset_ids, presenters, purchases
 from app.application.things.duplicate import copied_columns, copy_rows
 from app.application.things.file_copies import FileCopies, copy_files
 from app.application.things.history import event
@@ -55,6 +55,8 @@ async def split_off(
     )
     db.add(moved)
     await db.flush()
+    # The moved part's one purchase: the source's latest, for its count.
+    await purchases.follow_thing(db, moved)
     await copy_rows(db, workspace_id, source.id, moved.id)
     await copy_files(db, workspace_id, source.id, moved.id, copies)
 
