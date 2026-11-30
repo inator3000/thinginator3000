@@ -189,6 +189,8 @@ export type ClassDraft = {
   /** How it names its things nobody named; empty: the default (`{class} {maker} {model}`). */
   name_template: string
   fields: FieldDraft[]
+  /** The class it extends (its things get that one's fields too); `null`: none. */
+  parent_id?: string | null
 }
 
 let keys = 0
@@ -325,6 +327,7 @@ export function draftFromClass(cls: ThingClass): ClassDraft {
     description: cls.description ?? '',
     name_template: cls.name_template ?? '',
     fields: fieldDrafts(cls.fields),
+    parent_id: cls.parent?.id ?? null,
   }
 }
 
@@ -359,7 +362,65 @@ export function classPayload(draft: ClassDraft): ClassInput {
     description: draft.description.trim() || null,
     name_template: draft.name_template?.trim() || null,
     fields: draft.fields.map(fieldPayload),
+    ...(draft.parent_id !== undefined ? { parent_id: draft.parent_id } : {}),
   }
+}
+
+type Lineage = Pick<ThingClass, 'id' | 'parent'>
+
+/** The classes that extend `id`, at any depth. */
+export function descendantIds(classes: readonly Lineage[], id: string): Set<string> {
+  const out = new Set<string>()
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const cls of classes) {
+      const parent = cls.parent?.id
+      if (parent && (parent === id || out.has(parent)) && cls.id !== id && !out.has(cls.id)) {
+        out.add(cls.id)
+        grew = true
+      }
+    }
+  }
+  return out
+}
+
+/** The classes as a tree: each one followed by those that extend it, in the
+ * order given, with how deep it sits (0: it extends none of these). */
+export function classTree<T extends Lineage>(classes: readonly T[]): { cls: T; depth: number }[] {
+  const ids = new Set(classes.map((cls) => cls.id))
+  const below = new Map<string | null, T[]>()
+  for (const cls of classes) {
+    const parent = cls.parent && ids.has(cls.parent.id) ? cls.parent.id : null
+    below.set(parent, [...(below.get(parent) ?? []), cls])
+  }
+  const out: { cls: T; depth: number }[] = []
+  const seen = new Set<string>()
+  const walk = (parent: string | null, depth: number) => {
+    for (const cls of below.get(parent) ?? []) {
+      if (seen.has(cls.id)) continue
+      seen.add(cls.id)
+      out.push({ cls, depth })
+      walk(cls.id, depth + 1)
+    }
+  }
+  walk(null, 0)
+  return out
+}
+
+/** The fields a class has from `parentId` and the classes that one extends,
+ * root first, as the server gives them to a class extending it. */
+export function inheritedFrom(
+  classes: readonly ThingClass[],
+  parentId: string | null | undefined,
+): ThingClass['inherited_fields'] {
+  const parent = parentId ? classes.find((cls) => cls.id === parentId) : undefined
+  if (!parent) return []
+  const ref = { id: parent.id, name: parent.name }
+  return [
+    ...(parent.inherited_fields ?? []),
+    ...parent.fields.map((field) => ({ ...field, from_class: ref })),
+  ]
 }
 
 /** What stops the fields from saving, by field key; `taken` names they cannot have. */

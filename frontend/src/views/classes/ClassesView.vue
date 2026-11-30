@@ -37,7 +37,7 @@ import type { BuiltinClass, ClassImported, ThingClass } from '../../api/contract
 import ClassImportDialog from '../../components/ClassImportDialog.vue'
 import ThingAvatar from '../../components/ThingAvatar.vue'
 import { CLASS_FILE_MIME, classFileName, writeClassFile } from '../../lib/classFile'
-import { classSummary, matchesWords, searchWords } from '../../lib/classes'
+import { classSummary, classTree, matchesWords, searchWords } from '../../lib/classes'
 import { loadDataFormat } from '../../lib/dataFormat'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
@@ -68,6 +68,14 @@ const shownClasses = computed(() =>
     ]),
   ),
 )
+const classMeta = (cls: ThingClass) =>
+  cls.parent ? `Extends ${cls.parent.name} · ${classSummary(cls)}` : classSummary(cls)
+// A class sits under the class it extends (SSD under Storage); a found one
+// keeps its place in the tree.
+const shownTree = computed(() => {
+  const shown = new Set(shownClasses.value.map((cls) => cls.id))
+  return classTree(classes.value).filter((entry) => shown.has(entry.cls.id))
+})
 const shownBuiltins = computed(() =>
   builtins.value.filter((cls) => matchesWords(words.value, [cls.name, ...builtinFieldNames(cls)])),
 )
@@ -288,14 +296,19 @@ onMounted(load)
       <Card v-else-if="shownClasses.length">
         <CardRows>
           <Row
-            v-for="cls in shownClasses"
+            v-for="{ cls, depth } in shownTree"
             :key="cls.id"
             :selected="selecting ? sel.picked.value.has(cls.id) : undefined"
+            :data-depth="depth"
             @activate="onRow($event, cls)"
           >
-            <template #leading><ThingAvatar :name="cls.name" /></template>
+            <template #leading>
+              <span class="c-tree" :style="{ '--c-depth': depth }">
+                <ThingAvatar :name="cls.name" />
+              </span>
+            </template>
             <span class="t-line t-strong">{{ cls.name }}</span>
-            <span class="t-meta"><span class="t-line">{{ classSummary(cls) }}</span></span>
+            <span class="t-meta"><span class="t-line">{{ classMeta(cls) }}</span></span>
             <template #trailing>
               <span class="t-trail">
                 <span
@@ -405,6 +418,11 @@ onMounted(load)
   .c-group__toggle :deep(svg) {
     transition: none;
   }
+}
+/* A class that extends another sits indented under it. */
+.c-tree {
+  display: inline-flex;
+  padding-inline-start: calc(min(var(--c-depth, 0), 4) * 20px);
 }
 .c-list__name {
   display: flex;

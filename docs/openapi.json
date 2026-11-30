@@ -365,6 +365,7 @@
       },
       "AppliedClassOut": {
         "additionalProperties": false,
+        "description": "A class the Thing was given, with the fields of the classes it extends\nfirst (each once on the page: under the first class that brings it).",
         "properties": {
           "description": {
             "anyOf": [
@@ -3267,6 +3268,19 @@
             ],
             "title": "Description"
           },
+          "extends": {
+            "anyOf": [
+              {
+                "maxLength": 360,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extends"
+          },
           "fields": {
             "items": {
               "$ref": "#/components/schemas/ClassFileFieldIn"
@@ -3327,6 +3341,17 @@
               }
             ],
             "title": "Description"
+          },
+          "extends": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extends"
           },
           "fields": {
             "items": {
@@ -3599,7 +3624,7 @@
       },
       "ClassFileIn": {
         "additionalProperties": false,
-        "description": "A classes file (``kind: classes``, ``version`` 1, 2 or 3).",
+        "description": "A classes file (``kind: classes``, ``version`` 1 to 4).",
         "properties": {
           "builtin": {
             "items": {
@@ -3626,7 +3651,8 @@
             "enum": [
               1,
               2,
-              3
+              3,
+              4
             ],
             "title": "Version",
             "type": "integer"
@@ -3675,7 +3701,8 @@
             "enum": [
               1,
               2,
-              3
+              3,
+              4
             ],
             "title": "Version",
             "type": "integer"
@@ -4042,6 +4069,18 @@
               }
             ],
             "title": "Name Template"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
           }
         },
         "required": [
@@ -4098,6 +4137,13 @@
             "title": "Id",
             "type": "string"
           },
+          "inherited_fields": {
+            "items": {
+              "$ref": "#/components/schemas/InheritedFieldOut"
+            },
+            "title": "Inherited Fields",
+            "type": "array"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -4120,6 +4166,16 @@
             "title": "Name Template Unknown",
             "type": "array"
           },
+          "parent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "things_count": {
             "title": "Things Count",
             "type": "integer"
@@ -4134,6 +4190,8 @@
           "id",
           "name",
           "description",
+          "parent",
+          "inherited_fields",
           "name_template",
           "name_template_unknown",
           "fields",
@@ -4193,6 +4251,11 @@
             "title": "Archive Unconverted",
             "type": "boolean"
           },
+          "confirm_parent_change": {
+            "default": false,
+            "title": "Confirm Parent Change",
+            "type": "boolean"
+          },
           "description": {
             "anyOf": [
               {
@@ -4236,6 +4299,18 @@
               }
             ],
             "title": "Name Template"
+          },
+          "parent_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Id"
           },
           "updated_at": {
             "format": "date-time",
@@ -6933,6 +7008,118 @@
           "count"
         ],
         "title": "ImportWarningOut",
+        "type": "object"
+      },
+      "InheritedFieldOut": {
+        "additionalProperties": false,
+        "description": "A field a class has from a class it extends, read-only there.",
+        "properties": {
+          "accepts_classes": {
+            "items": {
+              "$ref": "#/components/schemas/ClassRefOut"
+            },
+            "title": "Accepts Classes",
+            "type": "array"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default"
+          },
+          "follows": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FieldSourceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "from_class": {
+            "$ref": "#/components/schemas/ClassRefOut"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "min": {
+            "title": "Min",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          },
+          "slotted_count": {
+            "title": "Slotted Count",
+            "type": "integer"
+          },
+          "type": {
+            "$ref": "#/components/schemas/FieldType"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "values_count": {
+            "title": "Values Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "unit",
+          "required",
+          "min",
+          "max",
+          "accepts_classes",
+          "options",
+          "default",
+          "follows",
+          "values_count",
+          "slotted_count",
+          "from_class"
+        ],
+        "title": "InheritedFieldOut",
         "type": "object"
       },
       "InviteSettingsOut": {
@@ -11649,6 +11836,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/FieldSourceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "from_class": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ClassRefOut"
               },
               {
                 "type": "null"

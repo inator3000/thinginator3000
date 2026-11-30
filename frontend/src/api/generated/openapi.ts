@@ -3679,7 +3679,11 @@ export interface components {
             /** Username */
             username: string;
         };
-        /** AppliedClassOut */
+        /**
+         * AppliedClassOut
+         * @description A class the Thing was given, with the fields of the classes it extends
+         *     first (each once on the page: under the first class that brings it).
+         */
         AppliedClassOut: {
             /** Description */
             description: string | null;
@@ -4694,6 +4698,8 @@ export interface components {
         ClassFileClassIn: {
             /** Description */
             description?: string | null;
+            /** Extends */
+            extends?: string | null;
             /** Fields */
             fields?: components["schemas"]["ClassFileFieldIn"][];
             /** Key */
@@ -4707,6 +4713,8 @@ export interface components {
         ClassFileClassOut: {
             /** Description */
             description?: string | null;
+            /** Extends */
+            extends?: string | null;
             /** Fields */
             fields: components["schemas"]["ClassFileFieldOut"][];
             /** Key */
@@ -4775,7 +4783,7 @@ export interface components {
         };
         /**
          * ClassFileIn
-         * @description A classes file (``kind: classes``, ``version`` 1, 2 or 3).
+         * @description A classes file (``kind: classes``, ``version`` 1 to 4).
          */
         ClassFileIn: {
             /** Builtin */
@@ -4791,7 +4799,7 @@ export interface components {
              * Version
              * @enum {integer}
              */
-            version: 1 | 2 | 3;
+            version: 1 | 2 | 3 | 4;
         };
         /**
          * ClassFileOut
@@ -4814,7 +4822,7 @@ export interface components {
              * @default 1
              * @enum {integer}
              */
-            version?: 1 | 2 | 3;
+            version?: 1 | 2 | 3 | 4;
         };
         /** ClassImportBuiltinFieldOut */
         ClassImportBuiltinFieldOut: {
@@ -4940,6 +4948,8 @@ export interface components {
             name: string;
             /** Name Template */
             name_template?: string | null;
+            /** Parent Id */
+            parent_id?: string | null;
         };
         /** ClassListOut */
         ClassListOut: {
@@ -4962,12 +4972,15 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Inherited Fields */
+            inherited_fields: components["schemas"]["InheritedFieldOut"][];
             /** Name */
             name: string;
             /** Name Template */
             name_template: string | null;
             /** Name Template Unknown */
             name_template_unknown: string[];
+            parent: components["schemas"]["ClassRefOut"] | null;
             /** Things Count */
             things_count: number;
             /**
@@ -5014,6 +5027,11 @@ export interface components {
              * @default false
              */
             archive_unconverted?: boolean;
+            /**
+             * Confirm Parent Change
+             * @default false
+             */
+            confirm_parent_change?: boolean;
             /** Description */
             description?: string | null;
             /**
@@ -5027,6 +5045,8 @@ export interface components {
             name: string;
             /** Name Template */
             name_template?: string | null;
+            /** Parent Id */
+            parent_id?: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -5998,6 +6018,40 @@ export interface components {
             count: number;
             /** Message */
             message: string;
+        };
+        /**
+         * InheritedFieldOut
+         * @description A field a class has from a class it extends, read-only there.
+         */
+        InheritedFieldOut: {
+            /** Accepts Classes */
+            accepts_classes: components["schemas"]["ClassRefOut"][];
+            /** Default */
+            default: string | null;
+            follows: components["schemas"]["FieldSourceOut"] | null;
+            from_class: components["schemas"]["ClassRefOut"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Max */
+            max: number | null;
+            /** Min */
+            min: number;
+            /** Name */
+            name: string;
+            /** Options */
+            options: string[];
+            /** Required */
+            required: boolean;
+            /** Slotted Count */
+            slotted_count: number;
+            type: components["schemas"]["FieldType"];
+            /** Unit */
+            unit: string | null;
+            /** Values Count */
+            values_count: number;
         };
         /**
          * InviteSettingsOut
@@ -7592,6 +7646,7 @@ export interface components {
         /** ThingFieldOut */
         ThingFieldOut: {
             follows: components["schemas"]["FieldSourceOut"] | null;
+            from_class?: components["schemas"]["ClassRefOut"] | null;
             /**
              * Id
              * Format: uuid

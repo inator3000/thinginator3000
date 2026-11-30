@@ -21,6 +21,7 @@ import {
   PageHeader,
   PageShell,
   Row,
+  Select,
   TextArea,
   TextInput,
   ToneChip,
@@ -45,8 +46,12 @@ import {
   type ClassDraft,
   classDraftErrors,
   classPayload,
+  descendantIds,
   draftFromClass,
+  fieldDrafts,
+  inheritedFrom,
   LEAVE_PROMPT,
+  orList,
   templateError,
   templatePreview,
 } from '../../lib/classes'
@@ -73,7 +78,13 @@ const classId = computed(() => {
   return id === 'new' ? null : id
 })
 const original = ref<ThingClass | null>(null)
-const draft = ref<ClassDraft>({ name: '', description: '', name_template: '', fields: [] })
+const draft = ref<ClassDraft>({
+  name: '',
+  description: '',
+  name_template: '',
+  fields: [],
+  parent_id: null,
+})
 // What the editor last loaded or saved; until the first load, the empty draft
 // (leaving a class that is still loading asks nothing).
 const saved = ref(JSON.stringify(classPayload(draft.value)))
@@ -124,15 +135,39 @@ const acceptsOptions = computed(() => [
 // The workspace's other classes: a field may copy values from or follow theirs.
 const otherClasses = computed(() => allClasses.value.filter((cls) => cls.id !== classId.value))
 
+// The class it may extend: any other, but not one that extends it (a loop).
+const parentOptions = computed(() => {
+  const below = classId.value ? descendantIds(allClasses.value, classId.value) : new Set()
+  return otherClasses.value
+    .filter((cls) => !below.has(cls.id))
+    .map((cls) => ({ label: cls.name, value: cls.id }))
+})
+// The fields its things get from the class it extends (and what that one extends).
+const inheritedFields = computed(() => inheritedFrom(allClasses.value, draft.value.parent_id))
+const parentHint = computed(() => {
+  const fields = inheritedFields.value
+  if (!draft.value.parent_id) return 'Its things count as that class too and get its fields'
+  if (!fields.length) return 'Its things count as that class too'
+  const names = fields.map((field) => field.name)
+  return `Its things count as that class too and get ${orList(names, 'and')}`
+})
+// The template may name those fields too.
+const templateDraft = computed(() => ({
+  ...draft.value,
+  fields: [...fieldDrafts(inheritedFields.value), ...draft.value.fields],
+}))
+
 const errors = computed(() => (touched.value ? classDraftErrors(draft.value) : {}))
 // A template naming no field of the class is said as it is typed, not only on Save.
-const templateProblem = computed(() => templateError(draft.value))
+const templateProblem = computed(() => templateError(templateDraft.value))
 const templateTokens = computed(() =>
-  tokenSuggestions(draft.value.fields.map((field) => ({ name: field.name, type: field.type }))),
+  tokenSuggestions(
+    templateDraft.value.fields.map((field) => ({ name: field.name, type: field.type })),
+  ),
 )
 // A thing of the class whose values the preview names, else sample values.
 const sample = ref<Thing | null>(null)
-const preview = computed(() => templatePreview(draft.value, sample.value, classId.value))
+const preview = computed(() => templatePreview(templateDraft.value, sample.value, classId.value))
 
 // A field renamed here: its tokens in the template follow it to its new name, as the
 // server's save does. The name each field's tokens carry, by field key, starts as loaded.
@@ -205,7 +240,7 @@ async function load(): Promise<boolean> {
     original.value = cls
     draft.value = cls
       ? draftFromClass(cls)
-      : { name: '', description: '', name_template: '', fields: [] }
+      : { name: '', description: '', name_template: '', fields: [], parent_id: null }
     remember()
     if (cls) void loadMembers(cls.id)
     else {
@@ -297,7 +332,7 @@ watch(
     deleteFailure.value = ''
     staleSave.value = ''
     original.value = null
-    draft.value = { name: '', description: '', name_template: '', fields: [] }
+    draft.value = { name: '', description: '', name_template: '', fields: [], parent_id: null }
     members.value = []
     membersTotal.value = 0
     sample.value = null
@@ -366,7 +401,15 @@ function archivableRefusal(error: unknown): string | null {
   return `${what}: ${values} ${count === 1 ? 'does' : 'do'} not fit.`
 }
 
-async function save(options: { discard?: boolean; archive?: boolean } = {}) {
+/** A save that changes the class it extends, refused until agreed: how many things it changes. */
+function parentChangeCount(error: unknown): number | null {
+  if (apiErrorCode(error) !== 'class.parent_change_unconfirmed') return null
+  if (!(error instanceof ApiError)) return null
+  const body = error.body as { detail?: { params?: { things?: number } } } | undefined
+  return body?.detail?.params?.things ?? null
+}
+
+async function save(options: { discard?: boolean; archive?: boolean; reparent?: boolean } = {}) {
   // The address the save was made at: an answer arriving after the editor
   // moved on (another class, or another page) must not land anywhere.
   const target = classId.value
@@ -388,6 +431,7 @@ async function save(options: { discard?: boolean; archive?: boolean } = {}) {
             updated_at: base.updated_at,
             ...(options.archive ? { archive_unconverted: true } : {}),
             ...(options.discard ? { discard_values: true } : {}),
+            ...(options.reparent ? { confirm_parent_change: true } : {}),
           })
         : await api.createClass(payload)
     if (movedOn()) {
@@ -440,6 +484,22 @@ async function save(options: { discard?: boolean; archive?: boolean } = {}) {
         confirmLabel: 'Archive and save',
       })
       if (yes && !movedOn()) await save({ ...options, archive: true })
+      return
+    }
+    const reparenting = target && !options.reparent ? parentChangeCount(error) : null
+    if (reparenting !== null) {
+      saving.value = false
+      // Its things change with it: asked once, with how many.
+      const things = `${reparenting} ${reparenting === 1 ? 'thing' : 'things'}`
+      const parent = allClasses.value.find((cls) => cls.id === draft.value.parent_id)
+      const yes = await confirmAction({
+        title: `Change ${things}?`,
+        content: parent
+          ? `${things} of ${name} will count as ${parent.name} and get its fields. Values in fields they no longer have are kept under Archived fields, where they can be restored or deleted.`
+          : `${things} of ${name} will no longer get the fields of the class it extended. Their values are kept under Archived fields, where they can be restored or deleted.`,
+        confirmLabel: 'Change and save',
+      })
+      if (yes && !movedOn()) await save({ ...options, reparent: true })
       return
     }
     if (target && apiErrorCode(error) === 'class.stale') {
@@ -562,6 +622,14 @@ useDiscardGuard({
                       v-model="draft.name"
                       maxlength="120"
                       placeholder="Server, Phone, Memory module…"
+                    />
+                  </Field>
+                  <Field label="Extends" optional :hint="parentHint">
+                    <Select
+                      v-model="draft.parent_id"
+                      :options="parentOptions"
+                      placeholder="No class"
+                      aria-label="Extends"
                     />
                   </Field>
                   <Field

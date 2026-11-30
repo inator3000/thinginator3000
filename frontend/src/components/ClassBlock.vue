@@ -161,7 +161,12 @@ function freeText(field: SlotField): string {
       <div class="t-specs">
         <template v-for="field in shownValues" :key="field.id">
           <div v-if="field.value !== null" class="t-spec">
-            <span class="t-spec__label">{{ field.name }}</span>
+            <span class="t-spec__label"
+              >{{ field.name
+              }}<span v-if="field.from_class" class="c-from">
+                from {{ field.from_class.name }}</span
+              ></span
+            >
             <SpecValue :text="valueText(field)"
               ><LinkValue v-if="field.type === 'url'" :url="field.value" />
               <template v-else>{{ valueText(field) }}</template></SpecValue
@@ -175,7 +180,12 @@ function freeText(field: SlotField): string {
             :aria-label="`${field.name}: ${field.required ? 'required, ' : ''}tap to set`"
             @click="emit('edit', `field:${field.id}`)"
           >
-            <span class="t-spec__label">{{ field.name }}</span>
+            <span class="t-spec__label"
+              >{{ field.name
+              }}<span v-if="field.from_class" class="c-from">
+                from {{ field.from_class.name }}</span
+              ></span
+            >
             <span class="t-spec__value t-spec__value--empty"
               ><span v-if="field.required" class="t-set__required">required</span>
               tap to set</span
@@ -202,6 +212,7 @@ function freeText(field: SlotField): string {
         <Row :interactive="false" class="c-slot__row">
           <span class="c-slot__line">
             <span class="t-strong">{{ field.name }}</span>
+            <span v-if="field.from_class" class="c-from">from {{ field.from_class.name }}</span>
             <span class="t-mono t-muted">{{ slotCount(field.slot) }}</span>
             <span v-if="field.slot.missing" class="c-slot__missing"
               >{{ field.slot.missing }}
@@ -292,7 +303,12 @@ function freeText(field: SlotField): string {
           v-bind="zone(field)"
           @click="emit('fill', field)"
         >
-          <span class="t-spec__label">{{ field.name }}</span>
+          <span class="t-spec__label"
+            >{{ field.name
+            }}<span v-if="field.from_class" class="c-from">
+              from {{ field.from_class.name }}</span
+            ></span
+          >
           <span
             class="t-spec__value t-spec__value--empty"
             :class="dropHint(field) && `c-slot__drop--${dropHint(field)?.tone}`"
@@ -426,5 +442,12 @@ function freeText(field: SlotField): string {
 .ik-card__content.c-block__quiet {
   border-top: 1px solid var(--color-border);
   padding-top: var(--ik-card-step);
+}
+/* A field the class has from the class it extends: "from Storage". */
+.c-from {
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+  color: var(--color-text-dim);
 }
 </style>
