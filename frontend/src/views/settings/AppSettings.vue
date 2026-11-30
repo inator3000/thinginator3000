@@ -214,6 +214,8 @@ const inviteSettings = () => kit.inviteSettings()
         :sso="sso"
         :avatar="avatar"
         :avatar-url="auth.user?.avatar ?? null"
+        :avatar-source="auth.user?.avatar_source ?? null"
+        :avatar-sso-label="auth.user?.avatar_sso_label ?? null"
         :preferences="false"
         @password-changed="passwordChanged"
         @avatar-changed="avatarChanged"

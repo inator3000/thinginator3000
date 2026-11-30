@@ -153,10 +153,12 @@ auth = create_auth_bundle(
     token_prefix="thing_",
     profile_fields=("avatar_url", "locale", "email"),
     after_register_fn=provision_personal_workspace,
-    # The workspaces, the account's picture (``avatar``) and how it wants
-    # dates and times written (``preferences``).
+    # The workspaces, the account's picture (``avatar``, and with ``oidc``
+    # whether single sign-on brought it: ``avatar_source``,
+    # ``avatar_sso_label`` for Settings → Account) and how it wants dates
+    # and times written (``preferences``).
     me_extra_fn=preferences_me_extra(
-        UserPreferences, avatar_me_extra(UserAvatar, workspace_me_extra)
+        UserPreferences, avatar_me_extra(UserAvatar, workspace_me_extra, oidc=sso)
     ),
     get_current_workspace=get_jwt_workspace,
     # A token acts in the workspace picked when it was made (POST /tokens
