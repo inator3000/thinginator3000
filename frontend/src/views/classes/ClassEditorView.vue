@@ -636,7 +636,7 @@ useDiscardGuard({
                   <Field
                     label="Name template"
                     optional
-                    hint="Names things left unnamed; type { for fields"
+                    hint="Auto-name for things without a name, e.g. {class} {maker} {model}"
                     :error="templateProblem"
                   >
                     <NameTemplateInput
