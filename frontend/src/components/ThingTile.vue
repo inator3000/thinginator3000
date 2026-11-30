@@ -145,9 +145,10 @@ const path = computed(() => pathBelow(props.thing.path, props.within))
 .t-tile--holdable {
   -webkit-touch-callout: none;
 }
-.t-tile--picked,
-.t-tile--picked:hover {
-  border-color: var(--color-brand);
+/* Picked: the brand border at rest (the table's checked box's colour), so
+   every picked tile keeps it under the pointer, the keys or neither. */
+.t-tile--picked {
+  --t-tile-border: var(--color-brand);
   background: color-mix(in srgb, var(--color-brand) 8%, var(--color-surface-2));
 }
 /* The pick mark over the frame's top right: a ring, filled with the brand and a check when picked. */

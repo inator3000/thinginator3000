@@ -249,7 +249,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   (one question naming how many and up to five of them; what they hold
   moves up). A toast says how it went Thing by Thing
   ("Moved 4 of 5 to Garage; 1 failed: “Rack”: …"), and what failed stays
-  picked. A viewer has no Select.
+  picked. A viewer has no Select. Every picked card has the brand border,
+  including the one the keys are on after a click elsewhere; the pointer and
+  the keys add their look without taking the border away.
 - **Edit N things** (the selection bar's Edit, for the picked or "Select all
   312"): one form of what they share. A field they hold alike shows its value;
   one that differs says Mixed · keep and stays as each Thing has it unless it

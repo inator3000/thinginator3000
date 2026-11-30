@@ -114,7 +114,9 @@ watch(
   min-width: 0;
   height: 100%;
   padding: 8px;
-  border: 1px solid var(--color-border);
+  /* Its border at rest: a picked tile (ThingTile) sets the brand here, so
+     the pointer's and the keys' looks below come on top of it. */
+  border: 1px solid var(--t-tile-border, var(--color-border));
   border-radius: 12px;
   background: var(--color-surface-2);
   color: inherit;
@@ -137,9 +139,9 @@ watch(
 }
 /* The keyboard's ring, not a clicked tile's: the kit keeps
    `data-inator-modality` on <html> and turns outline rings off after a
-   pointer; this one is a border. */
+   pointer; this one is a border, back to the tile's own at rest. */
 :root[data-inator-modality='pointer'] .t-tile--active:focus-visible:not(:hover) {
-  border-color: var(--color-border);
+  border-color: var(--t-tile-border, var(--color-border));
 }
 .t-tile--wanted,
 .t-tile--gone {
