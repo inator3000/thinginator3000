@@ -1,4 +1,4 @@
-"""0062: each Thing with a purchase recorded gets it as its one purchase row,
+"""0063: each Thing with a purchase recorded gets it as its one purchase row,
 priced for all of its quantity; a Thing with none (a currency alone is none)
 gets no row; the Thing keeps its own columns; down and up again makes the
 same rows, the downgrade leaving the Things' latest purchase where it was.
@@ -22,7 +22,7 @@ from tests.test_maintenance_records_migration import _alembic
 
 pytestmark = pytest.mark.asyncio
 
-BEFORE = "0061_quantity_zero"
+BEFORE = "0062_counted_classes"
 THING = (
     "INSERT INTO things (id, workspace_id, name, name_key, quantity, purchased_at, price,"
     " currency, vendor, link, created_at, updated_at)"
