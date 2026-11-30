@@ -14,8 +14,10 @@ from pathlib import Path
 
 import pytest
 from inator_backend_kit import DiskSpaceGuard
+from sqlalchemy import select
 
 from app.infrastructure.file_store import DiskFileStore, get_file_store
+from db.models import ThingBulkEdit
 from tests.files_support import PDF
 from tests.things_support import member
 
@@ -445,6 +447,42 @@ async def test_a_bulk_edit_is_not_undone_over_a_purchase_recorded_since(api_data
     assert status == 409 and answer["detail"]["code"] == "thing.bulk_edit_changed", answer
     assert await alice.ok("GET", _path(drill)) == bought
     assert (await _thing(alice, drill))["vendor"] == "Bulk"
+
+
+async def test_an_edit_kept_without_the_mark_of_its_purchases_is_not_undone_over_them(
+    api_database,
+) -> None:
+    # An edit kept before its purchases were marked: its undo would hide the
+    # Purchase block again, so a Thing with any purchase refuses it.
+    alice = await member(api_database, "alice")
+    drill = await alice.thing("Drill")
+    await alice.ok("DELETE", f"/api/things/{drill['id']}/builtin/purchase")
+    body = await alice.ok(
+        "POST",
+        "/api/things:bulk-edit",
+        {
+            "ids": [drill["id"]],
+            "edit": {"set": {"purchased_at": "2026-11-20", "price": "50.00", "vendor": "Bulk"}},
+        },
+    )
+    async with api_database.session_factory() as db:
+        edit = (await db.execute(select(ThingBulkEdit))).scalar_one()
+        edit.things = [
+            {key: value for key, value in entry.items() if key != "purchases_left"}
+            for entry in edit.things
+        ]
+        await db.commit()
+    await alice.ok(
+        "POST",
+        _path(drill),
+        {"purchased_at": "2026-10-01", "vendor": "Older", "quantity": 3, "unit_price": "40.00"},
+    )
+    bought = await alice.ok("GET", _path(drill))
+
+    status, answer, _ = await alice.call("POST", f"/api/things:bulk-edit/{body['edit_id']}/undo")
+
+    assert status == 409 and answer["detail"]["code"] == "thing.bulk_edit_changed", answer
+    assert await alice.ok("GET", _path(drill)) == bought
 
 
 async def test_a_bulk_edit_whose_purchases_are_as_it_left_them_undoes(api_database) -> None:

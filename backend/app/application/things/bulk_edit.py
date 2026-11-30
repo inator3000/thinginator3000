@@ -898,13 +898,20 @@ async def _refuse_purchases_changed(
 ) -> None:
     """The undo writes purchase fields back (hiding the Purchase block again
     removes every purchase): a Thing whose purchases are not the ones the edit
-    left, one recorded, changed or removed since, is its refusal."""
+    left, one recorded, changed or removed since, is its refusal. An edit kept
+    without that mark (one from before it was kept) whose undo hides the
+    block is refused for a Thing that has any purchase: unknown is not
+    unchanged."""
 
-    left = {
-        UUID(entry["id"]): entry["purchases_left"]
-        for entry in kept
-        if "purchases_left" in entry and UUID(entry["id"]) in loaded.rows
-    }
+    left: dict[UUID, str] = {}
+    for entry in kept:
+        thing_id = UUID(entry["id"])
+        if thing_id not in loaded.rows:
+            continue
+        if "purchases_left" in entry:
+            left[thing_id] = entry["purchases_left"]
+        elif PURCHASE.flag in entry.get("shown", []):
+            left[thing_id] = purchases.NONE_MARK
     if not left:
         return
     now = await purchases.marks(db, workspace_id, list(left))

@@ -299,12 +299,16 @@ async def marks(db: AsyncSession, workspace_id: UUID, thing_ids: list[UUID]) -> 
             )
         ).scalars():
             held[row.thing_id].append(kept(row))
-    return {
-        thing_id: hashlib.sha256(
-            json.dumps(sorted(rows, key=lambda row: row["id"]), sort_keys=True).encode()
-        ).hexdigest()
-        for thing_id, rows in held.items()
-    }
+    return {thing_id: _mark(rows) for thing_id, rows in held.items()}
+
+
+def _mark(rows: list[dict]) -> str:
+    ordered = sorted(rows, key=lambda row: row["id"])
+    return hashlib.sha256(json.dumps(ordered, sort_keys=True).encode()).hexdigest()
+
+
+# The mark of a Thing with no purchase.
+NONE_MARK = _mark([])
 
 
 async def restore(db: AsyncSession, thing: Thing, rows: list) -> None:
