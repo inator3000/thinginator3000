@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -286,7 +286,14 @@ class _Plan:
         )
 
     def written(self) -> list[_Value]:
-        return [*self.filled, *self.values, *self.followed]
+        """Each field once, as it was before the edit and as the edit leaves
+        it: a field the shown block filled can be typed or followed after."""
+
+        merged: dict[UUID, _Value] = {}
+        for value in [*self.filled, *self.values, *self.followed]:
+            first = merged.get(value.item.id)
+            merged[value.item.id] = value if first is None else replace(value, was=first.was)
+        return list(merged.values())
 
 
 def _start(row: Any) -> _Plan:
@@ -459,9 +466,13 @@ def _plan_edit(
 
         # What follows a column or a value this edit changed, a source filled
         # with its default included (``follow.propagate``).
-        changed_fields = {value.item.id for value in plan.values} | {
+        typed = {value.item.id for value in plan.values}
+        # A follower of a source the shown block filled is part of that fill,
+        # in the history too, as on a single edit.
+        filled_sources = {
             value.item.id for value in plan.filled if not follow.follows(value.item)
-        }
+        } - typed
+        changed_fields = typed | filled_sources
         kept = own | set(plan.unfollow)
         for follower in followers:
             if follower.follows_column is not None:
@@ -481,7 +492,8 @@ def _plan_edit(
             old = value_of(item.id)
             if old == new:
                 continue
-            plan.followed.append(_Value(cls, item, old, new))
+            to = plan.filled if item.follows_field_id in filled_sources else plan.followed
+            to.append(_Value(cls, item, old, new))
             now[item.id] = new
         plans.append(plan)
     return plans

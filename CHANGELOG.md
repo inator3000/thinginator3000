@@ -754,7 +754,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   applied, its block shown, in one edit or a bulk edit) passes the default
   on to every follower the Thing has, whatever the order of the fields and
   classes, and whether the follower's class or block came in the same save
-  or earlier. Each field of
+  or earlier; the history lists those followers with the block's defaults.
+  A bulk edit that shows a block and types one of its fields saves the
+  typed value (it failed before). Each field of
   a Thing in the API carries `follows` (its source and name) and
   `unfollowed`.
 - **Classes as a file.** Classes → Export writes all custom classes, or the
