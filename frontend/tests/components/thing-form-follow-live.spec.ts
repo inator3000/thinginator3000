@@ -260,6 +260,35 @@ describe('a field that follows another, as its source is typed', () => {
     expect(body.field_values ?? []).toEqual([])
   })
 
+  it('on a new thing: a field following one its class has from a class it extends', async () => {
+    const CAPACITY = { field_id: 'f-cap', column: null, name: 'Storage → Capacity' }
+    const storage = { id: 'c-storage', name: 'Storage' }
+    const ssd = {
+      ...storage,
+      id: 'c-ssd',
+      name: 'SSD',
+      description: null,
+      things_count: 0,
+      created_at: '2026-11-25T10:00:00Z',
+      updated_at: '2026-11-25T10:00:00Z',
+      // SSD extends Storage: Storage's Capacity comes first, as on the Thing once saved.
+      inherited_fields: [{ ...classField('f-cap', 'Capacity', null, '4'), from_class: storage }],
+      fields: [classField('f-usable', 'Usable', CAPACITY)],
+    }
+    api.classes.mockResolvedValue({ items: [ssd] })
+    await openForm({ initialClasses: ['c-ssd'] })
+    expect(input('Capacity').value).toBe('4')
+    expect(input('Usable').value).toBe('4')
+
+    await type('Capacity', '8')
+    expect(input('Usable').value).toBe('8')
+    await type('Name', 'Spare SSD')
+    await press('Add thing')
+    const sent = api.createThing.mock.calls[0]?.[0] as Record<string, unknown>
+    // Usable still follows: the server fills it with Capacity's 8.
+    expect(sent.field_values).toEqual([{ field_id: 'f-cap', value: '8' }])
+  })
+
   it('stops following once typed into, not when only focused', async () => {
     await openForm({ initialClasses: ['c-cpu'] })
     await type('Cores', '12')
