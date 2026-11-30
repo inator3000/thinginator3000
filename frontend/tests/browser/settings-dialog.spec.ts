@@ -105,11 +105,14 @@ const notificationPrefs = {
 let wrapper: ReturnType<typeof mount> | null = null
 // What GET /api/tokens answers (backend-kit's ApiTokenOut list).
 let tokenList: unknown[] = []
+// More of /auth/me for one test (the account's picture and where it came from).
+let userExtra: Record<string, unknown> = {}
 
 afterEach(() => {
   wrapper?.unmount()
   wrapper = null
   tokenList = []
+  userExtra = {}
   sessionStorage.clear()
   document.body.innerHTML = ''
 })
@@ -134,6 +137,7 @@ async function openAt(path: string) {
     is_admin: false,
     workspaces: [home, office],
     default_workspace_id: home.id,
+    ...userExtra,
   } as unknown as User)
   setTokensFromResponse({ access_token: 'this-tab-access-token' })
   const pageView = { render: () => h('p', { id: 'the-page' }, 'the things page') }
@@ -364,6 +368,60 @@ describe('Settings on a desktop', () => {
     await settle()
     const chip = settings()?.querySelector('.ik-settings-list-table__name .ik-chip')
     expect(chip?.textContent?.trim()).toBe('in 29 days')
+  })
+})
+
+describe('Settings → Account → Profile', () => {
+  it('marks a picture synced from single sign-on and offers no Remove for it; the avatar opens the photo menu', async () => {
+    await page.viewport(1280, 800)
+    userExtra = {
+      avatar: '/api/avatars/019f71aa-0000-7000-8000-000000000001/abcdef0123456789',
+      avatar_source: 'sso',
+      avatar_sso_label: 'Authentik',
+    }
+    await openAt('/settings/account')
+    await settle()
+    const dialog = settings()!
+    const description = dialog.querySelector('.ik-settings-row__description')!
+    expect([...description.children].map((line) => line.textContent?.trim())).toEqual([
+      'misaka@example.test',
+      'Photo synced from Authentik',
+    ])
+    const row = description.closest('.ik-settings-row')!
+    const words = [...row.querySelectorAll('button')].map((one) => one.textContent?.trim())
+    expect(words).not.toContain('Change')
+    expect(words).not.toContain('Remove')
+
+    await page.getByRole('button', { name: 'Change photo' }).click()
+    const menu = page.getByRole('menu', { name: 'Change photo' })
+    await expect.element(menu.getByRole('menuitem', { name: 'Upload photo' })).toBeEnabled()
+    const remove = menu.getByRole('menuitem', { name: /^Remove photo/ })
+    await expect.element(remove).toBeDisabled()
+    expect(remove.element().textContent).toContain(
+      'Synced from Authentik. Change it there, or upload your own.',
+    )
+  })
+
+  it('offers Remove photo for an uploaded picture, with no marker', async () => {
+    await page.viewport(1280, 800)
+    userExtra = {
+      avatar: '/api/avatars/019f71aa-0000-7000-8000-000000000001/abcdef0123456789',
+      avatar_source: 'upload',
+      avatar_sso_label: null,
+    }
+    await openAt('/settings/account')
+    await settle()
+    expect(settings()!.querySelector('.ik-settings-row__description')!.textContent).not.toMatch(
+      /synced/i,
+    )
+    await page.getByRole('button', { name: 'Change photo' }).click()
+    await expect
+      .element(
+        page
+          .getByRole('menu', { name: 'Change photo' })
+          .getByRole('menuitem', { name: 'Remove photo' }),
+      )
+      .toBeEnabled()
   })
 })
 
