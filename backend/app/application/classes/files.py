@@ -740,6 +740,11 @@ async def _set_parents(
             current = targets[current.source.extends]
         return seen
 
+    # The file's parents first, all of them, then each class checked against
+    # that end state: a file re-parenting one class may make room for
+    # another's fields.
+    moved: list[_Target] = []
+    kept: list[_Target] = []
     for key in sorted(targets, key=depth):
         target = targets[key]
         if target.how == ClassConflict.SKIP.value:
@@ -752,23 +757,25 @@ async def _set_parents(
             if parent is None:
                 raise errors.class_file_outside(target.source.name, wanted, "extends")
         parent_id = parent.id if parent is not None else None
+        kept.append(target)
+        if parent_id != target.cls.parent_id:
+            target.cls.parent_id = parent_id
+            moved.append(target)
+    await db.flush()
+    for target in kept:
         # Its fields as the file left them, checked as the editor checks a
-        # save: against the classes it extends and those extending it, even
-        # when the parent stays.
+        # save, even when the parent stays.
         await commands.check_lineage(
             db,
             workspace_id,
             target.cls.id,
-            parent_id,
+            target.cls.parent_id,
             [item.name for item in target.cls.fields],
         )
-        if parent_id == target.cls.parent_id:
-            continue
+    for target in moved:
         if target.how == ClassConflict.REPLACE.value:
-            await commands.reparent(db, workspace_id, target.cls, parent_id)
-        else:
-            target.cls.parent_id = parent_id
-            await db.flush()
+            # Its Things take the new chain, as the editor's change would.
+            await commands.reparent(db, workspace_id, target.cls, target.cls.parent_id)
 
 
 def _adding(plan: _Plan, payload: ClassImportIn) -> dict[str, list[ClassFileFieldIn]]:

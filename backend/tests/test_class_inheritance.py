@@ -486,10 +486,10 @@ async def test_removing_a_class_with_the_class_it_extends_removes_both(api_datab
     assert await _names(alice, "class:Storage") == []
 
 
-async def _replace(alice: Member, cls: dict) -> tuple[int, dict]:
-    """A class file replacing the workspace's class of that name with ``cls``."""
+async def _replace(alice: Member, *classes: dict) -> tuple[int, dict]:
+    """A class file replacing the workspace's classes of those names with ``classes``."""
 
-    file = {"kind": "classes", "version": 4, "classes": [cls]}
+    file = {"kind": "classes", "version": 4, "classes": list(classes)}
     preview = await alice.ok("POST", "/api/classes/import/preview", {"file": file})
     resolutions = {
         item["key"]: {"choice": "replace", "updated_at": item["updated_at"]}
@@ -572,3 +572,43 @@ async def test_an_own_import_leaves_a_child_unlinked_when_names_clash(api_databa
     assert made["SSD"]["parent"] is None
     assert {f["name"] for f in made["SSD"]["fields"]} == {"TBW", "capacity"}
     assert ssd["parent"]["name"] == "Storage"
+
+
+async def test_a_class_file_is_checked_as_it_leaves_the_chain(api_database) -> None:
+    alice = await member(api_database, "alice")
+    storage, ssd = await _storage(alice)
+    flash = await alice.ok("POST", "/api/classes", {"name": "Flash", "fields": []})
+    disk = await alice.thing("Disk", class_ids=[ssd["id"]])
+    # One file moves SSD under Flash and gives Storage a TBW: valid once both
+    # are done, whatever order the file lists them in.
+    status, body = await _replace(
+        alice,
+        {
+            "key": "storage",
+            "name": "Storage",
+            "fields": [
+                {"key": "capacity", "name": "Capacity", "type": "number", "unit": "GB"},
+                {"key": "tbw", "name": "TBW", "type": "number"},
+            ],
+        },
+        {
+            "key": "ssd",
+            "name": "SSD",
+            "extends": "flash",
+            "fields": [{"key": "tbw", "name": "TBW", "type": "number"}],
+        },
+        {"key": "flash", "name": "Flash", "fields": []},
+    )
+    assert status == 200, body
+    made = await alice.ok("GET", f"/api/classes/{ssd['id']}")
+    assert made["parent"] == {"id": flash["id"], "name": "Flash"}
+    assert [
+        f["name"] for f in (await alice.ok("GET", f"/api/classes/{storage['id']}"))["fields"]
+    ] == [
+        "Capacity",
+        "TBW",
+    ]
+    # Its Thing moved with it: no longer Storage.
+    assert await _names(alice, "class:Storage") == []
+    assert await _names(alice, "class:Flash") == ["Disk"]
+    assert disk["name"] == "Disk"
