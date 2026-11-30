@@ -67,6 +67,52 @@ async def link_class(
     extends (``sync_inherited``); False if it already carries it. ``via``:
     carried because ``via`` extends it, an inherited link."""
 
+    return await link_classes(db, workspace_id, thing, [cls], via=via)
+
+
+async def link_classes(
+    db: AsyncSession,
+    workspace_id: UUID,
+    thing: Thing,
+    classes: list[ThingClass],
+    *,
+    via: ThingClass | None = None,
+) -> bool:
+    """Apply ``classes`` after the Thing's others, in this order, then fill
+    their fields at once (``follow.fill_applied``): a field following one of
+    another class takes its default whichever class comes first. Then the
+    classes they extend (``sync_inherited``), unless they come ``via`` one
+    that extends them. False if it carried them all already."""
+
+    linked = [cls for cls in classes if await _link(db, workspace_id, thing, cls, via)]
+    if not linked:
+        return False
+    # Their fields' defaults, and what their following fields' sources hold.
+    filled = await follow.fill_applied(
+        db, workspace_id, thing, [item for cls in linked for item in cls.fields]
+    )
+    if filled:
+        db.add(
+            event(
+                workspace_id,
+                thing.id,
+                "fields_changed",
+                {"changes": filled, "reason": "class_applied"},
+            )
+        )
+        await db.flush()
+    if via is None:
+        await sync_inherited(db, workspace_id, [thing.id])
+    return True
+
+
+async def _link(
+    db: AsyncSession,
+    workspace_id: UUID,
+    thing: Thing,
+    cls: ThingClass,
+    via: ThingClass | None,
+) -> bool:
     applied = (
         await db.execute(
             select(ThingClassLink.class_id, ThingClassLink.position).where(
@@ -91,22 +137,9 @@ async def link_class(
         payload["via"] = presenters.class_ref(via)
     db.add(event(workspace_id, thing.id, "class_applied", payload))
     await db.flush()
-    # What it held in the class's fields before: before defaults and sources.
+    # What it held in the class's fields before: back before defaults and
+    # sources fill them (``link_classes``).
     await archive.restore_matching(db, workspace_id, cls, [thing.id], "class_applied")
-    # Its fields' defaults, and what its following fields' sources hold.
-    filled = await follow.fill_applied(db, workspace_id, thing, cls.fields)
-    if filled:
-        db.add(
-            event(
-                workspace_id,
-                thing.id,
-                "fields_changed",
-                {"changes": filled, "reason": "class_applied"},
-            )
-        )
-        await db.flush()
-    if via is None:
-        await sync_inherited(db, workspace_id, [thing.id])
     return True
 
 
@@ -315,9 +348,7 @@ async def change_classes(
     if changed:
         # What the removed classes brought goes with them.
         await sync_inherited(db, workspace_id, [thing.id])
-    for cls in adding:
-        changed = await link_class(db, workspace_id, thing, cls) or changed
-    return changed
+    return await link_classes(db, workspace_id, thing, adding) or changed
 
 
 async def apply_class(

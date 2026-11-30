@@ -181,8 +181,7 @@ async def create_thing(
         db.add_all(named)
         # The custom fields of the blocks it shows, with their defaults and sources.
         db.add_all(await builtin.fill_shown(db, workspace_id, thing, list(builtin.BLOCKS.values())))
-        for cls in classes:
-            await class_links.link_class(db, workspace_id, thing, cls)
+        await class_links.link_classes(db, workspace_id, thing, classes)
         if payload.field_values:
             state_now = (await class_state.load(db, workspace_id, [thing.id]))[thing.id]
             changed: list[UUID] = []

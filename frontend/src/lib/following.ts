@@ -22,14 +22,14 @@ export function useFollowing(options: {
   /** What a field holds before this form changes anything. */
   stored: (id: string) => string
   /** Where the follower's source stands in the form. */
-  source: (follows: FollowSource, follower: BlockField) => SourceState
+  source: (follows: FollowSource) => SourceState
 }) {
   // Changed by hand in this form: it no longer follows here.
   const edited = reactive(new Set<string>())
   const following = (field: BlockField) =>
     !!field.follows && !field.unfollowed && !edited.has(field.id)
   const shown = (field: BlockField) => {
-    const source = options.source(field.follows as FollowSource, field)
+    const source = options.source(field.follows as FollowSource)
     return source.changed ? source.value : options.stored(field.id)
   }
 

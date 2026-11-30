@@ -439,14 +439,19 @@ async def fill_applied(
     fields: Iterable[ClassField],
 ) -> list[dict]:
     """``fields`` start to apply to the Thing (a class applied, a block shown):
-    each empty one gets its source's value, else its default. The changes,
-    for the history."""
+    each empty one gets its source's value, else its default. A source follows
+    nothing, so those that follow nothing are filled first: a follower takes
+    the default its source was just given, whatever the fields' order. The
+    changes, for the history."""
 
-    wanted = [
-        item
-        for item in fields
-        if item.field_type != "item" and (item.default_value is not None or follows(item))
-    ]
+    wanted = sorted(
+        (
+            item
+            for item in fields
+            if item.field_type != "item" and (item.default_value is not None or follows(item))
+        ),
+        key=follows,
+    )
     if not wanted:
         return []
     await db.flush()

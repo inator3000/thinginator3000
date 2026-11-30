@@ -212,7 +212,7 @@ export function useThingFormState(
     fields: () => shownFields.value,
     values: () => fieldValues.value,
     stored: storedValue,
-    source: (follows, follower) => {
+    source: (follows) => {
       // The source as it is now and as it was before this form: Save sends a
       // column that differs from the Thing's, a field that differs from what
       // it holds (`changedValues`); the server copies it into the follower.
@@ -228,15 +228,9 @@ export function useThingFormState(
         now = (fieldValues.value[id] ?? '').trim()
         was = storedValue(id)
       }
-      // A follower this Save applies (a new Thing's, an added class's) also
-      // takes a source that has a value as it is applied (`fill_applied`),
-      // a default the source was just given included.
-      const applied =
-        !source.thing ||
-        formClasses.value.some(
-          (block) => !block.applied && block.fields.some((field) => field.id === follower.id),
-        )
-      return { changed: now !== was || (applied && now !== ''), value: now }
+      // A follower this Save applies (an added class's) starts with its
+      // source's value before the save (`appliedStart`), as the server fills it.
+      return { changed: now !== was, value: now }
     },
   })
   // The field a Save the server refused named, said at that field until its value changes.
