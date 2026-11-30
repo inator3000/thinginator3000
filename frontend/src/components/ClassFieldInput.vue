@@ -94,7 +94,6 @@ const answer = computed({
       v-else
       v-model="value"
       :inputmode="field.type === 'number' ? 'decimal' : 'text'"
-      :placeholder="field.type === 'number' ? '0' : ''"
       maxlength="2000"
       :aria-describedby="note ? noteId : undefined"
     />

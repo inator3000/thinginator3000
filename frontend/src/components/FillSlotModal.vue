@@ -25,6 +25,7 @@ import type {
   ThingField,
 } from '../api/contracts'
 import { orList, pluralName } from '../lib/classes'
+import { useFollowing } from '../lib/following'
 import { renderName } from '../lib/nameTemplates'
 import { pathText } from '../lib/things'
 import ClassFieldInput from './ClassFieldInput.vue'
@@ -73,6 +74,21 @@ const newClassOptions = computed(() =>
 const valueFields = computed(() =>
   (accepted.value?.fields ?? []).filter((field) => field.type !== 'item'),
 )
+// A field that follows another of the class shows its value as it is typed,
+// and is left to the server while it follows. A new Thing has no built-in
+// fields here: one following a column keeps what the server gives it.
+const following = useFollowing({
+  fields: () => valueFields.value,
+  values: () => values.value,
+  stored: () => '',
+  source: (follows) => {
+    const id = follows.field_id
+    // Save sends a field typed into (below).
+    const now = id && valueFields.value.some((field) => field.id === id) ? values.value[id] : ''
+    const value = now?.trim() ?? ''
+    return { changed: !!value, value }
+  },
+})
 // Left empty, the new Thing's class names it: the name its template gives, as typed so far.
 const autoName = computed(() => {
   const cls = accepted.value
@@ -134,6 +150,7 @@ watch(show, async (open) => {
   picked.value = null
   name.value = ''
   values.value = {}
+  following.restart()
   failure.value = ''
   accepted.value = null
   newClassId.value = props.field.slot.accepts_classes[0]?.id ?? ''
@@ -144,6 +161,7 @@ watch(show, async (open) => {
 watch(newClassId, () => {
   if (!show.value) return
   values.value = {}
+  following.restart()
   void loadNewClass()
 })
 
@@ -208,10 +226,11 @@ async function install() {
         parent_id: props.thing.id,
         slot_field_id: props.field.id,
         // The class picked, whether its fields have come yet or not; values
-        // only of the fields shown, which are that class's.
+        // only of the fields shown, which are that class's; none still
+        // following another (the server fills it).
         class_ids: newClassId.value ? [newClassId.value] : [],
         field_values: valueFields.value
-          .filter((field) => values.value[field.id]?.trim())
+          .filter((field) => values.value[field.id]?.trim() && !following.following(field))
           .map((field) => ({ field_id: field.id, value: values.value[field.id]! })),
       })
     }

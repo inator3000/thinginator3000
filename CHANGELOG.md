@@ -746,8 +746,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   their values. In the Thing form (and the new-thing fields of a slot's
   Fill sheet) a field that follows says so under it:
   "Follows Motherboard → BIOS Version. Changing it here stops following on
-  this thing.", or "Changed by hand: no longer follows …" once it was;
-  each field of a Thing in the API carries `follows` (its source and name)
+  this thing.", or "Changed by hand: no longer follows …" once it was.
+  While it follows, it shows what its source is typed to at once (Cores
+  12, Threads 12), which is what Save leaves in it; typing into it (not
+  just clicking into it) stops it following. An empty number field shows
+  no grey 0. Each field of a Thing in the API carries `follows` (its source and name)
   and `unfollowed`.
 - **Classes as a file.** Classes → Export writes all custom classes, or the
   ones picked with Select classes… (with every class they refer to), as a

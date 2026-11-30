@@ -19,8 +19,8 @@ export type BlockField = {
   type: string
   unit?: string | null
   required: boolean
-  /** The source it follows, named as the class editor names it. */
-  follows?: { name: string } | null
+  /** The source it follows (a field, or a built-in `column`), named as the class editor names it. */
+  follows?: { name: string; field_id?: string | null; column?: string | null } | null
   /** It follows, but was changed by hand on this thing: it no longer does there. */
   unfollowed?: boolean
   /** A choice field's options, in order. */

@@ -34,6 +34,13 @@ import { uploadEach } from './uploads'
 import { useSettingsStore } from '../stores/settings'
 import { saveFailureMessage } from './saveFailure'
 import { renderName } from './nameTemplates'
+import { useFollowing } from './following'
+
+/** A built-in column's value in the draft, as a field following it takes it. */
+function columnText(draft: ThingDraft, column: string): string {
+  const value = (draft as Record<string, unknown>)[column]
+  return value === null || value === undefined ? '' : String(value).trim()
+}
 
 export type ThingFormSource = {
   /** The Thing being edited; none to add one. */
@@ -171,6 +178,36 @@ export function useThingFormState(
       .flatMap((block) => builtinFields.value[block]),
     ...formClasses.value.filter(kept).flatMap((block) => block.fields),
   ])
+  // What each field holds before the form changes anything: a carried class's
+  // values, an added class's and a built-in block's defaults.
+  const storedValue = (id: string) =>
+    builtinStored.value[id] ??
+    formClasses.value.find((block) => block.fields.some((field) => field.id === id))?.stored[id] ??
+    ''
+  // A field that follows another shows the value Save leaves in it, as the
+  // source is typed; it is not sent while it follows (the server fills it).
+  const following = useFollowing({
+    fields: () => shownFields.value,
+    values: () => fieldValues.value,
+    stored: storedValue,
+    source: (follows) => {
+      if (follows.column) {
+        // Save sends a column that differs from the Thing's; a new Thing's
+        // follower takes the column's value if it has one.
+        const now = columnText(draft.value, follows.column)
+        const thing = source.thing
+        const was = thing
+          ? columnText(draftFrom(thing, settings.defaultCurrency), follows.column)
+          : ''
+        return { changed: now !== was, value: now }
+      }
+      const id = follows.field_id ?? ''
+      if (!shownFields.value.some((field) => field.id === id)) return { changed: false, value: '' }
+      // Save sends a field that differs from what it holds (`changedValues`).
+      const now = (fieldValues.value[id] ?? '').trim()
+      return { changed: now !== storedValue(id), value: now }
+    },
+  })
   // The field a Save the server refused named, said at that field until its value changes.
   const refused = ref<{ id: string; message: string; value: string | undefined } | null>(null)
   /** The class fields' errors by field id: a number that is no number (once
@@ -337,6 +374,7 @@ export function useThingFormState(
     builtinStored.value = storedBuiltinValues(thing)
     hiddenColumns.value = thing ? [...thing.hidden_fields] : []
     fieldValues.value = openingValues(thing)
+    following.restart()
     removed.value = { details: false, purchase: false }
     photos.value = []
     removedPhotos.value = []
@@ -371,6 +409,7 @@ export function useThingFormState(
       ...builtinStored.value,
       ...Object.assign({}, ...formClasses.value.map((block) => block.stored)),
     }
+    following.restart()
     photos.value = []
     photoOrder.value = []
     photoUploads.value = {}
@@ -396,13 +435,19 @@ export function useThingFormState(
     try {
       let saved: Thing
       // The class values Save sends: those changed, of the classes the Thing
-      // keeps and of the built-in classes it shows.
-      const values = changedValues(fieldValues.value, [
-        ...(['details', 'purchase'] as const)
-          .filter(blockShown)
-          .map((block) => ({ fields: builtinFields.value[block], stored: builtinStored.value })),
-        ...formClasses.value.filter(kept),
-      ])
+      // keeps and of the built-in classes it shows; none still following.
+      const values = changedValues(
+        fieldValues.value,
+        [
+          ...(['details', 'purchase'] as const)
+            .filter(blockShown)
+            .map((block) => ({ fields: builtinFields.value[block], stored: builtinStored.value })),
+          ...formClasses.value.filter(kept),
+        ].map((group) => ({
+          ...group,
+          fields: group.fields.filter((field) => !following.following(field)),
+        })),
+      )
       if (source.thing) {
         const applied = source.thing.applied_classes.map((block) => block.id)
         saved = await api.updateThing(source.thing.id, {
