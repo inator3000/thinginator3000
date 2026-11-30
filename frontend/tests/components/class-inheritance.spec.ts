@@ -31,6 +31,8 @@ import { inWorkspaceAs } from './workspace-role'
 
 inWorkspaceAs('owner')
 
+// How deep the kit's Row indents a row (22px a level).
+const INDENT = '--ik-row-indent'
 const id = (n: number) => `019f0000-0000-7000-8000-${n.toString().padStart(12, '0')}`
 const field = (n: number, name: string) => ({
   id: id(100 + n),
@@ -124,6 +126,12 @@ describe('the classes list', () => {
       ['NVMe', '2'],
     ])
     expect(document.body.textContent).toContain('Extends Storage')
+    // Indented by the row itself, a level per class above it.
+    const indent = (name: string) =>
+      [...document.body.querySelectorAll<HTMLElement>('[data-depth]')]
+        .find((row) => row.querySelector('.t-strong')?.textContent?.trim() === name)
+        ?.style.getPropertyValue(INDENT)
+    expect([indent('Storage'), indent('SSD'), indent('NVMe')]).toEqual(['0px', '22px', '44px'])
   })
 })
 

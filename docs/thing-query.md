@@ -17,7 +17,7 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 
 | Query | Finds |
 | --- | --- |
-| `class:server` | Things of the class Server |
+| `class:server` | Things of the class Server or of a class that extends it (`class:storage` finds a Thing of SSD when SSD extends Storage) |
 | `class:*`, `!class` | Things with any class, with none |
 | `status:owned`, `status:owned\|wanted` | Things of that status (owned, wanted, gone); `\|` is "either" |
 | `tag:lab`, `tag:*`, `!tag` | Things with the tag (whole name, any case) or with a tag below it (`tag:electronics` finds what is tagged Cables when Cables sits under Electronics), any tag, none |

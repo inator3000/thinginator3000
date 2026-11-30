@@ -729,8 +729,8 @@ async def _set_parents(
 ) -> None:
     """The class each added or replaced class extends (``extends``): one of the
     file, else the workspace's of that key, parents first; checked as the
-    class editor checks a parent (``lineage``). A replaced class whose parent
-    changes moves its Things' values as the editor's change would."""
+    class editor checks a save (``commands.check_lineage``). A replaced class
+    whose parent changes moves its Things' values as the editor's change would."""
 
     def depth(key: str) -> int:
         seen = 0
@@ -752,8 +752,9 @@ async def _set_parents(
             if parent is None:
                 raise errors.class_file_outside(target.source.name, wanted, "extends")
         parent_id = parent.id if parent is not None else None
-        if parent_id == target.cls.parent_id:
-            continue
+        # Its fields as the file left them, checked as the editor checks a
+        # save: against the classes it extends and those extending it, even
+        # when the parent stays.
         await commands.check_lineage(
             db,
             workspace_id,
@@ -761,6 +762,8 @@ async def _set_parents(
             parent_id,
             [item.name for item in target.cls.fields],
         )
+        if parent_id == target.cls.parent_id:
+            continue
         if target.how == ClassConflict.REPLACE.value:
             await commands.reparent(db, workspace_id, target.cls, parent_id)
         else:

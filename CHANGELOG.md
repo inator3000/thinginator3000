@@ -618,6 +618,32 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   `thing.archived_value_no_field`) and `DELETE …/archived-values/{archived_id}`;
   `archived_values` on a Thing. Hiding a built-in block still clears its
   custom fields, as before. Migration `0057_archived_values`.
+- **Classes that extend a class.** A class of your own may extend one
+  other (SSD extends Storage; `parent_id` on `POST`/`PUT /classes`, left
+  out of a `PUT`: kept). Its Things get the parent's fields first, marked
+  "from Storage" (`from_class` on a Thing's class fields; `parent` and
+  `inherited_fields` on a class), and count as Storage wherever a class is
+  matched: `class:storage`, a slot accepting Storage, needs attention
+  (`is:incomplete`), a field following or copying a Storage field, the
+  dashboard's class counts. A class without a name template names its
+  Things with its parent's. One parent, no loops (409 `class.parent_loop`),
+  at most 5 classes in a chain (409 `class.parent_too_deep`), and no field
+  named like one of a class it extends or that extends it (409
+  `class.field_inherited`); a parent of another workspace is 404
+  `class.parent_not_found`. A Thing given both SSD and Storage keeps SSD,
+  Storage under it; Storage cannot be removed on its own (409
+  `thing.class_inherited`, "comes with SSD") and goes with SSD, its values
+  archived. Changing what a class extends changes its Things: the save
+  first answers 409 `class.parent_change_unconfirmed` with their count
+  (`params.things`), and with `confirm_parent_change` they get the new
+  chain's fields, the values of fields they lose archived (back if the
+  parent is set back). Deleting a class in the middle of a chain puts the
+  classes extending it under its parent. The classes page lists classes as
+  a tree; the class editor picks what it extends. Class files are version 4
+  with `extends` (a class of the file, in any order, or the workspace's);
+  a Thinginator export carries `extends` and an import gives the classes it
+  makes their parents (never a class already here). Migration
+  `0058_class_inheritance`.
 - **Names from the class.** A Thing's name may be left empty: its class's
   name template names it (`{class} {maker} {model} {Capacity}`, any class
   field by its name; a number with its unit, `HDD WD Red 4 TB`) and keeps

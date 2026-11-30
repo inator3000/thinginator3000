@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.export_support import fetch_export, import_own
+from tests.export_support import fetch_export, import_own, own_zip
 from tests.test_workspaces_api import personal_id
 from tests.things_support import Member, member
 
@@ -484,3 +484,91 @@ async def test_removing_a_class_with_the_class_it_extends_removes_both(api_datab
     )
     assert page["applied_classes"] == []
     assert await _names(alice, "class:Storage") == []
+
+
+async def _replace(alice: Member, cls: dict) -> tuple[int, dict]:
+    """A class file replacing the workspace's class of that name with ``cls``."""
+
+    file = {"kind": "classes", "version": 4, "classes": [cls]}
+    preview = await alice.ok("POST", "/api/classes/import/preview", {"file": file})
+    resolutions = {
+        item["key"]: {"choice": "replace", "updated_at": item["updated_at"]}
+        for item in preview["conflicts"]
+    }
+    status, body, _ = await alice.call(
+        "POST", "/api/classes/import", {"file": file, "resolutions": resolutions}
+    )
+    return status, body
+
+
+async def test_a_class_file_replace_keeps_names_apart_along_the_chain(api_database) -> None:
+    alice = await member(api_database, "alice")
+    storage, ssd = await _storage(alice)
+    nvme = await alice.ok(
+        "POST",
+        "/api/classes",
+        {"name": "NVMe", "parent_id": ssd["id"], "fields": [{"name": "Cells", "type": "text"}]},
+    )
+    # Storage replaced with a field NVMe (two below) already has: refused.
+    status, body = await _replace(
+        alice,
+        {
+            "key": "storage",
+            "name": "Storage",
+            "fields": [
+                {"key": "capacity", "name": "Capacity", "type": "number", "unit": "GB"},
+                {"key": "cells", "name": "Cells", "type": "text"},
+            ],
+        },
+    )
+    assert (status, body["detail"]["code"]) == (409, "class.field_inherited")
+    # SSD replaced with a field Storage (above) has, same parent: refused too.
+    status, body = await _replace(
+        alice,
+        {
+            "key": "ssd",
+            "name": "SSD",
+            "extends": "storage",
+            "fields": [
+                {"key": "tbw", "name": "TBW", "type": "number"},
+                {"key": "capacity", "name": "capacity", "type": "number"},
+            ],
+        },
+    )
+    assert (status, body["detail"]["code"]) == (409, "class.field_inherited")
+    # Nothing of either saved.
+    made = await alice.ok("GET", f"/api/classes/{nvme['id']}")
+    assert [f["name"] for f in [*made["inherited_fields"], *made["fields"]]] == [
+        "Capacity",
+        "Interface",
+        "TBW",
+        "Cells",
+    ]
+    assert [
+        f["name"] for f in (await alice.ok("GET", f"/api/classes/{storage['id']}"))["fields"]
+    ] == [
+        "Capacity",
+        "Interface",
+    ]
+
+
+async def test_an_own_import_leaves_a_child_unlinked_when_names_clash(api_database) -> None:
+    alice = await member(api_database, "alice")
+    _storage_cls, ssd = await _storage(alice)
+    await alice.thing("Disk", class_ids=[ssd["id"]])
+    document = (await fetch_export(alice)).document
+    bob = await member(api_database, "bob")
+    # A hand-made export: the child listed first, with a field its parent has.
+    classes = document["classes"]
+    child = next(c for c in classes if c["name"] == "SSD")
+    child["fields"].append({**child["fields"][0], "id": "f-clash", "name": "capacity"})
+    classes.sort(key=lambda c: c["name"] != "SSD")
+    await import_own(
+        api_database,
+        bob,
+        own_zip(document["things"], classes=classes, builtin=document.get("builtin")),
+    )
+    made = {c["name"]: c for c in (await bob.ok("GET", "/api/classes"))["items"]}
+    assert made["SSD"]["parent"] is None
+    assert {f["name"] for f in made["SSD"]["fields"]} == {"TBW", "capacity"}
+    assert ssd["parent"]["name"] == "Storage"
