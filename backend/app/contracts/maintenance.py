@@ -344,7 +344,8 @@ class MaintenanceRulesOut(StrictResponseModel):
 
 class MaintenanceRuleThingOut(StrictResponseModel):
     thing: ThingSummaryOut
-    # The Thing's value of the date the search compares; null without one.
+    # The Thing's value of the date the search compares, null without one;
+    # today for each Thing a search comparing no date finds.
     due_on: date | None
     overdue: bool
     # Hidden before this day; null when not snoozed.

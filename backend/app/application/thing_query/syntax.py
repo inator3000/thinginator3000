@@ -19,6 +19,9 @@ Grammar (``docs/thing-query.md`` explains it for users)::
                                         ``total(price)`` is the same key
     field   := name ('.' name)?         ``status``, ``server.motherboard``
     op      := ':' | '=' | '!=' | '<' | '<=' | '>' | '>='
+                                        after ``<``, ``<=``, ``>`` or ``>=`` a value
+                                        written as a field (``quantity<consumable.keep``)
+                                        may be one: ``field_named``
 
 Spans count Unicode code points (Python string indices), end exclusive.
 """
@@ -125,6 +128,62 @@ class Condition:
 
         key = ".".join(self.key)
         return f"{self.summed}({key})" if self.total else key
+
+
+# The comparisons that order: their value may name another field of the Thing.
+ORDERING: tuple[str, ...] = ("<", "<=", ">", ">=")
+_ORDERED_AFTER_COLON = re.compile(r"(>=|<=|>|<)(.*)", re.DOTALL)
+
+
+@dataclass(frozen=True)
+class FieldNamed:
+    """The value of ``quantity<consumable.keep`` read as a field: its key (one
+    part or two, as a term's), the spans of its parts and the comparison
+    (``key:>value`` reads as ``>``)."""
+
+    key: tuple[str, ...]
+    key_spans: tuple[Span, ...]
+    op: str
+    span: Span
+
+    @property
+    def written(self) -> str:
+        return ".".join(self.key)
+
+
+def field_named(node: Condition) -> FieldNamed | None:
+    """The field an ordering comparison's value is written as
+    (``quantity<consumable.keep``, ``warranty:<bought``), if it is written as
+    one; whether the workspace has such a field is the compiler's to say. A
+    value in quotes, a range or one after ``:``, ``=`` or ``!=`` is a value."""
+
+    if node.value is None or node.value_span is None:
+        return None
+    span = node.value_span
+    if span.end - span.start != len(node.value):
+        return None
+    op, value, start = node.op, node.value, span.start
+    if op == ":":
+        after = _ORDERED_AFTER_COLON.fullmatch(value)
+        if after is None:
+            return None
+        op, value = after.groups()
+        start += len(op)
+    if op not in ORDERING:
+        return None
+    match = _KEY.fullmatch(value)
+    if match is None:
+        return None
+    first, dot, second = value.partition(".")
+    if not dot:
+        return FieldNamed((first,), (Span(start, start + len(first)),), op, Span(start, span.end))
+    at = start + len(first) + 1
+    return FieldNamed(
+        (first, second),
+        (Span(start, at - 1), Span(at, at + len(second))),
+        op,
+        Span(start, span.end),
+    )
 
 
 @dataclass(frozen=True)

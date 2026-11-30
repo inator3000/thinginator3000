@@ -8,6 +8,7 @@ the Things ``term`` leaves out.
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_FLOOR, Decimal, InvalidOperation
 from uuid import UUID
@@ -16,7 +17,9 @@ from sqlalchemy import (
     ColumnElement,
     Numeric,
     Select,
+    String,
     and_,
+    cast,
     func,
     literal,
     not_,
@@ -37,12 +40,14 @@ from app.application.thing_query.syntax import (
     All,
     Any,
     Condition,
+    FieldNamed,
     NameNotFound,
     Node,
     Not,
     QueryError,
     Span,
     Text,
+    field_named,
     walk,
 )
 from app.application.thing_query.totals import Totals, resolve_total, total_key
@@ -344,6 +349,11 @@ class _Compiler:
     # -- key op value ------------------------------------------------------
 
     def condition(self, node: Condition) -> ColumnElement[bool]:
+        other = field_named(node)
+        if other is not None:
+            fields = self.fields(node, other)
+            if fields is not None:
+                return fields
         if node.total:
             return self.total(node)
         if len(node.key) == 2:
@@ -387,6 +397,79 @@ class _Compiler:
                 return Thing.name_key.like(like_pattern(value), escape="\\")
             return Thing.name_key == value
         return self.column(node, TOP_LEVEL[key], key)
+
+    # -- field against field ---------------------------------------------
+
+    def fields(self, node: Condition, other: FieldNamed) -> ColumnElement[bool] | None:
+        """``quantity<consumable.keep``, ``warranty<purchase.bought``: two fields
+        of the same Thing, a number with a number, a date with a date; a Thing
+        without either value is not found. ``None`` where the value names no
+        field of one part (``price<1000eur``, ``warranty<today``): a value."""
+
+        right = self._operand(other.key, other.key_spans)
+        if right is None:
+            return None
+        if node.total:
+            raise _fail(f"{node.written} is compared with a number, not a field", other.span)
+        left = self._operand(node.key, node.key_spans)
+        written = Span(node.key_spans[0].start, node.key_spans[-1].end)
+        if left is None:
+            raise _fail(f"{node.written} is no field to compare with {other.written}", written)
+        for side, span in ((left, written), (right, other.span)):
+            if side.type not in ("number", "date"):
+                raise _fail(
+                    f"{side.what} is {_KIND.get(side.type, 'a ' + side.type + ' field')}: "
+                    "only a number or a date is compared with another field",
+                    span,
+                )
+        if left.type != right.type:
+            raise _fail(
+                f"{left.what} is {_KIND[left.type]} and {right.what} {_KIND[right.type]}: "
+                "compare a number with a number, a date with a date",
+                other.span,
+            )
+        as_text = left.as_text or right.as_text
+        return and_(
+            left.present,
+            right.present,
+            _compare(left.compared(as_text), other.op, right.compared(as_text)),
+        )
+
+    def _operand(self, key: tuple[str, ...], spans: tuple[Span, ...]) -> _Operand | None:
+        """The field ``key`` names, as one side of a comparison with another;
+        ``None`` for one part that is no built-in field. Raises ``NameNotFound``
+        for a ``class.field`` the workspace does not have."""
+
+        written = ".".join(key)
+        if len(key) == 1:
+            column = TOP_LEVEL.get(key[0].casefold())
+            return None if column is None else _column_operand(written, column)
+        resolved = resolve(self.catalog, key[0], key[1], *spans)
+        if resolved.column is not None:
+            return _column_operand(written, resolved.column)
+        assert resolved.found is not None
+        found, item = resolved.found
+        if item.type not in ("number", "date"):
+            return _Operand(written, item.type, true(), true())
+        number_field = item.type == "number"
+        value = (
+            select(ThingFieldValue.number_value if number_field else ThingFieldValue.text_value)
+            .where(
+                ThingFieldValue.workspace_id == self.workspace_id,
+                ThingFieldValue.thing_id == Thing.id,
+                ThingFieldValue.field_id == item.id,
+            )
+            .correlate(Thing)
+            .scalar_subquery()
+        )
+        present = value.is_not(None) if number_field else _non_blank(value)
+        return _Operand(
+            written,
+            item.type,
+            value,
+            and_(found.carried(self.workspace_id), present),
+            as_text=not number_field,
+        )
 
     def asset(self, node: Condition) -> ColumnElement[bool]:
         """``asset:000-123`` (``000123``, ``123``): that asset id, whole;
@@ -989,6 +1072,45 @@ class _Compiler:
             else child.name_key == value
         )
         return Thing.id.in_(filling.where(named))
+
+
+# A field's type as an error names it.
+_KIND = {
+    "number": "a number",
+    "date": "a date",
+    "moment": "a moment (when it happened)",
+    "text": "text",
+    "url": "a link",
+    "currency": "a currency",
+    "choice": "a choice field",
+    "boolean": "a yes/no field",
+    "item": "a slot",
+}
+
+
+@dataclass(frozen=True)
+class _Operand:
+    """One side of ``quantity<consumable.keep``: what it is as written, its
+    type (``number``, ``date`` or another), its value on the Thing and when it
+    has one. ``as_text``: a date field's ``2026-11-29``."""
+
+    what: str
+    type: str
+    value: ColumnElement
+    present: ColumnElement[bool]
+    as_text: bool = False
+
+    def compared(self, as_text: bool) -> ColumnElement:
+        """Its value beside the other side's: a built-in date as ISO text where
+        the other is a date field's text, which orders the same."""
+
+        return cast(self.value, String) if as_text and not self.as_text else self.value
+
+
+def _column_operand(written: str, column: Column) -> _Operand:
+    value = getattr(Thing, column.column)
+    kind = "moment" if column.instant else column.type
+    return _Operand(written, kind, value, value.is_not(None))
 
 
 def _compare(column: ColumnElement, op: str, given: object) -> ColumnElement[bool]:

@@ -30,6 +30,7 @@ from app.application.thing_query.syntax import (
     Condition,
     QueryError,
     Span,
+    field_named,
     parse,
     summed_name,
     walk,
@@ -159,6 +160,9 @@ def _search_paths(q: str | None) -> list[tuple[str, str] | None]:
     for item in walk(node) if node is not None else ():
         if not isinstance(item, Condition):
             continue
+        other = field_named(item)
+        if other is not None and len(other.key) == 2:
+            named.append((ref_key(other.key[0]), ref_key(other.key[1])))
         if len(item.key) == 2:
             named.append((ref_key(item.key[0]), ref_key(item.key[1])))
         elif item.key[0].casefold() == "sort" and item.value:
@@ -167,6 +171,29 @@ def _search_paths(q: str | None) -> list[tuple[str, str] | None]:
                 path = item.value
             named.append(_path_key(path))
     return named
+
+
+def _rename_path(
+    key: tuple[str, ...],
+    spans: tuple[Span, ...],
+    renamed: dict[str, str],
+    fields: dict[str, frozenset[str]],
+    moved: Moved | None,
+    changes: list[tuple[Span, str]],
+    named: list[str],
+) -> None:
+    """``server.ram`` written at ``spans``: its class by the name it has here,
+    or its path in Imported extras when the field went there (``named``)."""
+
+    went = (moved or {}).get((ref_key(key[0]), ref_key(key[1])))
+    if went is not None:
+        named.append(f"{ref_key(key[0])}.{ref_key(key[1])}")
+        changes.append((spans[0], went[0]))
+        changes.append((spans[1], went[1]))
+        return
+    new = _renamed_class(key[0], key[1], renamed, fields)
+    if new is not None:
+        changes.append((spans[0], new))
 
 
 def _renamed_query(
@@ -191,16 +218,12 @@ def _renamed_query(
     for item in walk(node) if node is not None else ():
         if not isinstance(item, Condition):
             continue
+        other = field_named(item)
+        if other is not None and len(other.key) == 2:
+            # ``quantity<consumable.keep``: the field its value names too.
+            _rename_path(other.key, other.key_spans, renamed, fields, moved, changes, named)
         if len(item.key) == 2:
-            went = (moved or {}).get((ref_key(item.key[0]), ref_key(item.key[1])))
-            if went is not None:
-                named.append(f"{ref_key(item.key[0])}.{ref_key(item.key[1])}")
-                changes.append((item.key_spans[0], went[0]))
-                changes.append((item.key_spans[1], went[1]))
-                continue
-            new = _renamed_class(item.key[0], item.key[1], renamed, fields)
-            if new is not None:
-                changes.append((item.key_spans[0], new))
+            _rename_path(item.key, item.key_spans, renamed, fields, moved, changes, named)
         elif item.key[0].casefold() == "sort" and item.value and item.value_span:
             span = item.value_span
             if span.end - span.start == len(item.value):

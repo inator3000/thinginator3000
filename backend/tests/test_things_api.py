@@ -69,7 +69,7 @@ async def test_create_validates_and_normalises_its_fields(api_database) -> None:
     alice = await member(api_database, "alice")
 
     for bad in (
-        {"name": "x", "quantity": 0},
+        {"name": "x", "quantity": -1},
         {"name": "x", "status": "lost"},
         {"name": "x", "currency": "euro"},
         {"name": "x", "price": "-1"},

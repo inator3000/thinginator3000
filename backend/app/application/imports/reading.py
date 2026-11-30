@@ -428,18 +428,21 @@ def instant_of(value: Any) -> datetime | None:
 
 
 def whole_quantity(value: Any, odd: list[Any]) -> int:
+    """A whole quantity from 0 (out of stock) to ``QUANTITY_MAX``; one that
+    was not is in ``odd``. Anything but a number is 1."""
+
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return 1
     if isinstance(value, int):
         # Any size json reads (10**400 has no float).
-        whole = min(max(value, 1), QUANTITY_MAX)
+        whole = min(max(value, 0), QUANTITY_MAX)
         if whole != value:
             odd.append(value)
         return whole
     if not math.isfinite(value):
         odd.append(value)
-        return QUANTITY_MAX if value == math.inf else 1
-    whole = min(max(round(value), 1), QUANTITY_MAX)
+        return QUANTITY_MAX if value == math.inf else 0
+    whole = min(max(round(value), 0), QUANTITY_MAX)
     if whole != value:
         odd.append(value)
     return whole

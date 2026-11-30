@@ -139,18 +139,30 @@ async def test_a_thing_comes_and_goes_as_its_date_is_edited(api_database) -> Non
     assert await _names(alice, rule) == ["New", "Later"]
 
 
-async def test_the_undated_come_last_and_a_search_without_a_date_gives_none(api_database) -> None:
+async def test_the_undated_come_last_and_a_search_without_a_date_has_them_due_today(
+    api_database,
+) -> None:
     alice = await member(api_database, "rules-undated")
     sims = await _sims(alice)
     await sims.add("Zed", 3)
-    await sims.add("Alpha", None)
+    alpha = await sims.add("Alpha", None)
     await sims.add("Beta", 1)
 
-    dated = await _rule(alice, "class:sim")
-    assert dated["due_key"] is None
-    items = await _things(alice, dated)
+    # No date to go by: what the search finds is due now, by name.
+    undated = await _rule(alice, "class:sim")
+    assert undated["due_key"] is None
+    items = await _things(alice, undated)
     assert [i["thing"]["name"] for i in items] == ["Alpha", "Beta", "Zed"]
-    assert {i["due_on"] for i in items} == {None} and not any(i["overdue"] for i in items)
+    assert {i["due_on"] for i in items} == {_today().isoformat()}
+    assert not any(i["overdue"] for i in items)
+    assert (undated["matching"], undated["overdue"]) == (3, 0)
+    # One snoozed is not due while it waits.
+    snooze = (_today() + timedelta(days=7)).isoformat()
+    await alice.ok(
+        "PUT", f"{RULES}/{undated['id']}/things/{alpha['id']}", {"snoozed_until": snooze}
+    )
+    [snoozed] = await _things(alice, undated, "snoozed")
+    assert (snoozed["due_on"], snoozed["snoozed_until"]) == (None, snooze)
 
     # The first date the search compares outside a -: the undated after the dated.
     either = await _rule(alice, "class:sim (sim.expiry<+5d OR !sim.expiry)")

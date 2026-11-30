@@ -52,6 +52,7 @@ from app.application.thing_query.syntax import (
     QueryError,
     Span,
     Text,
+    field_named,
     parse,
     walk,
 )
@@ -73,9 +74,17 @@ def names_classes(node: Node | None) -> bool:
     if node is None:
         return False
     return names_fields(node) or any(
-        isinstance(item, Condition) and (len(item.key) == 2 or item.key[0].casefold() == "class")
+        isinstance(item, Condition)
+        and (len(item.key) == 2 or item.key[0].casefold() == "class" or _names_a_field(item))
         for item in walk(node)
     )
+
+
+def _names_a_field(item: Condition) -> bool:
+    """``quantity<consumable.keep``: its value is a class's field."""
+
+    named = field_named(item)
+    return named is not None and len(named.key) == 2
 
 
 def names_currencies(node: Node | None) -> bool:

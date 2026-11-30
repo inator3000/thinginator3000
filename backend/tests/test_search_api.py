@@ -434,3 +434,16 @@ async def test_no_provider_answers_with_the_twin_workspaces_records(api_database
         )
 
     assert problems == []
+
+
+async def test_a_hit_says_its_quantity_unless_it_is_one(api_database) -> None:
+    """Out of stock (0) is said like any count but one."""
+
+    alice = await member(api_database, "alice")
+    for name, quantity in (("Fuse used up", 0), ("Fuse single", 1), ("Fuse pack", 5)):
+        await alice.thing(name, quantity=quantity)
+
+    things = _groups(await alice.ok("GET", "/api/search", q="fuse"))["things"]
+
+    said = {hit["title"]: hit["meta"].get("Quantity") for hit in things["hits"]}
+    assert said == {"Fuse used up": 0, "Fuse single": None, "Fuse pack": 5}

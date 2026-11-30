@@ -142,7 +142,10 @@ CurrencyCode = Annotated[
     str, BeforeValidator(_upper), Field(pattern=r"^[A-Z]{3}$"), AfterValidator(_iso_currency)
 ]
 Price = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
-Quantity = Annotated[int, Field(ge=1, le=QUANTITY_MAX)]
+# 0 is out of stock: the Thing stays where it is.
+Quantity = Annotated[int, Field(ge=0, le=QUANTITY_MAX)]
+# How many of a Thing move: at least one.
+MovedQuantity = Annotated[int, Field(ge=1, le=QUANTITY_MAX)]
 
 
 def _asset_id_text(value: object) -> object:
@@ -333,7 +336,7 @@ class ThingMoveIn(StrictRequestModel):
 
     parent_id: UUID | None
     slot_field_id: UUID | None = None
-    quantity: Quantity | None = None
+    quantity: MovedQuantity | None = None
 
 
 class ThingSlotIn(StrictRequestModel):

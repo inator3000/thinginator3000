@@ -242,3 +242,43 @@ async def test_a_part_of_the_workspace_carries_no_rules(api_database, storage) -
 
     export = await fetch_export(alice, f"/api/things/{lamp['id']}/export")
     assert "lists.json" not in export.names()
+
+
+async def test_a_rule_comparing_with_a_class_field_brings_that_class_named_as_it_came(
+    api_database, storage
+) -> None:
+    """``quantity<consumable.keep`` names Consumable only in its value: the
+    export carries the class though no Thing has it, and the import names it
+    as it came."""
+
+    alice = await member(api_database, "alice")
+    await _sim_class(alice, name="Consumable", field="Keep", field_type="number")
+    await alice.ok("POST", RULES, {"name": "Low stock", "q": "quantity<consumable.keep"})
+    bob = await member(api_database, "bob")
+    carol = await member(api_database, "carol")
+    # Carol's own class, a name the search reads as Alice's: hers comes as "Consumable (2)".
+    await _sim_class(carol, name="Consumable!", field="Shop", field_type="text")
+    export = (await fetch_export(alice)).raw
+
+    await import_own(api_database, bob, export)
+    await import_own(api_database, carol, export)
+
+    assert await _rules(bob) == {"Low stock": "quantity<consumable.keep"}
+    [bobs] = (await bob.ok("GET", RULES))["items"]
+    assert bobs["problem"] is None
+    assert await _rules(carol) == {"Low stock": "quantity<consumable_2.keep"}
+
+
+async def test_a_rule_comparing_with_a_field_that_went_to_imported_extras_follows_it(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    await _server(alice, "Server", "number", "Eva")
+    await alice.ok("POST", RULES, {"name": "Few", "q": "quantity<server.ram"})
+    bob = await member(api_database, "bob")
+    await _server(bob, "server", "text", "Bob's box")
+
+    done = await import_own(api_database, bob, (await fetch_export(alice)).raw)
+
+    assert await _rules(bob) == {"Few": "quantity<imported_extras.server_ram"}
+    assert [item["code"] for item in done["result"]["warnings"]].count("rule_field_moved") == 1

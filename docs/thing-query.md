@@ -281,6 +281,35 @@ the class of that very name.
 value". To keep the empty ones too (and Things of other classes), negate:
 `-server.motherboard=asus`.
 
+## One field against another
+
+After `<`, `<=`, `>` or `>=`, a value written as a field is that field of
+the same Thing: each Thing is compared with itself.
+
+| Query | Finds |
+| --- | --- |
+| `quantity<consumable.keep` | Things with fewer than their own Keep: low stock, one minimum per Thing |
+| `class:consumable quantity<=consumable.keep` | the same, at the minimum too |
+| `warranty<consumable.restock_by` | the warranty ends before the Restock by day |
+| `bought<warranty`, `purchase.bought<purchase.warranty` | two built-in fields |
+
+- A number is compared with a number (the quantity, the price, a number
+  field, whatever its unit) and a date with a date (`bought`, `warranty`, a
+  date field); anything else is refused, pointing at the field that does not
+  fit. `added` and `changed` are moments: compare them with a date written out.
+- A Thing without either value is not found: one with no Keep is not low.
+  A class field counts only on Things of its class. `-quantity<consumable.keep`
+  finds every Thing the term leaves out, those without a Keep too.
+- Only the field's name: `"consumable.keep"` in quotes is text, and a word
+  that is no field (`today`, `1000eur`) is a value as before.
+- `:`, `=` and `!=` keep their value as written: `notes:quantity` finds the
+  word. `key:<field` reads as `key<field`, as with a number.
+- `sum(...)` is compared with a number only.
+
+A maintenance rule with such a search (`class:consumable
+quantity<consumable.keep`) lists every Thing below its own minimum; as it
+compares no date, each is due today for as long as the rule finds it.
+
 ## Sums: `sum(...)` (also `total(...)`)
 
 `sum(price)` is what a Thing and everything inside it add up to: the

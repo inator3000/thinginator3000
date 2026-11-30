@@ -11,7 +11,8 @@ Thing under a rule is stored (``maintenance_rule_things``):
 A Thing's due day is its value of the first date the search compares
 outside a ``-`` (``sim.expiry`` of ``sim.expiry<+60d``, ``warranty`` of
 ``warranty<today``), overdue once that day has passed; a search comparing no
-date gives no day. Today is the reader's (``thing_query.today``).
+date (``quantity<consumable.keep``) has each Thing it finds due today. Today
+is the reader's (``thing_query.today``).
 
 The daily notices (``tell_rules``, from ``digest.py``) tell an account of each
 Thing a rule newly finds, once: ``maintenance_rule_notices`` holds the ones
@@ -317,7 +318,12 @@ async def rule_things(
     for row in rows:
         thing, rest = row[0], list(row[1:])
         snoozed_until, ignored = (rest.pop(0), rest.pop(0)) if state else (None, False)
-        due_on = due.read(rest.pop(0)) if due is not None else None
+        if due is not None:
+            due_on = due.read(rest.pop(0))
+        else:
+            # A search comparing no date (``quantity<consumable.keep``): what it
+            # finds is due now, for as long as it finds it.
+            due_on = today if show == "matching" and condition is not None else None
         items.append(
             {
                 "thing": summaries[thing.id],

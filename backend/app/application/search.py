@@ -336,7 +336,7 @@ class _ThingsLike:
                 "Asset": item.get("asset_label"),
                 "Maker": item.get("manufacturer"),
                 "Model": item.get("model"),
-                "Quantity": item.get("quantity") if (item.get("quantity") or 1) != 1 else None,
+                "Quantity": item.get("quantity") if item.get("quantity", 1) != 1 else None,
                 "Inside": item.get("children_count") or None,
             },
         )

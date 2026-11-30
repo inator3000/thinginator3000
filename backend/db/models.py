@@ -292,7 +292,7 @@ class Thing(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, B
             name="fk_things_parent_workspace",
         ),
         CheckConstraint(f"status IN {THING_STATUSES!r}", name="ck_things_status"),
-        CheckConstraint("quantity >= 1", name="ck_things_quantity"),
+        CheckConstraint("quantity >= 0", name="ck_things_quantity"),
         CheckConstraint("parent_id IS NULL OR parent_id <> id", name="ck_things_not_own_parent"),
         Index("ix_things_workspace_parent", "workspace_id", "parent_id"),
         Index("ix_things_workspace_name_key", "workspace_id", "name_key", "id"),

@@ -888,7 +888,7 @@ async def test_exact_warnings_of_an_archive_with_a_little_of_everything(
         {"id": "t4", "parent": "t3", "name": "Loop b"},
         {"id": "t5", "name": "Asset", "asset_id": 7},
         {"id": "t6", "name": "Asset again", "asset_id": 7},
-        {"id": "t7", "name": "Money", "price": "abc", "quantity": 0},
+        {"id": "t7", "name": "Money", "price": "abc", "quantity": -1},
         {"id": "t8", "name": "x" * 201, "notes": "line\nline"},
         {"id": "t9", "name": "two\nlines"},
         {"id": "t10", "name": "Tags", "tags": [f"tag {n}" for n in range(33)]},
