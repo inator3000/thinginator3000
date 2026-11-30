@@ -19,6 +19,7 @@ columns a table view of its results would show first).
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
+from datetime import date
 from uuid import UUID
 
 from sqlalchemy import ColumnElement
@@ -54,6 +55,7 @@ from app.application.thing_query.syntax import (
     parse,
     walk,
 )
+from app.application.thing_query.today import search_today
 from app.application.thing_query.totals import (
     Total,
     Totals,
@@ -97,6 +99,8 @@ class Query:
     node: Node | None  # None: a query with no terms (only spaces)
     catalog: Catalog
     workspace_id: UUID
+    # What ``today`` (and ``-7d`` on a date) counts from (``today.py``).
+    today: date | None = None
     # The one walk of the tree its ``total(...)`` filters and sorts share.
     totals: Totals = field(init=False, compare=False)
 
@@ -106,7 +110,9 @@ class Query:
     def condition(self) -> ColumnElement[bool]:
         """The query as a condition on ``Thing`` within its workspace."""
 
-        return compile_query(self.node, self.catalog, self.workspace_id, self.totals)
+        return compile_query(
+            self.node, self.catalog, self.workspace_id, self.totals, today=self.today
+        )
 
     def sorts(self) -> list[SortTerm]:
         """Its ``sort:`` terms, in order."""
@@ -132,9 +138,12 @@ def named_lists(node: Node | None) -> set[str]:
     return out
 
 
-async def read(db: AsyncSession, workspace_id: UUID, text: str) -> Query:
+async def read(
+    db: AsyncSession, workspace_id: UUID, text: str, *, today: date | None = None
+) -> Query:
     """``text`` parsed, with the catalog loaded only if it names a class, and
-    the lists it names (``list:``) with their own searches."""
+    the lists it names (``list:``) with their own searches. ``today``: the day
+    its ``today`` is, else the request's account's (``today.search_today``)."""
 
     node = parse(text)
     lists = await load_lists(db, workspace_id, named_lists(node))
@@ -146,7 +155,9 @@ async def read(db: AsyncSession, workspace_id: UUID, text: str) -> Query:
     )
     if any(names_currencies(item) for item in nodes):
         catalog = replace(catalog, currencies=await stored_currencies(db, workspace_id))
-    return Query(node, replace(catalog, lists=lists), workspace_id)
+    if today is None:
+        today = await search_today(db)
+    return Query(node, replace(catalog, lists=lists), workspace_id, today)
 
 
 async def condition(db: AsyncSession, workspace_id: UUID, text: str) -> ColumnElement[bool]:

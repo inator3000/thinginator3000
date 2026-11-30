@@ -281,11 +281,11 @@ async def test_a_value_that_does_not_fit_points_at_itself(api_database) -> None:
         "abc",
     )
     assert await _invalid(alice, "bought:2025-13") == (
-        "bought is a date: write 2025, 2025-06, 2025-06-14 or -7d",
+        "bought is a date: write 2025, 2025-06, 2025-06-14, today or -7d",
         "2025-13",
     )
     assert await _invalid(alice, "warranty<soon") == (
-        "warranty is a date: write 2025, 2025-06, 2025-06-14 or -7d",
+        "warranty is a date: write 2025, 2025-06, 2025-06-14, today or -7d",
         "soon",
     )
     assert await _invalid(alice, "details.colour:red") == (
@@ -396,7 +396,7 @@ async def test_a_bad_range_or_currency_points_at_its_part(api_database) -> None:
         "x",
     )
     assert await _invalid(alice, "bought:2025-01..2025-13") == (
-        "bought is a date: write 2025, 2025-06, 2025-06-14 or -7d",
+        "bought is a date: write 2025, 2025-06, 2025-06-14, today or -7d",
         "2025-13",
     )
     assert await _invalid(alice, "price:100..") == ("Put a value on each side of ..", "100..")

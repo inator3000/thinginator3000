@@ -30,8 +30,8 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   name), `parent:rack` (directly inside; `!parent` the top level),
   `is:incomplete` (what Needs attention counts; its header opens it),
   `has:photo`, `has:children`, `maintenance:due` and `maintenance:overdue`
-  (as Maintenance due counts them, from the UTC day where the card counts
-  from the reader's; `maintenance:*` any planned),
+  (as Maintenance due counts them, from the account's day; `maintenance:*`
+  any planned),
   `layout:tree|cards|table` (how the Things page shows them, by the view
   switcher's words: the switcher writes it in the search, a default search
   or saved search may hold one, an older `?view=` opens as it; the view last
@@ -53,7 +53,12 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   (whole; `sort:asset`); `price>1000`
   (or `price:>1000`, any currency, the amount alone), `bought:2025`,
   `bought>2025-06` and `warranty<2026-01` (a year or month is all of its
-  days), `!warranty` or `!warranty:*` (none); `sort:purchase.price:desc` is
+  days), dates counted from today: `sim.expiry<today` (passed),
+  `<=today`, `sim.expiry<+60d`, `bought>-1y`, `warranty:today..+30d` (days,
+  weeks, months or years, `d` `w` `m` `y`; a month is a calendar month).
+  Today is the account's day: the time zone chosen in Preferences, else the
+  one its browser reported, else UTC; `-7d` on `added` and `changed` is that
+  moment, `!warranty` or `!warranty:*` (none); `sort:purchase.price:desc` is
   `sort:price:desc`. `details` and `purchase` are reserved: a class cannot
   be called so (any case or punctuation the search reads the same, 422
   `class.name_reserved`), and an import brings one in as `Details (2)`.

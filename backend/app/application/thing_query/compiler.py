@@ -113,6 +113,8 @@ _DATE = re.compile(r"(\d{4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?")
 # ago; ``+30d`` and the like that long ahead.
 _RELATIVE = re.compile(r"([-+])(\d{1,4})([dwmy])", re.IGNORECASE)
 RELATIVE_OPS = "A relative date (-7d, +30d) is compared with :, >, >=, < or <=; : is from then on"
+# The day the search runs on, where a date is written (``expiry<today``).
+TODAY = "today"
 
 
 def like_pattern(text: str, *, anywhere: bool = True) -> str:
@@ -265,14 +267,22 @@ def _with_currency(text: str, span: Span) -> tuple[str, Span, str | None, Span |
 
 
 class _Compiler:
-    def __init__(self, catalog: Catalog, workspace_id: UUID, totals: Totals | None = None) -> None:
+    def __init__(
+        self,
+        catalog: Catalog,
+        workspace_id: UUID,
+        totals: Totals | None = None,
+        today: date | None = None,
+    ) -> None:
         self.catalog = catalog
         self.workspace_id = workspace_id
         self.walks = 0
         # ``total(...)``: one walk of the tree for every one of them.
         self.totals = totals or Totals(workspace_id)
-        # What a relative date (``added>-7d``, ``warranty<+30d``) counts from, once per query.
+        # What a relative date (``added>-7d``, ``warranty<+30d``) counts from, once per query:
+        # this moment for ``added`` and ``changed``, the reader's day (``today``) for a date.
         self.now = datetime.now(UTC)
+        self.today = today or self.now.date()
 
     def known(self, currency: str) -> bool:
         """An ISO 4217 code, or one a Thing here was priced in before."""
@@ -564,13 +574,13 @@ class _Compiler:
         """``maintenance:due``: an open entry due within the next
         ``due_rules.AHEAD_DAYS`` days or overdue; ``maintenance:overdue``: one
         whose day has passed; ``maintenance:*`` any open entry, ``!maintenance``
-        none. Today is the UTC day, as for a relative date."""
+        none. Today is the reader's day, as for ``today`` in a date."""
 
         self._ops(node, (":", "=", "filled", "empty"), "maintenance")
         if node.op in ("filled", "empty"):
             planned = due_rules.thing_has_open(self.workspace_id)
             return planned if node.op == "filled" else not_(planned)
-        today = self.now.date()
+        today = self.today
         found = {
             "due": due_rules.thing_has_open(self.workspace_id, due_rules.due_by(today)),
             "overdue": due_rules.thing_has_open(self.workspace_id, due_rules.overdue_on(today)),
@@ -795,18 +805,25 @@ class _Compiler:
         ends = ranged(node)
 
         def days_of(text: str, span: Span) -> tuple[date | datetime, date | datetime]:
+            # A moment counts from this one, a date from the reader's day.
+            base = self.now if instant else datetime.combine(self.today, time.min, tzinfo=UTC)
             try:
-                point = relative_date(text, self.now)
+                point = relative_date(text, base)
             except ValueError:
                 raise _fail("That is too far off", span) from None
             if point is not None:
-                # The moment itself for an instant; its UTC day for a date.
+                # The moment itself for an instant; its day for a date.
                 if instant:
                     return point, point
                 return point.date(), point.date() + timedelta(days=1)
-            days = period(text)
+            if text.strip().casefold() == TODAY:
+                days = (self.today, self.today + timedelta(days=1))
+            else:
+                days = period(text)
             if days is None:
-                raise _fail(f"{what} is a date: write 2025, 2025-06, 2025-06-14 or -7d", span)
+                raise _fail(
+                    f"{what} is a date: write 2025, 2025-06, 2025-06-14, today or -7d", span
+                )
             if instant:
                 start, end = days
                 return (
@@ -1024,12 +1041,18 @@ def without_overridden(items: tuple[Node, ...], catalog: Catalog) -> list[Node]:
 
 
 def compile_query(
-    node: Node | None, catalog: Catalog, workspace_id: UUID, totals: Totals | None = None
+    node: Node | None,
+    catalog: Catalog,
+    workspace_id: UUID,
+    totals: Totals | None = None,
+    *,
+    today: date | None = None,
 ) -> ColumnElement[bool]:
     """``node`` as a condition on ``Thing`` within ``workspace_id``; a query
     with no terms matches every Thing. Raises ``QueryError`` for a name the
     workspace does not have or an operator that does not fit. ``totals``: the
-    walk its ``total(...)`` terms share with the statement's sorts."""
+    walk its ``total(...)`` terms share with the statement's sorts. ``today``:
+    the day ``today`` is and a date's ``-7d`` counts from (the UTC day without one)."""
 
     if node is None:
         return true()
@@ -1037,7 +1060,7 @@ def compile_query(
     # show; a wrong one is wrong here too.
     sort_terms(node, catalog)
     layout_of(node)
-    return _Compiler(catalog, workspace_id, totals).node(node)
+    return _Compiler(catalog, workspace_id, totals, today).node(node)
 
 
 __all__ = ["KEYS", "compile_query", "keys_of", "number", "term_key", "without_overridden"]

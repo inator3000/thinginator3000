@@ -40,7 +40,8 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 | `qty>1`, `quantity:2..10`, `qty=1` | The quantity as a number (`qty` and `quantity` are one key); every Thing has one |
 | `added:2026-11`, `added>2026-10-01` | Added in that year, month or on that day, as `bought:` reads them; a day is a UTC day |
 | `changed>-7d`, `changed:2026-11` | Last changed (any edit of the Thing), read as `added:` |
-| `added>-7d`, `added:-7d`, `bought<-12m`, `added:-1y..-1m`, `warranty<+30d` | A relative date: so many days (`d`), weeks (`w`), months (`m`) or years (`y`) ago, or with `+` that long ahead (`warranty:-30d..+30d`); `:` is from then on, as `>=`; `=` and `!=` are refused. For `added` and `changed` it is that moment, for `bought` and `warranty` that UTC day |
+| `added>-7d`, `added:-7d`, `bought<-12m`, `added:-1y..-1m`, `warranty<+30d` | A relative date: so many days (`d`), weeks (`w`), months (`m`) or years (`y`) ago, or with `+` that long ahead (`warranty:-30d..+30d`); a month or year is a calendar one (a month from the 31st is the next month's last day); `:` is from then on, as `>=`; `=` and `!=` are refused. For `added` and `changed` it is that moment, for `bought`, `warranty` and a date field that day counted from today |
+| `warranty<today`, `warranty<=today`, `bought:today`, `warranty:today..+30d` | Today, a day like `2026-11-30`: `<today` has passed, `<=today` takes today in, `>today` is after it. Today is your day: the time zone chosen in Preferences, else the one your browser reported, else UTC. On `added` and `changed` it is that day as a UTC day, as `added:2026-11-30` reads |
 | `asset:000-123`, `asset:123`, `!asset` | That asset id, whole (`asset:12` is not 123); `asset:*` any, `!asset` none; `=` and `!=` too |
 | `price>1000`, `price<=500`, `price:400` | The price compared as a number (`price:>1000` says the same); `price:*`, `!price` |
 | `bought:2025`, `bought:2025-06`, `bought=2025-06-14` | Bought in that year, month or on that day |
@@ -61,11 +62,9 @@ itself. The suggestions offer the places' names after `in:` and `parent:`;
 any Thing's name is taken.
 
 Maintenance is planned while nobody has done or skipped it; one with no
-day is planned but never due. Today is the UTC day, as for a relative date;
-the Maintenance due card and the Maintenance page count from the reader's
-own day, so for the hours the reader's day and the UTC day differ an entry
-planned for that day can be overdue on the card and not yet under
-`maintenance:overdue` (or the other way round). `maintenance:` says nothing
+day is planned but never due. Today is your day, as for `today` (the time
+zone chosen in Preferences, else the one your browser reported, else UTC),
+as the Maintenance due card and the Maintenance page count. `maintenance:` says nothing
 of the Thing's status: Maintenance due and the Maintenance page count owned
 Things only, as `status:owned maintenance:due` does.
 
@@ -270,6 +269,7 @@ the class of that very name.
 | `gpu.vram>=12`, `>`, `<`, `<=` | compared as numbers; the field's unit may follow (`12GB`), a comma is a decimal point | number |
 | `lens.serviced:2025`, `:2025-06`, `=2025-06-14` | the date is within that year, month or day | date |
 | `lens.serviced>2025-01-01`, `>=`, `<`, `<=`, `:-30d`, `:2024..2025` | compared as dates, as `bought` is: a period's whole days count, `-30d` is from 30 days ago on | date |
+| `sim.expiry<today`, `sim.expiry<=today`, `sim.expiry<+60d`, `sim.expiry:today..+60d` | passed, passed or today, before 60 days from today, from today to 60 days on | date |
 | `lens.mount:rf`, `lens.mount=RF`, `lens.mount!=RF` | the option is that one, in any case; one the field does not have is refused, naming its options | choice |
 | `lens.stabilised:yes`, `:no`, `!=yes` | answered yes, answered no (`true`/`false` read the same); unanswered is `!lens.stabilised` | yes/no |
 | `server.motherboard:*` | filled | any |

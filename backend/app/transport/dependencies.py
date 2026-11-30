@@ -3,16 +3,21 @@ from __future__ import annotations
 from functools import lru_cache
 
 from inator_backend_kit import (
+    OperationContext,
     SQLAlchemyUnitOfWorkFactory,
     WorkspaceConfig,
     create_backend_dependencies,
     create_workspace_dependency_bundle,
-    make_workspace_operation_dependency,
+    operation_context_from_workspace,
+)
+from inator_backend_kit import (
+    make_workspace_operation_dependency as _make_workspace_operation_dependency,
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app import config
 from app.application.classes import starter
+from app.application.thing_query.today import searching_as
 from app.infrastructure import notifications
 from app.ports.files import FileLimits
 from app.ports.imports import ImportLimits
@@ -68,6 +73,21 @@ async def provision_personal_workspace(user, db: AsyncSession):
 
 
 workspace_me_extra = _workspace_dependencies.workspace_me_extra
+
+
+def _operation(workspace) -> OperationContext:
+    """The kit's operation context; the request's searches read ``today`` as
+    its account's day (``thing_query.today``)."""
+
+    operation = operation_context_from_workspace(workspace)
+    searching_as(operation.actor_id)
+    return operation
+
+
+def make_workspace_operation_dependency(*args, **kwargs):
+    """The kit's workspace dependency, noting the account for the search."""
+
+    return _make_workspace_operation_dependency(*args, project_operation=_operation, **kwargs)
 
 
 # The request policy of the workspace's own routes: every member reads, owners
