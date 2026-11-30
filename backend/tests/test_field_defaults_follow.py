@@ -1007,3 +1007,76 @@ async def test_a_follower_takes_its_sources_default_whatever_the_order_of_fields
     )
     assert _value(edited, "Board", "CPU cores") == "4"
     assert _value(edited, "CPU", "Threads") == "4"
+
+
+async def test_a_follower_the_thing_carries_already_takes_the_default_its_source_is_given(
+    api_database,
+) -> None:
+    """A source starting to apply with its default (its class applied, its
+    block shown) passes it on to the followers the Thing has already, another
+    class's or a built-in block's, as any change of the source does."""
+
+    alice = await member(api_database, "alice")
+    cpu = await alice.ok(
+        "POST",
+        "/api/classes",
+        {"name": "CPU", "fields": [{"name": "Cores", "type": "number", "default": "4"}]},
+    )
+    cores = cpu["fields"][0]
+    board = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Board",
+            "fields": [
+                {"name": "CPU cores", "type": "number", "follows": {"field_id": cores["id"]}}
+            ],
+        },
+    )
+    details = await alice.edit_class_ok(
+        "/api/classes/builtin/details",
+        {
+            "hidden_fields": [],
+            "fields": [
+                {"name": "Batch", "type": "number", "follows": {"field_id": cores["id"]}},
+                {"name": "Firmware", "type": "text", "default": "1.0"},
+            ],
+        },
+    )
+    firmware = details["custom_fields"][1]
+
+    def batch(thing: dict):
+        return next(f["value"] for f in thing["builtin_fields"]["details"] if f["name"] == "Batch")
+
+    # The board's class applied in an earlier save, the CPU's added later.
+    pc = await alice.thing("PC", class_ids=[board["id"]])
+    assert _value(pc, "Board", "CPU cores") is None
+    pc = await alice.ok("PATCH", f"/api/things/{pc['id']}", {"add_class_ids": [cpu["id"]]})
+    assert _value(pc, "Board", "CPU cores") == "4"
+    other = await alice.thing("Other PC", class_ids=[board["id"]])
+    await alice.ok("POST", f"/api/things/{other['id']}/classes", {"class_id": cpu["id"]})
+    other = await alice.ok("GET", f"/api/things/{other['id']}")
+    assert _value(other, "Board", "CPU cores") == "4"
+
+    # Details' follower, shown in the same save as the CPU class, or before it.
+    made = await alice.thing("Ryzen", class_ids=[cpu["id"]], details_shown=True)
+    assert batch(made) == "4"
+    shown = await alice.thing("Shown", details_shown=True)
+    shown = await alice.ok("PATCH", f"/api/things/{shown['id']}", {"add_class_ids": [cpu["id"]]})
+    assert batch(shown) == "4"
+
+    # A block's source shown after the class whose field follows it.
+    await alice.edit_class_ok(
+        f"/api/classes/{board['id']}",
+        {
+            "name": "Board",
+            "fields": [
+                _spec(board["fields"][0]),
+                {"name": "BIOS", "type": "text", "follows": {"field_id": firmware["id"]}},
+            ],
+        },
+    )
+    plain = await alice.thing("Plain", class_ids=[board["id"]], details_shown=False)
+    assert _value(plain, "Board", "BIOS") is None
+    plain = await alice.ok("PATCH", f"/api/things/{plain['id']}", {"details_shown": True})
+    assert _value(plain, "Board", "BIOS") == "1.0"

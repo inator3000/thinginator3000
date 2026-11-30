@@ -187,6 +187,79 @@ describe('a field that follows another, as its source is typed', () => {
     expect(sent.field_values).toEqual([])
   })
 
+  it('on a new thing: a Details field following a class field shows the default the class gives it', async () => {
+    const [cls] = (await api.classes()).items as { fields: unknown[] }[]
+    cls!.fields = [classField('f-cores', 'Cores', null, '4')]
+    api.classes.mockResolvedValue({ items: [cls] })
+    api.builtinClasses.mockResolvedValueOnce({
+      items: [
+        {
+          key: 'details',
+          name: 'Details',
+          things_count: 0,
+          updated_at: null,
+          fields: [],
+          custom_fields: [classField('f-batch', 'Batch', CORES)],
+          order: ['f-batch'],
+        },
+      ],
+    })
+    await openForm({ initialClasses: ['c-cpu'] })
+    expect(input('Cores').value).toBe('4')
+    // The server fills Cores with 4 and passes it on to Batch.
+    expect(input('Batch').value).toBe('4')
+    await type('Cores', '12')
+    expect(input('Batch').value).toBe('12')
+    await type('Cores', '')
+    expect(input('Batch').value).toBe('')
+
+    await type('Cores', '4')
+    await type('Name', 'Ryzen 9')
+    await press('Add thing')
+    const sent = api.createThing.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(sent.field_values).toEqual([])
+  })
+
+  it('on a thing: a field of a class it has shows the default of a source in a class added here', async () => {
+    const [cls] = (await api.classes()).items as Record<string, unknown>[]
+    const board = {
+      ...cls,
+      id: 'c-board',
+      name: 'Board',
+      fields: [classField('f-board-cores', 'CPU cores', CORES)],
+    }
+    api.classes.mockResolvedValue({
+      items: [{ ...cls, fields: [classField('f-cores', 'Cores', null, '4')] }, board],
+    })
+    await openForm({
+      thing: thing({
+        classes: [{ id: 'c-board', name: 'Board' }],
+        applied_classes: [
+          {
+            id: 'c-board',
+            name: 'Board',
+            description: null,
+            fields: [thingField('f-board-cores', 'CPU cores', null, CORES)],
+          },
+        ],
+      }),
+    })
+    expect(input('CPU cores').value).toBe('')
+    wrapper
+      ?.findAllComponents({ name: 'ComboBox' })
+      .find((node) => String(node.props('placeholder') ?? '').startsWith('Server'))
+      ?.vm.$emit('update:modelValue', ['c-board', 'c-cpu'])
+    await flushPromises()
+    // The server fills the added Cores with 4 and passes it on to CPU cores.
+    expect(input('Cores').value).toBe('4')
+    expect(input('CPU cores').value).toBe('4')
+
+    await press('Save')
+    const body = api.updateThing.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(body.add_class_ids).toEqual(['c-cpu'])
+    expect(body.field_values ?? []).toEqual([])
+  })
+
   it('stops following once typed into, not when only focused', async () => {
     await openForm({ initialClasses: ['c-cpu'] })
     await type('Cores', '12')
