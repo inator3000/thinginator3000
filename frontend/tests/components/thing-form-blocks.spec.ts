@@ -59,6 +59,63 @@ describe('the class blocks', () => {
     })
   })
 
+  it('shows a class that classes here extend once, under the first that brings it, as the server does', () => {
+    // Storage (Capacity); SSD and HDD extend it.
+    const ref = { id: 'storage', name: 'Storage' }
+    const capacity = { ...field('capacity'), default: '4' }
+    const storage = { ...ref, parent: null, inherited_fields: [], fields: [capacity] }
+    const extending = (id: string, own: string) =>
+      ({
+        id,
+        name: id.toUpperCase(),
+        parent: ref,
+        inherited_fields: [{ ...capacity, from_class: ref }],
+        fields: [field(own)],
+      }) as unknown as ThingClass
+    const ssd = extending('ssd', 'tbw')
+    const hdd = extending('hdd', 'rpm')
+    const catalog = [storage as unknown as ThingClass, ssd, hdd]
+    const fieldIds = (blocks: ReturnType<typeof formClasses>) =>
+      blocks.map((block) => [block.id, block.fields.map((one) => one.id)])
+
+    // Two picked classes extending Storage: Capacity under the first only.
+    expect(fieldIds(formClasses([], ['ssd', 'hdd'], catalog))).toEqual([
+      ['ssd', ['capacity', 'tbw']],
+      ['hdd', ['rpm']],
+    ])
+    expect(formClasses([], ['ssd'], catalog)[0]?.stored).toEqual({ capacity: '4' })
+    // Storage picked with SSD, either side: no block of its own.
+    for (const picked of [
+      ['ssd', 'storage'],
+      ['storage', 'ssd'],
+    ])
+      expect(fieldIds(formClasses([], picked, catalog)), picked.join()).toEqual([
+        ['ssd', ['capacity', 'tbw']],
+      ])
+
+    // The Thing carries SSD, Capacity in its block: Storage or HDD picked brings no second one.
+    const carried = {
+      id: 'ssd',
+      name: 'SSD',
+      fields: [{ ...field('capacity', 'text', '4'), from_class: ref }, field('tbw', 'text', '600')],
+    } as unknown as AppliedClass
+    expect(fieldIds(formClasses([carried], ['ssd', 'storage'], catalog))).toEqual([
+      ['ssd', ['capacity', 'tbw']],
+    ])
+    expect(fieldIds(formClasses([carried], ['ssd', 'hdd'], catalog))).toEqual([
+      ['ssd', ['capacity', 'tbw']],
+      ['hdd', ['rpm']],
+    ])
+    // The Thing carries Storage itself: SSD picked brings its own fields only.
+    const own = { id: 'storage', name: 'Storage', fields: [field('capacity', 'text', '4')] }
+    expect(
+      fieldIds(formClasses([own as unknown as AppliedClass], ['storage', 'ssd'], catalog)),
+    ).toEqual([
+      ['storage', ['capacity']],
+      ['ssd', ['tbw']],
+    ])
+  })
+
   it('says what taking a class off clears: its filled values and the Things in its slots', () => {
     const [block] = formClasses([server], ['server'], [])
     expect(classCleared(block!, { host: 'eva-02' })).toBe(

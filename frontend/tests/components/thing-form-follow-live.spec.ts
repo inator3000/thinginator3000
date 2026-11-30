@@ -262,31 +262,50 @@ describe('a field that follows another, as its source is typed', () => {
 
   it('on a new thing: a field following one its class has from a class it extends', async () => {
     const CAPACITY = { field_id: 'f-cap', column: null, name: 'Storage → Capacity' }
-    const storage = { id: 'c-storage', name: 'Storage' }
-    const ssd = {
-      ...storage,
-      id: 'c-ssd',
-      name: 'SSD',
+    const ref = { id: 'c-storage', name: 'Storage' }
+    const meta = {
       description: null,
       things_count: 0,
       created_at: '2026-11-25T10:00:00Z',
       updated_at: '2026-11-25T10:00:00Z',
+    }
+    const capacity = classField('f-cap', 'Capacity', null, '4')
+    const storage = { ...ref, ...meta, parent: null, inherited_fields: [], fields: [capacity] }
+    const ssd = {
+      ...meta,
+      id: 'c-ssd',
+      name: 'SSD',
+      parent: ref,
       // SSD extends Storage: Storage's Capacity comes first, as on the Thing once saved.
-      inherited_fields: [{ ...classField('f-cap', 'Capacity', null, '4'), from_class: storage }],
+      inherited_fields: [{ ...capacity, from_class: ref }],
       fields: [classField('f-usable', 'Usable', CAPACITY)],
     }
-    api.classes.mockResolvedValue({ items: [ssd] })
-    await openForm({ initialClasses: ['c-ssd'] })
-    expect(input('Capacity').value).toBe('4')
-    expect(input('Usable').value).toBe('4')
+    api.classes.mockResolvedValue({ items: [storage, ssd] })
+    const capacities = () =>
+      [...document.body.querySelectorAll('.ik-field__label')].filter((node) =>
+        node.textContent?.trim().startsWith('Capacity'),
+      ).length
+    // Storage picked too, either side of SSD: the server shows it under SSD, Capacity once.
+    for (const [index, classes] of [
+      ['c-ssd'],
+      ['c-ssd', 'c-storage'],
+      ['c-storage', 'c-ssd'],
+    ].entries()) {
+      await openForm({ initialClasses: classes })
+      expect(capacities(), classes.join()).toBe(1)
+      expect(input('Capacity').value).toBe('4')
+      expect(input('Usable').value).toBe('4')
 
-    await type('Capacity', '8')
-    expect(input('Usable').value).toBe('8')
-    await type('Name', 'Spare SSD')
-    await press('Add thing')
-    const sent = api.createThing.mock.calls[0]?.[0] as Record<string, unknown>
-    // Usable still follows: the server fills it with Capacity's 8.
-    expect(sent.field_values).toEqual([{ field_id: 'f-cap', value: '8' }])
+      await type('Capacity', '8')
+      expect(input('Usable').value).toBe('8')
+      await type('Name', 'Spare SSD')
+      await press('Add thing')
+      const sent = api.createThing.mock.calls[index]?.[0] as Record<string, unknown>
+      // Usable still follows: the server fills it with Capacity's 8.
+      expect(sent.field_values, classes.join()).toEqual([{ field_id: 'f-cap', value: '8' }])
+      wrapper?.unmount()
+      document.body.innerHTML = ''
+    }
   })
 
   it('stops following once typed into, not when only focused', async () => {
