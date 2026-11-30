@@ -142,14 +142,19 @@ export function purchasePriceText(purchase: Purchase): string {
   return `${purchase.quantity} × ${formatMoney(purchase.unit_price, purchase.currency)} = ${total}`
 }
 
-/** The lines under the list: the average price of one and the cheapest, one per currency. */
+/**
+ * The lines under the list: the average price of one and the cheapest, one
+ * per currency bought in at least twice (one price is no average).
+ */
 export function statsLines(
   stats: readonly PurchaseStats[],
 ): { average: string; cheapest: string }[] {
-  return stats.map((line) => ({
-    average: formatMoney(line.average_unit_price, line.currency),
-    cheapest: [line.cheapest.vendor, formatMoney(line.cheapest.unit_price, line.currency)]
-      .filter(Boolean)
-      .join(' for '),
-  }))
+  return stats
+    .filter((line) => line.purchases >= 2)
+    .map((line) => ({
+      average: formatMoney(line.average_unit_price, line.currency),
+      cheapest: [line.cheapest.vendor, formatMoney(line.cheapest.unit_price, line.currency)]
+        .filter(Boolean)
+        .join(' for '),
+    }))
 }

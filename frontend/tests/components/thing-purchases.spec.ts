@@ -124,7 +124,7 @@ describe('the Purchase & warranty card', () => {
     wrapper.unmount()
   })
 
-  it('bought more times, lists each with its price and the stats per currency', async () => {
+  it('bought more times, lists each with its price and the stats per currency bought in twice', async () => {
     api.purchases.mockResolvedValue(
       listOf(
         [latest, first, pounds],
@@ -153,7 +153,8 @@ describe('the Purchase & warranty card', () => {
     const stats = wrapper.find('[data-test="purchase-stats"]').text().replace(/\s+/g, ' ')
     expect(stats).toContain('€6.29')
     expect(stats).toContain('AliExpress for €6')
-    expect(stats).toContain('£9')
+    // Bought once in pounds: one price is no average.
+    expect(stats).not.toContain('£')
     wrapper.unmount()
   })
 })
