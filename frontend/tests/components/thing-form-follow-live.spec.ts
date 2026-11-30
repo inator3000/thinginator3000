@@ -156,9 +156,10 @@ describe('a field that follows another, as its source is typed', () => {
 
   it('on a new thing: shows the default its source starts with, as the server applies the class', async () => {
     const [cls] = (await api.classes()).items as { fields: unknown[] }[]
+    // Threads listed above its source: the server fills sources first.
     cls!.fields = [
-      classField('f-cores', 'Cores', null, '4'),
       classField('f-threads', 'Threads', CORES),
+      classField('f-cores', 'Cores', null, '4'),
     ]
     api.classes.mockResolvedValue({ items: [cls] })
     await openForm({ initialClasses: ['c-cpu'] })

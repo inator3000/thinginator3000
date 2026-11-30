@@ -955,3 +955,55 @@ async def test_a_thing_says_which_fields_follow_and_which_it_changed_by_hand(
     )
     unit = await alice.ok("GET", f"/api/things/{unit['id']}")
     assert state(_field(unit, "Shelf", "Depth")) == (None, False)
+
+
+async def test_a_follower_takes_its_sources_default_whatever_the_order_of_fields_and_classes(
+    api_database,
+) -> None:
+    """A class applied gives a follower the default its source was just given,
+    whether the follower comes before the source in its class, or its class
+    before the source's (as the Thing form shows it before Save)."""
+
+    alice = await member(api_database, "alice")
+    cpu = await alice.ok(
+        "POST",
+        "/api/classes",
+        {"name": "CPU", "fields": [{"name": "Cores", "type": "number", "default": "4"}]},
+    )
+    cores = cpu["fields"][0]
+    # Threads listed above the Cores it follows.
+    cpu = await alice.edit_class_ok(
+        f"/api/classes/{cpu['id']}",
+        {
+            "name": "CPU",
+            "fields": [
+                {"name": "Threads", "type": "number", "follows": {"field_id": cores["id"]}},
+                _spec(cores),
+            ],
+        },
+    )
+    board = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Board",
+            "fields": [
+                {"name": "CPU cores", "type": "number", "follows": {"field_id": cores["id"]}}
+            ],
+        },
+    )
+
+    made = await alice.thing("Ryzen", class_ids=[cpu["id"]])
+    assert (_value(made, "CPU", "Cores"), _value(made, "CPU", "Threads")) == ("4", "4")
+
+    for order in ([cpu["id"], board["id"]], [board["id"], cpu["id"]]):
+        made = await alice.thing("PC", class_ids=order)
+        assert _value(made, "Board", "CPU cores") == "4", order
+
+    # Added to a Thing in one save, the board's class first.
+    plain = await alice.thing("Box")
+    edited = await alice.ok(
+        "PATCH", f"/api/things/{plain['id']}", {"add_class_ids": [board["id"], cpu["id"]]}
+    )
+    assert _value(edited, "Board", "CPU cores") == "4"
+    assert _value(edited, "CPU", "Threads") == "4"
