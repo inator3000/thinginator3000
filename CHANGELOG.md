@@ -595,7 +595,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   Fill dialog. The class editor has a Name template field: a
   `{` lists the tokens, a token naming no field is said at once, a renamed
   field is followed, and an example shows the name it gives one of the
-  class's things (or sample values).
+  class's things (or sample values). Undoing an Edit N things rename names
+  a thing its template named before by the template again.
 - **Built-in classes.** Details (quantity, manufacturer, model, serial
   number) and Purchase & warranty (bought on, warranty until, shop, link,
   price) work like classes (the link, `link` on a Thing, is where it was bought
