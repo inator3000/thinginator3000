@@ -166,7 +166,7 @@ async def test_me_says_whether_the_picture_came_from_single_sign_on(
             OidcIdentity(
                 user_id=user_id,
                 provider="authentik",
-                issuer="https://auth.example.test/application/o/thinginator/",
+                issuer=ISSUER,
                 subject="alice-sub",
                 picture_url="https://auth.example.test/alice.png",
                 picture_sha256=digest,
