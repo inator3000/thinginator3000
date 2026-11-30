@@ -395,42 +395,38 @@ describe('Scan renders each of its states', () => {
 // of a fixed size would not clear it.
 const TAB_BAR = 140
 
-/** Whether two boxes share any area. */
-const overlap = (one: DOMRect, other: DOMRect) =>
-  one.left < other.right &&
-  other.left < one.right &&
-  one.top < other.bottom &&
-  other.top < one.bottom
-
 describe('Scan’s sound switch', () => {
   const speaker = () =>
     document.querySelector<HTMLButtonElement>('button[aria-label="Mute scanner sound"]')!
+  // Top right, in the page header's actions as other pages' icon buttons
+  // are: on the title's line, at the header's right edge (Misaka), with a
+  // camera or without one (a number typed beeps too).
   for (const width of [1280, 390, 300] as const) {
-    it(`at ${width}: in the picture’s top-left corner, over nothing else`, async () => {
-      cameraCount = 2
-      await open('live', width)
-      const frame = document.querySelector<HTMLElement>('.ik-scanner__frame')!
-      whole(speaker(), frame)
-      const box = speaker().getBoundingClientRect()
-      const room = frame.getBoundingClientRect()
-      expect(box.left - room.left).toBeLessThanOrEqual(12)
-      expect(box.top - room.top).toBeLessThanOrEqual(12)
-      // A tap on it is a tap on it, and it covers neither the square to
-      // hold a code in nor the camera picker under the picture.
-      const middle = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-      expect(middle?.closest('button')).toBe(speaker())
-      const finder = document.querySelector<HTMLElement>('.ik-scanner__finder')!
-      expect(overlap(box, finder.getBoundingClientRect())).toBe(false)
-      const cameras = document.querySelector<HTMLElement>('.ik-scanner__cameras')!
-      expect(overlap(box, cameras.getBoundingClientRect())).toBe(false)
-    })
-
-    it(`no camera at ${width}: in the Camera card’s header, seen whole`, async () => {
-      await open('none', width)
-      expect(document.querySelectorAll('button[aria-label="Mute scanner sound"]')).toHaveLength(1)
-      unclipped(speaker())
-      whole(speaker(), document.querySelector<HTMLElement>('.t-scan__camera-card')!)
-    })
+    for (const state of ['live', 'none'] as const) {
+      it(`at ${width}, ${state === 'live' ? 'with' : 'without'} a camera: top right, on the title’s line`, async () => {
+        if (state === 'live') cameraCount = 2
+        await open(state, width)
+        expect(document.querySelectorAll('button[aria-label="Mute scanner sound"]')).toHaveLength(1)
+        const header = document.querySelector<HTMLElement>('.ik-page-header')!
+        expect(header.querySelector('.ik-page-header__actions')!.contains(speaker())).toBe(true)
+        unclipped(speaker())
+        const box = speaker().getBoundingClientRect()
+        const room = header.getBoundingClientRect()
+        expect(Math.abs(room.right - box.right)).toBeLessThanOrEqual(1)
+        const title = header
+          .querySelector<HTMLElement>('.ik-page-header__title')!
+          .getBoundingClientRect()
+        const middle = box.top + box.height / 2
+        expect(middle).toBeGreaterThanOrEqual(title.top)
+        expect(middle).toBeLessThanOrEqual(title.bottom)
+        // A tap on it is a tap on it: nothing lies over it.
+        const hit = document.elementFromPoint(box.left + box.width / 2, middle)
+        expect(hit?.closest('button')).toBe(speaker())
+        // Nothing of it is drawn over the camera's picture any more.
+        const frame = document.querySelector<HTMLElement>('.ik-scanner__frame')
+        if (frame && state === 'live') expect(frame.contains(speaker())).toBe(false)
+      })
+    }
   }
 })
 

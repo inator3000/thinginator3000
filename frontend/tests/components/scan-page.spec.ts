@@ -985,7 +985,7 @@ describe('Scan several', () => {
       expect(lit()).toEqual(['Box 42'])
     })
 
-    // The speaker in the camera's top-left corner: pressed, the scanner is
+    // The speaker among the page header's actions: pressed, the scanner is
     // quiet (a buzz still says it), on this device until it is pressed again.
     const speaker = () =>
       document.querySelector<HTMLButtonElement>('button[aria-label="Mute scanner sound"]')
@@ -999,11 +999,11 @@ describe('Scan several', () => {
       await flushPromises()
     }
 
-    it('the speaker over the camera mutes the beep, for the next visit too; unmuted it beeps again', async () => {
+    it('the speaker in the page header mutes the beep, for the next visit too; unmuted it beeps again', async () => {
       await open()
       several()
       await flushPromises()
-      expect(speaker()!.closest('.t-scan__viewer')).not.toBeNull()
+      expect(speaker()!.closest('.ik-page-header__actions')).not.toBeNull()
       expect(speaker()!.getAttribute('aria-pressed')).toBe('false')
       expect(speaker()!.title).toBe('Mute scanner sound')
       speaker()!.click()
@@ -1030,14 +1030,14 @@ describe('Scan several', () => {
       expect(speaker()!.getAttribute('aria-pressed')).toBe('false')
     })
 
-    it('without a camera the speaker is in the Camera card’s header, and mutes a number typed', async () => {
+    it('without a camera the speaker stays in the page header, and mutes a number typed', async () => {
       camera = async () => {
         throw new DOMException('no', 'NotAllowedError')
       }
       await open()
       several()
       await vi.waitFor(() => expect(document.querySelector('.t-trouble')).not.toBeNull())
-      expect(speaker()!.closest('.t-scan__viewer')).toBeNull()
+      expect(speaker()!.closest('.ik-page-header__actions')).not.toBeNull()
       expect(document.querySelectorAll('button[aria-label="Mute scanner sound"]')).toHaveLength(1)
       speaker()!.click()
       await flushPromises()

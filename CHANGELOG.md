@@ -1125,9 +1125,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   scans appearing on an open computer within seconds. Each Thing scanned
   into it buzzes (on a phone), beeps and lights its row for a moment; one
   already in it plays a lower tone and says so, and the same Thing again
-  within 2 seconds stays quiet. The beep is on until the speaker button in
-  the camera's top-left corner turns it off (in the Camera card's header
-  when there is no camera); the choice is kept on the device. It was a
+  within 2 seconds stays quiet. The beep is on until the speaker button at
+  the top right of the Scan page's header turns it off; the choice is kept on the device. It was a
   Settings → Preferences row before (UI kit 2.49.0). Its
   rows show each Thing's cover, small, and open the Thing. Clear, or an
   action on it, ends it; one left alone for 24 hours is over. The camera
