@@ -24,6 +24,7 @@ vi.mock('@inator/ui-kit/v2', async (original) => ({
   useToast: () => ({ success: mocks.success, error: vi.fn(), warning: vi.fn() }),
 }))
 
+import { ApiError } from '@inator/ui-kit/api'
 import { workspaceStore } from '../../src/api/client'
 import type { Tag } from '../../src/api/contracts'
 import { resetTagLooks, tagLook } from '../../src/lib/tagLooks'
@@ -144,7 +145,8 @@ async function choose(name: string, label: string) {
 }
 
 /** The open confirmation (a question asked before a Delete). */
-const question = () => document.body.querySelector<HTMLElement>('dialog.ik-confirm[open]')
+const question = () =>
+  [...document.body.querySelectorAll<HTMLElement>('dialog.ik-confirm[open]')].at(-1) ?? null
 const answer = (label: string) => {
   const found = [...(question()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
     (one) => one.textContent?.trim() === label,
@@ -359,6 +361,10 @@ describe('Tags', () => {
   })
 })
 
+/** The server's 409 with its code and words. */
+const conflict = (code: string, message: string) =>
+  new ApiError(new Response(null, { status: 409 }), message, { detail: { code, message } })
+
 describe('Tags as Classes has them', () => {
   const search = async (text: string) => {
     const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Search tags"]')
@@ -421,7 +427,8 @@ describe('Tags as Classes has them', () => {
     mocks.api.tags.mockResolvedValue([electronics, garden, { ...usb, parent_id: id(1) }])
     answer('Remove and delete').click()
     await flushPromises()
-    expect(mocks.api.deleteTag).toHaveBeenCalledWith(id(2), pinned())
+    // With the count the question named: the server deletes nothing for another.
+    expect(mocks.api.deleteTag).toHaveBeenCalledWith(id(2), 3, pinned())
     expect(mocks.success).toHaveBeenCalledWith('“Cables” deleted and taken off 3 things')
     expect(rows()).toEqual([
       { name: 'Electronics', depth: '0' },
@@ -448,7 +455,7 @@ describe('Tags as Classes has them', () => {
     expect(question()?.textContent).toContain('The tag under it moves up to the top.')
     answer('Delete').click()
     await flushPromises()
-    expect(mocks.api.deleteTag).toHaveBeenCalledWith(id(1), pinned())
+    expect(mocks.api.deleteTag).toHaveBeenCalledWith(id(1), 0, pinned())
   })
 
   it('makes a new tag from the header, and not one of a name a tag has', async () => {
@@ -471,9 +478,46 @@ describe('Tags as Classes has them', () => {
     button('Create', dialog()).click()
     await flushPromises()
     expect(mocks.api.createTag).toHaveBeenCalledWith(
-      { name: 'Spares', parent_id: null, icon: null, color: null },
+      { name: 'Spares', parent_id: null, icon: null, color: null, create_only: true },
       pinned(),
     )
     expect(mocks.success).toHaveBeenCalledWith('Tag created')
+  })
+
+  it('asks again with the number now when more things got the tag meanwhile', async () => {
+    mocks.api.deleteTag
+      .mockRejectedValueOnce(
+        conflict('tag.things_changed', '5 things have the tag now, not as many as were counted'),
+      )
+      .mockResolvedValueOnce({ things_count: 5, moved_up: 0 })
+    await open()
+    await choose('Garden', 'Delete')
+    expect(question()?.textContent).toContain('Remove from 2 things and delete?')
+    mocks.api.tags.mockResolvedValue([cables, electronics, { ...garden, things_count: 5 }, usb])
+    answer('Remove and delete').click()
+    await flushPromises()
+    expect(question()?.textContent).toContain('Remove from 5 things and delete?')
+    answer('Remove and delete').click()
+    await flushPromises()
+    expect(mocks.api.deleteTag).toHaveBeenNthCalledWith(1, id(4), 2, pinned())
+    expect(mocks.api.deleteTag).toHaveBeenNthCalledWith(2, id(4), 5, pinned())
+  })
+
+  it('says so in the Name field when the server has a tag of that name', async () => {
+    mocks.api.createTag.mockRejectedValue(
+      conflict('tag.name_taken', 'There is a tag “Straße” already'),
+    )
+    await open()
+    button('New tag').click()
+    await flushPromises()
+    const name = dialog().querySelector<HTMLInputElement>('input[aria-label="Name"]')!
+    name.value = 'STRASSE'
+    name.dispatchEvent(new Event('input'))
+    await flushPromises()
+    button('Create', dialog()).click()
+    await flushPromises()
+    expect(dialog().textContent).toContain('There is a tag “Straße” already')
+    expect(button('Create', dialog()).disabled).toBe(true)
+    expect(mocks.success).not.toHaveBeenCalled()
   })
 })

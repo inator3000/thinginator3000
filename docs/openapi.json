@@ -10871,6 +10871,11 @@
               }
             ]
           },
+          "create_only": {
+            "default": false,
+            "title": "Create Only",
+            "type": "boolean"
+          },
           "icon": {
             "anyOf": [
               {
@@ -68979,7 +68984,7 @@
         ]
       },
       "post": {
-        "description": "The workspace's tag of that name, whatever its case, made when there\nis none (as a Thing's tags are), with the parent, icon and color given\nset on it. It is listed until it is deleted, whether a Thing has it or not.",
+        "description": "The workspace's tag of that name, whatever its case, made when there\nis none (as a Thing's tags are), with the parent, icon and color given\nset on it. It is listed until it is deleted, whether a Thing has it or not.\nWith ``create_only`` (Tags → New tag) an existing tag of that name is not\nchanged: 409 tag.name_taken.",
         "operationId": "create_tag_api_things_tags_post",
         "parameters": [
           {
@@ -69323,6 +69328,7 @@
                         "code": {
                           "enum": [
                             "tag.cycle",
+                            "tag.name_taken",
                             "tag.too_deep"
                           ],
                           "type": "string"
@@ -69367,7 +69373,7 @@
                 }
               }
             },
-            "description": "Application error: tag.cycle, tag.too_deep"
+            "description": "Application error: tag.cycle, tag.name_taken, tag.too_deep"
           },
           "413": {
             "content": {
@@ -69524,6 +69530,25 @@
               "format": "uuid",
               "title": "Tag Id",
               "type": "string"
+            }
+          },
+          {
+            "description": "How many Things the confirm said have the tag (its things_count). Another number now answers 409 tag.things_changed and deletes nothing.",
+            "in": "query",
+            "name": "expected_things",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How many Things the confirm said have the tag (its things_count). Another number now answers 409 tag.things_changed and deletes nothing.",
+              "title": "Expected Things"
             }
           },
           {
@@ -69789,6 +69814,62 @@
               }
             },
             "description": "Application error: tag.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "tag.things_changed"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Application error: tag.things_changed"
           },
           "422": {
             "content": {

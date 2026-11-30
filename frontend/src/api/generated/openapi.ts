@@ -2439,6 +2439,8 @@ export interface paths {
          * @description The workspace's tag of that name, whatever its case, made when there
          *     is none (as a Thing's tags are), with the parent, icon and color given
          *     set on it. It is listed until it is deleted, whether a Thing has it or not.
+         *     With ``create_only`` (Tags → New tag) an existing tag of that name is not
+         *     changed: 409 tag.name_taken.
          */
         post: operations["create_tag_api_things_tags_post"];
         delete?: never;
@@ -7238,6 +7240,11 @@ export interface components {
          */
         TagCreate: {
             color?: components["schemas"]["TagColor"] | null;
+            /**
+             * Create Only
+             * @default false
+             */
+            create_only?: boolean;
             /** Icon */
             icon?: string | null;
             /** Name */
@@ -27742,7 +27749,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: tag.cycle, tag.too_deep */
+            /** @description Application error: tag.cycle, tag.name_taken, tag.too_deep */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -27751,7 +27758,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "tag.cycle" | "tag.too_deep";
+                            code: "tag.cycle" | "tag.name_taken" | "tag.too_deep";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -27811,7 +27818,10 @@ export interface operations {
     };
     delete_tag_api_things_tags__tag_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description How many Things the confirm said have the tag (its things_count). Another number now answers 409 tag.things_changed and deletes nothing. */
+                expected_things?: number | null;
+            };
             header?: {
                 "X-Workspace-ID"?: string | null;
             };
@@ -27895,6 +27905,24 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "tag.not_found" | "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: tag.things_changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "tag.things_changed";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

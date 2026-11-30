@@ -429,7 +429,9 @@ async def list_tags(
 @router.post(
     "/things/tags",
     response_model=TagOut,
-    responses=error_responses(errors.TAG_PARENT_NOT_FOUND, errors.TAG_CYCLE, errors.TAG_TOO_DEEP),
+    responses=error_responses(
+        errors.TAG_PARENT_NOT_FOUND, errors.TAG_CYCLE, errors.TAG_TOO_DEEP, errors.TAG_NAME_TAKEN
+    ),
 )
 async def create_tag(
     payload: TagCreate,
@@ -438,7 +440,9 @@ async def create_tag(
 ):
     """The workspace's tag of that name, whatever its case, made when there
     is none (as a Thing's tags are), with the parent, icon and color given
-    set on it. It is listed until it is deleted, whether a Thing has it or not."""
+    set on it. It is listed until it is deleted, whether a Thing has it or not.
+    With ``create_only`` (Tags → New tag) an existing tag of that name is not
+    changed: 409 tag.name_taken."""
 
     return await tags.create_tag(
         payload=payload, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
@@ -478,10 +482,18 @@ async def update_tag(
 @router.delete(
     "/things/tags/{tag_id}",
     response_model=TagDeletedOut,
-    responses=error_responses(errors.TAG_NOT_FOUND),
+    responses=error_responses(errors.TAG_NOT_FOUND, errors.TAG_THINGS_CHANGED),
 )
 async def delete_tag(
     tag_id: UUID,
+    expected_things: int | None = Query(
+        default=None,
+        ge=0,
+        description=(
+            "How many Things the confirm said have the tag (its things_count). "
+            "Another number now answers 409 tag.things_changed and deletes nothing."
+        ),
+    ),
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ):
@@ -491,7 +503,11 @@ async def delete_tag(
     Answers how many Things it was taken off and how many tags moved up."""
 
     return await tags.delete_tag(
-        tag_id=tag_id, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+        tag_id=tag_id,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+        expected_things=expected_things,
     )
 
 

@@ -118,3 +118,44 @@ async def test_another_workspaces_tag_is_not_deleted(api_database) -> None:
 
     assert (status, body["detail"]["code"]) == (404, "tag.not_found")
     assert (await alice.ok("GET", f"/api/things/{rake['id']}"))["tags"] == ["Garden"]
+
+
+async def test_a_delete_of_a_tag_more_things_have_now_deletes_nothing(api_database) -> None:
+    alice = await member(api_database, "alice")
+    rake = await alice.thing("Rake", tags=["Garden"])
+    garden = _by_name(await alice.ok("GET", "/api/things/tags"))["Garden"]
+    # The confirm said 1 thing; another got the tag before it was answered.
+    await alice.thing("Hose", tags=["Garden"])
+
+    status, body, _ = await alice.call(
+        "DELETE", f"/api/things/tags/{garden['id']}", expected_things=garden["things_count"]
+    )
+
+    assert (status, body["detail"]["code"]) == (409, "tag.things_changed")
+    assert body["detail"]["params"] == {"things_count": 2}
+    assert (await alice.ok("GET", f"/api/things/{rake['id']}"))["tags"] == ["Garden"]
+    assert [kind for kind, _ in await _history(api_database, rake["id"])] == ["created"]
+    # Asked again with the number now, it goes.
+    deleted = await alice.ok("DELETE", f"/api/things/tags/{garden['id']}", expected_things=2)
+    assert deleted["things_count"] == 2
+
+
+async def test_new_tag_refuses_a_name_a_tag_has_and_leaves_that_tag_alone(api_database) -> None:
+    alice = await member(api_database, "alice")
+    street = await alice.ok("POST", "/api/things/tags", {"name": "Straße", "color": "teal"})
+
+    # The same name as the server compares names (casefold): ß is ss.
+    status, body, _ = await alice.call(
+        "POST",
+        "/api/things/tags",
+        {"name": "STRASSE", "color": "red", "icon": "box", "create_only": True},
+    )
+
+    assert (status, body["detail"]["code"]) == (409, "tag.name_taken")
+    assert body["detail"]["params"] == {"name": "Straße"}
+    kept = _by_name(await alice.ok("GET", "/api/things/tags"))["Straße"]
+    assert (kept["id"], kept["color"], kept["icon"]) == (street["id"], "teal", None)
+    made = await alice.ok(
+        "POST", "/api/things/tags", {"name": "Spares", "color": "red", "create_only": True}
+    )
+    assert (made["name"], made["color"], made["things_count"]) == ("Spares", "red", 0)

@@ -230,11 +230,20 @@ async def update_thing(
             else (remove_class_ids or [], add_class_ids or [])
         )
         field_values = patch.pop("field_values", None)
-        if patch or shown or class_ids is not None or field_values is not None or status_inside:
+        if (
+            patch
+            or shown
+            or class_ids is not None
+            or field_values is not None
+            or status_inside
+            or tags is not None
+        ):
             # Asset ids are handed out, and the classes' edits and deletes check
             # the Things that carry them (and the values following fields get
             # from a changed column), under this lock; what is inside a Thing
-            # stays inside it while its status spreads.
+            # stays inside it while its status spreads; a tag's delete takes
+            # it before it reads the Things with the tag, so a save of tags
+            # waits for it rather than meeting the tag half gone.
             await tree.lock_tree(db, workspace_id)
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
         was_shown = {block.flag: getattr(thing, block.flag) for block in builtin.BLOCKS.values()}

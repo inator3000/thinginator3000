@@ -1165,6 +1165,8 @@ TAG_NOT_FOUND = "tag.not_found"
 TAG_PARENT_NOT_FOUND = "tag.parent_not_found"
 TAG_CYCLE = "tag.cycle"
 TAG_TOO_DEEP = "tag.too_deep"
+TAG_NAME_TAKEN = "tag.name_taken"
+TAG_THINGS_CHANGED = "tag.things_changed"
 
 
 def tag_not_found() -> NotFoundError:
@@ -1178,6 +1180,19 @@ def tag_parent_not_found() -> NotFoundError:
 
 def tag_cycle() -> ConflictError:
     return ConflictError(TAG_CYCLE, "A tag cannot go under itself or under a tag below it")
+
+
+def tag_name_taken(name: str) -> ConflictError:
+    return ConflictError(TAG_NAME_TAKEN, f"There is a tag “{name}” already", params={"name": name})
+
+
+def tag_things_changed(things_count: int) -> ConflictError:
+    return ConflictError(
+        TAG_THINGS_CHANGED,
+        f"{things_count} {'thing has' if things_count == 1 else 'things have'} the tag now, "
+        "not as many as were counted: look again before deleting it",
+        params={"things_count": things_count},
+    )
 
 
 def tag_too_deep(most: int) -> ConflictError:

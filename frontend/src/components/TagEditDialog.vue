@@ -14,6 +14,7 @@ import {
   useToast,
   type IconName,
 } from '@inator/ui-kit/v2'
+import { apiErrorCode } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { Tag, TagColor, TagPatch } from '../api/contracts'
 import { TAG_COLORS } from '../lib/tagLooks'
@@ -95,15 +96,23 @@ const dirty = computed(() =>
       color.value !== (props.tag.color ?? null)
     : !!name.value.trim() || !!parent.value || !!icon.value || !!color.value,
 )
+// A hint as the name is typed (any case; ß as ss): the server decides, and
+// refuses a name a tag has (made meanwhile too) without changing that tag.
+const sameName = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0
 const nameTaken = computed(() => {
-  const typed = name.value.trim().toLocaleLowerCase()
-  return typed ? props.tags.find((tag) => tag.name.toLocaleLowerCase() === typed) : undefined
+  const typed = name.value.trim()
+  return typed ? props.tags.find((tag) => sameName(tag.name, typed)) : undefined
+})
+const takenOnServer = ref('')
+watch(name, () => {
+  takenOnServer.value = ''
 })
 const nameError = computed(() =>
-  nameTaken.value ? `There is a tag “${nameTaken.value.name}” already` : '',
+  nameTaken.value ? `There is a tag “${nameTaken.value.name}” already` : takenOnServer.value,
 )
 const canSave = computed(() =>
-  creating.value ? !!name.value.trim() && !nameTaken.value : dirty.value,
+  creating.value ? !!name.value.trim() && !nameError.value : dirty.value,
 )
 
 // One radio group per dialog: Tab reaches the picked colour, the arrow keys move along.
@@ -127,7 +136,13 @@ async function save() {
     }
     if (!tag) {
       await api.createTag(
-        { name: name.value.trim(), parent_id: parentId, icon: icon.value, color: color.value },
+        {
+          name: name.value.trim(),
+          parent_id: parentId,
+          icon: icon.value,
+          color: color.value,
+          create_only: true,
+        },
         pinned,
       )
       toast.success('Tag created')
@@ -144,6 +159,10 @@ async function save() {
     emit('saved')
     show.value = false
   } catch (error) {
+    if (apiErrorCode(error) === 'tag.name_taken') {
+      takenOnServer.value = requestFailureMessage(error, 'There is a tag of that name already')
+      return
+    }
     failure.value = requestFailureMessage(error, 'The tag could not be saved')
   } finally {
     busy.value = false

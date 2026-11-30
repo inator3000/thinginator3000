@@ -99,6 +99,8 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.TAG_PARENT_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.TAG_CYCLE: application_error_http_spec(ErrorKind.CONFLICT),
     errors.TAG_TOO_DEEP: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.TAG_NAME_TAKEN: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.TAG_THINGS_CHANGED: application_error_http_spec(ErrorKind.CONFLICT),
     errors.LABEL_TEMPLATE_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.LABEL_TEMPLATE_NAME_TAKEN: application_error_http_spec(ErrorKind.CONFLICT),
     errors.LABEL_TEMPLATE_LIMIT: application_error_http_spec(ErrorKind.CONFLICT),

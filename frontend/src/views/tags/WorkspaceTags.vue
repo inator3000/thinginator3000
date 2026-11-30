@@ -15,10 +15,10 @@ import {
   PageHeader,
   Row,
   SearchInput,
-  requestFailureMessage,
   useConfirmAction,
   useToast,
 } from '@inator/ui-kit/v2'
+import { apiErrorCode, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Tag } from '../../api/contracts'
 import TagChip from '../../components/TagChip.vue'
@@ -123,17 +123,26 @@ function deleteQuestion(tag: Tag): { title: string; content: string; confirmLabe
   }
 }
 
+// The count the question names goes with the Delete: when another number of
+// things has the tag by then, nothing is deleted, and the question is asked
+// again with the number now.
 async function remove(tag: Tag) {
   const yes = await confirmAction({ ...deleteQuestion(tag), tone: 'danger' })
   if (!yes) return
   try {
-    const done = await api.deleteTag(tag.id, pinned())
+    const done = await api.deleteTag(tag.id, tag.things_count, pinned())
     toast.success(
       done.things_count
         ? `“${tag.name}” deleted and taken off ${thingsWord(done.things_count)}`
         : `“${tag.name}” deleted`,
     )
   } catch (error) {
+    if (apiErrorCode(error) === 'tag.things_changed') {
+      await load()
+      const now = tags.value?.find((one) => one.id === tag.id)
+      if (now) return remove(now)
+      return
+    }
     toast.error(requestFailureMessage(error, 'The tag could not be deleted'))
   }
   await load()

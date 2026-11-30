@@ -87,6 +87,9 @@ class TagCreate(StrictRequestModel):
     parent_id: UUID | None = None
     icon: TagIcon = None
     color: TagColor | None = None
+    # Tags → New tag: make it, or refuse (409 tag.name_taken) when the
+    # workspace has a tag of that name already; never change that one.
+    create_only: bool = False
 
 
 class TagPatch(StrictRequestModel):

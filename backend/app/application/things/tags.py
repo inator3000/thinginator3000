@@ -238,13 +238,35 @@ async def create_tag(
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
         await lock_tag_tree(db, workspace_id)
-        (tag_id,) = await tag_ids_for(db, workspace_id, [payload.name])
-        tag = await db.get(Tag, tag_id)
-        given = sorted(payload.model_fields_set - {"name"})
+        if payload.create_only:
+            tag = await _made(db, workspace_id, payload.name)
+        else:
+            (tag_id,) = await tag_ids_for(db, workspace_id, [payload.name])
+            tag = await db.get(Tag, tag_id)
+        given = sorted(payload.model_fields_set - {"name", "create_only"})
         await _apply(db, workspace_id, tag, payload.model_dump(), given)
         out = _out(tag, await _things_count(db, workspace_id, tag.id))
         await uow.commit()
         return out
+
+
+async def _made(db: AsyncSession, workspace_id: UUID, name: str) -> Tag:
+    """A new tag of this name, or ``tag.name_taken`` when the workspace has
+    one, whatever its case (made meanwhile by a save of a Thing's tags too:
+    the unique name refuses the insert)."""
+
+    taken = select(Tag.name).where(Tag.workspace_id == workspace_id, Tag.name_key == name_key(name))
+    existing = await db.scalar(taken)
+    if existing is not None:
+        raise errors.tag_name_taken(existing)
+    try:
+        async with db.begin_nested():
+            tag = Tag(workspace_id=workspace_id, name=name)
+            db.add(tag)
+            await db.flush()
+    except IntegrityError:
+        raise errors.tag_name_taken(await db.scalar(taken) or name) from None
+    return tag
 
 
 async def update_tag(
@@ -268,11 +290,23 @@ async def update_tag(
         return out
 
 
+async def _carriers(db: AsyncSession, workspace_id: UUID, tag_id: UUID) -> list[UUID]:
+    """The Things that have the tag, read under its row's lock."""
+
+    rows = await db.scalars(
+        select(ThingTag.thing_id)
+        .where(ThingTag.workspace_id == workspace_id, ThingTag.tag_id == tag_id)
+        .order_by(ThingTag.thing_id)
+    )
+    return list(rows.all())
+
+
 async def delete_tag(
     tag_id: UUID,
     workspace: OperationContext,
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
+    expected_things: int | None = None,
 ) -> dict:
     """Delete the tag: off every Thing that has it, then gone; the tags under
     it move up to the tag it sat under (or to the top). All of it or nothing.
@@ -281,7 +315,10 @@ async def delete_tag(
     entry a bulk edit's tag removal writes (``updated``, ``tags.removed``).
     The tag's row is locked before its Things are read: a save that gives a
     Thing the tag meanwhile either lands first and is read here, or waits and
-    then finds no tag."""
+    then finds no tag: every save that writes a Thing's tags takes the Things'
+    tree lock, which this takes first. ``expected_things``: how many Things
+    the confirm said have the tag; another number now deletes nothing
+    (``tag.things_changed``, with the number now)."""
 
     workspace_id = workspace.workspace_id
     actor = workspace.actor_id
@@ -294,15 +331,9 @@ async def delete_tag(
         )
         if tag is None:
             raise errors.tag_not_found()
-        thing_ids = list(
-            (
-                await db.scalars(
-                    select(ThingTag.thing_id)
-                    .where(ThingTag.workspace_id == workspace_id, ThingTag.tag_id == tag_id)
-                    .order_by(ThingTag.thing_id)
-                )
-            ).all()
-        )
+        thing_ids = await _carriers(db, workspace_id, tag_id)
+        if expected_things is not None and expected_things != len(thing_ids):
+            raise errors.tag_things_changed(len(thing_ids))
         now = utc_now()
         await db.execute(
             delete(ThingTag).where(

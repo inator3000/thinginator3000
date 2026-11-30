@@ -965,7 +965,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   off them, each with a History entry as a bulk tag removal writes, and
   deletes it; the tags under it move up a level. `DELETE
   /api/things/tags/{id}` does it in one transaction and answers
-  `{things_count, moved_up}`. `GET /api/things/tags` now lists every tag of
+  `{things_count, moved_up}`; with `?expected_things=` (the count the
+  confirm named) another number now deletes nothing (409
+  `tag.things_changed`, with the number now), and the page asks again. New
+  tag sends `create_only: true` to `POST /api/things/tags`: a name the
+  workspace has, in any case, is refused (409 `tag.name_taken`) and that tag
+  left as it is. A save of a Thing's tags now waits for a tag's delete
+  instead of failing on it. `GET /api/things/tags` now lists every tag of
   the workspace, one no Thing has too (before, only the tags a Thing had and
   those above them).
 - **Import from Homebox.** Settings → General → Contents → Import (for the
