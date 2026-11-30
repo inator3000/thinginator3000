@@ -1137,9 +1137,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   name on one line (cut short when long), its chips ("This device" first,
   then the sign-in method), "address · last active", then "Signed in
   <date>", with Sign out at the row's end.
-- **Account pictures.** Settings → Account uploads a picture (up to
+- **Account pictures.** On Settings → Account the avatar itself is the
+  control: a click on it or on the pencil on its corner (or Enter) opens
+  Upload photo / Remove photo. Upload photo takes a picture (up to
   10 MiB), crops it square (drag the square or a corner, or the arrows and
-  + / −) and removes it (after asking "Remove your avatar?"); it is kept as a 256 px WebP without the file's
+  + / −); Remove photo removes it (after asking "Remove your avatar?"); it is kept as a 256 px WebP without the file's
   metadata and shows, always round and with no square frame around it, in
   Settings → Account, the account menu and on Members (`PUT`/`DELETE /api/auth/avatar`, migration
   `0035_user_avatars`). Workspaces keep their rounded square. Members
@@ -1150,7 +1152,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   With single sign-on, the provider's picture (the `picture` the provider
   sends) becomes your avatar when you sign in, unless you uploaded one:
   your own picture is never replaced, and removing it brings the provider's
-  back at your next sign-in. A picture that cannot be fetched changes
+  back at your next sign-in. While the avatar is the provider's picture,
+  Settings → Account says "Photo synced from <the sign-in button's label>"
+  under your e-mail and Remove photo is off, saying "Synced from Authentik.
+  Change it there, or upload your own." (`/auth/me` `avatar_source`,
+  `avatar_sso_label`; backend-kit 2.24.0, UI kit 2.47.0). A picture that cannot be fetched changes
   nothing and never stops the sign-in. `OIDC_SYNC_PICTURE=off` turns it
   off (README «Single sign-on»). Migration `0054_oidc_identity_picture` adds
   two empty columns to `oidc_identities` (backend-kit 2.23.0). With
