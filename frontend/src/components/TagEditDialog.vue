@@ -96,10 +96,10 @@ const dirty = computed(() =>
       color.value !== (props.tag.color ?? null)
     : !!name.value.trim() || !!parent.value || !!icon.value || !!color.value,
 )
-// A hint as the name is typed (any case; ß as ss): the server decides, and
-// refuses a name a tag has (made meanwhile too) without changing that tag.
-const sameName = (a: string, b: string) =>
-  a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0
+// A hint as the name is typed, in any case. The server decides: it also folds
+// ß as ss, and refuses a name a tag has (made meanwhile too) without changing
+// that tag.
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 const nameTaken = computed(() => {
   const typed = name.value.trim()
   return typed ? props.tags.find((tag) => sameName(tag.name, typed)) : undefined

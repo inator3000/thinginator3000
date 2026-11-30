@@ -255,8 +255,7 @@ async def _made(db: AsyncSession, workspace_id: UUID, name: str) -> Tag:
     one, whatever its case (made meanwhile by a save of a Thing's tags too:
     the unique name refuses the insert)."""
 
-    taken = select(Tag.name).where(Tag.workspace_id == workspace_id, Tag.name_key == name_key(name))
-    existing = await db.scalar(taken)
+    existing = await _name_had(db, workspace_id, name)
     if existing is not None:
         raise errors.tag_name_taken(existing)
     try:
@@ -265,8 +264,16 @@ async def _made(db: AsyncSession, workspace_id: UUID, name: str) -> Tag:
             db.add(tag)
             await db.flush()
     except IntegrityError:
-        raise errors.tag_name_taken(await db.scalar(taken) or name) from None
+        raise errors.tag_name_taken(await _name_had(db, workspace_id, name) or name) from None
     return tag
+
+
+async def _name_had(db: AsyncSession, workspace_id: UUID, name: str) -> str | None:
+    """The name of the workspace's tag that ``name`` names, whatever its case."""
+
+    return await db.scalar(
+        select(Tag.name).where(Tag.workspace_id == workspace_id, Tag.name_key == name_key(name))
+    )
 
 
 async def update_tag(

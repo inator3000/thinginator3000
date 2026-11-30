@@ -472,6 +472,13 @@ describe('Tags as Classes has them', () => {
     expect(dialog().textContent).toContain('There is a tag “Garden” already')
     expect(button('Create', dialog()).disabled).toBe(true)
 
+    // A name the server takes as new (a full-width Ｇ) is not blocked.
+    name.value = 'Ｇarden'
+    name.dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(dialog().textContent).not.toContain('already')
+    expect(button('Create', dialog()).disabled).toBe(false)
+
     name.value = 'Spares'
     name.dispatchEvent(new Event('input'))
     await flushPromises()
