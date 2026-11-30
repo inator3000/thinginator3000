@@ -442,6 +442,9 @@ class _Compiler:
 
         written = ".".join(key)
         if len(key) == 1:
+            if KEYS.get(key[0].casefold()) == "name":
+                # The name is a field too, as text; never a value's field.
+                return _Operand(written, "text", true(), true())
             column = TOP_LEVEL.get(key[0].casefold())
             return None if column is None else _column_operand(written, column)
         resolved = resolve(self.catalog, key[0], key[1], *spans)

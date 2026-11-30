@@ -151,6 +151,11 @@ async def test_a_rule_flags_each_thing_below_its_own_minimum(api_database) -> No
             "maker",
         ),
         (
+            "name>model",
+            "name is text: only a number or a date is compared with another field",
+            "name",
+        ),
+        (
             "added<warranty",
             (
                 "added is a moment (when it happened): only a number or a date is compared "
