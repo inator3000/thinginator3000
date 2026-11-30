@@ -302,7 +302,8 @@ useDiscardGuard({
         v-model:show="confirmingSave"
         :fields="removedInUse"
         :saving="saving"
-        @confirm="save"
+        :discardable="false"
+        @confirm="save()"
       />
     </template>
   </PageShell>

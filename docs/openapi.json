@@ -403,6 +403,119 @@
         "title": "AppliedClassOut",
         "type": "object"
       },
+      "ArchivedRestoreOut": {
+        "additionalProperties": false,
+        "description": "The field of the Thing an archived value goes back into, and what it holds now.",
+        "properties": {
+          "class_id": {
+            "format": "uuid",
+            "title": "Class Id",
+            "type": "string"
+          },
+          "class_name": {
+            "title": "Class Name",
+            "type": "string"
+          },
+          "current": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "field_id": {
+            "format": "uuid",
+            "title": "Field Id",
+            "type": "string"
+          },
+          "field_name": {
+            "title": "Field Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "class_id",
+          "class_name",
+          "field_id",
+          "field_name",
+          "current"
+        ],
+        "title": "ArchivedRestoreOut",
+        "type": "object"
+      },
+      "ArchivedValueOut": {
+        "additionalProperties": false,
+        "description": "A value the Thing held in a field it lost (its class removed or deleted,\nthe field deleted, or its type changed): kept, never searched. ``value``\nas its field stored it, read as ``type``.",
+        "properties": {
+          "archived_at": {
+            "format": "date-time",
+            "title": "Archived At",
+            "type": "string"
+          },
+          "class_name": {
+            "title": "Class Name",
+            "type": "string"
+          },
+          "field_name": {
+            "title": "Field Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "restore": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ArchivedRestoreOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": {
+            "$ref": "#/components/schemas/FieldType"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "class_name",
+          "field_name",
+          "type",
+          "unit",
+          "value",
+          "reason",
+          "archived_at",
+          "restore"
+        ],
+        "title": "ArchivedValueOut",
+        "type": "object"
+      },
       "AuthAccessTokenOut": {
         "additionalProperties": false,
         "properties": {
@@ -4075,6 +4188,11 @@
         "additionalProperties": false,
         "description": "``PUT`` replaces the class with this one. ``updated_at`` is the class's\nas the editor read it (``ClassOut.updated_at``): a class saved meanwhile\nis not overwritten (409 ``class.stale``), since a field that save added\nwould be deleted here with every Thing's value in it.",
         "properties": {
+          "archive_unconverted": {
+            "default": false,
+            "title": "Archive Unconverted",
+            "type": "boolean"
+          },
           "description": {
             "anyOf": [
               {
@@ -4086,6 +4204,11 @@
               }
             ],
             "title": "Description"
+          },
+          "discard_values": {
+            "default": false,
+            "title": "Discard Values",
+            "type": "boolean"
           },
           "fields": {
             "items": {
@@ -12233,6 +12356,13 @@
             "title": "Applied Classes",
             "type": "array"
           },
+          "archived_values": {
+            "items": {
+              "$ref": "#/components/schemas/ArchivedValueOut"
+            },
+            "title": "Archived Values",
+            "type": "array"
+          },
           "asset_id": {
             "anyOf": [
               {
@@ -12558,7 +12688,8 @@
           "builtin_order",
           "slot",
           "photos_count",
-          "documents_count"
+          "documents_count",
+          "archived_values"
         ],
         "title": "ThingOut",
         "type": "object"
@@ -27319,13 +27450,13 @@
             }
           },
           {
-            "description": "Remove the class from the Things that carry it (their values of its fields go, Things in its slots stay inside). Without it such a delete answers 409 class.in_use.",
+            "description": "Remove the class from the Things that carry it (their values of its fields are archived on them, Things in its slots stay inside). Without it such a delete answers 409 class.in_use.",
             "in": "query",
             "name": "detach",
             "required": false,
             "schema": {
               "default": false,
-              "description": "Remove the class from the Things that carry it (their values of its fields go, Things in its slots stay inside). Without it such a delete answers 409 class.in_use.",
+              "description": "Remove the class from the Things that carry it (their values of its fields are archived on them, Things in its slots stay inside). Without it such a delete answers 409 class.in_use.",
               "title": "Detach",
               "type": "boolean"
             }
@@ -27347,6 +27478,18 @@
               ],
               "description": "With detach=true: how many Things the confirm said carry it (its things_count). Another number now answers 409 class.use_changed and deletes nothing.",
               "title": "Expected Things"
+            }
+          },
+          {
+            "description": "Drop the values of its fields from the Things it is removed from, and the values archived from it before, instead of keeping them as archived values.",
+            "in": "query",
+            "name": "discard_values",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Drop the values of its fields from the Things it is removed from, and the values archived from it before, instead of keeping them as archived values.",
+              "title": "Discard Values",
+              "type": "boolean"
             }
           },
           {
@@ -71856,6 +71999,814 @@
           }
         ],
         "summary": "Update Thing",
+        "tags": [
+          "things"
+        ]
+      }
+    },
+    "/api/things/{thing_id}/archived-values/{archived_id}": {
+      "delete": {
+        "description": "Delete an archived value for good (it stays in the history).",
+        "operationId": "delete_archived_value_api_things__thing_id__archived_values__archived_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Thing Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "archived_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Archived Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "workspace_id_invalid",
+                            "workspace_required"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "api_token_workspace_missing"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "params": {
+                              "additionalProperties": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "workspace_mismatch",
+                            "workspace_read_only",
+                            "workspace_role_invalid",
+                            "workspace_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "thing.archived_value_not_found",
+                            "thing.not_found",
+                            "workspace_not_found"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Application error: thing.archived_value_not_found, thing.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "database_busy"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The database is busy; retry after the Retry-After delay",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Archived Value",
+        "tags": [
+          "things"
+        ]
+      }
+    },
+    "/api/things/{thing_id}/archived-values/{archived_id}/restore": {
+      "post": {
+        "description": "Put an archived value back into the Thing's field of its name (of its own\nclass first) in place of what that field holds; 409\nthing.archived_value_no_field when no field of the Thing reads it.",
+        "operationId": "restore_archived_value_api_things__thing_id__archived_values__archived_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "thing_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Thing Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "archived_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Archived Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Workspace-ID",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThingOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "workspace_id_invalid",
+                            "workspace_required"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "api_token_workspace_missing"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "params": {
+                              "additionalProperties": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "workspace_mismatch",
+                            "workspace_read_only",
+                            "workspace_role_invalid",
+                            "workspace_unavailable"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "thing.archived_value_not_found",
+                            "thing.not_found",
+                            "workspace_not_found"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Application error: thing.archived_value_not_found, thing.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found)"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "thing.archived_value_no_field"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Application error: thing.archived_value_no_field"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "database_busy"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The database is busy; retry after the Retry-After delay",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before retrying",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Restore Archived Value",
         "tags": [
           "things"
         ]

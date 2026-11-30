@@ -161,6 +161,8 @@ export type ClassFieldInput = Component<'ClassFieldIn'>
 export type FieldType = Component<'FieldType'>
 export type ClassDeleted = SuccessJson<'/api/classes/{class_id}', 'delete'>
 export type AppliedClass = Component<'AppliedClassOut'>
+/** A value the Thing kept from a field it lost (its class removed, the field deleted, its type changed). */
+export type ArchivedValue = Component<'ArchivedValueOut'>
 export type BuiltinBlock = Component<'BuiltinBlock'>
 export type BuiltinClass = Component<'BuiltinClassOut'>
 /** A classes file as Export writes it (`kind: classes`, `version` 1, or 2 with the built-in classes' fields), by key, no ids. */

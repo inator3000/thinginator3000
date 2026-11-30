@@ -2501,6 +2501,48 @@ export interface paths {
         patch: operations["update_thing_api_things__thing_id__patch"];
         trace?: never;
     };
+    "/api/things/{thing_id}/archived-values/{archived_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Archived Value
+         * @description Delete an archived value for good (it stays in the history).
+         */
+        delete: operations["delete_archived_value_api_things__thing_id__archived_values__archived_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/things/{thing_id}/archived-values/{archived_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Archived Value
+         * @description Put an archived value back into the Thing's field of its name (of its own
+         *     class first) in place of what that field holds; 409
+         *     thing.archived_value_no_field when no field of the Thing reads it.
+         */
+        post: operations["restore_archived_value_api_things__thing_id__archived_values__archived_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/things/{thing_id}/builtin/{block}": {
         parameters: {
             query?: never;
@@ -3650,6 +3692,58 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * ArchivedRestoreOut
+         * @description The field of the Thing an archived value goes back into, and what it holds now.
+         */
+        ArchivedRestoreOut: {
+            /**
+             * Class Id
+             * Format: uuid
+             */
+            class_id: string;
+            /** Class Name */
+            class_name: string;
+            /** Current */
+            current: string | null;
+            /**
+             * Field Id
+             * Format: uuid
+             */
+            field_id: string;
+            /** Field Name */
+            field_name: string;
+        };
+        /**
+         * ArchivedValueOut
+         * @description A value the Thing held in a field it lost (its class removed or deleted,
+         *     the field deleted, or its type changed): kept, never searched. ``value``
+         *     as its field stored it, read as ``type``.
+         */
+        ArchivedValueOut: {
+            /**
+             * Archived At
+             * Format: date-time
+             */
+            archived_at: string;
+            /** Class Name */
+            class_name: string;
+            /** Field Name */
+            field_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string;
+            restore: components["schemas"]["ArchivedRestoreOut"] | null;
+            type: components["schemas"]["FieldType"];
+            /** Unit */
+            unit: string | null;
+            /** Value */
+            value: string;
         };
         /** AuthAccessTokenOut */
         AuthAccessTokenOut: {
@@ -4915,8 +5009,18 @@ export interface components {
          *     would be deleted here with every Thing's value in it.
          */
         ClassUpdateIn: {
+            /**
+             * Archive Unconverted
+             * @default false
+             */
+            archive_unconverted?: boolean;
             /** Description */
             description?: string | null;
+            /**
+             * Discard Values
+             * @default false
+             */
+            discard_values?: boolean;
             /** Fields */
             fields?: components["schemas"]["ClassFieldIn"][];
             /** Name */
@@ -7679,6 +7783,8 @@ export interface components {
         ThingOut: {
             /** Applied Classes */
             applied_classes: components["schemas"]["AppliedClassOut"][];
+            /** Archived Values */
+            archived_values: components["schemas"]["ArchivedValueOut"][];
             /** Asset Id */
             asset_id: number | null;
             /** Asset Label */
@@ -13521,10 +13627,12 @@ export interface operations {
     delete_class_api_classes__class_id__delete: {
         parameters: {
             query?: {
-                /** @description Remove the class from the Things that carry it (their values of its fields go, Things in its slots stay inside). Without it such a delete answers 409 class.in_use. */
+                /** @description Remove the class from the Things that carry it (their values of its fields are archived on them, Things in its slots stay inside). Without it such a delete answers 409 class.in_use. */
                 detach?: boolean;
                 /** @description With detach=true: how many Things the confirm said carry it (its things_count). Another number now answers 409 class.use_changed and deletes nothing. */
                 expected_things?: number | null;
+                /** @description Drop the values of its fields from the Things it is removed from, and the values archived from it before, instead of keeping them as archived values. */
+                discard_values?: boolean;
             };
             header?: {
                 "X-Workspace-ID"?: string | null;
@@ -28562,6 +28670,276 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    delete_archived_value_api_things__thing_id__archived_values__archived_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                thing_id: string;
+                archived_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThingOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: thing.archived_value_not_found, thing.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "thing.archived_value_not_found" | "thing.not_found" | "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    restore_archived_value_api_things__thing_id__archived_values__archived_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path: {
+                thing_id: string;
+                archived_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThingOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_read_only" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: thing.archived_value_not_found, thing.not_found; The workspace does not exist or the user is not a member of it (workspace_not_found) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "thing.archived_value_not_found" | "thing.not_found" | "workspace_not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: thing.archived_value_no_field */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "thing.archived_value_no_field";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

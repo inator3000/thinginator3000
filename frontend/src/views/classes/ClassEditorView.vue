@@ -6,6 +6,7 @@ import {
   Button,
   Card,
   CardContent,
+  Checkbox,
   CardEmpty,
   CardHeader,
   CardRows,
@@ -23,10 +24,16 @@ import {
   TextArea,
   TextInput,
   ToneChip,
+  useConfirmAction,
   useDiscardGuard,
   useToast,
 } from '@inator/ui-kit/v2'
-import { apiErrorCode, isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
+import {
+  ApiError,
+  apiErrorCode,
+  isNotFoundFailure,
+  requestFailureMessage,
+} from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing, ThingClass, ThingSummary } from '../../api/contracts'
 import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
@@ -324,7 +331,23 @@ const saveKeys = useSaveShortcut(
   () => 'Save changes',
 )
 
-async function save() {
+const confirmAction = useConfirmAction()
+// The class delete's "Delete archived values": its values go for good.
+const discardOnDelete = ref(false)
+
+/** A save refused for values a field's new type (or a choice's shorter list)
+ * cannot hold, which it may archive instead: the server's words. */
+function archivableRefusal(error: unknown): string | null {
+  const code = apiErrorCode(error)
+  if (code !== 'class.field_type_in_use' && code !== 'class.option_in_use') return null
+  if (!(error instanceof ApiError)) return null
+  const body = error.body as
+    | { detail?: { message?: string; params?: { archivable?: boolean } } }
+    | undefined
+  return body?.detail?.params?.archivable ? (body.detail.message ?? '') : null
+}
+
+async function save(options: { discard?: boolean; archive?: boolean } = {}) {
   // The address the save was made at: an answer arriving after the editor
   // moved on (another class, or another page) must not land anywhere.
   const target = classId.value
@@ -341,7 +364,12 @@ async function save() {
     const payload = classPayload(draft.value)
     const result =
       target && base
-        ? await api.updateClass(target, { ...payload, updated_at: base.updated_at })
+        ? await api.updateClass(target, {
+            ...payload,
+            updated_at: base.updated_at,
+            ...(options.archive ? { archive_unconverted: true } : {}),
+            ...(options.discard ? { discard_values: true } : {}),
+          })
         : await api.createClass(payload)
     if (movedOn()) {
       // Back on the class it saved. Nothing edited since: show what the
@@ -383,6 +411,18 @@ async function save() {
       return
     }
     confirmingSave.value = false
+    const archivable = target && !options.archive ? archivableRefusal(error) : null
+    if (archivable !== null) {
+      saving.value = false
+      // Values that do not fit the new type: kept on their things, archived, once agreed.
+      const yes = await confirmAction({
+        title: 'Archive the values that do not fit?',
+        content: `${archivable.split(':')[0]}. Saving anyway keeps those values on their things under Archived fields, where they can be restored or deleted.`,
+        confirmLabel: 'Archive and save',
+      })
+      if (yes && !movedOn()) await save({ ...options, archive: true })
+      return
+    }
     if (target && apiErrorCode(error) === 'class.stale') {
       // Saved anyway, the form would put back the class as it read it and
       // delete what was added since, with its values: the class as it is now.
@@ -396,6 +436,10 @@ async function save() {
   }
 }
 
+watch(deleting, (open) => {
+  if (open) discardOnDelete.value = false
+})
+
 async function removeClass() {
   if (!original.value) return
   const { id, name, things_count } = original.value
@@ -404,7 +448,7 @@ async function removeClass() {
   deleteBusy.value = true
   deleteFailure.value = ''
   try {
-    await api.deleteClass(id, things_count)
+    await api.deleteClass(id, things_count, discardOnDelete.value)
     if (movedOn()) return
     remember()
     deleting.value = false
@@ -599,7 +643,7 @@ useDiscardGuard({
         v-model:show="confirmingSave"
         :fields="removedInUse"
         :saving="saving"
-        @confirm="save"
+        @confirm="(discard: boolean) => save({ discard })"
       />
 
       <Modal
@@ -613,9 +657,15 @@ useDiscardGuard({
           <p v-if="original.things_count" class="c-text">
             {{ original.things_count }}
             {{ original.things_count === 1 ? 'thing carries' : 'things carry' }}
-            it. They lose its values; things in its slots stay inside them.
+            it. Their values of its fields are kept on them under Archived fields; things in its
+            slots stay inside them.
           </p>
           <p v-else class="c-text">No thing carries it.</p>
+          <Checkbox
+            v-model="discardOnDelete"
+            description="Its values go for good, with those kept from it before"
+            >Delete archived values</Checkbox
+          >
           <InlineNotice v-if="deleteFailure" tone="error">{{ deleteFailure }}</InlineNotice>
         </FormStack>
         <template #footer="{ requestClose }">

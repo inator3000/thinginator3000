@@ -1,11 +1,22 @@
 <script setup lang="ts">
-import { Button, FormStack, Modal, ModalFooter } from '@inator/ui-kit/v2'
+import { ref, watch } from 'vue'
+import { Button, Checkbox, FormStack, Modal, ModalFooter } from '@inator/ui-kit/v2'
 import type { ThingClass } from '../api/contracts'
 
-/** Asks before a save deletes fields Things have values in, or sit in. */
-defineProps<{ fields: ThingClass['fields']; saving: boolean }>()
+/** Asks before a save deletes fields Things have values in, or sit in. The
+ * values are kept on their Things as archived values unless "Delete archived
+ * values" is ticked (`confirm(true)`). */
+const props = withDefaults(
+  defineProps<{ fields: ThingClass['fields']; saving: boolean; discardable?: boolean }>(),
+  { discardable: true },
+)
 const show = defineModel<boolean>('show', { required: true })
-const emit = defineEmits<{ confirm: [] }>()
+const emit = defineEmits<{ confirm: [discard: boolean] }>()
+const discard = ref(false)
+watch(show, (open) => {
+  if (open) discard.value = false
+})
+const holdsValues = () => props.fields.some((field) => field.type !== 'item' && field.values_count)
 </script>
 
 <template>
@@ -20,16 +31,25 @@ const emit = defineEmits<{ confirm: [] }>()
             {{
               field.type === 'item'
                 ? `${field.slotted_count} ${field.slotted_count === 1 ? 'thing leaves' : 'things leave'} the slot and stay inside`
-                : `${field.values_count} ${field.values_count === 1 ? 'value goes' : 'values go'}`
+                : discard
+                  ? `${field.values_count} ${field.values_count === 1 ? 'value goes' : 'values go'}`
+                  : `${field.values_count} ${field.values_count === 1 ? 'value is' : 'values are'} archived`
             }}
           </span>
         </li>
       </ul>
+      <p v-if="holdsValues() && !discard" class="c-text">
+        Archived values stay on their things under Archived fields; a field of the same name brings
+        them back.
+      </p>
+      <Checkbox v-if="discardable && holdsValues()" v-model="discard"
+        >Delete archived values</Checkbox
+      >
     </FormStack>
     <template #footer="{ requestClose }">
       <ModalFooter>
         <Button :disabled="saving" @click="requestClose">Cancel</Button>
-        <Button variant="primary" tone="danger" :loading="saving" @click="emit('confirm')"
+        <Button variant="primary" tone="danger" :loading="saving" @click="emit('confirm', discard)"
           >Save and remove</Button
         >
       </ModalFooter>

@@ -592,6 +592,29 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   it); the editor says the changes were not saved and shows the class as it
   is now. A built-in class's page works the same way, and an import that
   adds fields to a built-in class counts as such a change.
+- **Archived fields.** A value is no longer lost when its field goes from a
+  Thing: removing a class from it, deleting the class, deleting the field,
+  or changing the field's type (or a choice's options) to one the value
+  does not read as keeps it on the Thing as an archived value. The Thing's
+  page lists them in a folded "Archived fields (N)" section, name → value
+  with when and why ("class HDD removed", "field Capacity deleted", "type
+  changed"), each with Delete, and Restore where a field of the Thing of
+  that name takes it. Applying the same class again (or one of its name
+  once it was deleted), or a field of the same name (in any case) added or
+  given back a type the value reads as, brings it back where the Thing
+  leaves that field empty, before defaults; one bulk Class action does the
+  same. History says what was archived and restored; the search never finds
+  an archived value; a Thinginator export carries them (`archived_values`
+  per Thing) and an import keeps them. A type change some values do not fit
+  asks to archive them (`archive_unconverted` on `PUT /classes/{id}`;
+  without it 409 `class.field_type_in_use` / `class.option_in_use` with
+  `params.archivable`). The confirmations of a field or class delete offer
+  "Delete archived values" (`discard_values` on the class `PUT`, and on
+  `DELETE /classes/{id}`), which drops them instead, with those kept from it
+  before. `POST /things/{id}/archived-values/{archived_id}/restore` (409
+  `thing.archived_value_no_field`) and `DELETE …/archived-values/{archived_id}`;
+  `archived_values` on a Thing. Hiding a built-in block still clears its
+  custom fields, as before. Migration `0057_archived_values`.
 - **Names from the class.** A Thing's name may be left empty: its class's
   name template names it (`{class} {maker} {model} {Capacity}`, any class
   field by its name; a number with its unit, `HDD WD Red 4 TB`) and keeps

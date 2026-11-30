@@ -207,7 +207,39 @@ const CLASS_EVENTS: ReadonlySet<string> = new Set([
   'builtin_added',
   'builtin_removed',
   'class_fields_removed',
+  'values_archived',
+  'values_restored',
+  'archived_values_deleted',
 ])
+
+// Why values were archived, as the Archived fields section says it.
+const ARCHIVED_BECAUSE: Record<string, string> = {
+  class_removed: 'class removed',
+  class_deleted: 'class deleted',
+  field_deleted: 'field deleted',
+  type_changed: 'type changed',
+  option_removed: 'option removed',
+}
+
+type ArchivedEntryValue = { field?: string; value?: string; type?: string }
+
+/** `Capacity: 500, Interface: SATA`: the values an archive entry names. */
+function archivedValues(raw: unknown): string {
+  const items = Array.isArray(raw) ? (raw as ArchivedEntryValue[]) : []
+  return items
+    .map((item) => {
+      const shown =
+        item.type === 'boolean'
+          ? item.value === 'true'
+            ? 'Yes'
+            : 'No'
+          : item.type === 'date' && item.value
+            ? formatDate(item.value)
+            : (item.value ?? '')
+      return `${item.field ?? 'a field'}: ${shown}`
+    })
+    .join(', ')
+}
 
 /** Whether a history entry is an edit: a field edit, a photo's or document's
  * entry, or a change of the Thing's classes and the fields they give it (a
@@ -484,9 +516,11 @@ function describeKnownEvent(
       return pieced('edited', ['Is now a ', thingClass(payload.class as Ref, 'class')])
     case 'class_removed': {
       const dropped = Number(payload.dropped_values ?? 0)
+      const archived = Number(payload.archived_values ?? 0)
       const cleared = Number(payload.cleared_slots ?? 0)
       const parts = [
         payload.reason === 'class_deleted' ? 'the class was deleted' : '',
+        archived ? `${archived} ${archived === 1 ? 'value' : 'values'} archived` : '',
         dropped ? `${dropped} ${dropped === 1 ? 'value' : 'values'} dropped` : '',
         cleared ? `${cleared} out of its slots` : '',
       ]
@@ -517,12 +551,47 @@ function describeKnownEvent(
     }
     case 'class_fields_removed': {
       const dropped = (payload.dropped_values as string[] | undefined) ?? []
+      const archived = new Set((payload.archived_values as string[] | undefined) ?? [])
+      const lost = dropped.filter((field) => !archived.has(field))
+      const meta = [
+        archived.size ? `archived ${[...archived].join(', ')}` : '',
+        lost.length ? `dropped ${lost.join(', ')}` : '',
+      ]
       return pieced(
         'removed',
         [thingClass(payload.class as Ref, 'Class'), ' fields removed'],
-        [dropped.length ? `dropped ${dropped.join(', ')}` : ''],
+        [meta.filter(Boolean).join(' · ')],
       )
     }
+    case 'values_archived':
+      return pieced(
+        'removed',
+        ['Archived ', archivedValues(payload.values)],
+        [
+          thingClass(payload.class as Ref, 'class'),
+          ` · ${ARCHIVED_BECAUSE[String(payload.reason)] ?? 'archived'}`,
+        ],
+      )
+    case 'values_restored': {
+      const replaced = (payload.values as { replaced?: string }[] | undefined)?.[0]?.replaced
+      const how =
+        payload.reason === 'by_hand' ? 'restored by hand' : 'brought back from the archive'
+      return pieced(
+        'edited',
+        ['Restored ', archivedValues(payload.values)],
+        [
+          thingClass(payload.class as Ref, 'class'),
+          ` · ${how}`,
+          replaced ? ` · was ${replaced}` : '',
+        ],
+      )
+    }
+    case 'archived_values_deleted':
+      return pieced(
+        'removed',
+        ['Deleted archived ', archivedValues(payload.values)],
+        [(payload.class as Ref)?.name ?? ''],
+      )
     case 'slot_filled':
     case 'slot_cleared': {
       const lead = event.event_type === 'slot_filled' ? 'Installed ' : 'Took out '

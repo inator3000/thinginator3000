@@ -86,13 +86,13 @@ it('after a refusal for a count that changed, says the new one and sends it next
   await flushPromises()
 
   await press('Remove from things and delete')
-  expect(api.deleteClass).toHaveBeenLastCalledWith(CPU, 2)
+  expect(api.deleteClass).toHaveBeenLastCalledWith(CPU, 2, false)
   expect(router.currentRoute.value.path).toBe(`/classes/${CPU}`)
   expect(document.body.querySelector('dialog.ik-modal[open]')?.textContent).toContain(
     '4 things carry',
   )
 
   await press('Remove from things and delete')
-  expect(api.deleteClass).toHaveBeenLastCalledWith(CPU, 4)
+  expect(api.deleteClass).toHaveBeenLastCalledWith(CPU, 4, false)
   expect(router.currentRoute.value.path).toBe('/classes')
 })

@@ -33,6 +33,7 @@ import AddToListModal from '../../components/AddToListModal.vue'
 import MoveModal from '../../components/MoveModal.vue'
 import SlotLimitsModal from '../../components/SlotLimitsModal.vue'
 import StatusNoteModal from '../../components/StatusNoteModal.vue'
+import ThingArchivedFields from '../../components/ThingArchivedFields.vue'
 import ThingDetailsCard from '../../components/ThingDetailsCard.vue'
 import ThingDocuments from '../../components/ThingDocuments.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
@@ -511,6 +512,8 @@ function afterDelete() {
               @drop="dropIntoSlot"
             />
           </div>
+
+          <ThingArchivedFields :thing="thing" @changed="applied" />
 
           <ThingInsideCard
             v-if="showsInside(thing)"

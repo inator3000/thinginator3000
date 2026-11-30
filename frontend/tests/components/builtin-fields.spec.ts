@@ -400,7 +400,7 @@ describe('the built-in class page', () => {
     )
     await click(button('Save changes'))
     expect(document.body.textContent).toContain('Remove fields in use?')
-    expect(document.body.textContent).toContain('3 values go')
+    expect(document.body.textContent).toContain('3 values are archived')
     expect(api.updateBuiltinClass).not.toHaveBeenCalled()
     await click(button('Save and remove'))
     expect(api.updateBuiltinClass).toHaveBeenCalledWith('details', {

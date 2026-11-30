@@ -604,10 +604,14 @@ export const api = {
   updateClass: (id: string, data: ClassUpdateInput) =>
     request<ThingClass>(path`/classes/${id}`, { method: 'PUT', json: data }),
   /** Detached from `thingsCount` Things, as the confirm said, or none: another number now is a 409. */
-  deleteClass: (id: string, thingsCount = 0) =>
+  /** `discardValues`: the values go for good (and those archived from it before), not archived. */
+  deleteClass: (id: string, thingsCount = 0, discardValues = false) =>
     request<ClassDeleted>(path`/classes/${id}`, {
       method: 'DELETE',
-      query: thingsCount > 0 ? { detach: true, expected_things: thingsCount } : undefined,
+      query: {
+        ...(thingsCount > 0 ? { detach: true, expected_things: thingsCount } : {}),
+        ...(discardValues ? { discard_values: true } : {}),
+      },
     }),
   applyClass: (thingId: string, classId: string) =>
     request<Thing>(path`/things/${thingId}/classes`, {
@@ -616,6 +620,13 @@ export const api = {
     }),
   removeClass: (thingId: string, classId: string) =>
     request<Thing>(path`/things/${thingId}/classes/${classId}`, { method: 'DELETE' }),
+  /** Back into the Thing's field of its name (409 `thing.archived_value_no_field` without one). */
+  restoreArchivedValue: (thingId: string, archivedId: string) =>
+    request<Thing>(path`/things/${thingId}/archived-values/${archivedId}/restore`, {
+      method: 'POST',
+    }),
+  deleteArchivedValue: (thingId: string, archivedId: string) =>
+    request<Thing>(path`/things/${thingId}/archived-values/${archivedId}`, { method: 'DELETE' }),
   showBuiltin: (thingId: string, block: BuiltinBlock) =>
     request<Thing>(path`/things/${thingId}/builtin/${block}`, { method: 'POST' }),
   removeBuiltin: (thingId: string, block: BuiltinBlock) =>
