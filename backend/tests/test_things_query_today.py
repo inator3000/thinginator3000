@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from app.application.thing_query.today import search_today
 from tests.test_list_shares_api import _public, _token
 from tests.test_things_query_api import _invalid, _names
 from tests.things_support import Member, member
@@ -201,6 +202,19 @@ async def test_a_shared_link_reads_today_as_the_account_that_shared_it(api_datab
 
     assert status == 200
     assert [thing["name"] for thing in page["things"]] == ["Today"]
+
+
+async def test_a_request_leaves_no_account_behind_for_what_runs_after_it(api_database) -> None:
+    """A search with no account of its own (a public route, a job that did
+    not pass its day) reads the UTC day, never the day of the request that
+    ran before it in the same task, as a test client runs them all."""
+
+    alice = await member(api_database, "today-scope")
+    await _far_away(alice)
+    assert await _names(alice, "bought:today") == []
+
+    async with api_database.session_factory() as db:
+        assert await search_today(db) == datetime.now(UTC).date()
 
 
 async def test_today_takes_no_other_word(api_database) -> None:
