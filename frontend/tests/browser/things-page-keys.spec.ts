@@ -3,7 +3,8 @@
 // puts the focus on a Thing, the one worked on last if it is in view (Back
 // from its page comes back to it), else the first in view, with no scroll;
 // the next moves. ↓ from the search goes into the list, ↑ from the first
-// Thing and Esc come back, "/" goes to the search; typing in it is its own.
+// Thing and Esc come back; typing in it is its own. "/" is the shell's (its
+// global search), never the page's search.
 // Space picks (entering selection), Shift with an arrow picks the run.
 // Measured in Chromium with the kit's and the app's styles.
 import '@inator/ui-kit/style/core.css'
@@ -197,13 +198,16 @@ it('cards: the first arrow puts the focus on the first tile in view, not the fir
   expect(focusedKey()).toBe(tiles()[tiles().indexOf(first) + columns]?.dataset.key)
 })
 
-it('the search: "/" goes to it, its keys are its own, ↓ goes into the cards, ↑ from the first and Esc come back', async () => {
+it('the search: "/" leaves it to the shell, its keys are its own, ↓ goes into the cards, ↑ from the first and Esc come back', async () => {
   await page.viewport(1280, 800)
   await openThings('cards')
   blur()
   await key('/')
-  expect(document.activeElement).toBe(search())
+  expect(document.activeElement).not.toBe(search())
   expect(search()?.value).toBe('')
+  await userEvent.click(search() as HTMLInputElement)
+  await settle()
+  expect(document.activeElement).toBe(search())
   await userEvent.keyboard('abc')
   await key('ArrowLeft')
   await key('Home')

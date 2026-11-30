@@ -269,10 +269,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   first puts the focus on the Thing worked on last if it is in view (Back
   from its page comes back to it), else on the first Thing in view, with no
   scroll, and the next moves. Page Up and Page Down go a screen at a time;
-  in the tree → opens and goes in, ← closes and goes up. "/" goes to the
-  search, ↓ from it into the list, ↑ from the first Thing and Esc back.
+  in the tree → opens and goes in, ← closes and goes up. ↓ from the
+  search goes into the list, ↑ from the first Thing and Esc back to it.
   Space picks a Thing (starting selection), Shift with an arrow the run
-  (UI kit 2.23.0).
+  (UI kit 2.23.0). "/" opens the global search here too, as on every
+  page; the page's own search is a click away (UI kit 2.49.2).
 - **Links to a setting.** `/settings/general#default-search` opens Settings
   on General scrolled to the Default search, marked a moment, its field
   focused; the Things page's "default search" (and "default search
@@ -1235,7 +1236,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   Remove photo in Settings → Account's photo menu is off, saying "Synced
   from <the sign-in button's label>. Change it there, or upload your own."
   (`/auth/me` `avatar_source`, `avatar_sso_label`; backend-kit 2.24.0, UI
-  kit 2.49.1). A picture that cannot be fetched changes
+  kit 2.49.2). A picture that cannot be fetched changes
   nothing and never stops the sign-in. `OIDC_SYNC_PICTURE=off` turns it
   off (README «Single sign-on»). Migration `0054_oidc_identity_picture` adds
   two empty columns to `oidc_identities` (backend-kit 2.23.0). With
@@ -1302,6 +1303,9 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   phone a sheet with the sections as a list): Account (profile, password),
   Workspaces, API tokens (each says the workspace it acts in) and Invites
   (codes to create an account here). The old `/settings` address opens it.
+  With a mouse, its menu's scrollbar shows while the pointer is over the
+  menu and goes when it leaves, also after a click on a section (UI kit
+  2.49.2).
 - **Workspaces.** The account menu switches between them and has "Manage
   workspaces" (layers), its words in line with Settings; Sign out stands
   apart under a line of its own. Settings → Workspaces has "New workspace" (a

@@ -865,9 +865,10 @@ const thingTree = useTemplateRef<InstanceType<typeof ThingTree>>('thingTree')
 // (the kit's `useListKeys`): from anywhere on the page outside a field, the
 // first arrow puts the focus on the Thing worked on last if it is in view
 // (Back from its page comes back to it), else on the first in view; ↓ from
-// the search goes into the list, ↑ from its first Thing and Esc come back,
-// "/" goes to the search. Enter opens a Thing; an owner's or an editor's
-// Space picks it (entering selection) and Shift with an arrow picks the run.
+// the search goes into the list, ↑ from its first Thing and Esc come back
+// ("/" is the shell's global search, not this one). Enter opens a Thing; an
+// owner's or an editor's Space picks it (entering selection) and Shift with
+// an arrow picks the run.
 const queryField = useTemplateRef('queryField')
 const thingOf = (item: HTMLElement) => {
   const key = item.closest<HTMLElement>('[data-key]')?.dataset.key
