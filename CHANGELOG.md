@@ -1232,10 +1232,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   sends) becomes your avatar when you sign in, unless you uploaded one:
   your own picture is never replaced, and removing it brings the provider's
   back at your next sign-in. While the avatar is the provider's picture,
-  Settings → Account says "Photo synced from <the sign-in button's label>"
-  under your e-mail and Remove photo is off, saying "Synced from Authentik.
-  Change it there, or upload your own." (`/auth/me` `avatar_source`,
-  `avatar_sso_label`; backend-kit 2.24.0, UI kit 2.47.0). A picture that cannot be fetched changes
+  Remove photo in Settings → Account's photo menu is off, saying "Synced
+  from <the sign-in button's label>. Change it there, or upload your own."
+  (`/auth/me` `avatar_source`, `avatar_sso_label`; backend-kit 2.24.0, UI
+  kit 2.48.1). A picture that cannot be fetched changes
   nothing and never stops the sign-in. `OIDC_SYNC_PICTURE=off` turns it
   off (README «Single sign-on»). Migration `0054_oidc_identity_picture` adds
   two empty columns to `oidc_identities` (backend-kit 2.23.0). With

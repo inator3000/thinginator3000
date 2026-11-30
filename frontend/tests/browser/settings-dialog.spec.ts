@@ -372,7 +372,7 @@ describe('Settings on a desktop', () => {
 })
 
 describe('Settings → Account → Profile', () => {
-  it('marks a picture synced from single sign-on and offers no Remove for it; the avatar opens the photo menu', async () => {
+  it('offers no Remove for a picture synced from single sign-on, and says why; the avatar opens the photo menu', async () => {
     await page.viewport(1280, 800)
     userExtra = {
       avatar: '/api/avatars/019f71aa-0000-7000-8000-000000000001/abcdef0123456789',
@@ -382,12 +382,7 @@ describe('Settings → Account → Profile', () => {
     await openAt('/settings/account')
     await settle()
     const dialog = settings()!
-    const description = dialog.querySelector('.ik-settings-row__description')!
-    expect([...description.children].map((line) => line.textContent?.trim())).toEqual([
-      'misaka@example.test',
-      'Photo synced from Authentik',
-    ])
-    const row = description.closest('.ik-settings-row')!
+    const row = dialog.querySelector('.ik-settings-row__description')!.closest('.ik-settings-row')!
     const words = [...row.querySelectorAll('button')].map((one) => one.textContent?.trim())
     expect(words).not.toContain('Change')
     expect(words).not.toContain('Remove')
@@ -402,7 +397,7 @@ describe('Settings → Account → Profile', () => {
     )
   })
 
-  it('offers Remove photo for an uploaded picture, with no marker', async () => {
+  it('offers Remove photo for an uploaded picture', async () => {
     await page.viewport(1280, 800)
     userExtra = {
       avatar: '/api/avatars/019f71aa-0000-7000-8000-000000000001/abcdef0123456789',
@@ -411,9 +406,6 @@ describe('Settings → Account → Profile', () => {
     }
     await openAt('/settings/account')
     await settle()
-    expect(settings()!.querySelector('.ik-settings-row__description')!.textContent).not.toMatch(
-      /synced/i,
-    )
     await page.getByRole('button', { name: 'Change photo' }).click()
     await expect
       .element(
