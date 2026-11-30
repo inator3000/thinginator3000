@@ -60,7 +60,7 @@ const cleared = computed(() =>
           :error="quantityError"
           data-focus="quantity"
         >
-          <NumberInput v-model="draft.quantity" :min="1" :precision="0" stepper />
+          <NumberInput v-model="draft.quantity" :min="0" :precision="0" stepper />
         </Field>
         <Field
           v-else-if="entry.field.column === 'manufacturer' && shows('manufacturer')"

@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { Icon, Row, ToneChip } from '@inator/ui-kit/v2'
 import type { ThingSummary } from '../api/contracts'
 import { useThingDrag } from '../lib/thingDrag'
-import { insideText, pathBelow, STATUS_LABELS } from '../lib/things'
+import { insideText, pathBelow, quantityMark, STATUS_LABELS } from '../lib/things'
 import ThingThumb from './ThingThumb.vue'
 import ThingPath from './ThingPath.vue'
 
@@ -84,7 +84,9 @@ const path = computed(() => pathBelow(props.thing.path, props.within))
 const showsPath = computed(() => !props.sorted && path.value.length > 0)
 const metaText = computed(() => props.sorted)
 // How many, as its own mark on the line, as a tile has it on its frame.
-const quantityText = computed(() => (props.thing.quantity > 1 ? `×${props.thing.quantity}` : ''))
+const quantityText = computed(() =>
+  props.thing.quantity > 1 ? quantityMark(props.thing.quantity) : '',
+)
 const to = computed(() => (props.link && !props.pickable ? `/things/${props.thing.id}` : undefined))
 function activate(event: MouseEvent) {
   if (props.pickable) emit('press', event)
@@ -125,6 +127,9 @@ function activate(event: MouseEvent) {
       <span v-if="thing.asset_label" class="t-mono t-dim t-row__asset">{{
         thing.asset_label
       }}</span>
+      <ToneChip v-if="thing.quantity === 0" tone="warning" compact title="Quantity: 0">{{
+        quantityMark(0)
+      }}</ToneChip>
       <span v-if="quantityText" class="t-mono t-dim" :title="`Quantity: ${thing.quantity}`">{{
         quantityText
       }}</span>

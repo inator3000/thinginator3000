@@ -35,7 +35,8 @@ const customSpecs = (fields: ThingField[]): Spec[] =>
 const COLUMN_SPECS: Record<string, (thing: Thing) => Spec> = {
   quantity: (thing) => ({
     label: 'Quantity',
-    value: thing.quantity > 1 ? `×${thing.quantity}` : '1',
+    value:
+      thing.quantity > 1 ? `×${thing.quantity}` : thing.quantity === 0 ? '0 · out of stock' : '1',
     focus: 'quantity',
   }),
   manufacturer: (thing) => ({

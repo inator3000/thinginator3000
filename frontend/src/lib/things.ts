@@ -158,11 +158,19 @@ function makerModelText(thing: MakerModel): string {
     .join(' · ')
 }
 
+/** How many, as a Thing's mark says it: ×3 for more than one, Out of stock
+ * for none (the Thing stays where it is); one says nothing. */
+export function quantityMark(quantity: number): string {
+  if (quantity === 0) return 'Out of stock'
+  return quantity > 1 ? `×${quantity}` : ''
+}
+
 /** The one line under a Thing's name in lists: what it is, or how many. */
 export function thingSubtitle(thing: MakerModel & { quantity: number }): string {
   const what = makerModelText(thing)
-  if (thing.quantity <= 1) return what
-  return what ? `${what} · ×${thing.quantity}` : `×${thing.quantity}`
+  const mark = thing.quantity === 0 ? 'out of stock' : quantityMark(thing.quantity)
+  if (!mark) return what
+  return what ? `${what} · ${mark}` : quantityMark(thing.quantity)
 }
 
 /** "N incl. nested": every Thing below, at any depth, not just the direct ones. */

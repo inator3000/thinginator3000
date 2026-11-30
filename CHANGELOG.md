@@ -886,6 +886,22 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   follow them, or that a field it names was left out); one that cannot be
   read is left out with a warning. A workspace holds up to 50 rules (migration
   `0060_maintenance_rules`).
+- **Low stock: one field against another.** After `<`, `<=`, `>` or `>=`, a
+  search may name another field of the same Thing:
+  `class:consumable quantity<consumable.keep` finds each Thing below its own
+  minimum, `warranty<consumable.restock_by` compares two dates. A number is
+  compared with a number and a date with a date; anything else is refused,
+  pointing at the field that does not fit. A Thing without either value is not
+  found. `:`, `=`, `!=` and a quoted value are as before. The search box colours
+  such a field as a key and offers the fields of the same type. A maintenance
+  rule with a search that compares no date (low stock) has each Thing it finds
+  due today. A rule or list naming a class only in such a value carries it in
+  the own export and follows it when it comes in under another name.
+- **Out of stock.** A Thing's quantity may be 0: it stays where it is, with its
+  status and history, shows "0 · out of stock" on its page and Out of stock in
+  lists and tiles, and `quantity:0` finds it. The quantity's − goes down to 0. An
+  import keeps a 0 as it came (migration `0060_quantity_zero`; the downgrade
+  stops while a Thing is at 0).
 - **Notifications.** A bell beside Search at the top of the sidebar (in the
   top bar on a phone) opens the account's inbox (`/api/notifications`):
   Unread (the default) and All, Mark all as read, and a gear to Settings →

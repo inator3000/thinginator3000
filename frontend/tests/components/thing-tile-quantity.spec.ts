@@ -100,6 +100,12 @@ describe("a tile's quantity", () => {
     expect(top.body).toBe('Lanberg Rackowa szafa')
   })
 
+  it('says Out of stock on the frame for none left', () => {
+    const { frame, body } = tile(summary({ quantity: 0, price: '2.10', currency: 'EUR' }))
+    expect(frame).toContain('Out of stock')
+    expect(body).not.toContain('Out of stock')
+  })
+
   it('sits beside a status and an asset ID on the frame', () => {
     const { frame } = tile(summary({ quantity: 2, status: 'wanted' }))
     expect(frame).toContain('Wanted')

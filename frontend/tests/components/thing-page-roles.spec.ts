@@ -563,8 +563,17 @@ describe('the quantity in edit mode', () => {
     expect(value()).toBe('×6')
   })
 
-  it('does not go below one', async () => {
+  it('goes down to 0, out of stock, and no further', async () => {
+    api.updateThing.mockImplementation(async (_id: string, patch: { quantity: number }) => {
+      shown = thing({ quantity: patch.quantity })
+      return structuredClone(shown)
+    })
     await open({ quantity: 1 }, true)
+    await press(byLabel('One fewer'))
+    await flushPromises()
+
+    expect(api.updateThing).toHaveBeenCalledWith(LAMP, { quantity: 0 })
+    expect(value()).toBe('0 · out of stock')
     expect((byLabel('One fewer') as HTMLButtonElement).disabled).toBe(true)
   })
 

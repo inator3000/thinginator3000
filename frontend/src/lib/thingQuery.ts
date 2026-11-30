@@ -147,6 +147,63 @@ function sectionField(section: string, field: string) {
   const name = SECTION_SHORT[section]?.[field] ?? field
   return fields.find((item) => item.name === name)
 }
+/** The comparisons whose value may be another field (`quantity<consumable.keep`). */
+const ORDERING = new Set(['<', '<=', '>', '>='])
+/** A field written as a value: `consumable.keep`, `warranty`. */
+const FIELD_VALUE =
+  /^[\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*(?:\.[\p{L}\p{N}_-]*\p{L}[\p{L}\p{N}_-]*)?$/u
+/** The built-in fields a search names by one word, by their key and each alias,
+ * with the type they compare as (a price as a number). */
+const BUILTIN_KEYS: Record<string, { label: string; type: string }> = Object.fromEntries(
+  BUILTIN_SPEC.flatMap((block) =>
+    block.fields.flatMap((field) =>
+      [field.key, ...field.aliases].map((name) => [
+        name,
+        { label: field.name, type: field.type === 'money' ? 'number' : field.type },
+      ]),
+    ),
+  ),
+)
+
+/** What a key compares as (`number`, `date`…), if it is a field. */
+function keyType(head: string, field: string | undefined, owners: Owner[]): string | undefined {
+  if (field === undefined) return BUILTIN_KEYS[head]?.type
+  const found = owners.find((item) => item.ref === head)
+  return (
+    found?.fields.find((candidate) => refName(candidate.name) === field)?.type ??
+    sectionField(head, field)?.type
+  )
+}
+
+/** The fields a field of `type` is compared with, as a value writes them and
+ * what each is: the built-in ones by their key, the others as `class.field`. */
+function comparableFields(type: string, owners: Owner[]): [string, string][] {
+  const builtin = BUILTIN_SPEC.flatMap((block) =>
+    block.fields
+      .filter((field) => (field.type === 'money' ? 'number' : field.type) === type)
+      .map((field): [string, string] => [field.key, field.name]),
+  )
+  const own = owners.flatMap((owner) =>
+    owner.fields
+      .filter((item) => item.type === type && KEY_NAME.test(refName(item.name)))
+      .filter(
+        (item) => !(owner.ref in SECTION_FIELDS) || !sectionField(owner.ref, refName(item.name)),
+      )
+      .map((item): [string, string] => [
+        `${owner.ref}.${refName(item.name)}`,
+        `${owner.name}: ${item.name}`,
+      ]),
+  )
+  return [...builtin, ...own]
+}
+
+/** Whether a value after `op` is a field of the Thing, as the server reads it
+ * (`thing_query.syntax.field_named`): a class field, or a built-in field's key. */
+function fieldValue(op: string, value: string): boolean {
+  if (!ORDERING.has(op) || !FIELD_VALUE.test(value)) return false
+  return value.includes('.') || value.toLowerCase() in BUILTIN_KEYS
+}
+
 const STATUSES = ['owned', 'wanted', 'gone'] as const
 const IS_VALUES = [
   ['place', 'Places'],
@@ -679,6 +736,15 @@ export function suggestions(
         ),
       ...anyOffer,
     ]
+    // `quantity<cons‸`: another field of the same type, compared Thing by Thing.
+    const type = keyType(head.toLowerCase(), field?.toLowerCase(), owners)
+    if (ORDERING.has(op) && bar < 0 && /^\p{L}/u.test(valuePrefix)) {
+      if (type !== 'number' && type !== 'date') return []
+      return comparableFields(type, owners)
+        .filter(([candidate]) => candidate.startsWith(valuePrefix) && candidate !== valuePrefix)
+        .slice(0, limit)
+        .map(([candidate, said]) => replace(`${lead}${candidate}`, candidate, said, ' '))
+    }
     if (field !== undefined) {
       const found = owners.find((item) => item.ref === head.toLowerCase())
       const item =
@@ -1262,6 +1328,22 @@ export function highlightTokens(text: string): QueryToken[] {
   tokens.forEach((token, index) => {
     const op = tokens[index - 1]
     const key = tokens[index - 2]
+    // `quantity<consumable.keep`: the value is a field, coloured as a key.
+    if (
+      token.kind === 'value' &&
+      op?.kind === 'op' &&
+      fieldValue(text.slice(op.start, op.end), text.slice(token.start, token.end))
+    ) {
+      const dot = text.indexOf('.', token.start)
+      if (dot < 0 || dot >= token.end) out.push({ ...token, kind: 'key' })
+      else
+        out.push(
+          { kind: 'key', start: token.start, end: dot },
+          { kind: 'dot', start: dot, end: dot + 1 },
+          { kind: 'key', start: dot + 1, end: token.end },
+        )
+      return
+    }
     const sorted =
       token.kind === 'value' &&
       op?.kind === 'op' &&

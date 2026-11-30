@@ -109,8 +109,8 @@ describe('the edit form', () => {
 
   it('names what keeps a draft from saving', () => {
     // No name is no problem: its class's template names it.
-    expect(draftErrors(emptyDraft('EUR', { name: ' ', quantity: 0, price: '12.345' }))).toEqual({
-      quantity: 'At least 1',
+    expect(draftErrors(emptyDraft('EUR', { name: ' ', quantity: -1, price: '12.345' }))).toEqual({
+      quantity: '0 or more',
       price: 'A price like 149.99',
     })
     expect(draftErrors(emptyDraft('EUR', { name: 'Lamp', price: '20', currency: 'E' }))).toEqual({
@@ -126,6 +126,14 @@ describe('list rows', () => {
       'LG · 27GP850-B · ×2',
     )
     expect(thingSubtitle({ manufacturer: 'LG', model: null, quantity: 1 })).toBe('LG')
+  })
+
+  it('say a Thing at 0 is out of stock', () => {
+    expect(thingSubtitle({ manufacturer: null, model: null, quantity: 0 })).toBe('Out of stock')
+    expect(thingSubtitle({ manufacturer: 'M5Stack', model: 'Atom Lite', quantity: 0 })).toBe(
+      'M5Stack · Atom Lite · out of stock',
+    )
+    expect(draftErrors(emptyDraft('EUR', { name: 'Fuse', quantity: 0 }))).toEqual({})
   })
 })
 

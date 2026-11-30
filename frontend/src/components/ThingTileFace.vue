@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { ToneChip } from '@inator/ui-kit/v2'
 import { isSquarePhoto } from '../lib/photos'
+import { quantityMark } from '../lib/things'
 import ThingAvatar from './ThingAvatar.vue'
 
 // A Thing's tile as it looks, whatever it does: the frame, the photo (or the
@@ -47,7 +48,7 @@ const badgeText = computed(
 const badgeWanted = computed(() => wanted.value && !props.badge)
 const STRONG = 'var(--color-text-strong)'
 // How many, on the frame and never in place of the line under the name.
-const quantityText = computed(() => (props.quantity > 1 ? `×${props.quantity}` : ''))
+const quantityText = computed(() => quantityMark(props.quantity))
 // A square photo fills the frame; another shape shows whole inside it.
 const square = ref(false)
 watch(

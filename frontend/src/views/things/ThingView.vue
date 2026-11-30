@@ -352,7 +352,7 @@ const sendingQuantity = new Set<string>()
 const savedQuantity = new Map<string, number>()
 function stepQuantity(next: number) {
   const target = thing.value
-  if (!target || next < 1) return
+  if (!target || next < 0) return
   if (!sendingQuantity.has(target.id)) savedQuantity.set(target.id, target.quantity)
   target.quantity = next
   wantedQuantity.set(target.id, next)

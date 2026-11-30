@@ -189,7 +189,7 @@ describe('what Save sends', () => {
   })
 
   it('does not check the fields of a block taken off', () => {
-    const draft = { ...emptyDraft(''), quantity: 0, price: 'abc' }
+    const draft = { ...emptyDraft(''), quantity: -1, price: 'abc' }
     expect(Object.keys(formErrors(draft, { details: false, purchase: false })).sort()).toEqual([
       'currency',
       'price',

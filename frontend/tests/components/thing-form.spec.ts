@@ -449,7 +449,7 @@ describe('the edit form', () => {
     updated_at: '2026-10-19T10:00:00Z',
   }
 
-  it('leaves an emptied quantity empty, and Save asks for at least 1', async () => {
+  it('leaves an emptied quantity empty, and Save asks for 0 or more', async () => {
     await openForm(lamp)
     const quantity = inputNear('Quantity')
     expect(quantity?.value).toBe('1')
@@ -457,7 +457,7 @@ describe('the edit form', () => {
     // Nothing is written back into the cleared field.
     expect(quantity?.value).toBe('')
     await save('Save')
-    expect(document.body.textContent).toContain('At least 1')
+    expect(document.body.textContent).toContain('0 or more')
     expect(api.updateThing).not.toHaveBeenCalled()
   })
 

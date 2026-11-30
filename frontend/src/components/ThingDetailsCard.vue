@@ -19,7 +19,7 @@ const emit = defineEmits<{
 }>()
 
 const edit = useEditMode()
-// In edit mode the quantity steps by one from its tile, down to one: the
+// In edit mode the quantity steps by one from its tile, down to 0: the
 // form is a long way round for "I bought another".
 const stepped = (spec: { focus: string }) => edit.value && spec.focus === 'quantity'
 const specs = computed(() => detailSpecs(props.thing))
@@ -50,7 +50,7 @@ const shown = computed(() => shownSpecs(specs.value, edit.value))
                 variant="quiet"
                 class="t-qty__step"
                 aria-label="One fewer"
-                :disabled="thing.quantity <= 1"
+                :disabled="thing.quantity <= 0"
                 @click="emit('quantity', thing.quantity - 1)"
                 >−</Button
               >

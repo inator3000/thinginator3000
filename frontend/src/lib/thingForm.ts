@@ -111,8 +111,8 @@ export function draftErrors(draft: ThingDraft): Partial<Record<keyof ThingDraft,
   const errors: Partial<Record<keyof ThingDraft, string>> = {}
   if (draft.asset.trim() && parseAssetId(draft.asset) === null)
     errors.asset = 'A number like 000-042'
-  if (draft.quantity === null || !Number.isInteger(draft.quantity) || draft.quantity < 1)
-    errors.quantity = 'At least 1'
+  if (draft.quantity === null || !Number.isInteger(draft.quantity) || draft.quantity < 0)
+    errors.quantity = '0 or more'
   const price = draft.price.trim()
   if (price && !PRICE.test(price)) errors.price = 'A price like 149.99'
   if (price && !/^[A-Za-z]{3}$/.test(draft.currency.trim())) errors.currency = 'Pick a currency'
