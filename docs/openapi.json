@@ -431,6 +431,32 @@
             ],
             "title": "Avatar"
           },
+          "avatar_source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "upload",
+                  "sso"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Source"
+          },
+          "avatar_sso_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Sso Label"
+          },
           "avatar_url": {
             "anyOf": [
               {
@@ -503,6 +529,8 @@
         "required": [
           "preferences",
           "avatar",
+          "avatar_source",
+          "avatar_sso_label",
           "workspaces",
           "default_workspace_id",
           "id",

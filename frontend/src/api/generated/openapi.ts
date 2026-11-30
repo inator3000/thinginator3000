@@ -3651,6 +3651,10 @@ export interface components {
         AuthMeOut: {
             /** Avatar */
             avatar: string | null;
+            /** Avatar Source */
+            avatar_source: ("upload" | "sso") | null;
+            /** Avatar Sso Label */
+            avatar_sso_label: string | null;
             /** Avatar Url */
             avatar_url: string | null;
             /** Default Workspace Id */
