@@ -55,7 +55,8 @@ export type FormClass = {
  * picked in the form (`picked`, looked up in `catalog`). A picked class that
  * extends others starts with their fields, root first, as the server shows
  * the Thing's block once saved; one already shown (carried, or brought by a
- * block before) is not shown twice. */
+ * block before) is not shown twice, and a picked class that another class
+ * here extends gets no block of its own (the server shows it under that one). */
 export function formClasses(
   applied: readonly AppliedClass[],
   picked: readonly string[],
@@ -75,32 +76,46 @@ export function formClasses(
   const shown = new Set(carried.map((block) => block.id))
   for (const block of applied)
     for (const field of block.fields) if (field.from_class) shown.add(field.from_class.id)
-  const added = picked
+  const adding = picked
     .filter((id) => !carried.some((block) => block.id === id))
-    .flatMap((id) => {
-      const found = catalog.find((item) => item.id === id)
-      if (!found) return []
+    .flatMap((id) => catalog.filter((item) => item.id === id))
+  // What a picked class extends shows under it, not on its own.
+  const folded = new Set(adding.flatMap((cls) => ancestors(cls, catalog)))
+  const added = adding
+    .filter((found) => !shown.has(found.id) && !folded.has(found.id))
+    .map((found) => {
+      const id = found.id
       const inherited = (found.inherited_fields ?? []).filter(
         (field) => !shown.has(field.from_class.id),
       )
       for (const field of inherited) shown.add(field.from_class.id)
       shown.add(id)
       const all = [...inherited, ...found.fields]
-      return [
-        {
-          id,
-          name: found.name,
-          fields: all.filter((field) => field.type !== 'item'),
-          slots: all.filter((field) => field.type === 'item').map((field) => field.name),
-          // What the server writes as it applies the class: the defaults,
-          // the classes it extends included.
-          stored: classDefaults({ fields: all }),
-          inSlots: 0,
-          applied: false,
-        },
-      ]
+      return {
+        id,
+        name: found.name,
+        fields: all.filter((field) => field.type !== 'item'),
+        slots: all.filter((field) => field.type === 'item').map((field) => field.name),
+        // What the server writes as it applies the class: the defaults,
+        // the classes it extends included.
+        stored: classDefaults({ fields: all }),
+        inSlots: 0,
+        applied: false,
+      }
     })
   return [...carried, ...added]
+}
+
+/** The ids of the classes `cls` extends, nearest first (a class extends at most one). */
+function ancestors(cls: ThingClass, catalog: readonly ThingClass[]): string[] {
+  const out: string[] = []
+  let parent = cls.parent
+  while (parent && !out.includes(parent.id) && parent.id !== cls.id) {
+    out.push(parent.id)
+    const id: string = parent.id
+    parent = catalog.find((item) => item.id === id)?.parent ?? null
+  }
+  return out
 }
 
 /** The values a class's fields start with once it is applied: their defaults. */
