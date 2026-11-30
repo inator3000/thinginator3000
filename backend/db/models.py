@@ -27,7 +27,11 @@ from inator_backend_kit.notifications import (
     NotificationPreferenceMixin,
     NotificationSettingsMixin,
 )
-from inator_backend_kit.oidc import OidcIdentityPictureMixin, UUIDv7OidcIdentityMixin
+from inator_backend_kit.oidc import (
+    BrowserSessionOidcMixin,
+    OidcIdentityPictureMixin,
+    UUIDv7OidcIdentityMixin,
+)
 from inator_backend_kit.preferences import UUIDv7UserPreferencesMixin
 from inator_backend_kit.push import UUIDv7PushSubscriptionMixin
 from inator_backend_kit.workspace_avatars import WorkspaceAvatarMixin
@@ -110,11 +114,17 @@ class WorkspaceAvatar(WorkspaceAvatarMixin, Base):
 
 
 class BrowserSession(
-    UUIDv7BrowserSessionMixin, BrowserSessionClientMixin, BrowserSessionSignInMixin, Base
+    UUIDv7BrowserSessionMixin,
+    BrowserSessionClientMixin,
+    BrowserSessionSignInMixin,
+    BrowserSessionOidcMixin,
+    Base,
 ):
     """One signed-in browser; the User-Agent and address it last refreshed from
     and how it signed in (password or single sign-on, with the provider's name)
-    for Settings → Security → Sessions (backend-kit records them)."""
+    for Settings → Security → Sessions (backend-kit records them). `oidc_sid`:
+    the provider's session a single sign-on started, which a back-channel
+    logout from the provider ends (backend-kit 2.25)."""
 
     __tablename__ = "browser_sessions"
 
