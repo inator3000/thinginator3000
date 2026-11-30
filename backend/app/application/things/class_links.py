@@ -1,7 +1,9 @@
 """Classes on a Thing: applying them and taking them off again.
 
 Removing a class takes the Thing's children out of the class's slots (they
-stay inside) and drops its values and slot overrides of the class's fields.
+stay inside), archives its values of the class's fields (``archive``) and
+drops its slot overrides of them. Applying one brings back the values
+archived from it that read as its fields.
 Every change writes the Thing's history in the same transaction, under the
 workspace's tree lock (see ``tree.lock_tree``).
 """
@@ -18,7 +20,7 @@ from sqlalchemy.orm import selectinload
 
 from app.application import errors
 from app.application.classes import follow, state
-from app.application.things import auto_names, presenters, tree
+from app.application.things import archive, auto_names, presenters, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing, reloaded_thing
 from app.contracts.things import ThingOut
@@ -73,6 +75,8 @@ async def link_class(db: AsyncSession, workspace_id: UUID, thing: Thing, cls: Th
     )
     db.add(event(workspace_id, thing.id, "class_applied", {"class": presenters.class_ref(cls)}))
     await db.flush()
+    # What it held in the class's fields before: before defaults and sources.
+    await archive.restore_matching(db, workspace_id, cls, [thing.id], "class_applied")
     # Its fields' defaults, and what its following fields' sources hold.
     filled = await follow.fill_applied(db, workspace_id, thing, cls.fields)
     if filled:
@@ -89,10 +93,17 @@ async def link_class(db: AsyncSession, workspace_id: UUID, thing: Thing, cls: Th
 
 
 async def unlink_class(
-    db: AsyncSession, workspace_id: UUID, thing_id: UUID, cls: ThingClass, reason: str | None
+    db: AsyncSession,
+    workspace_id: UUID,
+    thing_id: UUID,
+    cls: ThingClass,
+    reason: str | None,
+    *,
+    keep_values: bool = True,
 ) -> None:
     """Remove ``cls`` from a Thing: its children leave the class's slots (they
-    stay inside), its values and slot overrides of the class's fields go."""
+    stay inside), its values of the class's fields are archived (dropped
+    without ``keep_values``) and its slot overrides of them go."""
 
     field_ids = [item.id for item in cls.fields]
     fields_by_id = {item.id: item for item in cls.fields}
@@ -123,6 +134,18 @@ async def unlink_class(
         )
         child.slot_field_id = None
     await db.flush()
+    archived = (
+        await archive.archive_values(
+            db,
+            workspace_id,
+            cls,
+            cls.fields,
+            "class_deleted" if reason == "class_deleted" else "class_removed",
+            [thing_id],
+        )
+        if keep_values
+        else {}
+    ).get(thing_id, [])
     dropped = (
         await db.execute(
             delete(ThingFieldValue).where(
@@ -148,9 +171,12 @@ async def unlink_class(
     )
     payload = {
         "class": presenters.class_ref(cls),
-        "dropped_values": dropped,
+        # Values gone for good; the archived ones are not.
+        "dropped_values": dropped - len(archived),
         "cleared_slots": len(cleared),
     }
+    if archived:
+        payload["archived_values"] = len(archived)
     if reason:
         payload["reason"] = reason
     db.add(event(workspace_id, thing_id, "class_removed", payload))

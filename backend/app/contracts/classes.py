@@ -256,6 +256,13 @@ class ClassUpdateIn(ClassIn):
     would be deleted here with every Thing's value in it."""
 
     updated_at: datetime
+    # A value a field's new type (or a choice's shorter list) cannot hold is
+    # kept as an archived value of its Thing; without it such a save answers
+    # 409 ``class.field_type_in_use`` / ``class.option_in_use`` (``archivable``).
+    archive_unconverted: bool = False
+    # A deleted field's values are dropped, with the archived values of fields
+    # of its name, instead of being archived.
+    discard_values: bool = False
 
 
 BuiltinColumn = Annotated[str, bounded_string(min_length=1, max_length=32, single_line=True)]

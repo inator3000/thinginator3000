@@ -310,7 +310,12 @@ async def test_an_option_in_use_stays_unless_renamed(api_database) -> None:
     status, body, _ = await _edit_fields(alice, cls, [*others, _spec(mount, options=["EF", "E"])])
     assert status == 409
     assert body["detail"]["code"] == "class.option_in_use"
-    assert body["detail"]["params"] == {"field": "Mount", "option": "RF", "values_count": 1}
+    assert body["detail"]["params"] == {
+        "field": "Mount",
+        "option": "RF",
+        "values_count": 1,
+        "archivable": True,
+    }
 
     # Unused options go, new ones come, the order changes freely.
     saved = await alice.edit_class_ok(

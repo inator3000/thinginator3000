@@ -339,12 +339,13 @@ async def test_removing_a_class_empties_its_slots_and_values_only(api_database) 
     assert cpu_now["parent_id"] == server["id"]
     assert cpu_now["slot_field_id"] is None and cpu_now["slot"] is None
 
-    # Applied again: the old values do not come back.
+    # Applied again: its old values come back from the archive; the slot stays empty.
     again = await alice.ok(
         "POST", f"/api/things/{server['id']}/classes", {"class_id": c["server"]["id"]}
     )
     assert [block["name"] for block in again["applied_classes"]] == ["Display", "Server"]
-    assert _field(again, "Server", "Serial")["value"] is None
+    assert _field(again, "Server", "Serial")["value"] == "SN-1"
+    assert _field(again, "Server", "CPU")["slot"]["count"] == 0
 
     status, body, _ = await alice.call(
         "DELETE", f"/api/things/{cpu['id']}/classes/{c['server']['id']}"
@@ -358,7 +359,8 @@ async def test_removing_a_class_empties_its_slots_and_values_only(api_database) 
         for e in await _events(alice, server["id"])
         if e["event_type"] == "class_removed"
     )
-    assert removed["dropped_values"] == 1 and removed["cleared_slots"] == 1
+    assert removed["archived_values"] == 1 and removed["cleared_slots"] == 1
+    assert removed["dropped_values"] == 0
     cpu_events = await _events(alice, cpu["id"])
     assert cpu_events[0]["event_type"] == "slot_changed"
     assert cpu_events[0]["payload"]["to"] is None
@@ -386,7 +388,12 @@ async def test_a_field_in_use_keeps_its_type_and_a_deleted_one_lets_go(api_datab
         f"/api/classes/{c['server']['id']}", {"name": "Server", "fields": fields}
     )
     assert status == 409 and body["detail"]["code"] == "class.field_type_in_use"
-    assert body["detail"]["params"] == {"field": "Serial", "values_count": 1, "slotted_count": 0}
+    assert body["detail"]["params"] == {
+        "field": "Serial",
+        "values_count": 1,
+        "slotted_count": 0,
+        "archivable": True,
+    }
 
     # PSU holds nothing, so its type may change; Serial and GPU go, with what they held.
     usage = await alice.ok("GET", f"/api/classes/{c['server']['id']}")

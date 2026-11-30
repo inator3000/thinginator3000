@@ -259,7 +259,7 @@ async def delete_class(
         default=False,
         description=(
             "Remove the class from the Things that carry it (their values of its fields "
-            "go, Things in its slots stay inside). Without it such a delete answers 409 "
+            "are archived on them, Things in its slots stay inside). Without it such a delete answers 409 "
             "class.in_use."
         ),
     ),
@@ -272,6 +272,13 @@ async def delete_class(
             "deletes nothing."
         ),
     ),
+    discard_values: bool = Query(
+        default=False,
+        description=(
+            "Drop the values of its fields from the Things it is removed from, and the "
+            "values archived from it before, instead of keeping them as archived values."
+        ),
+    ),
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ):
@@ -279,6 +286,7 @@ async def delete_class(
         class_id=class_id,
         detach=detach,
         expected_things=expected_things,
+        discard_values=discard_values,
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),

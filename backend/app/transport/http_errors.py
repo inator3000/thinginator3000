@@ -121,6 +121,8 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.CLASS_STALE: application_error_http_spec(ErrorKind.CONFLICT),
     errors.ACCEPTS_CLASS_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.CLASS_NOT_APPLIED: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.ARCHIVED_VALUE_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.ARCHIVED_VALUE_NO_FIELD: application_error_http_spec(ErrorKind.CONFLICT),
     errors.BUILTIN_NOT_SHOWN: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.BUILTIN_FIELD_LOCKED: _unprocessable(),
     errors.BUILTIN_FIELD_NAME_TAKEN: _unprocessable(),

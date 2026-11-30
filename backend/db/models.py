@@ -764,6 +764,44 @@ class ThingFieldUnfollowed(WorkspaceOwnedMixin, Base):
     field_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
 
 
+class ThingArchivedValue(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
+    """A value a Thing held in a field it no longer has, or that its field's new
+    type cannot hold (``app.application.classes.archive``): kept, never searched,
+    until a matching field takes it back or somebody deletes it. Matched by its
+    class (``class_id``, or by name once that class is gone) and the field's
+    name; one per Thing, class and field name. ``value`` is the text the field
+    stored (a number as ``2.5``, a yes/no as ``true``), read as ``field_type``."""
+
+    __tablename__ = "thing_archived_values"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["thing_id", "workspace_id"],
+            ["things.id", "things.workspace_id"],
+            name="fk_thing_archived_values_thing_workspace",
+            ondelete="CASCADE",
+        ),
+        Index("ix_thing_archived_values_workspace_thing", "workspace_id", "thing_id"),
+        Index("ix_thing_archived_values_workspace_field_key", "workspace_id", "field_key"),
+    )
+
+    thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
+    # No foreign key: the class may be deleted, the value stays (``class_name``).
+    class_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    class_name: Mapped[str] = mapped_column(String(120))
+    class_key: Mapped[str] = mapped_column(String(360))
+    field_name: Mapped[str] = mapped_column(String(80))
+    field_key: Mapped[str] = mapped_column(String(240))
+    field_type: Mapped[str] = mapped_column(String(16))
+    unit: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    value: Mapped[str] = mapped_column(Text)
+    # Why it was archived: ``class_removed``, ``class_deleted``,
+    # ``field_deleted``, ``type_changed``, ``option_removed``.
+    reason: Mapped[str] = mapped_column(String(24))
+    archived_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+
+
 class WorkspaceDefaultClass(WorkspaceOwnedMixin, Base):
     """A class every new Thing of the workspace gets (Settings → Default classes
     for new things), in order; not a place. Goes with the class."""

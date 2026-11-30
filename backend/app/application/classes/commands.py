@@ -1,9 +1,12 @@
 """Creating, editing and deleting classes.
 
-Renaming, reordering and adding fields is free. Deleting a field drops its
-values and takes the Things out of its slots (they stay inside); changing the
-type of a field in use is refused; deleting a class Things carry needs
-``detach``. What a change does to Things is in their history. A save replaces
+Renaming, reordering and adding fields is free. Deleting a field archives its
+values (``things.archive``; or drops them with ``discard_values``) and takes
+the Things out of its slots (they stay inside); changing the type of a field
+in use keeps each value that reads as the new type, and is refused while one
+does not unless the save says ``archive_unconverted`` (that one is archived);
+deleting a class Things carry needs ``detach``. A field added, or a type
+changed, takes back the archived values that read as it. What a change does to Things is in their history. A save replaces
 the class the editor read, never one saved meanwhile.
 """
 
@@ -25,6 +28,7 @@ from app.application.classes import values as field_values
 from app.application.classes.values import Value
 from app.application.thing_query.sections import reserved_section
 from app.application.things import (
+    archive,
     auto_names,
     class_links,
     presenters,
@@ -274,7 +278,14 @@ async def update_class(
         await _accepted_classes_exist(db, workspace_id, payload.fields, cls.id)
         await check_sources(db, workspace_id, payload.fields, cls.fields)
         template = kept_template(cls, payload)
-        await replace_fields(db, workspace_id, cls, payload.fields)
+        await replace_fields(
+            db,
+            workspace_id,
+            cls,
+            payload.fields,
+            archive_unconverted=payload.archive_unconverted,
+            discard_values=payload.discard_values,
+        )
         cls.name = payload.name
         cls.description = payload.description
         cls.name_template = template
@@ -321,12 +332,22 @@ def kept_template(cls: ThingClass, payload: ClassUpdateIn) -> str | None:
 
 
 async def replace_fields(
-    db: AsyncSession, workspace_id: UUID, cls: ThingClass, fields: list[ClassFieldIn]
+    db: AsyncSession,
+    workspace_id: UUID,
+    cls: ThingClass,
+    fields: list[ClassFieldIn],
+    *,
+    archive_unconverted: bool = False,
+    discard_values: bool = False,
 ) -> None:
     """Make ``fields`` the class's fields, in order (see ``ClassFieldIn.id``),
-    then copy values and fill defaults where a field asks for it. The caller
-    holds the tree lock: it counts the values and slots in use, and checked
-    the fields' sources (``check_sources``)."""
+    then bring back archived values that read as a field, copy values and
+    fill defaults where a field asks for it. The caller holds the tree lock:
+    it counts the values and slots in use, and checked the fields' sources
+    (``check_sources``). ``archive_unconverted``: a value a field's new type
+    (or a choice's list) cannot hold is archived, not refused.
+    ``discard_values``: a deleted field's values go, and so do its archived
+    ones, instead of being archived."""
 
     existing = {item.id: item for item in cls.fields}
     kept = {spec.id for spec in fields if spec.id is not None}
@@ -335,6 +356,7 @@ async def replace_fields(
     usage = await slot_queries.field_usage(db, workspace_id, list(existing))
     fullest = await slot_queries.fullest_slots(db, workspace_id, list(existing))
     rewrites: list[tuple[ThingFieldValue, str, Value, ClassFieldIn]] = []
+    unconverted: list[tuple[ClassField, ClassFieldIn, list[ThingFieldValue]]] = []
     for spec in fields:
         if spec.id is None:
             continue
@@ -346,13 +368,24 @@ async def replace_fields(
         converts = bool({spec.type.value, item.field_type} & CONVERTING_TYPES) and (
             "item" not in (spec.type.value, item.field_type)
         )
-        if retyped and (slotted_count or (values_count and not converts)):
-            raise errors.class_field_type_in_use(item.name, values_count, slotted_count)
+        if retyped and (
+            slotted_count
+            or (values_count and not converts and not archive_unconverted)
+            or (values_count and "item" in (spec.type.value, item.field_type))
+        ):
+            raise errors.class_field_type_in_use(
+                item.name,
+                values_count,
+                slotted_count,
+                archivable=not slotted_count and "item" not in (spec.type.value, item.field_type),
+            )
         if values_count and (retyped or spec.type.value == "choice"):
-            rewrites += [
-                (row, old, value, spec)
-                for row, old, value in await _values_as(db, workspace_id, item, spec, values_count)
-            ]
+            converted, left = await _values_as(
+                db, workspace_id, item, spec, values_count, archive_unconverted
+            )
+            rewrites += [(row, old, value, spec) for row, old, value in converted]
+            if left:
+                unconverted.append((item, spec, left))
         # Like a fill past the max, a max below what a Thing holds is refused.
         most = fullest.get(item.id, 0)
         if spec.type.value == "item" and spec.max is not None and most > spec.max:
@@ -360,7 +393,8 @@ async def replace_fields(
 
     removed = [item for field_id, item in existing.items() if field_id not in kept]
     if removed:
-        await _remove_fields(db, workspace_id, cls, removed)
+        await _remove_fields(db, workspace_id, cls, removed, discard_values)
+    await _archive_unconverted(db, workspace_id, cls, unconverted)
     await _rewrite(db, workspace_id, cls, existing, rewrites)
 
     written = []
@@ -384,7 +418,55 @@ async def replace_fields(
     await db.flush()
     # The new fields join the class's list (a view, loaded before they were added).
     await db.refresh(cls, ["fields"])
+    # Archived values first: a value the Thing had beats a default or a copy.
+    await archive.restore_matching(db, workspace_id, cls, None, "field_added")
     await fill_fields(db, workspace_id, cls, written)
+
+
+async def archive_stamp(db: AsyncSession, workspace_id: UUID, thing_ids: list[UUID]) -> None:
+    if thing_ids:
+        await db.execute(
+            update(Thing)
+            .where(Thing.workspace_id == workspace_id, Thing.id.in_(thing_ids))
+            .values(updated_at=utc_now())
+        )
+
+
+async def _archive_unconverted(
+    db: AsyncSession,
+    workspace_id: UUID,
+    cls: ThingClass,
+    unconverted: list[tuple[ClassField, ClassFieldIn, list[ThingFieldValue]]],
+) -> None:
+    """Archive the values a save's new types (or lists) cannot hold, and drop
+    them from their fields: one ``values_archived`` entry per Thing."""
+
+    by_thing: dict[UUID, dict[str, list]] = {}
+    for item, spec, rows in unconverted:
+        reason = "type_changed" if spec.type.value != item.field_type else "option_removed"
+        texts = [(row.thing_id, row.field_id, archive.stored_text(row)) for row in rows]
+        kept = await archive.archive_rows(db, workspace_id, cls, {item.id: item}, texts, reason)
+        for thing_id, archived in kept.items():
+            by_thing.setdefault(thing_id, {}).setdefault(reason, []).extend(archived)
+        for row in rows:
+            await db.delete(row)
+    for thing_id, reasons in by_thing.items():
+        for reason, archived in reasons.items():
+            db.add(
+                event(
+                    workspace_id,
+                    thing_id,
+                    "values_archived",
+                    archive.archived_payload(cls, archived, reason),
+                )
+            )
+    if by_thing:
+        await db.execute(
+            update(Thing)
+            .where(Thing.workspace_id == workspace_id, Thing.id.in_(list(by_thing)))
+            .values(updated_at=utc_now())
+        )
+    await db.flush()
 
 
 async def _rewrite(
@@ -433,14 +515,20 @@ async def _rewrite(
 
 
 async def _values_as(
-    db: AsyncSession, workspace_id: UUID, item: ClassField, spec: ClassFieldIn, values_count: int
-) -> list[tuple[ThingFieldValue, str, Value]]:
+    db: AsyncSession,
+    workspace_id: UUID,
+    item: ClassField,
+    spec: ClassFieldIn,
+    values_count: int,
+    archive_unconverted: bool = False,
+) -> tuple[list[tuple[ThingFieldValue, str, Value]], list[ThingFieldValue]]:
     """The values of ``item`` (each with its text now) as the save leaves it, for a field whose type
     changes or a choice whose list may: each value that reads as the new type
     is kept so (``2026-11-29`` becomes a date, a yes Yes as text). One that
     does not refuses the save with how many there are; for a choice that
     keeps its type, an option left out of the list that Things hold
-    (``option_renames`` carries a renamed one's values along)."""
+    (``option_renames`` carries a renamed one's values along). With
+    ``archive_unconverted`` those are not refused but answered, to archive."""
 
     shape = field_values.FieldShape(item.id, item.name, spec.type.value, list(spec.options))
     rows = list(
@@ -456,6 +544,7 @@ async def _values_as(
     old_type = item.field_type
     renames = {old.casefold(): new for old, new in spec.option_renames.items()}
     out: list[tuple[ThingFieldValue, str, Value]] = []
+    left: list[ThingFieldValue] = []
     unconverted = 0
     left_out: dict[str, int] = {}
     for row in rows:
@@ -471,12 +560,15 @@ async def _values_as(
             text = renames.get(text.casefold(), text)
         value = field_values.converted(text, old_type, shape)
         if value is None:
+            left.append(row)
             unconverted += 1
             if old_type == "choice" and shape.field_type == "choice":
                 left_out[text] = left_out.get(text, 0) + 1
             continue
         if value.text != row.text_value or value.number != row.number_value:
             out.append((row, was, value))
+    if archive_unconverted:
+        return out, left
     if left_out:
         option, count = next(iter(left_out.items()))
         raise errors.class_option_in_use(item.name, option, count)
@@ -484,29 +576,40 @@ async def _values_as(
         raise errors.class_field_type_in_use(
             item.name, values_count, 0, unconverted, shape.field_type
         )
-    return out
+    return out, []
 
 
 async def _remove_fields(
-    db: AsyncSession, workspace_id: UUID, cls: ThingClass, removed: list[ClassField]
+    db: AsyncSession,
+    workspace_id: UUID,
+    cls: ThingClass,
+    removed: list[ClassField],
+    discard_values: bool = False,
 ) -> None:
+    """Delete ``removed``: the Things in their slots leave them, their values
+    are archived (``discard_values``: dropped, with the archived values of
+    fields of their names)."""
+
     field_ids = [item.id for item in removed]
     by_id = {item.id: item for item in removed}
     await slots.clear_slots_of_fields(
         db, workspace_id, [(cls, item) for item in removed], "field_removed"
     )
+    archived: dict[UUID, list] = {}
+    if discard_values:
+        await archive.forget(db, workspace_id, cls, [item.name for item in removed])
+    else:
+        archived = await archive.archive_values(db, workspace_id, cls, removed, "field_deleted")
     dropped: dict[UUID, list[str]] = {}
     for thing_id, field_id in await slot_queries.things_with_values(db, workspace_id, field_ids):
         dropped.setdefault(thing_id, []).append(by_id[field_id].name)
     for thing_id, names in dropped.items():
-        db.add(
-            event(
-                workspace_id,
-                thing_id,
-                "class_fields_removed",
-                {"class": presenters.class_ref(cls), "dropped_values": sorted(names)},
-            )
-        )
+        kept = sorted(item.field for item in archived.get(thing_id, []))
+        payload = {"class": presenters.class_ref(cls), "dropped_values": sorted(names)}
+        if kept:
+            payload["archived_values"] = kept
+        db.add(event(workspace_id, thing_id, "class_fields_removed", payload))
+    await archive_stamp(db, workspace_id, list(dropped))
     # Values and slot overrides go with the fields (ON DELETE CASCADE).
     await db.execute(
         delete(ClassField).where(
@@ -528,11 +631,14 @@ async def delete_class(
     db: AsyncSession,
     uow_factory: UnitOfWorkFactory,
     expected_things: int | None = None,
+    discard_values: bool = False,
 ) -> ClassDeletedOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
         await tree.lock_tree(db, workspace_id)
         cls = await class_links.owned_class(db, workspace_id, class_id)
+        if discard_values:
+            await archive.forget(db, workspace_id, cls)
         thing_ids = list(
             (
                 await db.execute(
@@ -551,7 +657,11 @@ async def delete_class(
         # Named by the class, they are named by their next one (in the background).
         await auto_names.mark_stale(db, workspace_id, thing_ids)
         for thing_id in thing_ids:
-            await class_links.unlink_class(db, workspace_id, thing_id, cls, "class_deleted")
+            await class_links.unlink_class(
+                db, workspace_id, thing_id, cls, "class_deleted", keep_values=not discard_values
+            )
+        # Its archived values are matched by its name from now on.
+        await archive.class_deleted(db, workspace_id, cls)
         # Slots that asked for this class keep their other classes; asking
         # for none, they take anything.
         await db.execute(

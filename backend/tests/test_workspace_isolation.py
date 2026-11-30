@@ -340,6 +340,33 @@ async def _seed(
     )
     await _send(client, "PATCH", f"/api/things/{lamp['id']}", {"status": "wanted"})
     spare = await _send(client, "POST", "/api/things", {"name": f"{label} spare"})
+    # A value the lamp kept from a class taken off it: an archived value its
+    # rack class's field of the same name takes back by hand.
+    kept = await _send(
+        client,
+        "POST",
+        "/api/classes",
+        {
+            "name": f"{label} kept class",
+            "fields": [
+                {"name": f"{label} label", "type": "text"},
+                {"name": "Kept", "type": "text"},
+            ],
+        },
+    )
+    await _send(
+        client,
+        "PATCH",
+        f"/api/things/{lamp['id']}",
+        {
+            "add_class_ids": [kept["id"]],
+            "field_values": [
+                {"field_id": item["id"], "value": f"{label} kept"} for item in kept["fields"]
+            ],
+        },
+    )
+    unkept = await _send(client, "DELETE", f"/api/things/{lamp['id']}/classes/{kept['id']}")
+    archived = {item["field_name"]: item["id"] for item in unkept["archived_values"]}
     api_token = await _send(client, "POST", "/api/tokens", {"name": f"{label} token"})
     # The photo and the document hang from the lamp (B) or the shelf (A: A's
     # spare is deleted by the DELETE probe before the file DELETEs run).
@@ -430,6 +457,9 @@ async def _seed(
         "entry_id": service["id"],
         "series_id": service["series_id"],
         "event_id": history["items"][-1]["id"],
+        # Restore takes one back (into the rack's field), Delete the other.
+        "restorable_id": archived[f"{label} label"],
+        "archived_id": archived["Kept"],
         "class_id": rack["id"],
         "spare_class_id": spare_class["id"],
         "item_field_id": bays,
@@ -505,6 +535,12 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
             thing_id="thing_id", event_id="event_id"
         ),
         "DELETE /api/things/{thing_id}/classes/{class_id}": ids(thing_id="thing_id"),
+        "POST /api/things/{thing_id}/archived-values/{archived_id}/restore": ids(
+            thing_id="thing_id", archived_id="restorable_id"
+        ),
+        "DELETE /api/things/{thing_id}/archived-values/{archived_id}": ids(
+            thing_id="thing_id", archived_id="archived_id"
+        ),
         # The spare Thing is gone by then: the Thing DELETE probe deletes it.
         "DELETE /api/things/{thing_id}/builtin/{block}": ids(thing_id="thing_id"),
         "PUT /api/things/{thing_id}/slots/{field_id}": on_shelf,

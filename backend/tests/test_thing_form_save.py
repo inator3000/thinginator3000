@@ -81,7 +81,9 @@ async def test_one_patch_saves_edits_removals_and_class_values_together(api_data
     assert events["builtin_removed"]["block"] == "purchase"
     assert events["builtin_removed"]["dropped_values"] == 4
     assert events["class_removed"]["class"]["name"] == "Display"
-    assert events["class_removed"]["dropped_values"] == 1
+    # Its value is kept on the Thing, archived.
+    assert events["class_removed"]["archived_values"] == 1
+    assert events["class_removed"]["dropped_values"] == 0
     assert events["fields_changed"]["changes"][0]["to"] == "E"
 
 

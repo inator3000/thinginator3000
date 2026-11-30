@@ -375,8 +375,9 @@ async def detail(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict:
     contents = await value.contents_values(
         db, workspace_id, [thing.id], first_currency={thing.id: first}
     )
-    # follow presents its changes with this module: imported once needed.
+    # follow and archive present their changes with this module: imported once needed.
     from app.application.classes import follow
+    from app.application.things import archive
 
     unfollowed = await follow.unfollowed(db, workspace_id, thing.id)
     return {
@@ -394,6 +395,7 @@ async def detail(db: AsyncSession, workspace_id: UUID, thing: Thing) -> dict:
         "builtin_order": await _builtin_order(db, workspace_id),
         "slot": await _own_slot(db, workspace_id, thing),
         **await files.file_counts(db, workspace_id, thing.id),
+        "archived_values": await archive.thing_archive(db, workspace_id, thing.id, classes),
     }
 
 
@@ -427,7 +429,16 @@ _THING_REFS: dict[str, tuple[tuple[str, ...], ...]] = {
 }
 
 # The entries that name a class: the one applied, taken off or whose fields went.
-_CLASS_EVENTS = frozenset({"class_applied", "class_removed", "class_fields_removed"})
+_CLASS_EVENTS = frozenset(
+    {
+        "class_applied",
+        "class_removed",
+        "class_fields_removed",
+        "values_archived",
+        "values_restored",
+        "archived_values_deleted",
+    }
+)
 
 
 def _payload_ids(event: ThingEvent, paths: Iterable[tuple[str, ...]]) -> set[UUID]:

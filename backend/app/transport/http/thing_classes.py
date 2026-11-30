@@ -9,7 +9,7 @@ from inator_backend_kit.context import OperationContext
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.things import builtin, class_links, field_values
+from app.application.things import archive, builtin, class_links, field_values
 from app.contracts.things import BuiltinBlock, ThingClassIn, ThingFieldValuesIn, ThingOut
 from app.transport.dependencies import get_db, get_thing_context, mutation_uow_factory
 from app.transport.http_errors import error_responses
@@ -130,6 +130,54 @@ async def set_field_values(
     return await field_values.set_values(
         thing_id=thing_id,
         values=payload.values,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.post(
+    "/things/{thing_id}/archived-values/{archived_id}/restore",
+    response_model=ThingOut,
+    responses=error_responses(
+        errors.THING_NOT_FOUND, errors.ARCHIVED_VALUE_NOT_FOUND, errors.ARCHIVED_VALUE_NO_FIELD
+    ),
+)
+async def restore_archived_value(
+    thing_id: UUID,
+    archived_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Put an archived value back into the Thing's field of its name (of its own
+    class first) in place of what that field holds; 409
+    thing.archived_value_no_field when no field of the Thing reads it."""
+
+    return await archive.restore(
+        thing_id=thing_id,
+        archived_id=archived_id,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
+    )
+
+
+@router.delete(
+    "/things/{thing_id}/archived-values/{archived_id}",
+    response_model=ThingOut,
+    responses=error_responses(errors.THING_NOT_FOUND, errors.ARCHIVED_VALUE_NOT_FOUND),
+)
+async def delete_archived_value(
+    thing_id: UUID,
+    archived_id: UUID,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Delete an archived value for good (it stays in the history)."""
+
+    return await archive.delete_archived(
+        thing_id=thing_id,
+        archived_id=archived_id,
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),

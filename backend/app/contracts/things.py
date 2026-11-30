@@ -560,6 +560,35 @@ class ContentsValueOut(StrictResponseModel):
     unpriced: int
 
 
+class ArchivedRestoreOut(StrictResponseModel):
+    """The field of the Thing an archived value goes back into, and what it holds now."""
+
+    class_id: UUID
+    class_name: str
+    field_id: UUID
+    field_name: str
+    current: str | None
+
+
+class ArchivedValueOut(StrictResponseModel):
+    """A value the Thing held in a field it lost (its class removed or deleted,
+    the field deleted, or its type changed): kept, never searched. ``value``
+    as its field stored it, read as ``type``."""
+
+    id: UUID
+    class_name: str
+    field_name: str
+    type: FieldType
+    unit: str | None
+    value: str
+    # ``class_removed``, ``class_deleted``, ``field_deleted``, ``type_changed``,
+    # ``option_removed``.
+    reason: str
+    archived_at: datetime
+    # ``null``: no field of the Thing's classes of its name reads it.
+    restore: ArchivedRestoreOut | None
+
+
 class ThingOut(ThingSummaryOut):
     notes: str | None
     # Whether the page shows Details (manufacturer, model, serial number,
@@ -577,6 +606,8 @@ class ThingOut(ThingSummaryOut):
     slot: ThingSlotRefOut | None
     photos_count: int
     documents_count: int
+    # Newest first (``ArchivedValueOut``).
+    archived_values: list[ArchivedValueOut]
 
 
 class ShopSuggestionOut(StrictResponseModel):

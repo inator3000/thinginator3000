@@ -240,6 +240,8 @@ CLASS_USE_CHANGED = "class.use_changed"
 CLASS_STALE = "class.stale"
 ACCEPTS_CLASS_NOT_FOUND = "class.accepts_class_not_found"
 CLASS_NOT_APPLIED = "thing.class_not_applied"
+ARCHIVED_VALUE_NOT_FOUND = "thing.archived_value_not_found"
+ARCHIVED_VALUE_NO_FIELD = "thing.archived_value_no_field"
 BUILTIN_NOT_SHOWN = "thing.builtin_not_shown"
 FIELD_NOT_APPLICABLE = "thing.field_not_applicable"
 INVALID_NUMBER = "thing.invalid_number"
@@ -316,12 +318,17 @@ def class_field_type_in_use(
     slotted_count: int,
     unconverted_count: int | None = None,
     field_type: str | None = None,
+    *,
+    archivable: bool = False,
 ) -> ConflictError:
     """A slot with Things in it, or a field holding values the new type cannot
     take (``unconverted_count`` of the ``values_count``; a type change keeps
-    the values when each one reads as the new type)."""
+    the values when each one reads as the new type). ``archivable``: the save
+    goes through with ``archive_unconverted``, archiving those values."""
 
     params = {"field": field, "values_count": values_count, "slotted_count": slotted_count}
+    if archivable:
+        params["archivable"] = True
     if unconverted_count is None or field_type is None:
         return ConflictError(
             CLASS_FIELD_TYPE_IN_USE,
@@ -332,8 +339,13 @@ def class_field_type_in_use(
         CLASS_FIELD_TYPE_IN_USE,
         f"{field} cannot become {TYPE_WORDS.get(field_type, field_type)}: "
         f"{unconverted_count} of {values_count} things hold a value that is not. "
-        "Change or clear those values first",
-        params={**params, "unconverted_count": unconverted_count, "type": field_type},
+        "Change or clear those values first, or keep them as archived values",
+        params={
+            **params,
+            "unconverted_count": unconverted_count,
+            "type": field_type,
+            "archivable": True,
+        },
     )
 
 
@@ -343,8 +355,14 @@ def class_option_in_use(field: str, option: str, values_count: int) -> ConflictE
     return ConflictError(
         CLASS_OPTION_IN_USE,
         f"{values_count} {'thing holds' if values_count == 1 else 'things hold'} "
-        f"{option} in {field}: rename the option, or change those things first",
-        params={"field": field, "option": option, "values_count": values_count},
+        f"{option} in {field}: rename the option, change those things first, "
+        "or keep their values as archived values",
+        params={
+            "field": field,
+            "option": option,
+            "values_count": values_count,
+            "archivable": True,
+        },
     )
 
 
@@ -378,6 +396,19 @@ def accepts_class_not_found() -> NotFoundError:
 
 def class_not_applied() -> NotFoundError:
     return NotFoundError(CLASS_NOT_APPLIED, "The thing does not carry this class")
+
+
+def archived_value_not_found() -> NotFoundError:
+    return NotFoundError(ARCHIVED_VALUE_NOT_FOUND, "Archived value not found")
+
+
+def archived_value_no_field(field: str) -> ConflictError:
+    # Restore needs a field of the Thing's classes of the value's name that reads it.
+    return ConflictError(
+        ARCHIVED_VALUE_NO_FIELD,
+        f"The thing has no field {field} that can hold this value",
+        params={"field": field},
+    )
 
 
 def builtin_not_shown() -> NotFoundError:

@@ -35,7 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.files.cleanup import file_ids_of
-from app.application.things import presenters, tree
+from app.application.things import archive, presenters, tree
 from app.contracts.things import ChildrenPolicy
 from db.models import ClassField, Thing, ThingClass, ThingClassLink, ThingEvent, utc_now
 
@@ -272,6 +272,8 @@ async def apply_class(
     await add_events(
         db, workspace, [(thing_id, "class_applied", {"class": ref}) for thing_id in applying]
     )
+    # What each held in the class's fields before (``archive``), as one applied alone.
+    await archive.restore_matching(db, workspace_id, cls, applying, "class_applied")
     return Changed(done=len(applying), unchanged=len(ids) - len(applying))
 
 
