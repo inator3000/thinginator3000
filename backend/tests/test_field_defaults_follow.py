@@ -1103,7 +1103,12 @@ async def test_a_bulk_edit_revealing_a_block_passes_its_defaults_on_as_a_single_
         {
             "hidden_fields": [],
             "fields": [
-                {"name": "Ext", "type": "number", "follows": {"field_id": warranty["id"]}},
+                {
+                    "name": "Ext",
+                    "type": "number",
+                    "default": "5",
+                    "follows": {"field_id": warranty["id"]},
+                },
                 {"id": warranty["id"], "name": "Warranty", "type": "number", "default": "2"},
             ],
         },
@@ -1140,3 +1145,49 @@ async def test_a_bulk_edit_revealing_a_block_passes_its_defaults_on_as_a_single_
         assert purchase_value(thing, "Warranty") == "2", thing["name"]
         assert purchase_value(thing, "Ext") == "2", thing["name"]
         assert _value(thing, "Care", "Years") == "2", thing["name"]
+        # The history tells it the same way: one fill by the shown block.
+        assert sorted(await _changes(alice, thing["id"]), key=repr) == [
+            ("Ext", None, "2", "builtin_added"),
+            ("Warranty", None, "2", "builtin_added"),
+            ("Years", None, "2", "builtin_added"),
+        ], thing["name"]
+
+
+async def test_a_bulk_edit_that_shows_a_block_keeps_a_value_typed_into_it(api_database) -> None:
+    """Typing a field of the block the same bulk edit shows wins over its
+    default, and its follower takes the typed value."""
+
+    alice = await member(api_database, "alice")
+    purchase = await alice.edit_class_ok(
+        "/api/classes/builtin/purchase",
+        {
+            "hidden_fields": [],
+            "fields": [{"name": "Warranty", "type": "number", "default": "2"}],
+        },
+    )
+    (warranty,) = purchase["custom_fields"]
+    await alice.edit_class_ok(
+        "/api/classes/builtin/purchase",
+        {
+            "hidden_fields": [],
+            "fields": [
+                {"id": warranty["id"], "name": "Warranty", "type": "number", "default": "2"},
+                {"name": "Ext", "type": "number", "follows": {"field_id": warranty["id"]}},
+            ],
+        },
+    )
+    thing = await alice.thing("Bulk", purchase_shown=False)
+    await alice.ok(
+        "POST",
+        "/api/things:bulk-edit",
+        {
+            "ids": [thing["id"]],
+            "edit": {
+                "set": {"price": "30.00", "currency": "EUR"},
+                "field_values": [{"field_id": warranty["id"], "value": "7"}],
+            },
+        },
+    )
+    thing = await alice.ok("GET", f"/api/things/{thing['id']}")
+    values = {f["name"]: f["value"] for f in thing["builtin_fields"]["purchase"]}
+    assert (values["Warranty"], values["Ext"]) == ("7", "7")
