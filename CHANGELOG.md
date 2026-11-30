@@ -1664,7 +1664,7 @@ revokes, the account's tokens of every workspace it is in, each with its
   they are written again: a new purchase of one). A bulk edit that removed a
   purchase that way, or by hiding the Purchase block, keeps it: its undo puts
   the same purchases back. A total holds the largest
-  price of one times the largest quantity. Migration `0061_thing_purchases`
+  price of one times the largest quantity. Migration `0062_thing_purchases`
   makes each Thing's recorded purchase its first purchase row (quantity: the
   Thing's; no total where that product is past the bound).
 - Classes and slots: `/classes`, `/classes/builtin`, `/things/{id}/classes`,

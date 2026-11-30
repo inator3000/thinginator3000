@@ -1,7 +1,7 @@
 """purchases: a Thing bought more than once keeps each purchase
 
-Revision ID: 0061_thing_purchases
-Revises: 0060_quantity_zero
+Revision ID: 0062_thing_purchases
+Revises: 0061_quantity_zero
 Create Date: 2026-11-30 19:40:00
 
 ``thing_purchases``: one row per purchase of a Thing (day, vendor, link,
@@ -30,8 +30,8 @@ from alembic import op
 from inator_backend_kit import uuid7
 
 # revision identifiers, used by Alembic.
-revision: str = "0061_thing_purchases"
-down_revision: str | Sequence[str] | None = "0060_quantity_zero"
+revision: str = "0062_thing_purchases"
+down_revision: str | Sequence[str] | None = "0061_quantity_zero"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
