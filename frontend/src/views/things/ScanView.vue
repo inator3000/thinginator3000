@@ -39,7 +39,7 @@ import { type Mode, useScan } from './scan/useScan'
 // the server: another device sees it and adds to it. With no camera the right card
 // shrinks to a line and a drawing; the left one does the work. On a phone
 // the camera comes first, the number and the lists under it. A speaker in
-// the page header's top-right corner turns Scan's beep off and on.
+// the page header's top-right corner turns Scan several's beep off and on.
 const acting = ref(false)
 const scan = useScan(() => acting.value)
 const { mode, camera, result, typed, cards, recents, selection, took, lit } = scan
@@ -83,7 +83,8 @@ const ago = (at: number) => {
 <template>
   <PageShell>
     <PageHeader title="Scan" description="A label’s QR code or its number opens its thing.">
-      <template #actions><ScanSoundToggle /></template>
+      <!-- Only Scan several beeps (useScan's collect); Open and What's inside are quiet. -->
+      <template v-if="mode === 'several'" #actions><ScanSoundToggle /></template>
     </PageHeader>
     <SegmentedPicker
       class="t-scan__modes"

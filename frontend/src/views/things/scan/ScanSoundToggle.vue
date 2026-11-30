@@ -3,11 +3,12 @@ import { ref } from 'vue'
 import { Button, Icon } from '@inator/ui-kit/v2'
 import { scannerSoundOn, setScannerSound } from '../../../lib/scannerSound'
 
-// Scan's sound switch: a speaker among the page header's actions, top right
-// (an icon button like Things' Scan), there with or without a camera as a
-// number typed beeps too. Pressed while the sound is off; the tooltip says
-// what a click does. The choice is kept on this device
-// (lib/scannerSound.ts), read when the switch is drawn.
+// Scan several's sound switch: a speaker among the page header's actions,
+// top right (an icon button like Things' Scan), only in Scan several, the
+// one mode that beeps, with or without a camera as a number typed beeps
+// too. Pressed while the sound is off; the tooltip says what a click does.
+// The choice is kept on this device (lib/scannerSound.ts), read when the
+// switch is drawn.
 const on = ref(scannerSoundOn())
 function toggle() {
   on.value = !on.value

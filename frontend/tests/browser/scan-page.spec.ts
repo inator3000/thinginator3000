@@ -400,12 +400,18 @@ describe('Scan’s sound switch', () => {
     document.querySelector<HTMLButtonElement>('button[aria-label="Mute scanner sound"]')!
   // Top right, in the page header's actions as other pages' icon buttons
   // are: on the title's line, at the header's right edge (Misaka), with a
-  // camera or without one (a number typed beeps too).
+  // camera or without one (a number typed beeps too). In Scan several, the
+  // one mode that beeps.
   for (const width of [1280, 390, 300] as const) {
     for (const state of ['live', 'none'] as const) {
       it(`at ${width}, ${state === 'live' ? 'with' : 'without'} a camera: top right, on the title’s line`, async () => {
         if (state === 'live') cameraCount = 2
         await open(state, width)
+        // "Scan several", "Several" by its short name at 300.
+        ;[...document.querySelectorAll<HTMLElement>('[role="radio"]')]
+          .find((one) => /several/i.test(one.textContent ?? ''))!
+          .click()
+        await flushPromises()
         expect(document.querySelectorAll('button[aria-label="Mute scanner sound"]')).toHaveLength(1)
         const header = document.querySelector<HTMLElement>('.ik-page-header')!
         expect(header.querySelector('.ik-page-header__actions')!.contains(speaker())).toBe(true)

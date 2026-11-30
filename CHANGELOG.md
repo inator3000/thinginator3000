@@ -1126,8 +1126,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   into it buzzes (on a phone), beeps and lights its row for a moment; one
   already in it plays a lower tone and says so, and the same Thing again
   within 2 seconds stays quiet. The beep is on until the speaker button at
-  the top right of the Scan page's header turns it off; the choice is kept on the device. It was a
-  Settings → Preferences row before (UI kit 2.49.0). Its
+  the top right of the Scan page's header (in Scan several, the one mode
+  that beeps) turns it off; the choice is kept on the device. Its
   rows show each Thing's cover, small, and open the Thing. Clear, or an
   action on it, ends it; one left alone for 24 hours is over. The camera
   needs HTTPS; the page says when it is refused or missing, and a number can

@@ -1030,6 +1030,17 @@ describe('Scan several', () => {
       expect(speaker()!.getAttribute('aria-pressed')).toBe('false')
     })
 
+    it('the speaker is there in Scan several only, the one mode that beeps', async () => {
+      await open()
+      expect(speaker()).toBeNull()
+      lookInside()
+      await flushPromises()
+      expect(speaker()).toBeNull()
+      several()
+      await flushPromises()
+      expect(speaker()!.closest('.ik-page-header__actions')).not.toBeNull()
+    })
+
     it('without a camera the speaker stays in the page header, and mutes a number typed', async () => {
       camera = async () => {
         throw new DOMException('no', 'NotAllowedError')
