@@ -1,7 +1,7 @@
 // Date, Choice and Yes/No class fields: the class editor sets a choice's
 // options (added, moved, removed, renamed with its things) and a default
-// picked for its type; a field in use offers only the types its values may
-// carry into; the Thing form fills each with its own control, a yes/no left
+// picked for its type; a field in use offers every type but a slot (the
+// server reads its values anew); the Thing form fills each with its own control, a yes/no left
 // unanswered apart from No; pages, tables, cards and History show a date in
 // the account's format and a yes/no as Yes or No.
 import { flushPromises, mount } from '@vue/test-utils'
@@ -216,9 +216,16 @@ describe('the type of a field in use', () => {
     )
   }
 
-  it('changes from text only to a type its values may read as: a date, a choice, a yes/no', () => {
+  it('changes from text to any type with a value, never to a slot', () => {
     card('text')
-    expect(choicesOf(control('Field 1 type'))).toEqual(['Text', 'Date', 'Choice', 'Yes/No'])
+    expect(choicesOf(control('Field 1 type'))).toEqual([
+      'Text',
+      'Number',
+      'Link',
+      'Date',
+      'Choice',
+      'Yes/No',
+    ])
   })
 
   it('changes from a date to any type with a value, never to a slot', () => {

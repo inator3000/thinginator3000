@@ -545,7 +545,7 @@ async def _values_as(
         return out, left
     if left_out:
         option, count = next(iter(left_out.items()))
-        raise errors.class_option_in_use(item.name, option, count)
+        raise errors.class_option_in_use(item.name, option, count, sum(left_out.values()))
     if unconverted:
         raise errors.class_field_type_in_use(
             item.name, values_count, 0, unconverted, shape.field_type

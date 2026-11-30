@@ -143,6 +143,42 @@ describe('a type change the values do not fit', () => {
   })
 })
 
+describe('options left out of a choice', () => {
+  it('asks to archive every value of them, counted once', async () => {
+    api.updateClass
+      .mockRejectedValueOnce(
+        new ApiError(
+          new Response(null, { status: 409 }),
+          '2 things hold A in Mount',
+          {
+            detail: {
+              code: 'class.option_in_use',
+              message:
+                '2 things hold A in Mount: rename the option, change those things first, or keep their values as archived values',
+              params: {
+                field: 'Mount',
+                option: 'A',
+                values_count: 2,
+                unconverted_count: 3,
+                archivable: true,
+              },
+            },
+          },
+          'PUT',
+        ),
+      )
+      .mockResolvedValueOnce(lens)
+    await openEditor()
+    await rename('Field 1 name', 'Serviced on')
+    await press('Save changes')
+    expect(document.body.textContent).toContain(
+      'Mount: 3 values are options no longer in the list.',
+    )
+    await press('Archive and save', 'dialog[open]')
+    expect(api.updateClass.mock.calls[1][1]).toMatchObject({ archive_unconverted: true })
+  })
+})
+
 describe('Delete archived values', () => {
   it('keeps a removed field’s values archived unless ticked', async () => {
     api.updateClass.mockResolvedValue(lens)

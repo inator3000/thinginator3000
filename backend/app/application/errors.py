@@ -346,8 +346,12 @@ def class_field_type_in_use(
     )
 
 
-def class_option_in_use(field: str, option: str, values_count: int) -> ConflictError:
-    """A choice field's option left out of its list while Things hold it."""
+def class_option_in_use(
+    field: str, option: str, values_count: int, unconverted_count: int | None = None
+) -> ConflictError:
+    """A choice field's option left out of its list while Things hold it:
+    ``values_count`` of them hold ``option``; ``unconverted_count`` hold one
+    of the options left out (what ``archive_unconverted`` archives)."""
 
     return ConflictError(
         CLASS_OPTION_IN_USE,
@@ -358,6 +362,7 @@ def class_option_in_use(field: str, option: str, values_count: int) -> ConflictE
             "field": field,
             "option": option,
             "values_count": values_count,
+            "unconverted_count": values_count if unconverted_count is None else unconverted_count,
             "archivable": True,
         },
     )

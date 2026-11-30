@@ -314,6 +314,7 @@ async def test_an_option_in_use_stays_unless_renamed(api_database) -> None:
         "field": "Mount",
         "option": "RF",
         "values_count": 1,
+        "unconverted_count": 1,
         "archivable": True,
     }
 

@@ -259,10 +259,15 @@ async def test_a_choice_option_left_out_archives_its_values_once_confirmed(api_d
     cls = await alice.ok(
         "POST",
         "/api/classes",
-        {"name": "Lens", "fields": [{"name": "Mount", "type": "choice", "options": ["EF", "RF"]}]},
+        {
+            "name": "Lens",
+            "fields": [{"name": "Mount", "type": "choice", "options": ["EF", "E", "RF"]}],
+        },
     )
     (mount,) = cls["fields"]
     thing = await _disk(alice, cls, "A", Mount="EF")
+    await _disk(alice, cls, "B", Mount="EF")
+    other = await _disk(alice, cls, "C", Mount="E")
     only_rf = {
         "name": "Lens",
         "fields": [{"id": mount["id"], "name": "Mount", "type": "choice", "options": ["RF"]}],
@@ -270,8 +275,11 @@ async def test_a_choice_option_left_out_archives_its_values_once_confirmed(api_d
     status, body, _ = await alice.edit_class(f"/api/classes/{cls['id']}", only_rf)
     assert status == 409 and body["detail"]["code"] == "class.option_in_use"
     assert body["detail"]["params"]["archivable"] is True
+    # Every value of a left-out option is counted: what the confirm archives.
+    assert body["detail"]["params"]["unconverted_count"] == 3
     await alice.edit_class_ok(f"/api/classes/{cls['id']}", {**only_rf, "archive_unconverted": True})
     assert _archived(await _get(alice, thing)) == {"Mount": ("EF", "option_removed")}
+    assert _archived(await _get(alice, other)) == {"Mount": ("E", "option_removed")}
 
 
 async def test_restore_by_hand_into_a_field_of_the_name_and_delete(api_database) -> None:

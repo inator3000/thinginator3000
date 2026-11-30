@@ -80,18 +80,16 @@ export type OptionDraft = { key: string; text: string; was: string | null }
 export const OPTIONS_MAX = 100
 export const OPTION_LENGTH = 64
 
-/** The types a field in use may change to or from: the server reads its values
- * anew, and refuses (saying how many) when some do not fit. */
+/** The types whose values are read anew on a type change (a default of the
+ * old type means nothing there). */
 export const CONVERTING_TYPES: readonly FieldType[] = ['date', 'choice', 'boolean']
 
-/** The types a field of `type` may take while things have values in it. */
+/** The types a field of `type` may take while things have values in it: any
+ * but a slot (a slot stays one). The server reads the values as the new type
+ * and asks, with how many, to archive those that do not fit. */
 export function typesInUse(type: FieldType, offered: readonly FieldType[]): FieldType[] {
   if (type === 'item') return ['item']
-  const converts = CONVERTING_TYPES.includes(type)
-  return offered.filter(
-    (other) =>
-      other === type || (other !== 'item' && (converts || CONVERTING_TYPES.includes(other))),
-  )
+  return offered.filter((other) => other !== 'item')
 }
 
 /** What a field's ⋮ does; `source` opens Copy or follow. */

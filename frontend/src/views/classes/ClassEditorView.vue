@@ -336,7 +336,7 @@ const confirmAction = useConfirmAction()
 const discardOnDelete = ref(false)
 
 /** A save refused for values a field's new type (or a choice's shorter list)
- * cannot hold, which it may archive instead: the server's words. */
+ * cannot hold, which it may archive instead: what, and how many it archives. */
 function archivableRefusal(error: unknown): string | null {
   const code = apiErrorCode(error)
   if (code !== 'class.field_type_in_use' && code !== 'class.option_in_use') return null
@@ -345,17 +345,25 @@ function archivableRefusal(error: unknown): string | null {
     | {
         detail?: {
           message?: string
-          params?: { archivable?: boolean; unconverted_count?: number; values_count?: number }
+          params?: {
+            archivable?: boolean
+            field?: string
+            unconverted_count?: number
+            values_count?: number
+          }
         }
       }
     | undefined
   const detail = body?.detail
   if (!detail?.params?.archivable) return null
+  const params = detail.params
+  // How many it archives: the values a new type cannot read, or those of every dropped option.
+  const count = params.unconverted_count ?? params.values_count ?? 0
+  const values = `${count} ${count === 1 ? 'value' : 'values'}`
+  if (code === 'class.option_in_use')
+    return `${params.field}: ${values} ${count === 1 ? 'is an option' : 'are options'} no longer in the list.`
   const what = (detail.message ?? '').split(':')[0]
-  // How many it archives: the values a new type cannot read, or those of a dropped option.
-  const count = detail.params.unconverted_count ?? detail.params.values_count
-  if (count === undefined) return `${what}.`
-  return `${what}: ${count} ${count === 1 ? 'value does' : 'values do'} not fit.`
+  return `${what}: ${values} ${count === 1 ? 'does' : 'do'} not fit.`
 }
 
 async function save(options: { discard?: boolean; archive?: boolean } = {}) {

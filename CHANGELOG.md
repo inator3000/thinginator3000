@@ -514,10 +514,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   attention until it is answered, No included). A value the field cannot
   hold is refused with 422 `thing.invalid_field_value` (`params.field`,
   `params.field_id`, `params.type`), and a default must be one too. A field
-  in use may change to or from these types when every value reads as the
-  new one (text `2026-11-29` becomes a date, a Yes becomes the text Yes);
-  otherwise 409 `class.field_type_in_use` says how many of how many things
-  hold a value that does not (`params.unconverted_count`). An option Things
+  in use (not a slot) may change to any other type of value when every
+  value reads as the new one (text `2026-11-29` becomes a date, `5` a
+  number, a Yes the text Yes); otherwise 409 `class.field_type_in_use` says
+  how many of how many things hold a value that does not
+  (`params.unconverted_count`). An option Things
   hold stays in the list unless renamed (`option_renames`, old to new,
   carries their values along; 409 `class.option_in_use` otherwise). A date
   field may follow a date field or Bought on / Warranty until; a choice field
@@ -544,7 +545,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   class editor offers them as Date, Choice and Yes/No: a choice's options are
   typed one per line, moved with ↑ ↓ and removed, a renamed one keeps its
   things (and the default), and a default is picked (a calendar, an option,
-  Yes or No); a field in use offers only the types its values may become.
+  Yes or No); a field in use offers every type but a slot.
   The Thing form picks a date, an option (or none), and Yes, No or Not set
   (Not set only while the field is optional); pages, tables, cards, bulk
   edit and History show a date in the account's date format and a yes/no
@@ -606,9 +607,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   same. History says what was archived and restored; the search never finds
   an archived value; a Thinginator export carries them (`archived_values`
   per Thing) and an import keeps them. A type change some values do not fit
-  asks to archive them (`archive_unconverted` on `PUT /classes/{id}`;
+  (text, number and link included: `abc` is no number) asks to archive
+  those, saying how many (`archive_unconverted` on `PUT /classes/{id}`;
   without it 409 `class.field_type_in_use` / `class.option_in_use` with
-  `params.archivable`). The confirmations of a field or class delete offer
+  `params.archivable` and `params.unconverted_count`, every left-out
+  option's values counted). The confirmations of a field or class delete offer
   "Delete archived values" (`discard_values` on the class `PUT`, and on
   `DELETE /classes/{id}`), which drops them instead, with those kept from it
   before. `POST /things/{id}/archived-values/{archived_id}/restore` (409
