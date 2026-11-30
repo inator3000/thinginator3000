@@ -45,6 +45,7 @@ from db.models import (
     ThingFile,
     ThingList,
     ThingMaintenance,
+    ThingPurchase,
     ThingSlotOverride,
     ThingTag,
 )
@@ -340,6 +341,7 @@ class _Page:
     archived: dict[UUID, list[ThingArchivedValue]]
     maintenance: dict[UUID, list[ThingMaintenance]]
     series: dict[UUID, list[MaintenanceSeries]]
+    purchases: dict[UUID, list[ThingPurchase]]
 
 
 async def _read_page(db: AsyncSession, workspace_id: UUID, page: list[UUID]) -> _Page:
@@ -363,6 +365,7 @@ async def _read_page(db: AsyncSession, workspace_id: UUID, page: list[UUID]) -> 
         archived=defaultdict(list),
         maintenance=defaultdict(list),
         series=defaultdict(list),
+        purchases=defaultdict(list),
     )
     for thing_id, name in await db.execute(
         select(ThingTag.thing_id, Tag.name)
@@ -427,6 +430,13 @@ async def _read_page(db: AsyncSession, workspace_id: UUID, page: list[UUID]) -> 
     )
     for row in rows.scalars():
         out.series[row.thing_id].append(row)
+    rows = await db.execute(
+        select(ThingPurchase)
+        .where(ThingPurchase.workspace_id == workspace_id, ThingPurchase.thing_id.in_(page))
+        .order_by(ThingPurchase.created_at, ThingPurchase.id)
+    )
+    for row in rows.scalars():
+        out.purchases[row.thing_id].append(row)
     return out
 
 
@@ -567,6 +577,22 @@ class _Writer:
                             }
                         )
                         for row in page.maintenance.get(thing.id, [])
+                    ],
+                    # Each time it was bought, in the order recorded; the Thing's own
+                    # purchase fields are the latest of them. A receipt is not named.
+                    "purchases": [
+                        _present(
+                            {
+                                "purchased_at": row.purchased_at,
+                                "vendor": row.vendor,
+                                "link": row.link,
+                                "quantity": row.quantity,
+                                "total": row.total,
+                                "currency": row.currency,
+                                "created_at": row.created_at.isoformat(),
+                            }
+                        )
+                        for row in page.purchases.get(thing.id, [])
                     ],
                     "events": [
                         _present(

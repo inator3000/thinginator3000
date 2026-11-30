@@ -489,7 +489,12 @@ client (429 with `Retry-After`). The answer is a ZIP:
   (`maintenance`: title, notes, cost and currency, `scheduled_on`, `done_on`,
   since version 3 `skipped_on` and the `series` it belongs to; an export made
   before maintenance existed has none, one before version 3 only one-off
-  entries, and both import as before) and history. Since version 4, `tags`:
+  entries, and both import as before), purchases (`purchases`: each time
+  it was bought, in the order recorded, with `purchased_at`, `vendor`, `link`,
+  `quantity`, `total` and `currency`, its receipt not named; the Thing's own
+  purchase fields are the latest one, and an export without `purchases` makes
+  them its one purchase; an import adds nothing to the quantity) and history.
+  Since version 4, `tags`:
   the Things' tags and every tag above one, parents first, each with `name`
   and, when it has them, `parent` (the tag it sits under, by name), `icon` and
   `color`; an import fills them in only where a tag of that name here has

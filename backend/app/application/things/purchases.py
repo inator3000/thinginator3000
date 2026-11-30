@@ -186,6 +186,30 @@ async def follow_things(db: AsyncSession, workspace_id: UUID, thing_ids: list[UU
             await follow_thing(db, thing, held.get(thing.id, []))
 
 
+async def restore(db: AsyncSession, thing: Thing, rows: list) -> None:
+    """An import's purchases of a new Thing (``OwnPurchase`` rows, in the
+    order recorded); the Thing's purchase fields read as the latest of them."""
+
+    made = []
+    for row in rows:
+        purchase = ThingPurchase(
+            workspace_id=thing.workspace_id,
+            thing_id=thing.id,
+            purchased_at=row.purchased_at,
+            vendor=row.vendor,
+            link=row.link,
+            quantity=row.quantity,
+            total=row.total,
+            currency=row.currency,
+        )
+        if row.created_at is not None:
+            purchase.created_at = row.created_at
+        db.add(purchase)
+        made.append(purchase)
+    await db.flush()
+    _show_latest(thing, latest_first(made))
+
+
 async def drop_all(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> int:
     """Delete every purchase of the Thing (its Purchase block hidden); how many."""
 

@@ -82,6 +82,7 @@ from app.contracts.name_templates import (
     unknown_tokens,
     without_tokens,
 )
+from app.contracts.purchases import PURCHASE_MAX
 from app.contracts.things import (
     NAME_MAX_LENGTH,
     NOTES_MAX_LENGTH,
@@ -140,6 +141,19 @@ class OwnArchive(ExportArchive):
     )
     ATTACHMENT_ENTRY = _FILE_ENTRY
     EXPECTED = "a Thinginator export"
+
+
+@dataclass
+class OwnPurchase:
+    """One time a Thing was bought (``thing_purchases``); no receipt."""
+
+    purchased_at: date | None
+    vendor: str | None
+    link: str | None
+    quantity: int
+    total: Decimal | None
+    currency: str | None
+    created_at: datetime | None
 
 
 @dataclass
@@ -226,6 +240,7 @@ class OwnEntity(Entity):
     slot_limits: list[OwnSlotLimit] = field(default_factory=list)
     events: list[OwnEvent] = field(default_factory=list)
     maintenance_series: list[OwnSeries] = field(default_factory=list)
+    purchases: list[OwnPurchase] = field(default_factory=list)
     archived_values: list[OwnArchivedValue] = field(default_factory=list)
 
 
@@ -309,6 +324,7 @@ class _Left:
     values: int = 0
     events: int = 0
     maintenance: int = 0
+    purchases: int = 0
     files_missing: int = 0
     files_again: int = 0
     lists: int = 0
@@ -329,6 +345,11 @@ class _Left:
                 "maintenance_left_out",
                 f"Maintenance entries past {MAINTENANCE_MAX} on a thing were left out",
                 self.maintenance,
+            ),
+            (
+                "purchase_left_out",
+                f"Purchases past {PURCHASE_MAX} on a thing were left out",
+                self.purchases,
             ),
             ("price_dropped", "Prices that could not be used were left out", self.prices),
             ("detail_left_out", "Details that could not be used were left out", self.details),
@@ -625,6 +646,40 @@ def _read_price(
         left.prices += 1
         return None, None
     return price, currency
+
+
+def _read_purchases(rows: Any, default_currency: str | None, left: _Left) -> list[OwnPurchase]:
+    """The Thing's ``purchases``, at most ``PURCHASE_MAX``; a quantity below
+    one is one."""
+
+    purchases: list[OwnPurchase] = []
+    for raw in object_rows(rows):
+        if len(purchases) >= PURCHASE_MAX:
+            left.purchases += 1
+            continue
+        total, currency = _read_price(
+            {"price": raw.get("total"), "currency": raw.get("currency")}, default_currency, left
+        )
+        row = OwnPurchase(
+            purchased_at=day_of(raw.get("purchased_at")),
+            vendor=short_text(raw.get("vendor"), TEXT_MAX_LENGTH, left.cut, left.joined),
+            link=_link(raw.get("link")),
+            quantity=max(whole_quantity(raw.get("quantity", 1), left.quantities), 1),
+            total=total,
+            currency=currency,
+            created_at=instant_of(raw.get("created_at")),
+        )
+        left.details += sum(
+            kept is None and raw.get(key) not in (None, "")
+            for key, kept in (
+                ("purchased_at", row.purchased_at),
+                ("vendor", row.vendor),
+                ("link", row.link),
+                ("created_at", row.created_at),
+            )
+        )
+        purchases.append(row)
+    return purchases
 
 
 def _history_maintenance(entry: OwnEvent, default_currency: str | None, left: _Left) -> Maintenance:
@@ -972,6 +1027,7 @@ def _read_thing(
             ("events", list),
             ("maintenance", list),
             ("maintenance_series", list),
+            ("purchases", list),
             ("parent", str),
             ("slot", str),
         )
@@ -1035,6 +1091,7 @@ def _read_thing(
         events=[entry for entry in events if entry.type != HISTORY_MAINTENANCE],
         maintenance=maintenance,
         maintenance_series=[row for row in series if row.ref in used],
+        purchases=_read_purchases(raw.get("purchases"), default_currency, left),
         wants_number=asset_id is not None,
     )
     left.details += sum(

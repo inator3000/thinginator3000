@@ -1117,8 +1117,12 @@ async def add_thing(
             setattr(thing, block.flag, True)
     db.add(thing)
     await db.flush()
-    # What it records of its purchase is its first purchase.
-    await purchases.follow_thing(db, thing)
+    if entity.purchases and thing.purchase_shown:
+        # Each time it was bought, as exported; its fields read as the latest.
+        await purchases.restore(db, thing, entity.purchases)
+    else:
+        # An export from before purchases: what it records is its first purchase.
+        await purchases.follow_thing(db, thing)
 
     await thing_commit.add_tags(db, job, entity, thing, progress)
     photos, documents = thing_commit.add_files(db, workspace_id, thing, stored)
