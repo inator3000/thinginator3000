@@ -1,0 +1,209 @@
+// A field that follows another shows, in the Thing form, the value Save leaves
+// in it: typing 12 into CPU → Cores shows 12 in Threads (which follows Cores)
+// right away, as a value, not a grey hint. Save leaves Threads to the server,
+// which fills it while it follows; typing into Threads itself stops it
+// following (Save sends what was typed), and only typing does, not a focus.
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { thing } from './thing-page-support'
+
+const CORES = { field_id: 'f-cores', column: null, name: 'CPU → Cores' }
+const PRICE = { field_id: null, column: 'price', name: 'Purchase & warranty → Price' }
+
+const classField = (id: string, name: string, follows: unknown) => ({
+  id,
+  name,
+  type: 'number',
+  unit: null,
+  required: false,
+  min: 0,
+  max: null,
+  accepts_classes: [],
+  default: null,
+  follows,
+  values_count: 0,
+  slotted_count: 0,
+})
+const thingField = (
+  id: string,
+  name: string,
+  value: string | null,
+  follows: unknown,
+  unfollowed = false,
+) => ({
+  id,
+  name,
+  type: 'number',
+  unit: null,
+  required: false,
+  value,
+  missing: false,
+  slot: null,
+  follows,
+  unfollowed,
+})
+
+const api = vi.hoisted(() => ({
+  settings: vi.fn(async () => ({ default_currency: 'EUR', default_classes: [] })),
+  tags: vi.fn(async () => []),
+  builtinClasses: vi.fn(async () => ({ items: [] as unknown[] })),
+  placeTree: vi.fn(async () => ({ items: [] })),
+  classes: vi.fn(),
+  nextAssetId: vi.fn(async () => ({ asset_id: 7, asset_label: '000-007' })),
+  createThing: vi.fn(async (body: Record<string, unknown>) => ({ id: 't1', ...body })),
+  updateThing: vi.fn(async (id: string, body: Record<string, unknown>) => ({ id, ...body })),
+  photos: vi.fn(async () => ({ items: [], limit: 20 })),
+  documents: vi.fn(async () => ({ items: [], limit: 50 })),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import ThingFormModal from '../../src/components/ThingFormModal.vue'
+
+let wrapper: ReturnType<typeof mount> | undefined
+
+beforeEach(() => {
+  setActivePinia(createPinia())
+  api.classes.mockResolvedValue({
+    items: [
+      {
+        id: 'c-cpu',
+        name: 'CPU',
+        description: null,
+        things_count: 0,
+        created_at: '2026-11-25T10:00:00Z',
+        updated_at: '2026-11-25T10:00:00Z',
+        fields: [classField('f-cores', 'Cores', null), classField('f-threads', 'Threads', CORES)],
+      },
+    ],
+  })
+})
+
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+  vi.clearAllMocks()
+})
+
+async function openForm(props: Record<string, unknown>) {
+  wrapper = mount(ThingFormModal, {
+    props: { show: false, thing: null, ...props },
+    attachTo: document.body,
+  })
+  await wrapper.setProps({ show: true })
+  await flushPromises()
+}
+
+function input(label: string): HTMLInputElement {
+  const found = [...document.body.querySelectorAll<HTMLElement>('.ik-field')].find((node) =>
+    node.querySelector('.ik-field__label')?.textContent?.trim().startsWith(label),
+  )
+  const control = found?.querySelector('input')
+  if (!control) throw new Error(`no field ${label}`)
+  return control
+}
+
+async function type(label: string, value: string) {
+  const control = input(label)
+  control.value = value
+  control.dispatchEvent(new Event('input'))
+  await flushPromises()
+}
+
+async function press(label: string) {
+  ;[...document.body.querySelectorAll('button')]
+    .find((node) => node.textContent?.trim() === label)
+    ?.click()
+  await flushPromises()
+}
+
+const cpu = (threads: string | null, unfollowed = false) =>
+  thing({
+    classes: [{ id: 'c-cpu', name: 'CPU' }],
+    applied_classes: [
+      {
+        id: 'c-cpu',
+        name: 'CPU',
+        description: null,
+        fields: [
+          thingField('f-cores', 'Cores', '4', null),
+          thingField('f-threads', 'Threads', threads, CORES, unfollowed),
+        ],
+      },
+    ],
+  })
+
+describe('a field that follows another, as its source is typed', () => {
+  it('on a new thing: shows the value typed into its source, and Save leaves it to the server', async () => {
+    await openForm({ initialClasses: ['c-cpu'] })
+    // Empty, with no grey 0 that looks like a value.
+    expect(input('Threads').value).toBe('')
+    expect(input('Threads').placeholder).toBe('')
+
+    await type('Cores', '12')
+    expect(input('Threads').value).toBe('12')
+
+    await type('Name', 'Ryzen 5')
+    await press('Add thing')
+    const sent = api.createThing.mock.calls[0]?.[0] as Record<string, unknown>
+    // Threads still follows: the server fills it with Cores' 12.
+    expect(sent.field_values).toEqual([{ field_id: 'f-cores', value: '12' }])
+  })
+
+  it('stops following once typed into, not when only focused', async () => {
+    await openForm({ initialClasses: ['c-cpu'] })
+    await type('Cores', '12')
+    input('Threads').focus()
+    input('Threads').dispatchEvent(new FocusEvent('focus'))
+    input('Threads').blur()
+    await flushPromises()
+    await type('Cores', '16')
+    expect(input('Threads').value).toBe('16')
+
+    await type('Threads', '24')
+    await type('Cores', '8')
+    expect(input('Threads').value).toBe('24')
+
+    await type('Name', 'Ryzen 7')
+    await press('Add thing')
+    const sent = api.createThing.mock.calls[0]?.[0] as Record<string, unknown>
+    expect(sent.field_values).toEqual([
+      { field_id: 'f-cores', value: '8' },
+      { field_id: 'f-threads', value: '24' },
+    ])
+  })
+
+  it('on a thing still following: shows the new value and sends only the source', async () => {
+    await openForm({ thing: cpu('4') })
+    expect(input('Threads').value).toBe('4')
+    await type('Cores', '12')
+    expect(input('Threads').value).toBe('12')
+    await press('Save')
+    const body = api.updateThing.mock.calls[0]?.[1] as Record<string, unknown>
+    expect(body.field_values).toEqual([{ field_id: 'f-cores', value: '12' }])
+  })
+
+  it('on a thing where it was changed by hand: keeps its own value', async () => {
+    await openForm({ thing: cpu('6', true) })
+    await type('Cores', '12')
+    expect(input('Threads').value).toBe('6')
+  })
+
+  it('a custom field following a built-in field shows the value typed there', async () => {
+    await openForm({
+      thing: thing({
+        price: '10.00',
+        currency: 'EUR',
+        builtin_fields: { details: [], purchase: [thingField('f-paid', 'Paid', '10', PRICE)] },
+        builtin_order: { details: [], purchase: [] },
+      }),
+    })
+    expect(input('Paid').value).toBe('10')
+    await type('Price', '25')
+    expect(input('Paid').value).toBe('25')
+  })
+})
