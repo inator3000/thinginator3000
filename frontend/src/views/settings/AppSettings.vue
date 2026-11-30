@@ -60,10 +60,7 @@ const owner = computed(() => active.value?.role === 'owner')
 // The Instance pages for an admin only; the server refuses their routes to anyone else.
 const sections = computed<SettingsDialogSection[]>(() => [
   settingsSections.account,
-  {
-    ...settingsSections.preferences,
-    keywords: [...settingsSections.preferences.keywords, 'scan', 'sound', 'beep'],
-  },
+  settingsSections.preferences,
   {
     ...settingsSections.notifications,
     keywords: [

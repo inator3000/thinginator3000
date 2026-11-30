@@ -1,5 +1,5 @@
-// Scanner sound (Preferences → Scan): whether Scan beeps as a
-// code is read. On until it is turned off; kept on this device, as a phone
+// Scanner sound (the speaker switch on the Scan page): whether Scan beeps
+// as a code is read. On until it is turned off; kept on this device, as a phone
 // that scans and a computer may well want it differently. Read afresh each
 // time, so a change shows on the next scan.
 

@@ -23,6 +23,7 @@ import ThingsSelectionBar from '../../components/ThingsSelectionBar.vue'
 import CameraTrouble from './scan/CameraTrouble.vue'
 import ScanArCards from './scan/ScanArCards.vue'
 import ScanResult from './scan/ScanResult.vue'
+import ScanSoundToggle from './scan/ScanSoundToggle.vue'
 import { type Mode, useScan } from './scan/useScan'
 
 // Scan: first the mode, across the page, for the camera and the label
@@ -37,7 +38,9 @@ import { type Mode, useScan } from './scan/useScan'
 // them all: Move, Status, Add to list, … The selection is the account's on
 // the server: another device sees it and adds to it. With no camera the right card
 // shrinks to a line and a drawing; the left one does the work. On a phone
-// the camera comes first, the number and the lists under it.
+// the camera comes first, the number and the lists under it. A speaker in
+// the camera's top-left corner turns Scan several's beep off and on (in the
+// Camera card's header when there is no camera: a number typed beeps too).
 const acting = ref(false)
 const scan = useScan(() => acting.value)
 const { mode, camera, result, typed, cards, recents, selection, took, lit } = scan
@@ -174,6 +177,7 @@ const ago = (at: number) => {
       <Card class="t-scan__camera-card">
         <CardHeader title="Camera">
           <template #icon><Icon name="camera" /></template>
+          <template v-if="problem" #actions><ScanSoundToggle /></template>
         </CardHeader>
         <CardContent>
           <div role="alert">
@@ -181,20 +185,22 @@ const ago = (at: number) => {
               <CameraTrouble :problem="problem" :retry="retry" :row="problem === 'none'" />
             </div>
           </div>
-          <CodeScanner
-            v-show="!problem"
-            ref="scanner"
-            class="t-scan__camera"
-            :active="!scan.leaving.value"
-            storage-key="thinginator.scan.camera"
-            @code="scan.onCode"
-            @codes="scan.onCodes"
-            @problem="scan.onProblem"
-          >
-            <template #overlay>
-              <ScanArCards :cards="cards" @open="(entry) => scan.go(entry.code)" />
-            </template>
-          </CodeScanner>
+          <div v-show="!problem" class="t-scan__viewer">
+            <CodeScanner
+              ref="scanner"
+              class="t-scan__camera"
+              :active="!scan.leaving.value"
+              storage-key="thinginator.scan.camera"
+              @code="scan.onCode"
+              @codes="scan.onCodes"
+              @problem="scan.onProblem"
+            >
+              <template #overlay>
+                <ScanArCards :cards="cards" @open="(entry) => scan.go(entry.code)" />
+              </template>
+            </CodeScanner>
+            <ScanSoundToggle v-if="!problem" over-camera />
+          </div>
           <p v-if="!problem" class="t-scan__hint">
             {{
               mode === 'open'
@@ -232,6 +238,10 @@ const ago = (at: number) => {
 .t-scan__side {
   display: grid;
   gap: 16px;
+}
+/* The sound switch sits on the camera's picture, in its top-left corner. */
+.t-scan__viewer {
+  position: relative;
 }
 .t-scan__camera {
   height: min(62dvh, 560px);

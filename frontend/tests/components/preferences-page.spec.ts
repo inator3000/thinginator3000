@@ -1,7 +1,6 @@
 // Preferences are a section of the Settings dialog (/settings/preferences, in
 // its Account group after Account), not a page of the app's sidebar: date
-// format, clock, first day of the week and time zone, then the app's own Scan
-// group. Settings → Account has no date and time rows. The old address,
+// format, clock, first day of the week and time zone. Settings → Account has no date and time rows. The old address,
 // /preferences, opens the section. The app's own router runs; only the
 // network under it is replaced.
 import { flushPromises } from '@vue/test-utils'
@@ -76,21 +75,13 @@ it('is a section of Settings, after Account in its Account group', async () => {
   ])
 })
 
-it('has the date format, the clock, the first day of the week and the time zone, then Scan', async () => {
+it('has the date format, the clock, the first day of the week and the time zone', async () => {
   useAuthStore().applyUser(ME as unknown as User)
   ;({ wrapper } = await openSettings('/settings/preferences'))
   // The section loads as it opens.
-  await vi.waitFor(() =>
-    expect(rowLabels().some((text) => text.includes('Scanner sound'))).toBe(true),
-  )
+  await vi.waitFor(() => expect(rowLabels().some((text) => text.includes('Time zone'))).toBe(true))
   const rows = rowLabels()
-  for (const label of [
-    'Date format',
-    'Time',
-    'First day of the week',
-    'Time zone',
-    'Scanner sound',
-  ])
+  for (const label of ['Date format', 'Time', 'First day of the week', 'Time zone'])
     expect(rows.some((text) => text.includes(label))).toBe(true)
 })
 

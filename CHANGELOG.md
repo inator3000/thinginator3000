@@ -718,8 +718,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   hours keeps one line on and off, so its row no longer changes height, the
   device's notifications row says each browser and phone is turned on
   separately, Maintenance due says it comes on the entry's day at the time
-  set under Maintenance, and Scanner sound says it is kept per device
-  (UI kit 2.31.0).
+  set under Maintenance (UI kit 2.31.0).
 - **Focus after a confirmation.** A confirmation opened over a dialog that
   was still opening gives focus back to the dialog's first field, not its
   last (UI kit 2.30.1).
@@ -1126,8 +1125,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   scans appearing on an open computer within seconds. Each Thing scanned
   into it buzzes (on a phone), beeps and lights its row for a moment; one
   already in it plays a lower tone and says so, and the same Thing again
-  within 2 seconds stays quiet. The beep is on until Scanner sound
-  (Settings → Preferences → Scan, kept on the device) turns it off. Its
+  within 2 seconds stays quiet. The beep is on until the speaker button in
+  the camera's top-left corner turns it off (in the Camera card's header
+  when there is no camera); the choice is kept on the device. It was a
+  Settings → Preferences row before (UI kit 2.49.0). Its
   rows show each Thing's cover, small, and open the Thing. Clear, or an
   action on it, ends it; one left alone for 24 hours is over. The camera
   needs HTTPS; the page says when it is refused or missing, and a number can

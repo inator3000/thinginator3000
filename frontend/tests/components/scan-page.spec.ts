@@ -985,19 +985,65 @@ describe('Scan several', () => {
       expect(lit()).toEqual(['Box 42'])
     })
 
-    it('with Scanner sound off it only buzzes; without vibration (a computer) it only beeps', async () => {
-      localStorage.setItem('thinginator.scan.sound', 'off')
+    // The speaker in the camera's top-left corner: pressed, the scanner is
+    // quiet (a buzz still says it), on this device until it is pressed again.
+    const speaker = () =>
+      document.querySelector<HTMLButtonElement>('button[aria-label="Mute scanner sound"]')
+    async function reload() {
+      // The code taken out of the camera's view first, so it is not read again.
+      inView = []
+      wrapper!.unmount()
+      document.body.innerHTML = ''
       await open()
       several()
-      await typeAndFind('41')
+      await flushPromises()
+    }
+
+    it('the speaker over the camera mutes the beep, for the next visit too; unmuted it beeps again', async () => {
+      await open()
+      several()
+      await flushPromises()
+      expect(speaker()!.closest('.t-scan__viewer')).not.toBeNull()
+      expect(speaker()!.getAttribute('aria-pressed')).toBe('false')
+      expect(speaker()!.title).toBe('Mute scanner sound')
+      speaker()!.click()
+      await flushPromises()
+      expect(speaker()!.getAttribute('aria-pressed')).toBe('true')
+      expect(speaker()!.title).toBe('Unmute scanner sound')
+      // A code read now buzzes and lights its row, and plays no tone.
+      inView = ['000041']
       await vi.waitFor(() => expect(buzzes).toHaveLength(1))
       expect(tones).toEqual([])
       expect(lit()).toEqual(['Box 41'])
-      localStorage.removeItem('thinginator.scan.sound')
+      // Still muted after a reload.
+      await reload()
+      expect(speaker()!.getAttribute('aria-pressed')).toBe('true')
+      speaker()!.click()
+      await flushPromises()
+      expect(speaker()!.getAttribute('aria-pressed')).toBe('false')
+      // Without vibration (a computer) it only beeps.
       Reflect.deleteProperty(navigator, 'vibrate')
       await typeAndFind('42')
       await vi.waitFor(() => expect(tones).toHaveLength(1))
       expect(buzzes).toHaveLength(1)
+      await reload()
+      expect(speaker()!.getAttribute('aria-pressed')).toBe('false')
+    })
+
+    it('without a camera the speaker is in the Camera card’s header, and mutes a number typed', async () => {
+      camera = async () => {
+        throw new DOMException('no', 'NotAllowedError')
+      }
+      await open()
+      several()
+      await vi.waitFor(() => expect(document.querySelector('.t-trouble')).not.toBeNull())
+      expect(speaker()!.closest('.t-scan__viewer')).toBeNull()
+      expect(document.querySelectorAll('button[aria-label="Mute scanner sound"]')).toHaveLength(1)
+      speaker()!.click()
+      await flushPromises()
+      await typeAndFind('41')
+      await vi.waitFor(() => expect(buzzes).toHaveLength(1))
+      expect(tones).toEqual([])
     })
 
     // A browser plays a page's sound only once a person has acted on it, and

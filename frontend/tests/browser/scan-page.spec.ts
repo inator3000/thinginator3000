@@ -47,6 +47,8 @@ const realMediaDevices = Object.getOwnPropertyDescriptor(Navigator.prototype, 'm
 
 // What the fake camera's detector sees: nothing, until a spec holds a code up.
 let inView: string[] = []
+/** The device's cameras: two give the scanner its camera picker under the picture. */
+let cameraCount = 1
 class Detector {
   static async getSupportedFormats() {
     return ['qr_code']
@@ -87,7 +89,12 @@ function fakeCamera(state: State) {
     value: {
       getUserMedia,
       enumerateDevices: async () =>
-        state === 'none' ? [] : [{ kind: 'videoinput', deviceId: 'back', label: 'Back' }],
+        state === 'none'
+          ? []
+          : [
+              { kind: 'videoinput', deviceId: 'back', label: 'Back' },
+              { kind: 'videoinput', deviceId: 'front', label: 'Front' },
+            ].slice(0, cameraCount),
     },
   })
 }
@@ -100,6 +107,7 @@ beforeEach(() => {
   } as never)
   localStorage.clear()
   inView = []
+  cameraCount = 1
   vi.stubGlobal('BarcodeDetector', Detector)
   // Scan several's selection, kept on the server: each Thing added once, newest first.
   known.clear()
@@ -386,6 +394,45 @@ describe('Scan renders each of its states', () => {
 // root; the shell is not mounted here. Taller than any phone's, so a margin
 // of a fixed size would not clear it.
 const TAB_BAR = 140
+
+/** Whether two boxes share any area. */
+const overlap = (one: DOMRect, other: DOMRect) =>
+  one.left < other.right &&
+  other.left < one.right &&
+  one.top < other.bottom &&
+  other.top < one.bottom
+
+describe('Scan’s sound switch', () => {
+  const speaker = () =>
+    document.querySelector<HTMLButtonElement>('button[aria-label="Mute scanner sound"]')!
+  for (const width of [1280, 390, 300] as const) {
+    it(`at ${width}: in the picture’s top-left corner, over nothing else`, async () => {
+      cameraCount = 2
+      await open('live', width)
+      const frame = document.querySelector<HTMLElement>('.ik-scanner__frame')!
+      whole(speaker(), frame)
+      const box = speaker().getBoundingClientRect()
+      const room = frame.getBoundingClientRect()
+      expect(box.left - room.left).toBeLessThanOrEqual(12)
+      expect(box.top - room.top).toBeLessThanOrEqual(12)
+      // A tap on it is a tap on it, and it covers neither the square to
+      // hold a code in nor the camera picker under the picture.
+      const middle = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+      expect(middle?.closest('button')).toBe(speaker())
+      const finder = document.querySelector<HTMLElement>('.ik-scanner__finder')!
+      expect(overlap(box, finder.getBoundingClientRect())).toBe(false)
+      const cameras = document.querySelector<HTMLElement>('.ik-scanner__cameras')!
+      expect(overlap(box, cameras.getBoundingClientRect())).toBe(false)
+    })
+
+    it(`no camera at ${width}: in the Camera card’s header, seen whole`, async () => {
+      await open('none', width)
+      expect(document.querySelectorAll('button[aria-label="Mute scanner sound"]')).toHaveLength(1)
+      unclipped(speaker())
+      whole(speaker(), document.querySelector<HTMLElement>('.t-scan__camera-card')!)
+    })
+  }
+})
 
 describe('Scan on a phone', () => {
   beforeEach(() =>
