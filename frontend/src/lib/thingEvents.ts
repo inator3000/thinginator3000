@@ -550,11 +550,11 @@ function describeKnownEvent(
       }
     }
     case 'class_fields_removed': {
-      const dropped = (payload.dropped_values as string[] | undefined) ?? []
-      const archived = new Set((payload.archived_values as string[] | undefined) ?? [])
-      const lost = dropped.filter((field) => !archived.has(field))
+      // Gone for good; those kept are under archived_values.
+      const lost = (payload.dropped_values as string[] | undefined) ?? []
+      const archived = (payload.archived_values as string[] | undefined) ?? []
       const meta = [
-        archived.size ? `archived ${[...archived].join(', ')}` : '',
+        archived.length ? `archived ${archived.join(', ')}` : '',
         lost.length ? `dropped ${lost.join(', ')}` : '',
       ]
       return pieced(

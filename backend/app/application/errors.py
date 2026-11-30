@@ -318,17 +318,14 @@ def class_field_type_in_use(
     slotted_count: int,
     unconverted_count: int | None = None,
     field_type: str | None = None,
-    *,
-    archivable: bool = False,
 ) -> ConflictError:
-    """A slot with Things in it, or a field holding values the new type cannot
-    take (``unconverted_count`` of the ``values_count``; a type change keeps
-    the values when each one reads as the new type). ``archivable``: the save
-    goes through with ``archive_unconverted``, archiving those values."""
+    """A slot with Things in it (or a field with values becoming a slot), or a
+    field holding values the new type cannot take (``unconverted_count`` of
+    the ``values_count``; a type change keeps each value that reads as the new
+    type). Those the save may archive instead (``archive_unconverted``), said
+    by ``archivable``."""
 
     params = {"field": field, "values_count": values_count, "slotted_count": slotted_count}
-    if archivable:
-        params["archivable"] = True
     if unconverted_count is None or field_type is None:
         return ConflictError(
             CLASS_FIELD_TYPE_IN_USE,

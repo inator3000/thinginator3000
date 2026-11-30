@@ -121,7 +121,9 @@ async def test_a_deleted_field_is_archived_and_a_field_of_its_name_takes_it_back
     assert _archived(await _get(alice, disk)) == {"Capacity": ("500", "field_deleted")}
     assert _archived(await _get(alice, other)) == {"Capacity": ("1000", "field_deleted")}
     entry = next(e for e in await _events(alice, disk) if e["event_type"] == "class_fields_removed")
+    # Kept, not gone: History says archived, and drops nothing.
     assert entry["payload"]["archived_values"] == ["Capacity"]
+    assert entry["payload"]["dropped_values"] == []
 
     # A date field of the name: 500 is no date, so it stays archived.
     saved = await alice.edit_class_ok(
@@ -191,6 +193,65 @@ async def test_a_type_change_archives_what_does_not_read_once_confirmed(api_data
     )
     assert _values(await _get(alice, b), "Lens") == {"Serviced": "last spring"}
     assert _values(await _get(alice, a), "Lens") == {"Serviced": "2026-11-29"}
+
+
+async def test_text_to_number_keeps_what_reads_and_archives_the_rest(api_database) -> None:
+    alice = await member(api_database, "alice")
+    box = await alice.ok(
+        "POST", "/api/classes", {"name": "Box", "fields": [{"name": "Size", "type": "text"}]}
+    )
+    (size,) = box["fields"]
+    five = await _disk(alice, box, "Five", Size="5")
+    word = await _disk(alice, box, "Word", Size="abc")
+    half = await _disk(alice, box, "Half", Size="1.5")
+    as_number = {"name": "Box", "fields": [{"id": size["id"], "name": "Size", "type": "number"}]}
+
+    # Asked first, saying how many of the values do not read as a number.
+    status, body, _ = await alice.edit_class(f"/api/classes/{box['id']}", as_number)
+    assert status == 409 and body["detail"]["code"] == "class.field_type_in_use"
+    params = body["detail"]["params"]
+    assert (params["values_count"], params["unconverted_count"]) == (3, 1)
+    assert params["archivable"] is True
+
+    await alice.edit_class_ok(
+        f"/api/classes/{box['id']}", {**as_number, "archive_unconverted": True}
+    )
+    assert _values(await _get(alice, five), "Box") == {"Size": "5"}
+    assert _values(await _get(alice, half), "Box") == {"Size": "1.5"}
+    # Numbers now: the search compares them as numbers.
+    assert sorted(await _found(alice, "box.size>=1")) == ["Five", "Half"]
+    changed = next(e for e in await _events(alice, half) if e["event_type"] == "fields_changed")
+    assert changed["payload"]["reason"] == "type_changed"
+    assert changed["payload"]["changes"][0]["from_type"] == "text"
+    page = await _get(alice, word)
+    assert _values(page, "Box") == {"Size": None}
+    assert _archived(page) == {"Size": ("abc", "type_changed")}
+
+    # Text again: abc comes back; the numbers stay as they read.
+    await alice.edit_class_ok(
+        f"/api/classes/{box['id']}",
+        {"name": "Box", "fields": [{"id": size["id"], "name": "Size", "type": "text"}]},
+    )
+    assert _values(await _get(alice, word), "Box") == {"Size": "abc"}
+    assert (await _get(alice, word))["archived_values"] == []
+    assert _values(await _get(alice, five), "Box") == {"Size": "5"}
+
+
+async def test_a_type_change_every_value_reads_as_asks_nothing(api_database) -> None:
+    alice = await member(api_database, "alice")
+    box = await alice.ok(
+        "POST", "/api/classes", {"name": "Box", "fields": [{"name": "Size", "type": "number"}]}
+    )
+    (size,) = box["fields"]
+    a = await _disk(alice, box, "A", Size="5")
+    b = await _disk(alice, box, "B", Size="2.5")
+    await alice.edit_class_ok(
+        f"/api/classes/{box['id']}",
+        {"name": "Box", "fields": [{"id": size["id"], "name": "Size", "type": "text"}]},
+    )
+    assert _values(await _get(alice, a), "Box") == {"Size": "5"}
+    assert _values(await _get(alice, b), "Box") == {"Size": "2.5"}
+    assert (await _get(alice, b))["archived_values"] == []
 
 
 async def test_a_choice_option_left_out_archives_its_values_once_confirmed(api_database) -> None:
@@ -302,6 +363,11 @@ async def test_delete_archived_values_in_a_delete_confirmation(api_database) -> 
         },
     )
     assert (await _get(alice, disk))["archived_values"] == []
+    removed = next(
+        e for e in await _events(alice, disk) if e["event_type"] == "class_fields_removed"
+    )
+    assert removed["payload"]["dropped_values"] == ["Capacity"]
+    assert "archived_values" not in removed["payload"]
 
     # Archived on one Thing, then the class deleted with "Delete archived values".
     other = await _disk(alice, hdd, "Disk B", Interface="NVMe")

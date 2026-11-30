@@ -70,7 +70,9 @@ def readable(row: ThingArchivedValue, item: ClassField) -> field_values.Value | 
     return field_values.converted(row.value, row.field_type, item)
 
 
-async def _stamp(db: AsyncSession, workspace_id: UUID, thing_ids: Iterable[UUID]) -> None:
+async def stamp(db: AsyncSession, workspace_id: UUID, thing_ids: Iterable[UUID]) -> None:
+    """The Things' ``updated_at`` is now: their values or archived values changed."""
+
     ids = list(set(thing_ids))
     if ids:
         await db.execute(
@@ -276,7 +278,7 @@ async def restore_matching(
                 {"class": presenters.class_ref(cls), "values": changes, "reason": reason},
             )
         )
-    await _stamp(db, workspace_id, restored)
+    await stamp(db, workspace_id, restored)
     await db.flush()
     return list(restored)
 

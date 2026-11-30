@@ -110,10 +110,6 @@ def instant(value: datetime | None) -> datetime | None:
     return value
 
 
-# The types a field in use may change to or from, its values read anew.
-CONVERTING_TYPES = frozenset({"date", "choice", "boolean"})
-
-
 def check_unchanged(updated_at: datetime | None, read: datetime | None) -> None:
     """Refuse a save of a class whose ``updated_at`` is no longer the one the
     editor read: it would put back the fields as they were, deleting one
@@ -363,22 +359,14 @@ async def replace_fields(
         item = existing[spec.id]
         values_count, slotted_count = usage[item.id]
         retyped = spec.type.value != item.field_type
-        # Values carry over into or out of a date, choice or yes/no field;
-        # between text, number and link a field in use keeps its type.
-        converts = bool({spec.type.value, item.field_type} & CONVERTING_TYPES) and (
-            "item" not in (spec.type.value, item.field_type)
-        )
+        # A slot in use keeps its type, and so does a field with values that
+        # would become a slot (or a slot's values a field). Any other field's
+        # values are read as its new type below: refused (or, agreed, archived)
+        # are only those that do not read so.
         if retyped and (
-            slotted_count
-            or (values_count and not converts and not archive_unconverted)
-            or (values_count and "item" in (spec.type.value, item.field_type))
+            slotted_count or (values_count and "item" in (spec.type.value, item.field_type))
         ):
-            raise errors.class_field_type_in_use(
-                item.name,
-                values_count,
-                slotted_count,
-                archivable=not slotted_count and "item" not in (spec.type.value, item.field_type),
-            )
+            raise errors.class_field_type_in_use(item.name, values_count, slotted_count)
         if values_count and (retyped or spec.type.value == "choice"):
             converted, left = await _values_as(
                 db, workspace_id, item, spec, values_count, archive_unconverted
@@ -423,15 +411,6 @@ async def replace_fields(
     await fill_fields(db, workspace_id, cls, written)
 
 
-async def archive_stamp(db: AsyncSession, workspace_id: UUID, thing_ids: list[UUID]) -> None:
-    if thing_ids:
-        await db.execute(
-            update(Thing)
-            .where(Thing.workspace_id == workspace_id, Thing.id.in_(thing_ids))
-            .values(updated_at=utc_now())
-        )
-
-
 async def _archive_unconverted(
     db: AsyncSession,
     workspace_id: UUID,
@@ -460,12 +439,7 @@ async def _archive_unconverted(
                     archive.archived_payload(cls, archived, reason),
                 )
             )
-    if by_thing:
-        await db.execute(
-            update(Thing)
-            .where(Thing.workspace_id == workspace_id, Thing.id.in_(list(by_thing)))
-            .values(updated_at=utc_now())
-        )
+    await archive.stamp(db, workspace_id, by_thing)
     await db.flush()
 
 
@@ -605,11 +579,13 @@ async def _remove_fields(
         dropped.setdefault(thing_id, []).append(by_id[field_id].name)
     for thing_id, names in dropped.items():
         kept = sorted(item.field for item in archived.get(thing_id, []))
-        payload = {"class": presenters.class_ref(cls), "dropped_values": sorted(names)}
+        # Gone for good: those not archived (as ``class_removed`` counts them).
+        lost = sorted(name for name in names if name not in kept)
+        payload = {"class": presenters.class_ref(cls), "dropped_values": lost}
         if kept:
             payload["archived_values"] = kept
         db.add(event(workspace_id, thing_id, "class_fields_removed", payload))
-    await archive_stamp(db, workspace_id, list(dropped))
+    await archive.stamp(db, workspace_id, list(dropped))
     # Values and slot overrides go with the fields (ON DELETE CASCADE).
     await db.execute(
         delete(ClassField).where(

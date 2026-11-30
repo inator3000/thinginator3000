@@ -68,6 +68,8 @@ def upgrade() -> None:
             sa.PrimaryKeyConstraint("id"),
         )
     indexes = _indexes(TABLE)
+    if "ix_thing_archived_values_workspace_id" not in indexes:
+        op.create_index("ix_thing_archived_values_workspace_id", TABLE, ["workspace_id"])
     if "ix_thing_archived_values_workspace_thing" not in indexes:
         op.create_index(
             "ix_thing_archived_values_workspace_thing", TABLE, ["workspace_id", "thing_id"]

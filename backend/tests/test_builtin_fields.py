@@ -175,10 +175,10 @@ async def test_deleting_a_custom_field_drops_its_values(api_database) -> None:
     assert _values(await alice.ok("GET", f"/api/things/{camera['id']}"), "details") == {
         "Firmware version": "1"
     }
-    # A field in use keeps its type.
+    # A field in use takes no type its values do not read as (1 is no date).
     status, body, _ = await alice.edit_class(
         "/api/classes/builtin/details",
-        {"fields": [{"id": firmware, "name": "Firmware version", "type": "number"}]},
+        {"fields": [{"id": firmware, "name": "Firmware version", "type": "date"}]},
     )
     assert status == 409 and body["detail"]["code"] == "class.field_type_in_use"
 
@@ -188,7 +188,9 @@ async def test_deleting_a_custom_field_drops_its_values(api_database) -> None:
     assert thing["builtin_fields"]["details"] == []
     history = (await alice.ok("GET", f"/api/things/{camera['id']}/events"))["items"]
     (entry,) = [e for e in history if e["event_type"] == "class_fields_removed"]
-    assert entry["payload"]["dropped_values"] == ["Firmware version"]
+    # Kept under Archived fields, not gone.
+    assert entry["payload"]["dropped_values"] == []
+    assert entry["payload"]["archived_values"] == ["Firmware version"]
 
 
 async def test_custom_fields_are_text_or_number_and_keep_the_builtin_names(api_database) -> None:

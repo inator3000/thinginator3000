@@ -392,6 +392,8 @@ async def test_a_field_in_use_keeps_its_type_and_a_deleted_one_lets_go(api_datab
         "field": "Serial",
         "values_count": 1,
         "slotted_count": 0,
+        "unconverted_count": 1,
+        "type": "number",
         "archivable": True,
     }
 
@@ -419,7 +421,9 @@ async def test_a_field_in_use_keeps_its_type_and_a_deleted_one_lets_go(api_datab
     assert [x["name"] for x in _block(page, "Server")["fields"]] == ["CPU", "RAM", "PSU"]
     server_events = await _events(alice, server["id"])
     assert server_events[0]["event_type"] == "class_fields_removed"
-    assert server_events[0]["payload"]["dropped_values"] == ["Serial"]
+    # Serial's value is archived, not gone.
+    assert server_events[0]["payload"]["dropped_values"] == []
+    assert server_events[0]["payload"]["archived_values"] == ["Serial"]
     assert (await _events(alice, gpu["id"]))[0]["payload"]["reason"] == "field_removed"
 
 

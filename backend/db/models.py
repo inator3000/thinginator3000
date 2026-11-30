@@ -766,10 +766,12 @@ class ThingFieldUnfollowed(WorkspaceOwnedMixin, Base):
 
 class ThingArchivedValue(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
     """A value a Thing held in a field it no longer has, or that its field's new
-    type cannot hold (``app.application.classes.archive``): kept, never searched,
+    type cannot hold (``app.application.things.archive``): kept, never searched,
     until a matching field takes it back or somebody deletes it. Matched by its
     class (``class_id``, or by name once that class is gone) and the field's
-    name; one per Thing, class and field name. ``value`` is the text the field
+    name. ``archive.archive_rows`` keeps one per Thing, class and field name
+    (the newest); the table itself does not insist (an own import adds what
+    its file holds). ``value`` is the text the field
     stored (a number as ``2.5``, a yes/no as ``true``), read as ``field_type``."""
 
     __tablename__ = "thing_archived_values"

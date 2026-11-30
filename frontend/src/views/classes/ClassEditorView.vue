@@ -342,9 +342,20 @@ function archivableRefusal(error: unknown): string | null {
   if (code !== 'class.field_type_in_use' && code !== 'class.option_in_use') return null
   if (!(error instanceof ApiError)) return null
   const body = error.body as
-    | { detail?: { message?: string; params?: { archivable?: boolean } } }
+    | {
+        detail?: {
+          message?: string
+          params?: { archivable?: boolean; unconverted_count?: number; values_count?: number }
+        }
+      }
     | undefined
-  return body?.detail?.params?.archivable ? (body.detail.message ?? '') : null
+  const detail = body?.detail
+  if (!detail?.params?.archivable) return null
+  const what = (detail.message ?? '').split(':')[0]
+  // How many it archives: the values a new type cannot read, or those of a dropped option.
+  const count = detail.params.unconverted_count ?? detail.params.values_count
+  if (count === undefined) return `${what}.`
+  return `${what}: ${count} ${count === 1 ? 'value does' : 'values do'} not fit.`
 }
 
 async function save(options: { discard?: boolean; archive?: boolean } = {}) {
@@ -417,7 +428,7 @@ async function save(options: { discard?: boolean; archive?: boolean } = {}) {
       // Values that do not fit the new type: kept on their things, archived, once agreed.
       const yes = await confirmAction({
         title: 'Archive the values that do not fit?',
-        content: `${archivable.split(':')[0]}. Saving anyway keeps those values on their things under Archived fields, where they can be restored or deleted.`,
+        content: `${archivable} Saving anyway keeps those values on their things under Archived fields, where they can be restored or deleted.`,
         confirmLabel: 'Archive and save',
       })
       if (yes && !movedOn()) await save({ ...options, archive: true })

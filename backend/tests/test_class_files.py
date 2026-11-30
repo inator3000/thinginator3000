@@ -352,7 +352,9 @@ async def test_replace_keeps_values_of_fields_it_keeps_and_records_what_it_drops
     assert {f["name"]: f["value"] for f in block["fields"]} == {"CPU": "EPYC", "Rack units": None}
     events = (await alice.ok("GET", f"/api/things/{thing['id']}/events"))["items"]
     dropped = [e["payload"] for e in events if e["event_type"] == "class_fields_removed"]
-    assert [item["dropped_values"] for item in dropped] == [["Old"]]
+    assert [(item["dropped_values"], item["archived_values"]) for item in dropped] == [
+        ([], ["Old"])
+    ]
     # The watcher follows the replaced class's own field, values and all.
     watcher = next(
         cls for cls in (await alice.ok("GET", "/api/classes"))["items"] if cls["name"] == "Watcher"

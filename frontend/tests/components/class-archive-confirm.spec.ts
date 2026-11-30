@@ -124,7 +124,9 @@ describe('a type change the values do not fit', () => {
     await rename('Field 1 name', 'Serviced on')
     await press('Save changes')
     expect(document.body.textContent).toContain('Archive the values that do not fit?')
-    expect(document.body.textContent).toContain('Serviced cannot become a date')
+    expect(document.body.textContent).toContain(
+      'Serviced cannot become a date: 1 value does not fit.',
+    )
     await press('Archive and save', 'dialog[open]')
     expect(api.updateClass).toHaveBeenCalledTimes(2)
     expect(api.updateClass.mock.calls[0][1]).not.toHaveProperty('archive_unconverted')

@@ -202,7 +202,7 @@ describe('archived values in History', () => {
     const view = describeEvent(
       entry('class_fields_removed', {
         class: hdd,
-        dropped_values: ['Capacity', 'Old'],
+        dropped_values: ['Old'],
         archived_values: ['Capacity'],
       }),
     )
