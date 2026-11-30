@@ -886,7 +886,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   Imported extras, and the import says so (or that the search is too long to
   follow them, or that a field it names was left out); one that cannot be
   read is left out with a warning. A workspace holds up to 50 rules (migration
-  `0057_maintenance_rules`).
+  `0059_maintenance_rules`).
 - **Notifications.** A bell beside Search at the top of the sidebar (in the
   top bar on a phone) opens the account's inbox (`/api/notifications`):
   Unread (the default) and All, Mark all as read, and a gear to Settings →

@@ -98,6 +98,31 @@ async def test_a_rule_finds_what_its_search_finds_by_due_day(api_database) -> No
     assert listed["today"] == _today().isoformat()
 
 
+async def test_a_rule_naming_a_parent_class_finds_its_childrens_things_with_their_due_day(
+    api_database,
+) -> None:
+    """A rule reads its search as the Things page does, so a Thing of a
+    child class counts as one of its parent, its date included."""
+
+    alice = await member(api_database, "rules-inherit")
+    card = await alice.ok(
+        "POST", "/api/classes", {"name": "Card", "fields": [{"name": "Expiry", "type": "date"}]}
+    )
+    sim = await alice.ok("POST", "/api/classes", {"name": "SIM", "parent_id": card["id"]})
+    expiry = card["fields"][0]["id"]
+    soon = (_today() + timedelta(days=20)).isoformat()
+    await alice.thing(
+        "Phone SIM", class_ids=[sim["id"]], field_values=[{"field_id": expiry, "value": soon}]
+    )
+    await alice.thing("Router")
+
+    rule = await _rule(alice, "class:card card.expiry<+60d", name="Cards")
+
+    assert (rule["matching"], rule["due_name"]) == (1, "Expiry")
+    (item,) = await _things(alice, rule)
+    assert (item["thing"]["name"], item["due_on"]) == ("Phone SIM", soon)
+
+
 async def test_a_thing_comes_and_goes_as_its_date_is_edited(api_database) -> None:
     alice = await member(api_database, "rules-live")
     sims = await _sims(alice)
