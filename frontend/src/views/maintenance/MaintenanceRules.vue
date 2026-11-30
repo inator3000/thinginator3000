@@ -12,7 +12,7 @@ import {
   InlineNotice,
   Loading,
   Row,
-  SegmentedPicker,
+  TextTabs,
   ToneChip,
   useConfirmAction,
   useMediaQuery,
@@ -429,12 +429,11 @@ defineExpose({ create })
               piece.text
             }}</span></code
           >
-          <SegmentedPicker
-            v-if="switchable(rule)"
+        </CardContent>
+        <CardContent v-if="!rule.problem && switchable(rule)" class="t-rule-tabs">
+          <TextTabs
             :model-value="shown[rule.id] ?? 'matching'"
-            :options="views(rule)"
-            size="small"
-            fit="content"
+            :tabs="views(rule)"
             :aria-label="`${rule.name}: show`"
             @update:model-value="pick(rule.id, $event as MaintenanceRuleShow)"
           />
@@ -531,6 +530,10 @@ defineExpose({ create })
 </template>
 
 <style scoped>
+.t-rule-tabs {
+  padding-top: 0;
+  padding-bottom: 0;
+}
 .t-rule-tools {
   display: flex;
   flex-wrap: wrap;

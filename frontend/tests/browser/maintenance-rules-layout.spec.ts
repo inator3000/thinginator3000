@@ -154,7 +154,7 @@ for (const [width, height] of [
     const card = document.querySelector('[data-testid^="rule-"]')
     inside(card, width)
     expect(card?.textContent).toContain('3 things · 1 expired')
-    inside(card?.querySelector('[role="radiogroup"], .ik-segmented'), width)
+    inside(card?.querySelector('[role="tablist"]'), width)
     for (const one of ITEMS) {
       inside(document.querySelector(`button[aria-label="${one.thing.name}: rule actions"]`), width)
     }
@@ -196,7 +196,7 @@ for (const [width, height] of [
     await openAt('/maintenance?view=rules')
     const card = document.querySelector('[data-testid^="rule-"]')
     inside(card, width)
-    expect(card?.querySelector('[role="radiogroup"], .ik-segmented')).toBeNull()
+    expect(card?.querySelector('[role="tablist"]')).toBeNull()
   })
 
   it(`the rule's dialog fits ${width}x${height} with what its search finds`, async () => {

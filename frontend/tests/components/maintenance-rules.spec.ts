@@ -276,8 +276,8 @@ it('the toast of a snooze or an ignore takes it back with Undo', async () => {
 
 it('the ignored ones are listed apart and can be brought back', async () => {
   await open('/maintenance?view=rules')
-  const ignored = [...(card()?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])].find(
-    (node) => node.textContent?.includes('Ignored'),
+  const ignored = [...(card()?.querySelectorAll<HTMLElement>('[role="tab"]') ?? [])].find((node) =>
+    node.textContent?.includes('Ignored'),
   )
   ignored?.click()
   await flushPromises()
