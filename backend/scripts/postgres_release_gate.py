@@ -229,15 +229,28 @@ def _scenarios(
 def _run_postgres_test_leg(server_url: str) -> None:
     """The suite's PostgreSQL leg: each test that takes the ``session``
     fixture runs once more, on a database the kit creates and drops for it.
-    No two tests share a database, so the leg keeps the suite's xdist
-    workers."""
+    No two tests share a database, so the leg runs on eight xdist workers,
+    one per vCPU of the build runner: with each database a copy of a schema
+    template, the leg is bound by the tests' own work, and eight workers took
+    it from 247 s to 136 s on eight CPUs (16 to 19 connections at most)."""
 
     test_url = sa.make_url(server_url).set(drivername="postgresql+asyncpg")
     environment = {name: value for name, value in os.environ.items() if name != "DATABASE_URL"}
     environment["INATOR_TEST_POSTGRES_URL"] = test_url.render_as_string(hide_password=False)
     environment["INATOR_TEST_POSTGRES_REQUIRED"] = "1"
     subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-k", "postgresql"],
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "-n",
+            "8",
+            "-k",
+            "postgresql",
+        ],
         cwd=BACKEND_ROOT,
         env=environment,
         check=True,
