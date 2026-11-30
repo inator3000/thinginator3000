@@ -91,12 +91,17 @@ class ImportAdditionOut(StrictResponseModel):
     field_name: str | None = None
     builtin: bool = False
     # False: it cannot be added (a field of that name with another type or
-    # unit is there, or the class has no room left): ``skip`` or ``extras``
-    # only, and ``extras`` when the start names neither.
+    # unit is there, a choice without all its options, or the class has no
+    # room left): ``skip`` or ``extras`` only, and ``extras`` when the start
+    # names neither.
     can_add: bool = True
     # Why it cannot: ``type`` (a field of that name with another type or unit is
-    # there) or ``full`` (its class has no room for another field).
-    why: Literal["type", "full"] | None = None
+    # there), ``options`` (a choice of that name is there without some of its
+    # options: ``missing_options``) or ``full`` (its class has no room for
+    # another field).
+    why: Literal["type", "options", "full"] | None = None
+    # For ``options``: the export's options the choice here has not.
+    missing_options: list[str] = Field(default_factory=list)
     # The values it carries, in how many of the Things to import.
     values: int
     things: int

@@ -141,8 +141,10 @@ class _ClassStep:
     # The workspace's class's fields both have, by the export's field.
     same: dict[str, ClassField] = field(default_factory=dict)
     # The fields its class lacks, in the export's order, and why one cannot be
-    # added (``type``, ``full``) or none.
+    # added (``type``, ``options``, ``full``) or none.
     missing: list[tuple[OwnField, str | None]] = field(default_factory=list)
+    # For ``options``: the export's options the choice here has not, by the export's field.
+    lacking: dict[str, list[str]] = field(default_factory=dict)
 
 
 def _holds(field_type: str, unit: str | None, options: list[str] | None, spec: OwnField) -> bool:
@@ -160,6 +162,16 @@ def _holds(field_type: str, unit: str | None, options: list[str] | None, spec: O
 
 def _same_kind(row: ClassField, spec: OwnField) -> bool:
     return _holds(row.field_type, row.unit, row.options, spec)
+
+
+def _lacking(row: ClassField, spec: OwnField) -> list[str]:
+    """The export's options a choice here of the same name has not; none for
+    a field of another type or unit."""
+
+    if (row.field_type, row.unit) != (spec.type, spec.unit) or spec.type != "choice":
+        return []
+    have = {option.casefold() for option in row.options or ()}
+    return [option for option in spec.options if option.casefold() not in have]
 
 
 def _class_steps(classes: list[OwnClass], existing: list[ThingClass]) -> list[_ClassStep]:
@@ -190,7 +202,10 @@ def _class_steps(classes: list[OwnClass], existing: list[ThingClass]) -> list[_C
                 if found is not None and _same_kind(found, spec):
                     step.same[spec.ref] = found
                 elif found is not None:
-                    step.missing.append((spec, "type"))
+                    lacking = _lacking(found, spec)
+                    if lacking:
+                        step.lacking[spec.ref] = lacking
+                    step.missing.append((spec, "options" if lacking else "type"))
                 else:
                     step.missing.append((spec, None if room > 0 else "full"))
                     room -= 1
@@ -458,6 +473,7 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
         additions.extend(
             {
                 **_field_row(spec, step.row.name, carried, why),
+                "missing_options": step.lacking.get(spec.ref, []),
                 "extras_reused": _extras_reused(earlier, step.row.name, [spec]),
             }
             for spec, why in step.missing
@@ -702,7 +718,7 @@ async def _resolve_custom(
             choice = choices.of_field(spec.ref, why is None)
             if choice == SKIP:
                 making.skip([spec])
-                if why == "type":
+                if why in ("type", "options"):
                     plan.skipped_here.add((ref_key(cls.name), ref_key(spec.name)))
             elif choice == EXTRAS:
                 making.extras.append((row.name, spec, None, cls.ref))

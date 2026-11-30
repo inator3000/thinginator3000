@@ -107,7 +107,7 @@ async def test_an_import_puts_a_choice_into_a_class_here_that_has_its_options(
     await carol.ok("POST", "/api/classes", {"name": "Lens", "fields": [fewer]})
     done = await import_own(api_database, carol, export)
     (row,) = [r for r in done["preview"]["additions"] if r.get("field_name") == "Mount"]
-    assert row["why"] == "type"
+    assert (row["why"], row["missing_options"], row["can_add"]) == ("options", ["E"], False)
     classes = {c["name"]: c for c in (await carol.ok("GET", "/api/classes"))["items"]}
     assert classes["Lens"]["fields"][0]["options"] == ["EF", "RF"]
     lens = (await things_by_name(carol))["Lens"]

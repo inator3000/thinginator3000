@@ -390,6 +390,10 @@ function additionDetail(row: ImportAddition): string {
   if (row.why === 'type') {
     return `Your ${row.class_name} has a ${row.field_name} of another type · ${carried}`
   }
+  if (row.why === 'options') {
+    const missing = (row.missing_options ?? []).join(', ')
+    return `Your ${row.class_name} has a choice ${row.field_name} without ${missing} · ${carried}`
+  }
   if (row.why === 'full') return `${row.class_name} has no room for another field · ${carried}`
   return `${row.builtin ? 'New built-in field' : `New field of your ${row.class_name}`} · ${carried}`
 }

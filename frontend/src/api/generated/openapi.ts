@@ -5642,6 +5642,8 @@ export interface components {
              * @enum {string}
              */
             kind: "class" | "field";
+            /** Missing Options */
+            missing_options?: string[];
             /** Ref */
             ref: string;
             /** Things */
@@ -5649,7 +5651,7 @@ export interface components {
             /** Values */
             values: number;
             /** Why */
-            why?: ("type" | "full") | null;
+            why?: ("type" | "options" | "full") | null;
         };
         /**
          * ImportBuiltinPlanOut

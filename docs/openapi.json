@@ -6128,6 +6128,13 @@
             "title": "Kind",
             "type": "string"
           },
+          "missing_options": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Options",
+            "type": "array"
+          },
           "ref": {
             "title": "Ref",
             "type": "string"
@@ -6145,6 +6152,7 @@
               {
                 "enum": [
                   "type",
+                  "options",
                   "full"
                 ],
                 "type": "string"

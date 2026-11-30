@@ -151,6 +151,24 @@ describe('what a Thinginator import adds', () => {
     expect(text()).not.toContain('Left out:')
   })
 
+  it('says which options a choice here lacks, not that its type differs', async () => {
+    const mount = row({
+      ref: 'f-mount',
+      class_name: 'Lens',
+      field_name: 'Mount',
+      can_add: false,
+      why: 'options',
+      missing_options: ['E', 'M42'],
+      values: 2,
+      things: 2,
+    })
+    await open(withAdditions([mount]))
+
+    expect(options('Lens · Mount')).toEqual(['Skip', 'Imported extras'])
+    expect(text()).toContain('Your Lens has a choice Mount without E, M42 · 2 values in 2 things')
+    expect(text()).not.toContain('of another type')
+  })
+
   it('says what the choices leave out and move, and what a slot no longer takes', async () => {
     await open()
 
