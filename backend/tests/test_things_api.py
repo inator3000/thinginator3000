@@ -215,8 +215,9 @@ async def test_delete_can_take_the_whole_subtree(api_database) -> None:
     remaining = await alice.ok("GET", "/api/things")
     assert [item["name"] for item in remaining["items"]] == ["Office"]
     assert remaining["total"] == 1
-    # Its tag went with the last Thing that carried it.
-    assert await alice.ok("GET", "/api/things/tags") == []
+    # Its tag stays, carried by no Thing, until it is deleted (Tags → Delete).
+    tags = await alice.ok("GET", "/api/things/tags")
+    assert [(tag["name"], tag["things_count"]) for tag in tags] == [("Tools", 0)]
 
 
 async def test_search_finds_cyrillic_names_in_any_case(api_database, api_database_url) -> None:
