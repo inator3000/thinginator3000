@@ -44,6 +44,8 @@ import '../../styles/things.css'
 const route = useRoute()
 const router = useRouter()
 const canEdit = useSettingsStore().canEdit()
+// The Rules list, whose New rule the toolbar opens.
+const rulesList = ref<InstanceType<typeof MaintenanceRules> | null>(null)
 
 type Filters = {
   view: 'upcoming' | 'history' | 'rules'
@@ -293,7 +295,11 @@ const empty = computed(() => {
     />
     <div v-if="filters.view === 'rules'" class="t-stack">
       <Card>
+        <!-- Rules: making one and the page's views on one line. -->
         <CardContent padding="compact" class="t-maint-views">
+          <Button v-if="canEdit" size="small" variant="primary" @click="rulesList?.create()"
+            >New rule</Button
+          >
           <SegmentedPicker
             v-model="filters.view"
             :options="views"
@@ -304,6 +310,7 @@ const empty = computed(() => {
         </CardContent>
       </Card>
       <MaintenanceRules
+        ref="rulesList"
         :can-edit="canEdit"
         :focus="focusRule"
         :query="newRuleQuery"
@@ -432,7 +439,12 @@ const empty = computed(() => {
 <style scoped>
 .t-maint-views {
   display: flex;
-  justify-content: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.t-maint-views > :last-child {
+  margin-left: auto;
 }
 .t-maint-row__meta {
   flex-wrap: wrap;

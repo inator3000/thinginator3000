@@ -223,6 +223,66 @@ def relative_date(text: str, now: datetime) -> datetime | None:
     return now.replace(year=year, month=month + 1, day=min(now.day, last))
 
 
+def _days_from(text: str, day: date) -> tuple[date, date] | None:
+    """The days a date term's ``text`` names when the search runs on ``day``
+    (``+80d``: that one day, ``today``: ``day``), as ``_dated`` reads them for
+    a date; ``None`` for a value that names the same days on any day (a
+    written date, another field)."""
+
+    point = relative_date(text, datetime.combine(day, time.min, tzinfo=UTC))
+    if point is not None:
+        return point.date(), point.date() + timedelta(days=1)
+    if text.strip().casefold() == TODAY:
+        return day, day + timedelta(days=1)
+    return None
+
+
+def first_day(node: Condition, value: date, today: date) -> date | None:
+    """The first day a date term with a bound counted from the reader's day
+    finds ``value``: ``expiry<+80d`` finds a date from 79 days before it on
+    (``<=+80d`` from 80 days before), ``expiry<+3m`` steps
+    months as the search does. ``None`` where the term has no such upper bound:
+    a written date (it finds the value on every day or none), ``>-30d`` (it
+    finds it from no first day), ``!=``. ``today`` is where the search for that
+    day starts; the day returned may be before or after it."""
+
+    try:
+        op, text, _span = compared(node)
+        ends = ranged(node)
+    except QueryError:
+        return None
+    if ends is not None:
+        # ``a..b``: up to the end of ``b``.
+        op, text = "<=", ends[1][0]
+    elif op in (":", "=") and text.strip().casefold() == TODAY:
+        op = "<="
+    if op not in ("<", "<="):
+        return None
+
+    def found_on(day: date) -> bool | None:
+        days = _days_from(text, day)
+        if days is None:
+            return None
+        return value < (days[0] if op == "<" else days[1])
+
+    try:
+        days = _days_from(text, today)
+        if days is None:
+            return None
+        # The bound moves with the day and never back, so the first day is
+        # where it passes ``value``: as far before ``value`` as the bound is
+        # after the day, give or take a month's short end.
+        ahead = ((days[0] if op == "<" else days[1]) - today).days
+        day = value - timedelta(days=ahead - 1)
+        while found_on(day - timedelta(days=1)):
+            day -= timedelta(days=1)
+        while not found_on(day):
+            day += timedelta(days=1)
+    except ValueError, OverflowError:
+        return None
+    return day
+
+
 def compared(node: Condition) -> tuple[str, str, Span]:
     """The term's operator, value and the value's span, ``key:>value`` read as
     ``key>value`` (a quoted value stays as written)."""

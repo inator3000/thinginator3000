@@ -14,6 +14,12 @@ outside a ``-`` (``sim.expiry`` of ``sim.expiry<+60d``, ``warranty`` of
 date (``quantity<consumable.keep``) has each Thing it finds due today. Today
 is the reader's (``thing_query.today``).
 
+A bound counted from today is a lead time: ``sim.expiry<+80d`` finds a SIM
+card 79 days before it expires, and that first day is the Thing's ``act_on``
+(``thing_query.compiler.first_day``): 72 days before, it is 7 days late. A
+written bound (``warranty<2027``) has none; a search comparing no date acts
+today.
+
 The daily notices (``tell_rules``, from ``digest.py``) tell an account of each
 Thing a rule newly finds, once: ``maintenance_rule_notices`` holds the ones
 told, and a Thing no longer found (snoozed, ignored, edited) leaves it, so it
@@ -37,6 +43,7 @@ from sqlalchemy.orm import selectinload
 from app.application import errors, thing_query
 from app.application.builtin_fields import BLOCK_SPECS
 from app.application.maintenance.notices import MAINTENANCE_RULE
+from app.application.thing_query.compiler import first_day
 from app.application.thing_query.sections import TOP_LEVEL, resolve
 from app.application.thing_query.syntax import All, Condition, Node
 from app.application.thing_query.syntax import Any as AnyOf
@@ -82,8 +89,9 @@ class Due:
     """The date a rule's search compares, as a column of each Thing: a
     built-in date (``Date``) or a date field's value (``2026-11-29`` text)."""
 
-    def __init__(self, key: str, name: str, value: ColumnElement, as_text: bool) -> None:
-        self.key = key
+    def __init__(self, term: Condition, name: str, value: ColumnElement, as_text: bool) -> None:
+        self.term = term
+        self.key = term.written
         # The field's name on the page: "Expiry", "Warranty until".
         self.name = name
         self.value = value
@@ -97,6 +105,11 @@ class Due:
 
     def on(self, day: date) -> ColumnElement[bool]:
         return self.value == self._day(day)
+
+    def act_on(self, day: date | None, today: date) -> date | None:
+        """The first day the search finds a Thing whose date is ``day``."""
+
+        return None if day is None else first_day(self.term, day, today)
 
     def read(self, value: Any) -> date | None:
         if value is None or value == "":
@@ -118,7 +131,7 @@ def due_of(query: thing_query.Query) -> Due | None:
         if len(term.key) == 1:
             about = TOP_LEVEL.get(term.key[0].casefold())
             if about is not None and about.type == "date" and not about.instant:
-                return Due(term.written, _NAMES[about.column], getattr(Thing, about.column), False)
+                return Due(term, _NAMES[about.column], getattr(Thing, about.column), False)
             continue
         try:
             resolved = resolve(query.catalog, term.key[0], term.key[1], *term.key_spans)
@@ -127,7 +140,7 @@ def due_of(query: thing_query.Query) -> Due | None:
         if resolved.column is not None:
             about = resolved.column
             if about.type == "date" and not about.instant:
-                return Due(term.written, _NAMES[about.column], getattr(Thing, about.column), False)
+                return Due(term, _NAMES[about.column], getattr(Thing, about.column), False)
             continue
         assert resolved.found is not None
         _cls, item = resolved.found
@@ -142,7 +155,7 @@ def due_of(query: thing_query.Query) -> Due | None:
                 .correlate(Thing)
                 .scalar_subquery()
             )
-            return Due(term.written, item.name, value, as_text=True)
+            return Due(term, item.name, value, as_text=True)
     return None
 
 
@@ -320,15 +333,17 @@ async def rule_things(
         snoozed_until, ignored = (rest.pop(0), rest.pop(0)) if state else (None, False)
         if due is not None:
             due_on = due.read(rest.pop(0))
+            act_on = due.act_on(due_on, today)
         else:
             # A search comparing no date (``quantity<consumable.keep``): what it
             # finds is due now, for as long as it finds it.
-            due_on = today if show == "matching" and condition is not None else None
+            due_on = act_on = today if show == "matching" and condition is not None else None
         items.append(
             {
                 "thing": summaries[thing.id],
                 "due_on": due_on,
                 "overdue": due_on is not None and due_on < today,
+                "act_on": act_on,
                 "snoozed_until": snoozed_until
                 if snoozed_until is not None and snoozed_until > today
                 else None,

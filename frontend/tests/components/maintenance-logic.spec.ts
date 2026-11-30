@@ -11,6 +11,9 @@ import {
   dueState,
   entryMeta,
   maintenanceDraft,
+  ruleChip,
+  ruleDateLeft,
+  rulePastText,
   spentText,
 } from '../../src/lib/maintenance'
 import { describeEvent } from '../../src/lib/thingEvents'
@@ -64,6 +67,47 @@ describe('dueChip', () => {
     expect(dueChip('2026-11-01', TODAY)).toEqual({ text: 'overdue 1 day', tone: 'danger' })
     expect(dueChip('2026-11-02', TODAY)).toEqual({ text: 'today', tone: 'warning' })
     expect(dueChip('2026-11-06', TODAY)).toEqual({ text: 'in 4 days', tone: 'warning' })
+  })
+})
+
+describe('a maintenance rule’s row', () => {
+  it('counts from the day to act on: late, today, ahead', () => {
+    expect(ruleChip({ act_on: '2026-10-25', due_on: '2027-01-13' }, TODAY)).toMatchObject({
+      text: '8 days late',
+      tone: 'danger',
+    })
+    expect(ruleChip({ act_on: '2026-11-01', due_on: '2027-01-20' }, TODAY)).toMatchObject({
+      text: '1 day late',
+      tone: 'danger',
+    })
+    expect(ruleChip({ act_on: '2026-11-02', due_on: '2027-01-21' }, TODAY)).toMatchObject({
+      text: 'today',
+      tone: 'warning',
+    })
+  })
+
+  it('counts to the date itself where there is no day to act on, never saying due', () => {
+    expect(ruleChip({ act_on: null, due_on: '2027-01-13' }, TODAY)?.text).toBe('in 72 days')
+    expect(ruleChip({ act_on: null, due_on: '2026-10-30' }, TODAY)?.text).toBe('3 days ago')
+    expect(ruleChip({ act_on: null, due_on: null }, TODAY)).toBeNull()
+  })
+
+  it('says how far the date is, expired once it has passed', () => {
+    const late = { act_on: '2026-10-25', due_on: '2027-01-13' }
+    expect(ruleDateLeft(late, 'Expiry date', TODAY)).toEqual({ text: 'in 72 days', past: false })
+    const gone = { act_on: '2026-08-11', due_on: '2026-10-30' }
+    expect(ruleDateLeft(gone, 'Expiry date', TODAY)).toEqual({
+      text: 'expired 3 days ago',
+      past: true,
+    })
+    expect(ruleDateLeft(gone, 'Warranty until', TODAY)?.text).toBe('passed 3 days ago')
+    // Without a day to act on the chip already counts to the date.
+    expect(ruleDateLeft({ act_on: null, due_on: '2027-01-13' }, 'Expiry date', TODAY)).toBeNull()
+  })
+
+  it('names a rule’s things past their date by the date', () => {
+    expect(rulePastText(2, 'Expiry date')).toBe('2 expired')
+    expect(rulePastText(1, 'Warranty until')).toBe('1 past date')
   })
 })
 

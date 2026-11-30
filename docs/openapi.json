@@ -8867,6 +8867,18 @@
       "MaintenanceRuleThingOut": {
         "additionalProperties": false,
         "properties": {
+          "act_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Act On"
+          },
           "due_on": {
             "anyOf": [
               {
@@ -8907,6 +8919,7 @@
           "thing",
           "due_on",
           "overdue",
+          "act_on",
           "snoozed_until",
           "ignored"
         ],

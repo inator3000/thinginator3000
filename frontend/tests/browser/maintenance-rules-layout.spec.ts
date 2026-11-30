@@ -1,7 +1,8 @@
 // Maintenance → Rules on a phone (390×844) and a desktop (1280×800): each
 // rule's card, its name and search, its view picker, and every row's thing,
-// due chip and menu stay on screen without a sideways scroll; a long thing
-// name wraps inside its row. The rule's dialog, with the search box and what
+// chip and menu stay on screen without a sideways scroll; a long thing
+// name wraps inside its row. New rule shares the views' line. A rule with
+// nothing snoozed or ignored has no view picker. The rule's dialog, with the search box and what
 // it finds, fits the phone too. In Chromium with the kit's and the app's styles.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
@@ -59,6 +60,7 @@ const item = (n: number, name: string, due: string, overdue: boolean) =>
   ({
     thing: { id: id(100 + n), name, is_place: false, cover: null },
     due_on: due,
+    act_on: dayFrom(-10 - n),
     overdue,
     snoozed_until: null,
     ignored: false,
@@ -149,13 +151,37 @@ for (const [width, height] of [
     expect(root.scrollWidth).toBeLessThanOrEqual(width)
     const card = document.querySelector('[data-testid^="rule-"]')
     inside(card, width)
-    expect(card?.textContent).toContain('3 things · 1 overdue')
+    expect(card?.textContent).toContain('3 things · 1 expired')
     inside(card?.querySelector('[role="radiogroup"], .ik-segmented'), width)
     for (const one of ITEMS) {
       inside(document.querySelector(`button[aria-label="${one.thing.name}: rule actions"]`), width)
     }
-    expect(document.body.textContent).toContain('overdue 10 days')
+    expect(document.body.textContent).toContain('11 days late')
+    expect(document.body.textContent).toContain('expired 10 days ago')
     expect(document.body.textContent).toContain('Expiry date')
+    // New rule on the views' line, not a row of its own.
+    const make = [...document.querySelectorAll('button')].find(
+      (node) => node.textContent?.trim() === 'New rule',
+    )
+    const views = document.querySelector('[aria-label="Maintenance view"]')
+    inside(make, width)
+    expect(
+      Math.abs(
+        (make?.getBoundingClientRect().top ?? 0) - (views?.getBoundingClientRect().top ?? 99),
+      ),
+    ).toBeLessThan(12)
+  })
+
+  it(`a rule with nothing snoozed or ignored has no view picker at ${width}x${height}`, async () => {
+    await page.viewport(width, height)
+    api.maintenanceRules.mockResolvedValue({
+      items: [{ ...rule, snoozed: 0, ignored: 0 }],
+      today: '2026-11-30',
+    })
+    await openAt('/maintenance?view=rules')
+    const card = document.querySelector('[data-testid^="rule-"]')
+    inside(card, width)
+    expect(card?.querySelector('[role="radiogroup"], .ik-segmented')).toBeNull()
   })
 
   it(`the rule's dialog fits ${width}x${height} with what its search finds`, async () => {

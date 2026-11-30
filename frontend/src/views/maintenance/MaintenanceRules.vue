@@ -29,12 +29,16 @@ import MaintenanceRuleModal from '../../components/MaintenanceRuleModal.vue'
 import QuantitySteps from '../../components/QuantitySteps.vue'
 import PurchaseModal from '../../components/PurchaseModal.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
-import { dayKey, dueState } from '../../lib/maintenance'
+import { dayKey, ruleChip, ruleDateLeft, rulePastText } from '../../lib/maintenance'
 import { useQuantitySteps } from '../../lib/quantitySteps'
+import { highlightTokens } from '../../lib/thingQuery'
 import { formatDate } from '../../lib/things'
+import '../../styles/query-colors.css'
 
 // The Maintenance page's Rules: each rule a card of what its search finds
-// now, the overdue first, then by due day. A row opens its thing; its menu
+// now, the date passed first, then by the day to act on (a bound counted
+// from today is a lead time: `<+80d` acts 79 days before the date), then by
+// the date. A row opens its thing; its menu
 // snoozes it for a while or ignores it under this rule. Each card also shows
 // its snoozed or ignored things, to bring one back. `focus` opens on a rule
 // (a notification's link); `query` opens a new rule with that search
@@ -96,7 +100,11 @@ async function refresh(id: string) {
     api.maintenanceRules().then((all) => all.items.find((one) => one.id === id)),
     loadThings(id),
   ])
-  if (rule) rules.value = rules.value.map((one) => (one.id === id ? rule : one))
+  if (!rule) return
+  rules.value = rules.value.map((one) => (one.id === id ? rule : one))
+  // The last one brought back: its list has gone from the switch.
+  const show = shown.value[id] ?? 'matching'
+  if (show !== 'matching' && !rule[show]) pick(id, 'matching')
 }
 
 function pick(id: string, show: MaintenanceRuleShow) {
@@ -104,23 +112,41 @@ function pick(id: string, show: MaintenanceRuleShow) {
   void loadThings(id)
 }
 
+// The switch to a rule's snoozed or ignored things shows only while it has
+// some (or one of those lists is open).
 function views(rule: MaintenanceRule) {
   return [
-    { label: 'Matching', value: 'matching' },
-    { label: `Snoozed ${rule.snoozed}`, value: 'snoozed' },
-    { label: `Ignored ${rule.ignored}`, value: 'ignored' },
+    { label: `Matching ${rule.matching}`, value: 'matching' },
+    ...(rule.snoozed ? [{ label: `Snoozed ${rule.snoozed}`, value: 'snoozed' }] : []),
+    ...(rule.ignored ? [{ label: `Ignored ${rule.ignored}`, value: 'ignored' }] : []),
   ]
 }
-
-function summary(rule: MaintenanceRule): string {
-  if (rule.problem) return ''
-  const parts = [rule.matching === 1 ? '1 thing' : `${rule.matching} things`]
-  if (rule.overdue) parts.push(`${rule.overdue} overdue`)
-  return parts.join(' · ')
+function switchable(rule: MaintenanceRule): boolean {
+  return Boolean(
+    rule.snoozed || rule.ignored || (shown.value[rule.id] ?? 'matching') !== 'matching',
+  )
 }
 
-function due(item: MaintenanceRuleThing) {
-  return item.due_on ? dueState({ scheduled_on: item.due_on, done_on: null }) : null
+// The rule's search in the Things box's colours.
+function pieces(q: string) {
+  return highlightTokens(q).map((token) => ({
+    text: q.slice(token.start, token.end),
+    kind: `t-q-${token.kind}`,
+  }))
+}
+
+function count(rule: MaintenanceRule): string {
+  return rule.matching === 1 ? '1 thing' : `${rule.matching} things`
+}
+
+function chip(item: MaintenanceRuleThing) {
+  return item.snoozed_until || item.ignored ? null : ruleChip(item)
+}
+
+function left(rule: MaintenanceRule, item: MaintenanceRuleThing) {
+  return rule.due_name && !item.snoozed_until && !item.ignored
+    ? ruleDateLeft(item, rule.due_name)
+    : null
 }
 
 function meta(rule: MaintenanceRule, item: MaintenanceRuleThing): string {
@@ -298,22 +324,34 @@ defineExpose({ create })
       </EmptyState>
     </Card>
     <template v-else>
-      <div v-if="canEdit" class="t-rules-head">
-        <Button size="small" @click="create()">New rule</Button>
-      </div>
       <Card
         v-for="rule in rules"
         :id="`rule-${rule.id}`"
         :key="rule.id"
         :data-testid="`rule-${rule.name}`"
       >
-        <CardHeader :title="rule.name" :hint="summary(rule)" :description="rule.q">
+        <CardHeader :title="rule.name">
+          <template v-if="!rule.problem" #aside>
+            <span data-testid="rule-summary"
+              >{{ count(rule)
+              }}<template v-if="rule.overdue">
+                · <span class="t-rule-past">{{ rulePastText(rule.overdue, rule.due_name) }}</span>
+              </template></span
+            >
+          </template>
           <template v-if="canEdit" #actions>
-            <Button size="small" variant="ghost" @click="edit(rule)">Edit</Button>
+            <Button size="small" variant="soft" @click="edit(rule)">Edit</Button>
           </template>
         </CardHeader>
         <CardContent padding="compact" class="t-rule-tools">
+          <code class="t-mono t-rule-q" :title="rule.q"
+            ><span v-for="(piece, at) in pieces(rule.q)" :key="at" :class="piece.kind">{{
+              piece.text
+            }}</span></code
+          >
           <SegmentedPicker
+            v-if="switchable(rule)"
+            class="t-rule-switch"
             :model-value="shown[rule.id] ?? 'matching'"
             :options="views(rule)"
             size="small"
@@ -355,15 +393,18 @@ defineExpose({ create })
             </template>
             <span class="t-strong t-clamp-2">{{ item.thing.name }}</span>
             <span class="t-meta t-rule-row__meta">
-              <ToneChip
-                v-if="due(item) && !item.snoozed_until && !item.ignored"
-                :tone="due(item)?.tone"
-                compact
-                >{{
-                  due(item)?.text
-                }}</ToneChip
+              <ToneChip v-if="chip(item)" :tone="chip(item)?.tone" compact>{{
+                chip(item)?.text
+              }}</ToneChip>
+              <span v-if="meta(rule, item)"
+                >{{ meta(rule, item)
+                }}<template v-if="left(rule, item)">
+                  ·
+                  <span :class="{ 't-rule-past': left(rule, item)?.past }">{{
+                    left(rule, item)?.text
+                  }}</span></template
+                ></span
               >
-              <span v-if="meta(rule, item)">{{ meta(rule, item) }}</span>
             </span>
             <template v-if="canEdit" #actions>
               <!-- A counted thing (low stock): take one or restock right here. -->
@@ -411,12 +452,34 @@ defineExpose({ create })
 </template>
 
 <style scoped>
-.t-rules-head {
-  display: flex;
-  justify-content: flex-end;
-}
 .t-rule-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
   padding-top: 0;
+}
+/* The rule's search: a quiet code chip, cut to a line with the whole in its title. */
+.t-rule-q {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-text-muted) 10%, transparent);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-rule-switch {
+  width: auto;
+  margin-left: auto;
+}
+.t-rule-past {
+  color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
 }
 .t-rule-row__meta {
   flex-wrap: wrap;

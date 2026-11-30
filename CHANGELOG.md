@@ -881,8 +881,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   cards" with `class:SIM sim.expiry<+60d`. Maintenance → Rules lists every
   Thing the search finds right now. A Thing that starts to match is there at
   once, and one that stops matching (its date edited) is gone. When the
-  search compares a date, each Thing shows that date and is overdue once it
-  has passed, and the overdue come first. A Thing can be snoozed for 7, 30 or
+  search compares a date, each Thing shows that date, the date passed first.
+  A bound counted from today is a lead time: under `sim.expiry<+80d` a SIM
+  card is to be acted on from the first day the search finds it (79 days
+  before it expires), and its row says "today" or "7 days late", with
+  "in 72 days" or "expired 3 days ago" beside the date. A rule counts the
+  Things past their date as "expired" (another date: "past date"). The
+  switch to its snoozed and ignored Things shows only while it has some. A Thing can be snoozed for 7, 30 or
   90 days, or ignored under one rule. Undo on the toast, or Stop snoozing and
   Stop ignoring, brings it back. Nothing else is kept per Thing. The rule's
   dialog has the Things page's search box and shows what it finds as you
@@ -1724,7 +1729,9 @@ revokes, the account's tokens of every workspace it is in, each with its
 - Maintenance rules: `GET`/`POST /maintenance/rules`, `GET`/`PATCH`/`DELETE
   /maintenance/rules/{id}` (with `matching`, `overdue`, `snoozed`, `ignored`,
   `due_key`, `due_name` and `problem` when its search no longer reads),
-  `GET /maintenance/rules/{id}/things?show=matching|snoozed|ignored` and
+  `GET /maintenance/rules/{id}/things?show=matching|snoozed|ignored` (each
+  Thing's `due_on` and `act_on`, the first day the search finds it when its
+  bound counts from today, null for a written bound) and
   `PUT /maintenance/rules/{id}/things/{thing_id}` (`snoozed_until`,
   `ignored`; neither sets it back). A search that does not read answers 422
   `thing.query_invalid`; the 51st rule 409 `maintenance.rule_limit_reached`.

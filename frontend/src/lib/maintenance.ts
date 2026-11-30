@@ -55,6 +55,64 @@ export function dueChip(day: string, today?: Date): { text: string; tone: 'dange
   return { text: `in ${dayCount(days)}`, tone: 'warning' }
 }
 
+/**
+ * What a rule's date is called once it has passed: an expiry "expired",
+ * anything else (a warranty, a check) "past date".
+ */
+function expires(dueName: string | null | undefined): boolean {
+  return /expir/i.test(dueName ?? '')
+}
+
+/** A rule's count of things whose date has passed: "2 expired", "2 past date". */
+export function rulePastText(count: number, dueName: string | null | undefined): string {
+  return `${count} ${expires(dueName) ? 'expired' : 'past date'}`
+}
+
+/**
+ * A rule's row chip. With a day to act on (a bound counted from today, or a
+ * search comparing no date): "today", "8 days late", ahead "in 3 days". A
+ * written bound has none, and the chip counts to the date itself: "in 72
+ * days", "3 days ago". None without either.
+ */
+export function ruleChip(
+  item: { act_on?: string | null; due_on?: string | null },
+  today?: Date,
+): DueState | null {
+  if (item.act_on) {
+    const days = daysUntil(item.act_on, today)
+    if (Number.isNaN(days)) return null
+    if (days < 0) return { days, text: `${dayCount(-days)} late`, tone: 'danger' }
+    if (days === 0) return { days, text: 'today', tone: 'warning' }
+    return { days, text: `in ${dayCount(days)}`, tone: 'info' }
+  }
+  if (!item.due_on) return null
+  const days = daysUntil(item.due_on, today)
+  if (Number.isNaN(days)) return null
+  if (days < 0) return { days, text: `${dayCount(-days)} ago`, tone: 'danger' }
+  if (days === 0) return { days, text: 'today', tone: 'warning' }
+  return { days, text: `in ${dayCount(days)}`, tone: days <= 30 ? 'warning' : 'info' }
+}
+
+/**
+ * Where a rule's row stands against its date, after the date itself: "in 72
+ * days", "expires today", "expired 3 days ago" (`past`: red). Only beside a
+ * day to act on; without one the chip already counts to the date.
+ */
+export function ruleDateLeft(
+  item: { act_on?: string | null; due_on?: string | null },
+  dueName: string | null | undefined,
+  today?: Date,
+): { text: string; past: boolean } | null {
+  if (!item.act_on || !item.due_on) return null
+  const days = daysUntil(item.due_on, today)
+  if (Number.isNaN(days)) return null
+  const expiry = expires(dueName)
+  if (days < 0)
+    return { text: `${expiry ? 'expired' : 'passed'} ${dayCount(-days)} ago`, past: true }
+  if (days === 0) return { text: expiry ? 'expires today' : 'today', past: false }
+  return { text: `in ${dayCount(days)}`, past: false }
+}
+
 /** The row's line under the title: when, and what it cost. */
 export function entryMeta(entry: MaintenanceEntry): string {
   const when = entry.done_on

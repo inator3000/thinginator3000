@@ -6801,6 +6801,8 @@ export interface components {
         };
         /** MaintenanceRuleThingOut */
         MaintenanceRuleThingOut: {
+            /** Act On */
+            act_on: string | null;
             /** Due On */
             due_on: string | null;
             /** Ignored */
