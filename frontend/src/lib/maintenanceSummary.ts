@@ -3,8 +3,9 @@ import { api, workspaceStore } from '../api/client'
 import { dayKey } from './maintenance'
 
 /**
- * How many maintenance entries are overdue in the active workspace, on the
- * reader's calendar day: the nav's "Maintenance" badge. Read when the app
+ * What needs doing in the active workspace, on the reader's calendar day: the
+ * nav's "Maintenance" badge. The overdue entries, and the things the unmuted
+ * rules find besides (each thing once, however many rules find it). Read when the app
  * opens, on every route change and after a maintenance change; a failed read
  * keeps the last count.
  */
@@ -32,7 +33,7 @@ export function refreshMaintenanceSummary(): Promise<void> {
         key ? { workspace: false, headers: { 'X-Workspace-ID': key } } : {},
       )
       .then((summary) => {
-        if (countedFor === key) overdue.value = summary.overdue
+        if (countedFor === key) overdue.value = summary.overdue + (summary.rule_things ?? 0)
       })
       .catch(() => undefined)
       .finally(() => {
@@ -43,7 +44,7 @@ export function refreshMaintenanceSummary(): Promise<void> {
   return read
 }
 
-/** The badge's text: the overdue count, nothing at none. */
+/** The badge's text: that count, nothing at none. */
 export function maintenanceBadge(): string {
   return overdue.value ? String(overdue.value) : ''
 }

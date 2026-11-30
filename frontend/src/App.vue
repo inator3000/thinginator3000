@@ -41,7 +41,7 @@ const nav = [
   menuItem('Dashboard', '/', navIcons.dashboard, tab),
   menuItem('Things', '/things', navIcons.inventory, tab),
   menuItem('Lists', '/lists', navIcons.lists, tab),
-  // Its badge: how many entries are overdue.
+  // Its badge: the overdue entries and what the unmuted rules find.
   menuItem('Maintenance', '/maintenance', navIcons.tasks, { badge: maintenanceBadge, ...tab }),
   // Printing labels: the Niimbot printer, the templates, a batch to print.
   menuItem('Labels', '/labels', icons.tag),

@@ -1711,6 +1711,9 @@ class MaintenanceRule(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAud
 
     name: Mapped[str] = mapped_column(String(80))
     q: Mapped[str] = mapped_column(String(500))
+    # Muted: what it finds still shows under it, but it tells no one (no
+    # notification, no digest count, not in the nav's badge).
+    muted: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now()
     )

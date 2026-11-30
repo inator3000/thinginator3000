@@ -21,6 +21,7 @@ from sqlalchemy.orm import selectinload
 
 from app.application.errors import thing_not_found
 from app.application.maintenance import due as due_rules
+from app.application.maintenance import rules
 from app.application.maintenance.queries import entry_out, series_out, spent_lines
 from app.application.settings.commands import default_currency
 from app.application.things import presenters, tree
@@ -260,7 +261,8 @@ async def _filtered(db, workspace_id, statement, q, place_id, tag, repeating):
 
 async def summary(workspace: OperationContext, db: AsyncSession, today: date | None) -> dict:
     """How many open entries of owned Things are overdue, and how many are due
-    within the next week (today included)."""
+    within the next week (today included); and how many Things the unmuted
+    rules find besides those overdue (``rules.badge_things``)."""
 
     day = reader_today(today)
     base = _joined(workspace.workspace_id).where(*_OPEN, Thing.status == ThingStatus.OWNED.value)
@@ -275,4 +277,20 @@ async def summary(workspace: OperationContext, db: AsyncSession, today: date | N
             )
         )
     ).one()
-    return {"overdue": overdue, "due_soon": due_soon, "today": day}
+    # A Thing with an overdue entry is in the badge already, however many rules find it.
+    late = set(
+        (
+            await db.execute(
+                base.with_only_columns(ThingMaintenance.thing_id)
+                .where(due_rules.overdue_on(day))
+                .distinct()
+            )
+        ).scalars()
+    )
+    found = await rules.badge_things(db, workspace.workspace_id, day)
+    return {
+        "overdue": overdue,
+        "due_soon": due_soon,
+        "rule_things": len(found - late),
+        "today": day,
+    }

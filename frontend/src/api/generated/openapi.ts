@@ -6738,6 +6738,11 @@ export interface components {
          *     (``class:SIM sim.expiry<+60d``).
          */
         MaintenanceRuleIn: {
+            /**
+             * Muted
+             * @default false
+             */
+            muted?: boolean;
             /** Name */
             name: string;
             /** Q */
@@ -6763,6 +6768,8 @@ export interface components {
             ignored: number;
             /** Matching */
             matching: number;
+            /** Muted */
+            muted: boolean;
             /** Name */
             name: string;
             /** Overdue */
@@ -6780,6 +6787,8 @@ export interface components {
         };
         /** MaintenanceRulePatch */
         MaintenanceRulePatch: {
+            /** Muted */
+            muted?: boolean | null;
             /** Name */
             name?: string | null;
             /** Q */
@@ -6972,6 +6981,8 @@ export interface components {
             due_soon: number;
             /** Overdue */
             overdue: number;
+            /** Rule Things */
+            rule_things: number;
             /**
              * Today
              * Format: date

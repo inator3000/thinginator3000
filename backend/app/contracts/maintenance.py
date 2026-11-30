@@ -237,6 +237,10 @@ class MaintenanceSummaryOut(StrictResponseModel):
     overdue: int
     # Planned from ``today`` to a week after it.
     due_soon: int
+    # The Things the unmuted rules find now (less each rule's snoozed and
+    # ignored), each once however many rules find it, and not one counted in
+    # ``overdue`` already. The nav's badge is ``overdue`` plus this.
+    rule_things: int
     # The reader's day these count from.
     today: date
 
@@ -298,11 +302,15 @@ class MaintenanceRuleIn(StrictRequestModel):
 
     name: RuleName
     q: RuleQuery
+    # Muted: its Things show under it, but it tells no one (no notification,
+    # no digest count, not in the nav's badge).
+    muted: bool = False
 
 
 class MaintenanceRulePatch(StrictRequestModel):
     name: RuleName | None = None
     q: RuleQuery | None = None
+    muted: bool | None = None
 
 
 class QueryProblemOut(StrictResponseModel):
@@ -318,6 +326,8 @@ class MaintenanceRuleOut(StrictResponseModel):
     id: UUID
     name: str
     q: str
+    # Tells no one: no notification, no digest count, not in the nav's badge.
+    muted: bool
     # The date the search compares (``sim.expiry`` of ``sim.expiry<+60d``),
     # each Thing's due day; null when it compares none.
     due_key: str | None

@@ -24,6 +24,11 @@ The daily notices (``tell_rules``, from ``digest.py``) tell an account of each
 Thing a rule newly finds, once: ``maintenance_rule_notices`` holds the ones
 told, and a Thing no longer found (snoozed, ignored, edited) leaves it, so it
 is told of again when it comes back.
+
+A muted rule still shows what it finds, but tells no one: no notification,
+nothing counted in the digest or the nav's badge (``badge_things``). What it
+finds meanwhile is kept as told, so unmuting it tells only of what comes
+after.
 """
 
 from __future__ import annotations
@@ -233,6 +238,7 @@ async def rule_out(db: AsyncSession, rule: MaintenanceRule, today: date) -> dict
         "id": rule.id,
         "name": rule.name,
         "q": rule.q,
+        "muted": rule.muted,
         "due_key": None,
         "due_name": None,
         "matching": 0,
@@ -375,6 +381,7 @@ async def create_rule(
             workspace_id=workspace_id,
             name=payload.name,
             q=payload.q,
+            muted=payload.muted,
             created_by_id=actor,
             updated_by_id=actor,
         )
@@ -401,6 +408,8 @@ async def update_rule(
         if payload.q is not None and payload.q != rule.q:
             await _check(db, workspace_id, payload.q)
             rule.q = payload.q
+        if payload.muted is not None:
+            rule.muted = payload.muted
         if isinstance(workspace.actor_id, UUID):
             rule.updated_by_id = workspace.actor_id
         await db.flush()
@@ -485,7 +494,8 @@ async def tell_rules(
 ) -> tuple[int, int, int]:
     """Tells the account of the Things each rule of the workspace newly
     finds, one notification per rule, and forgets the ones it no longer
-    finds. Returns what the rules find overdue, due today, and newly."""
+    finds. Returns what the rules find overdue, due today, and newly. A
+    muted rule's new Things are kept as told without a word or a count."""
 
     overdue = due_today = new = 0
     rules = (
@@ -535,6 +545,8 @@ async def tell_rules(
             for thing_id in fresh
         )
         await db.flush()
+        if rule.muted:
+            continue
         overdue += sum(1 for _n, day in found.values() if day is not None and day < today)
         due_today += sum(1 for _n, day in found.values() if day == today)
         new += len(fresh)
@@ -594,6 +606,30 @@ async def _tell(
         url=rule_link(workspace_id, rule.id),
         **common,
     )
+
+
+async def badge_things(db: AsyncSession, workspace_id: UUID, today: date) -> set[UUID]:
+    """The Things the workspace's unmuted rules find on ``today``, less each
+    rule's snoozed and ignored ones: what the Rules tab lists, each Thing
+    once however many rules find it. A search that no longer reads finds
+    nothing."""
+
+    found: set[UUID] = set()
+    rules = (
+        await db.execute(
+            select(MaintenanceRule).where(
+                MaintenanceRule.workspace_id == workspace_id, not_(MaintenanceRule.muted)
+            )
+        )
+    ).scalars()
+    for rule in list(rules):
+        try:
+            _query, condition = await _read(db, workspace_id, rule.q, today)
+        except thing_query.QueryError:
+            continue
+        statement = _found(rule, condition, today).with_only_columns(Thing.id)
+        found.update((await db.execute(statement)).scalars())
+    return found
 
 
 async def has_rules(db: AsyncSession, workspace_id: UUID) -> bool:

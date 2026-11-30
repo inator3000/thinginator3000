@@ -185,16 +185,18 @@ it('lists what each rule finds, overdue first, with its due day; a row opens its
   expect(api.maintenanceRuleThings).toHaveBeenCalledWith(rule.id, 'matching')
   const text = card()?.textContent ?? ''
   expect(text).toContain('SIM expiry')
-  expect(text).toContain('2 things · 1 overdue')
+  // An expiry past its date is "expired", not "overdue".
+  expect(text).toContain('2 things · 1 expired')
   expect(text).toContain('sim.expiry<+60d')
-  expect(text).toContain('overdue 3 days')
-  expect(text).toContain('due in 18 days')
+  expect(text).toContain('3 days ago')
+  expect(text).toContain('in 18 days')
+  expect(text).not.toContain('due')
   expect(text).toContain('Expiry')
   const row = card()?.querySelector<HTMLAnchorElement>(`a[href="/things/${SIM1}"]`)
   expect(row).not.toBeNull()
-  // The other views' search and filters are not the rules'.
-  const searches = [...document.body.querySelectorAll('input[aria-label="Search"]')]
-  expect(searches.filter((node) => !node.closest('dialog'))).toEqual([])
+  // The rules have the page's search, and none of the other views' filters.
+  expect(document.body.querySelector('input[type="search"]')).not.toBeNull()
+  expect(document.body.querySelector('button[aria-label^="Filters"]')).toBeNull()
 })
 
 it('Snooze 30 days hides a thing until then; Ignore hides it under this rule', async () => {
@@ -274,8 +276,8 @@ it('the toast of a snooze or an ignore takes it back with Undo', async () => {
 
 it('the ignored ones are listed apart and can be brought back', async () => {
   await open('/maintenance?view=rules')
-  const ignored = [...(card()?.querySelectorAll<HTMLElement>('[role="radio"], button') ?? [])].find(
-    (node) => node.textContent?.trim() === 'Ignored 1',
+  const ignored = [...(card()?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])].find(
+    (node) => node.textContent?.includes('Ignored'),
   )
   ignored?.click()
   await flushPromises()
@@ -286,6 +288,85 @@ it('the ignored ones are listed apart and can be brought back', async () => {
     snoozed_until: null,
     ignored: false,
   })
+})
+
+async function ruleMenu(name: string, label: string) {
+  const trigger = document.body.querySelector<HTMLButtonElement>(
+    `button[aria-label="${name}: actions"]`,
+  )
+  trigger?.click()
+  await flushPromises()
+  const menu = document.getElementById(trigger?.getAttribute('aria-controls') ?? '')
+  const item = [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])].find(
+    (one) => one.textContent?.trim() === label,
+  )
+  if (!item) throw new Error(`no ${label} in the rule's menu`)
+  item.click()
+  await flushPromises()
+}
+
+it('a rule’s menu mutes it (its things stay), unmutes it, edits and deletes it after asking', async () => {
+  api.updateMaintenanceRule.mockImplementation(async (id: string, patch: object) => ({
+    ...rule,
+    id,
+    ...patch,
+  }))
+  await open('/maintenance?view=rules')
+  await ruleMenu('SIM expiry', 'Mute')
+  expect(api.updateMaintenanceRule).toHaveBeenLastCalledWith(rule.id, { muted: true })
+  expect(card()?.textContent).toContain('Muted')
+  expect(card()?.textContent).toContain('SIM 1')
+  await ruleMenu('SIM expiry', 'Unmute')
+  expect(api.updateMaintenanceRule).toHaveBeenLastCalledWith(rule.id, { muted: false })
+  expect(card()?.textContent).not.toContain('Muted')
+
+  await ruleMenu('SIM expiry', 'Edit')
+  expect(dialog()?.querySelector<HTMLInputElement>('input[aria-label="Name"]')?.value).toBe(
+    'SIM expiry',
+  )
+  dialog()?.querySelector<HTMLButtonElement>('button[aria-label="Close"]')?.click()
+  await flushPromises()
+
+  // No ConfirmHost here: the kit asks with the browser's confirm().
+  const asked = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+  vi.stubGlobal('confirm', asked)
+  await ruleMenu('SIM expiry', 'Delete')
+  expect(api.deleteMaintenanceRule).not.toHaveBeenCalled()
+  expect(card()).not.toBeNull()
+  await ruleMenu('SIM expiry', 'Delete')
+  expect(asked).toHaveBeenCalledTimes(2)
+  expect(api.deleteMaintenanceRule).toHaveBeenCalledWith(rule.id)
+  expect(card()).toBeNull()
+  vi.unstubAllGlobals()
+})
+
+it('the search keeps the rules whose name or search has its words', async () => {
+  const warranty = {
+    ...rule,
+    id: '019f0000-0000-7000-8000-0000000000r2',
+    name: 'Warranty ending',
+    q: 'warranty<+30d',
+  } as unknown as MaintenanceRule
+  api.maintenanceRules.mockResolvedValue({ items: [rule, warranty], today: '2026-11-02' })
+  await open('/maintenance?view=rules')
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  vi.setSystemTime(new Date(2026, 10, 2, 9, 0))
+  const cards = () =>
+    [...document.body.querySelectorAll<HTMLElement>('[data-testid^="rule-"]')]
+      .map((node) => node.dataset.testid)
+      .filter((id) => id !== 'rule-summary' && id !== 'rule-preview')
+  expect(cards()).toEqual(['rule-SIM expiry', 'rule-Warranty ending'])
+  const search = document.body.querySelector<HTMLInputElement>('input[type="search"]')
+  // A word of the search, not of the name.
+  await typeInto(search, 'SIM.EXPIRY')
+  vi.advanceTimersByTime(300)
+  await flushPromises()
+  expect(cards()).toEqual(['rule-SIM expiry'])
+  await typeInto(search, 'nothing like it')
+  vi.advanceTimersByTime(300)
+  await flushPromises()
+  expect(cards()).toEqual([])
+  expect(document.body.textContent).toContain('No rule matches')
 })
 
 it('a new rule takes a name and a search, and shows what the search finds as it is typed', async () => {
@@ -352,6 +433,7 @@ it('a viewer sees the rules but no New rule, Edit or row menu', async () => {
   expect(card()?.textContent).toContain('SIM 1')
   expect(button('New rule')).toBeUndefined()
   expect(button('Edit')).toBeUndefined()
+  expect(document.body.querySelector('button[aria-label="SIM expiry: actions"]')).toBeNull()
   expect(document.body.querySelector('button[aria-label="SIM 1: rule actions"]')).toBeNull()
 })
 
@@ -435,8 +517,8 @@ it('steps a counted thing (low stock) from its row, saved at once, and shows a v
   await open('/maintenance?view=rules')
   const row = () => document.body.querySelector<HTMLElement>('[data-testid="rule-Low stock"]')
 
-  // Due now: the search compares no date.
-  expect(row()?.textContent).toContain('due today')
+  // To act on today: the search compares no date.
+  expect(row()?.textContent).toContain('today')
   document.body.querySelector<HTMLButtonElement>('button[aria-label="One more Fuse"]')?.click()
   await flushPromises()
 

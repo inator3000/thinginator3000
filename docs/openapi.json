@@ -8694,6 +8694,11 @@
         "additionalProperties": false,
         "description": "A rule: a name and a search, as the Things page reads it\n(``class:SIM sim.expiry<+60d``).",
         "properties": {
+          "muted": {
+            "default": false,
+            "title": "Muted",
+            "type": "boolean"
+          },
           "name": {
             "maxLength": 80,
             "minLength": 1,
@@ -8757,6 +8762,10 @@
             "title": "Matching",
             "type": "integer"
           },
+          "muted": {
+            "title": "Muted",
+            "type": "boolean"
+          },
           "name": {
             "title": "Name",
             "type": "string"
@@ -8793,6 +8802,7 @@
           "id",
           "name",
           "q",
+          "muted",
           "due_key",
           "due_name",
           "matching",
@@ -8809,6 +8819,17 @@
       "MaintenanceRulePatch": {
         "additionalProperties": false,
         "properties": {
+          "muted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Muted"
+          },
           "name": {
             "anyOf": [
               {
@@ -9350,6 +9371,10 @@
             "title": "Overdue",
             "type": "integer"
           },
+          "rule_things": {
+            "title": "Rule Things",
+            "type": "integer"
+          },
           "today": {
             "format": "date",
             "title": "Today",
@@ -9359,6 +9384,7 @@
         "required": [
           "overdue",
           "due_soon",
+          "rule_things",
           "today"
         ],
         "title": "MaintenanceSummaryOut",

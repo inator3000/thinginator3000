@@ -735,7 +735,7 @@ export const api = {
   /** The workspace's maintenance: what is coming, or what was done and skipped. */
   workspaceMaintenance: (query: WorkspaceMaintenanceQuery, init: ApiRequestOptions = {}) =>
     request<WorkspaceMaintenancePage>('/maintenance', { ...init, query }),
-  /** The nav badge: how many are overdue on the reader's day. */
+  /** The nav badge: what is overdue, and what the unmuted rules find, on the reader's day. */
   maintenanceSummary: (today: string, init: ApiRequestOptions = {}) =>
     request<MaintenanceSummary>('/maintenance/summary', { ...init, query: { today } }),
   /** The workspace's maintenance rules, each with what its search finds now. */

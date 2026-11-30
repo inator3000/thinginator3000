@@ -14,6 +14,8 @@ import {
   Row,
   SegmentedPicker,
   ToneChip,
+  useConfirmAction,
+  useMediaQuery,
   useToast,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
@@ -29,7 +31,8 @@ import MaintenanceRuleModal from '../../components/MaintenanceRuleModal.vue'
 import QuantitySteps from '../../components/QuantitySteps.vue'
 import PurchaseModal from '../../components/PurchaseModal.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
-import { dayKey, ruleChip, ruleDateLeft, rulePastText } from '../../lib/maintenance'
+import { dayKey, ruleChip, ruleDateLeft, ruleMatches, rulePastText } from '../../lib/maintenance'
+import { refreshMaintenanceSummary } from '../../lib/maintenanceSummary'
 import { useQuantitySteps } from '../../lib/quantitySteps'
 import { highlightTokens } from '../../lib/thingQuery'
 import { formatDate } from '../../lib/things'
@@ -42,15 +45,21 @@ import '../../styles/query-colors.css'
 // snoozes it for a while or ignores it under this rule. Each card also shows
 // its snoozed or ignored things, to bring one back. `focus` opens on a rule
 // (a notification's link); `query` opens a new rule with that search
-// (Create maintenance rule on Things).
+// (Create maintenance rule on Things); `search`, the page's search box,
+// keeps the rules whose name or search has its words. A muted rule lists
+// what it finds and tells no one (no notification, digest or badge).
 const props = defineProps<{
   canEdit: boolean
   focus?: string | null
   query?: string | null
+  search?: string
 }>()
 const emit = defineEmits<{ consumed: [] }>()
 
 const toast = useToast()
+const confirmAction = useConfirmAction()
+// On a phone the card's summary has a line of its own under the title.
+const phone = useMediaQuery('(max-width: 767px)')
 const quantitySteps = useQuantitySteps()
 const rules = ref<MaintenanceRule[]>([])
 const loading = ref(true)
@@ -102,6 +111,7 @@ async function refresh(id: string) {
   ])
   if (!rule) return
   rules.value = rules.value.map((one) => (one.id === id ? rule : one))
+  void refreshMaintenanceSummary()
   // The last one brought back: its list has gone from the switch.
   const show = shown.value[id] ?? 'matching'
   if (show !== 'matching' && !rule[show]) pick(id, 'matching')
@@ -116,9 +126,9 @@ function pick(id: string, show: MaintenanceRuleShow) {
 // some (or one of those lists is open).
 function views(rule: MaintenanceRule) {
   return [
-    { label: `Matching ${rule.matching}`, value: 'matching' },
-    ...(rule.snoozed ? [{ label: `Snoozed ${rule.snoozed}`, value: 'snoozed' }] : []),
-    ...(rule.ignored ? [{ label: `Ignored ${rule.ignored}`, value: 'ignored' }] : []),
+    { label: 'Matching', value: 'matching', count: rule.matching },
+    ...(rule.snoozed ? [{ label: 'Snoozed', value: 'snoozed', count: rule.snoozed }] : []),
+    ...(rule.ignored ? [{ label: 'Ignored', value: 'ignored', count: rule.ignored }] : []),
   ]
 }
 function switchable(rule: MaintenanceRule): boolean {
@@ -133,6 +143,54 @@ function pieces(q: string) {
     text: q.slice(token.start, token.end),
     kind: `t-q-${token.kind}`,
   }))
+}
+
+// The rule's own menu: Edit, Mute or Unmute, Delete.
+function ruleMenu(rule: MaintenanceRule): ActionMenuOption[] {
+  return [
+    { key: 'edit', label: 'Edit' },
+    { key: 'mute', label: rule.muted ? 'Unmute' : 'Mute' },
+    { type: 'divider', key: 'before-delete' },
+    { key: 'delete', label: 'Delete', tone: 'danger' },
+  ] as ActionMenuOption[]
+}
+
+async function ruleAct(rule: MaintenanceRule, key: string | number) {
+  if (key === 'edit') return edit(rule)
+  if (key === 'mute') return mute(rule)
+  if (key === 'delete') return remove(rule)
+}
+
+async function mute(rule: MaintenanceRule) {
+  try {
+    const saved = await api.updateMaintenanceRule(rule.id, { muted: !rule.muted })
+    rules.value = rules.value.map((one) => (one.id === rule.id ? saved : one))
+    toast.success(
+      saved.muted
+        ? `“${rule.name}” muted: it tells no one, its things stay here`
+        : `“${rule.name}” unmuted`,
+    )
+    void refreshMaintenanceSummary()
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'That could not be saved'))
+  }
+}
+
+async function remove(rule: MaintenanceRule) {
+  const yes = await confirmAction({
+    title: `Delete “${rule.name}”?`,
+    content: 'The rule goes for everyone in this workspace. The things stay as they are.',
+    confirmLabel: 'Delete',
+    tone: 'danger',
+  })
+  if (!yes) return
+  try {
+    await api.deleteMaintenanceRule(rule.id)
+    deleted(rule.id)
+    toast.success(`“${rule.name}” deleted`)
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The rule could not be deleted'))
+  }
 }
 
 function count(rule: MaintenanceRule): string {
@@ -267,13 +325,17 @@ async function saved(rule: MaintenanceRule) {
     ? rules.value.map((one) => (one.id === rule.id ? rule : one))
     : [...rules.value, rule].sort((a, b) => a.name.localeCompare(b.name))
   toast.success(known ? `“${rule.name}” saved` : `“${rule.name}” created`)
+  void refreshMaintenanceSummary()
   await loadThings(rule.id)
 }
 function deleted(id: string) {
   rules.value = rules.value.filter((one) => one.id !== id)
+  void refreshMaintenanceSummary()
 }
 
 const empty = computed(() => !loading.value && !failure.value && !rules.value.length)
+// The rules the page's search keeps.
+const visible = computed(() => rules.value.filter((rule) => ruleMatches(rule, props.search ?? '')))
 
 onMounted(async () => {
   if (props.query && props.canEdit) {
@@ -323,15 +385,18 @@ defineExpose({ create })
         </template>
       </EmptyState>
     </Card>
+    <Card v-else-if="!visible.length">
+      <EmptyState title="No rule matches" description="Try another word." />
+    </Card>
     <template v-else>
       <Card
-        v-for="rule in rules"
+        v-for="rule in visible"
         :id="`rule-${rule.id}`"
         :key="rule.id"
         :data-testid="`rule-${rule.name}`"
       >
-        <CardHeader :title="rule.name">
-          <template v-if="!rule.problem" #aside>
+        <CardHeader :title="rule.name" :badge="rule.muted ? 'Muted' : ''">
+          <template v-if="!rule.problem && !phone" #aside>
             <span data-testid="rule-summary"
               >{{ count(rule)
               }}<template v-if="rule.overdue">
@@ -340,10 +405,25 @@ defineExpose({ create })
             >
           </template>
           <template v-if="canEdit" #actions>
-            <Button size="small" variant="soft" @click="edit(rule)">Edit</Button>
+            <ActionMenu
+              :options="ruleMenu(rule)"
+              :aria-label="`${rule.name}: actions`"
+              variant="quiet"
+              size="small"
+              @select="ruleAct(rule, $event)"
+            />
           </template>
         </CardHeader>
         <CardContent padding="compact" class="t-rule-tools">
+          <span
+            v-if="!rule.problem && phone"
+            class="t-mono t-meta t-rule-summary"
+            data-testid="rule-summary"
+            >{{ count(rule)
+            }}<template v-if="rule.overdue">
+              · <span class="t-rule-past">{{ rulePastText(rule.overdue, rule.due_name) }}</span>
+            </template></span
+          >
           <code class="t-mono t-rule-q" :title="rule.q"
             ><span v-for="(piece, at) in pieces(rule.q)" :key="at" :class="piece.kind">{{
               piece.text
@@ -351,7 +431,6 @@ defineExpose({ create })
           >
           <SegmentedPicker
             v-if="switchable(rule)"
-            class="t-rule-switch"
             :model-value="shown[rule.id] ?? 'matching'"
             :options="views(rule)"
             size="small"
@@ -400,7 +479,7 @@ defineExpose({ create })
                 >{{ meta(rule, item)
                 }}<template v-if="left(rule, item)">
                   ·
-                  <span :class="{ 't-rule-past': left(rule, item)?.past }">{{
+                  <span class="t-rule-left" :class="{ 't-rule-past': left(rule, item)?.past }">{{
                     left(rule, item)?.text
                   }}</span></template
                 ></span
@@ -474,12 +553,16 @@ defineExpose({ create })
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.t-rule-switch {
-  width: auto;
-  margin-left: auto;
+/* On a phone: the card's summary on a line of its own under the title. */
+.t-rule-summary {
+  flex: 1 0 100%;
 }
 .t-rule-past {
   color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
+}
+/* "in 72 days", "expired 3 days ago": one piece, wrapped as a whole. */
+.t-rule-left {
+  white-space: nowrap;
 }
 .t-rule-row__meta {
   flex-wrap: wrap;

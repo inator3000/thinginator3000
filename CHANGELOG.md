@@ -887,7 +887,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   before it expires), and its row says "today" or "7 days late", with
   "in 72 days" or "expired 3 days ago" beside the date. A rule counts the
   Things past their date as "expired" (another date: "past date"). The
-  switch to its snoozed and ignored Things shows only while it has some. A Thing can be snoozed for 7, 30 or
+  switch to its snoozed and ignored Things shows only while it has some. The
+  Rules tab has the page's search (a rule's name or search), New rule in the
+  page's header, and each rule's ⋮ menu: Edit, Mute or Unmute, Delete (asking
+  first). A muted rule still lists what it finds but tells no one: no
+  notification, nothing in the digest or the nav's badge; unmuted, it tells
+  only of what it finds after (migration `0064_maintenance_rule_muted`). The
+  nav's Maintenance badge counts the Things the unmuted rules find besides
+  the overdue entries, each Thing once. A Thing can be snoozed for 7, 30 or
   90 days, or ignored under one rule. Undo on the toast, or Stop snoozing and
   Stop ignoring, brings it back. Nothing else is kept per Thing. The rule's
   dialog has the Things page's search box and shows what it finds as you
@@ -1727,14 +1734,17 @@ revokes, the account's tokens of every workspace it is in, each with its
   completes a series' entry as `…/done` does; un-doing one while its next
   is open answers 409 `maintenance.series_open_exists`.
 - Maintenance rules: `GET`/`POST /maintenance/rules`, `GET`/`PATCH`/`DELETE
-  /maintenance/rules/{id}` (with `matching`, `overdue`, `snoozed`, `ignored`,
-  `due_key`, `due_name` and `problem` when its search no longer reads),
+  /maintenance/rules/{id}` (with `muted`, `matching`, `overdue`, `snoozed`,
+  `ignored`, `due_key`, `due_name` and `problem` when its search no longer
+  reads; `muted` is optional on `POST` and `PATCH`),
   `GET /maintenance/rules/{id}/things?show=matching|snoozed|ignored` (each
   Thing's `due_on` and `act_on`, the first day the search finds it when its
   bound counts from today, null for a written bound) and
   `PUT /maintenance/rules/{id}/things/{thing_id}` (`snoozed_until`,
   `ignored`; neither sets it back). A search that does not read answers 422
   `thing.query_invalid`; the 51st rule 409 `maintenance.rule_limit_reached`.
+  `GET /maintenance/summary` adds `rule_things`: the Things the unmuted rules
+  find, each once, not counting one with an overdue entry.
 - Exports: `/export`, `/things/{id}/export` (`?contents=false`: alone).
 - Accounts: `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me`
   (with `is_admin`), `/auth/password`, `/auth/logout`, `/auth/revoke-all`,

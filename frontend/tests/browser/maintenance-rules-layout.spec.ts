@@ -1,7 +1,9 @@
 // Maintenance → Rules on a phone (390×844) and a desktop (1280×800): each
 // rule's card, its name and search, its view picker, and every row's thing,
 // chip and menu stay on screen without a sideways scroll; a long thing
-// name wraps inside its row. New rule shares the views' line. A rule with
+// name wraps inside its row. New rule is the page header's action (floating
+// on a phone); the rule's ⋮ ends its title's line, and on a phone the
+// "N things · M expired" summary has a line of its own under the title. A rule with
 // nothing snoozed or ignored has no view picker. The rule's dialog, with the search box and what
 // it finds, fits the phone too. In Chromium with the kit's and the app's styles.
 import '@inator/ui-kit/style/core.css'
@@ -159,17 +161,30 @@ for (const [width, height] of [
     expect(document.body.textContent).toContain('11 days late')
     expect(document.body.textContent).toContain('expired 10 days ago')
     expect(document.body.textContent).toContain('Expiry date')
-    // New rule on the views' line, not a row of its own.
+    // New rule: the header's action, on the title's line on a desktop.
     const make = [...document.querySelectorAll('button')].find(
       (node) => node.textContent?.trim() === 'New rule',
     )
-    const views = document.querySelector('[aria-label="Maintenance view"]')
     inside(make, width)
+    const title = document.querySelector('h1')?.getBoundingClientRect()
+    const made = make?.getBoundingClientRect()
+    if (width > 767) expect(Math.abs((made?.top ?? 0) - (title?.top ?? 99))).toBeLessThan(12)
+    else expect(made?.bottom ?? 0).toBeLessThanOrEqual(height)
+    // The rule's ⋮ ends its title's line; on a phone the summary is under the title.
+    const heading = card?.querySelector('h2')?.getBoundingClientRect()
+    const menu = card?.querySelector('button[aria-label$=": actions"]')
+    inside(menu, width)
+    const menuBox = menu?.getBoundingClientRect()
     expect(
       Math.abs(
-        (make?.getBoundingClientRect().top ?? 0) - (views?.getBoundingClientRect().top ?? 99),
+        (menuBox?.top ?? 0) +
+          (menuBox?.height ?? 0) / 2 -
+          ((heading?.top ?? 0) + (heading?.height ?? 0) / 2),
       ),
-    ).toBeLessThan(12)
+    ).toBeLessThan(8)
+    const summary = card?.querySelector('[data-testid="rule-summary"]')?.getBoundingClientRect()
+    if (width > 767) expect(Math.abs((summary?.top ?? 0) - (heading?.top ?? 99))).toBeLessThan(12)
+    else expect(summary?.top ?? 0).toBeGreaterThanOrEqual(heading?.bottom ?? 999)
   })
 
   it(`a rule with nothing snoozed or ignored has no view picker at ${width}x${height}`, async () => {

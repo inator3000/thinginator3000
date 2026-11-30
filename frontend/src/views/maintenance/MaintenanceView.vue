@@ -11,8 +11,10 @@ import {
   EmptyState,
   FilterField,
   FilterToolbar,
+  Icon,
   InlineNotice,
   Loading,
+  PageAction,
   PageHeader,
   PageShell,
   Row,
@@ -44,7 +46,7 @@ import '../../styles/things.css'
 const route = useRoute()
 const router = useRouter()
 const canEdit = useSettingsStore().canEdit()
-// The Rules list, whose New rule the toolbar opens.
+// The Rules list, whose New rule the header opens.
 const rulesList = ref<InstanceType<typeof MaintenanceRules> | null>(null)
 
 type Filters = {
@@ -292,35 +294,35 @@ const empty = computed(() => {
       title="Maintenance"
       :description="subtitle.view === filters.view ? subtitle.text : ''"
       reserve-description
-    />
-    <div v-if="filters.view === 'rules'" class="t-stack">
-      <Card>
-        <!-- Rules: making one and the page's views on one line. -->
-        <CardContent padding="compact" class="t-maint-views">
-          <Button v-if="canEdit" size="small" variant="primary" @click="rulesList?.create()"
-            >New rule</Button
-          >
-          <SegmentedPicker
-            v-model="filters.view"
-            :options="views"
-            size="small"
-            fit="content"
-            aria-label="Maintenance view"
-          />
-        </CardContent>
-      </Card>
-      <MaintenanceRules
-        ref="rulesList"
-        :can-edit="canEdit"
-        :focus="focusRule"
-        :query="newRuleQuery"
-        @consumed="ruleQueryConsumed"
-      />
-    </div>
-    <div v-else class="t-stack">
+    >
+      <!-- Rules: the page's primary action, as New list is on Lists. -->
+      <template v-if="canEdit && filters.view === 'rules'" #actions>
+        <PageAction label="New rule" @click="rulesList?.create()">
+          <template #icon><Icon name="add" /></template>
+        </PageAction>
+      </template>
+    </PageHeader>
+    <div class="t-stack">
       <Card>
         <CardContent padding="compact">
+          <!-- Rules have the search alone: no filter applies to them. -->
           <FilterToolbar
+            v-if="filters.view === 'rules'"
+            v-model:search="search"
+            search-placeholder="Search a rule or its search"
+          >
+            <template #trailing>
+              <SegmentedPicker
+                v-model="filters.view"
+                :options="views"
+                size="small"
+                fit="content"
+                aria-label="Maintenance view"
+              />
+            </template>
+          </FilterToolbar>
+          <FilterToolbar
+            v-else
             v-model:search="search"
             v-model:show-filters="filtersOpen"
             :active-count="activeFilters"
@@ -382,7 +384,16 @@ const empty = computed(() => {
           </FilterToolbar>
         </CardContent>
       </Card>
-      <Card>
+      <MaintenanceRules
+        v-if="filters.view === 'rules'"
+        ref="rulesList"
+        :can-edit="canEdit"
+        :focus="focusRule"
+        :query="newRuleQuery"
+        :search="filters.q"
+        @consumed="ruleQueryConsumed"
+      />
+      <Card v-else>
         <CardContent v-if="loading && !items.length"><Loading compact /></CardContent>
         <CardContent v-else-if="failure">
           <InlineNotice tone="error">
@@ -437,15 +448,6 @@ const empty = computed(() => {
 </template>
 
 <style scoped>
-.t-maint-views {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.t-maint-views > :last-child {
-  margin-left: auto;
-}
 .t-maint-row__meta {
   flex-wrap: wrap;
 }

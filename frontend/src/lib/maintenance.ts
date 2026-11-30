@@ -63,6 +63,19 @@ function expires(dueName: string | null | undefined): boolean {
   return /expir/i.test(dueName ?? '')
 }
 
+/**
+ * Whether a rule is kept by the Rules tab's search: every word of `search`
+ * in its name or its search, case aside. An empty search keeps all.
+ */
+export function ruleMatches(rule: { name: string; q: string }, search: string): boolean {
+  const text = `${rule.name}\n${rule.q}`.toLocaleLowerCase()
+  return search
+    .toLocaleLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+    .every((word) => text.includes(word))
+}
+
 /** A rule's count of things whose date has passed: "2 expired", "2 past date". */
 export function rulePastText(count: number, dueName: string | null | undefined): string {
   return `${count} ${expires(dueName) ? 'expired' : 'past date'}`
