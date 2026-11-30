@@ -8,10 +8,10 @@ as it reads (``x`` along the tape, ``y`` across it). Text holds the Thing's
 fields in braces: ``{code}``, ``{name}``, ``{place}`` (the place it is in),
 ``{path}`` (every place it is in, outermost first), ``{class}``, ``{bought}`` and ``{field:<Field name>}``, ``{{`` and ``}}`` for a brace.
 
-An item is a mapping with one kind key. A QR code takes its place in the
-key's own mapping or beside the key (``qrcode: {x: 0, y: 0, size: 12}``, or
-``qrcode:`` with ``x``, ``y`` and ``size`` beside it); text, a line and a
-box take theirs beside it. ``repeat`` (1 to 4, 1 when not given) splits the
+An item is a mapping with one kind key. A QR code, a line and a box take
+their place beside the key (``qrcode:`` with ``x``, ``y`` and ``size`` on the
+lines under it, as the editor's starter writes it) or in the key's own
+mapping; text takes its place beside it. ``repeat`` (1 to 4, 1 when not given) splits the
 label along its length into that many equal slots, one Thing in each: the
 items are then placed in a slot (``x`` along it) and drawn in every one.
 Every problem comes back at once, each with

@@ -48,6 +48,7 @@ import {
   type LabelMm,
   type LabelTemplateSpec,
   sizeKey,
+  starterTemplate,
   templateDefinition,
 } from '../lib/niimbot/templates'
 import { useNiimbotSettings } from '../lib/niimbot/settings'
@@ -94,20 +95,7 @@ const CodeEditor = defineAsyncComponent({
   loadingComponent: Loading,
 })
 
-const STARTER = `name: Shelf label
-size: ${sizeKey(size.value)}
-items:
-  - qrcode: {x: 0, y: 0, size: 12}
-  - text: "{name}"
-    x: 13
-    y: 1
-    font: 9
-    lines: 2
-  - text: "{code} · {place}"
-    x: 13
-    y: 8
-    font: 7
-`
+const STARTER = starterTemplate(size.value)
 const SAMPLE_THING: LabelThing = {
   id: 'sample',
   name: 'Cordless drill, 18 V',
@@ -184,7 +172,10 @@ const status = computed<Status>(() => {
   if (now.state === 'error') return { tone: 'error', ...lined(now) }
   const small = preview.value?.tooSmall
   if (small && codec.value) {
-    const at = [...(now.spec.where[small.item] ?? []), 'qrcode', 'size']
+    // The code's size, in qrcode's own mapping or beside it.
+    const item = now.spec.where[small.item] ?? []
+    const own = [...item, 'qrcode', 'size']
+    const at = codec.value.locateKey(text.value, own) === null ? [...item, 'size'] : own
     return {
       tone: 'error',
       line: lineOf(text.value, at, codec.value, now.definition),

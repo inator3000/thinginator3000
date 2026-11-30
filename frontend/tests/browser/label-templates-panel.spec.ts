@@ -190,15 +190,17 @@ describe('the label templates', () => {
     expect(button('Save')!.disabled).toBe(false)
 
     await type((await editorText()).replace('x: 13\n    y: 8', 'x: 41\n    y: 8'))
-    expect(status()).toBe('Line 11: x 41 mm is outside a 40 mm label')
+    expect(status()).toBe('Line 14: x 41 mm is outside a 40 mm label')
     expect(button('Save')!.disabled).toBe(true)
 
-    await type((await editorText()).replace('size: 12}', 'size: 4}').replace('x: 41', 'x: 13'))
+    await type(
+      (await editorText()).replace('    size: 12\n', '    size: 4\n').replace('x: 41', 'x: 13'),
+    )
     expect(status()).toMatch(
-      /^Line 4: a QR code this small does not scan: give it \d+(\.5)? mm or more$/,
+      /^Line 7: a QR code this small does not scan: give it \d+(\.5)? mm or more$/,
     )
 
-    await type((await editorText()).replace('size: 4}', 'size: 12}'))
+    await type((await editorText()).replace('    size: 4\n', '    size: 12\n'))
     expect(status()).toBe('fits · 12 × 40 mm')
   })
 
@@ -223,7 +225,7 @@ describe('the label templates', () => {
       ),
     )
     button('Save')!.click()
-    await vi.waitFor(() => expect(status()).toBe('Line 10: unknown field {shelf}'))
+    await vi.waitFor(() => expect(status()).toBe('Line 13: unknown field {shelf}'))
 
     api.createLabelTemplate.mockImplementationOnce(async (definition: { name: string }) => ({
       ...SHELF,

@@ -168,6 +168,28 @@ export const mm = (value: number) => String(Math.round(value * 100) / 100)
 /** `12x40`, as a size's key. */
 export const sizeKey = (size: LabelMm) => `${mm(size.across)}x${mm(size.along)}`
 
+/**
+ * What a new template starts with, drawn for `size`: a QR code and two texts,
+ * each item's place written under its kind, one key a line.
+ */
+export const starterTemplate = (size: LabelMm) => `name: Shelf label
+size: ${sizeKey(size)}
+items:
+  - qrcode:
+    x: 0
+    y: 0
+    size: 12
+  - text: "{name}"
+    x: 13
+    y: 1
+    font: 9
+    lines: 2
+  - text: "{code} · {place}"
+    x: 13
+    y: 8
+    font: 7
+`
+
 /** `12x40` (or `12 × 40`) within the sizes a label may be, else null. */
 function parseSize(value: unknown): LabelMm | null {
   if (typeof value !== 'string') return null

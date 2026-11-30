@@ -1116,7 +1116,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   (three Things a label, on rolls 30 mm and longer), and the workspace's own,
   written in YAML in mm with the Thing's fields (`{name}`, `{place}`,
   `{field:Serial number}`…), previewed as they print and checked line by
-  line. A label may be any printer's: 5 to 1000 mm across the tape and 10 to
+  line. **New template** starts one key a line (`qrcode:` with `x`, `y`,
+  `size` under it, as text is written); the `{x: 0, y: 0, size: 12}` form
+  is still read. A QR code too small to scan is named at its `size` line
+  either way. A label may be any printer's: 5 to 1000 mm across the tape and 10 to
   1000 along (a template's `size`, a size typed in), what the browser can
   draw at a printer's dots. With a printer connected that prints less
   across than the label, the print card, Printer settings and the template

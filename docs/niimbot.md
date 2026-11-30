@@ -137,7 +137,10 @@ sheet stock, is kept for the workspace, and the next print starts with it
 name: Shelf label
 size: 12x40          # across × along the tape, mm
 items:
-  - qrcode: {x: 0, y: 0, size: 12}
+  - qrcode:
+    x: 0
+    y: 0
+    size: 12
   - text: "{name}"
     x: 13
     y: 1

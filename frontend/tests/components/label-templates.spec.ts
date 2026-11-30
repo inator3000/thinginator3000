@@ -20,6 +20,7 @@ import {
   fillFields,
   inWrittenOrder,
   namedFields,
+  starterTemplate,
   templateDefinition,
 } from '../../src/lib/niimbot/templates'
 
@@ -49,6 +50,17 @@ describe('a template’s YAML', () => {
     expect(read.spec.size).toEqual({ across: 12, along: 40 })
     expect(read.spec.items.map((one) => one.kind)).toEqual(['qrcode', 'text', 'text'])
     expect(read.spec.items[1]).toMatchObject({ font: 9, lines: 2, align: 'left', width: null })
+  })
+
+  it('starts a new template, written one key a line, as the same template the example is', () => {
+    // The example is the starter as it was, its QR code's place in a {…} mapping.
+    const starter = starterTemplate({ across: 12, along: 40 })
+    expect(starter).not.toMatch(/[{]\s*\w+:/)
+    const read = readTemplateText(starter, codec)
+    const example = readTemplateText(EXAMPLE, codec)
+    if (read.state !== 'ok' || example.state !== 'ok') throw new Error(JSON.stringify(read))
+    expect(templateDefinition(read.spec)).toEqual(templateDefinition(example.spec))
+    expect(templateDefinition(read.spec).items[0]).toEqual({ qrcode: { x: 0, y: 0, size: 12 } })
   })
 
   it('names the line of a position outside the label', () => {
