@@ -881,9 +881,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   from the current search. When a rule newly finds a Thing, the daily
   Maintenance digest says so once, with a "Maintenance rule" notification
   (bell, push, ntfy); a Thing back after a snooze is told of again. Rules
-  travel in the own export and import; one whose class came in under another
-  name is renamed to match, and one that cannot be read is left out with a
-  warning. A workspace holds up to 50 rules (migration
+  travel in the own export and import. As with a list, a rule's search
+  follows a class that came in under another name and a field that went to
+  Imported extras, and the import says so (or that the search is too long to
+  follow them); one that cannot be read is left out with a warning. A workspace holds up to 50 rules (migration
   `0057_maintenance_rules`).
 - **Notifications.** A bell beside Search at the top of the sidebar (in the
   top bar on a phone) opens the account's inbox (`/api/notifications`):

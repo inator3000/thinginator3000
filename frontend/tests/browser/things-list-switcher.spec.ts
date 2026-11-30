@@ -124,7 +124,14 @@ for (const [width, height] of [
     const all = await menuAt('/things')
     expect(Object.keys(all)).toEqual(['All things', 'Server', 'Save as list…'])
     const list = await menuAt('/things?list=v1')
-    expect(Object.keys(list)).toEqual(['All things', 'Server', 'Rename…', 'Share link…', 'Delete'])
+    expect(Object.keys(list)).toEqual([
+      'All things',
+      'Server',
+      'Rename…',
+      'Share link…',
+      'Create maintenance rule…',
+      'Delete',
+    ])
     const edges = new Set([...Object.values(all), ...Object.values(list)])
     expect(edges.size, JSON.stringify({ all, list })).toBe(1)
   })

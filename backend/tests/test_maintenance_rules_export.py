@@ -16,6 +16,7 @@ import zipfile
 import pytest
 
 from tests.export_support import fetch_export, import_own, upload_own
+from tests.test_lists_export import _server
 from tests.things_support import Member, member
 
 pytestmark = pytest.mark.asyncio
@@ -80,6 +81,67 @@ async def test_a_rules_class_that_came_under_another_name_is_named_so(
     await import_own(api_database, bob, (await fetch_export(alice)).raw)
 
     assert await _rules(bob) == {"SIM expiry": "class:sim_2 sim_2.expiry<+60d"}
+
+
+async def test_a_rule_whose_search_is_too_long_to_rename_its_class_says_so(
+    api_database, storage
+) -> None:
+    """Kept as it was, it names this workspace's own class: the import says
+    that, as it does for a list."""
+
+    alice = await member(api_database, "alice")
+    await _sim_class(alice)
+    plain = {"name": "SIM expiry", "q": "class:sim sim.expiry<+60d"}
+    long = {"name": "Long", "q": "class:sim sim.expiry<+60d " + "x" * 472}
+    assert len(long["q"]) == 498
+    for rule in (plain, long):
+        await alice.ok("POST", RULES, rule)
+    bob = await member(api_database, "bob")
+    await _sim_class(bob, name="SIM!", field="PIN", field_type="text")
+
+    done = await import_own(api_database, bob, (await fetch_export(alice)).raw)
+
+    rules = await _rules(bob)
+    assert rules["SIM expiry"] == "class:sim_2 sim_2.expiry<+60d"
+    assert rules["Long"] == long["q"]
+    said = {
+        item["message"].split(":")[0]: item["message"]
+        for item in done["result"]["warnings"]
+        if item["code"] == "rule_class_renamed"
+    }
+    assert sorted(said) == ["Long", "SIM expiry"]
+    assert "too long to rename" in said["Long"]
+
+
+async def test_a_rule_naming_a_field_that_went_to_imported_extras_follows_it_and_says_so(
+    api_database, storage
+) -> None:
+    """Bob's Server has a text RAM, Alice's a number: hers goes to Imported
+    extras, and her rule finds it there. One too long to name it there stays
+    as it was, and the import says which field it no longer means."""
+
+    alice = await member(api_database, "alice")
+    await _server(alice, "Server", "number", "Eva")
+    head = "server.ram>=16 "
+    # The rename adds 16 characters: this one fits at 500 as it is, not after.
+    long = head + "x" * (500 - len(head))
+    for name, q in (("Big", "server.ram>=16"), ("Long", long)):
+        await alice.ok("POST", RULES, {"name": name, "q": q})
+    bob = await member(api_database, "bob")
+    await _server(bob, "server", "text", "Bob's box")
+
+    done = await import_own(api_database, bob, (await fetch_export(alice)).raw)
+
+    rules = await _rules(bob)
+    assert rules == {"Big": "imported_extras.server_ram>=16", "Long": long}
+    said = {
+        item["message"].split(":")[0]: item["message"]
+        for item in done["result"]["warnings"]
+        if item["code"] == "rule_field_moved"
+    }
+    assert set(said) == {"Big", "Long"}
+    assert "server.ram" in said["Long"] and "too long to name it there" in said["Long"]
+    assert "too long" not in said["Big"]
 
 
 async def test_a_rule_that_cannot_be_read_is_left_out_with_a_warning(api_database, storage) -> None:

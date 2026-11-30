@@ -406,6 +406,43 @@ async def add_lists(
     result["lists_matched"] = max(handled - result["lists_created"], 0)
 
 
+def _rule_query(name: str, q: str, plan: ClassPlan, progress: RunProgress) -> str:
+    """The rule's search naming its classes and fields as they came here, as
+    a list's does (``add_lists``), and what the import says of it."""
+
+    class_q, class_too_long, _named = _renamed_query(q, plan.renamed, plan.renamed_fields)
+    all_q, all_too_long, moved_named = _renamed_query(
+        q, plan.renamed, plan.renamed_fields, plan.moved
+    )
+    # Too long once the moved fields are named there: the classes' new names
+    # alone, when they fit, else the search as it was.
+    found = class_q if all_too_long else all_q
+    if class_too_long and all_too_long:
+        progress.warn(
+            "rule_class_renamed",
+            f"{name}: its search names a class that came under another name, "
+            "and is too long to rename: it may find this workspace's own class",
+        )
+    elif class_q != q:
+        progress.warn(
+            "rule_class_renamed",
+            f"{name}: a class it names came under another name, and it names that one",
+        )
+    if all_too_long and moved_named:
+        progress.warn(
+            "rule_field_moved",
+            f"{name}: its search names {', '.join(moved_named)}, which went to Imported "
+            "extras, and is too long to name it there: it finds this workspace's own field "
+            "of that name",
+        )
+    elif found != class_q:
+        progress.warn(
+            "rule_field_moved",
+            f"{name}: a field it names went to Imported extras, and it names it there",
+        )
+    return found
+
+
 async def add_rules(
     db: AsyncSession, job: ImportJob, export: OwnExport, progress: RunProgress, plan: ClassPlan
 ) -> None:
@@ -427,7 +464,7 @@ async def add_rules(
     result = progress.result
     created = matched = 0
     for spec in export.rules:
-        q, _too_long, _moved = _renamed_query(spec.q, plan.renamed, plan.renamed_fields, plan.moved)
+        q = _rule_query(spec.name, spec.q, plan, progress)
         if (spec.name, q) in taken:
             matched += 1
             continue
