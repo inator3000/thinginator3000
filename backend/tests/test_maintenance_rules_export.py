@@ -16,6 +16,8 @@ import zipfile
 import pytest
 
 from tests.export_support import fetch_export, import_own, upload_own
+from tests.homebox_support import run_queued_import
+from tests.test_field_types_import_export import LENS_FIELDS, _lens
 from tests.test_lists_export import _server
 from tests.things_support import Member, member
 
@@ -142,6 +144,63 @@ async def test_a_rule_naming_a_field_that_went_to_imported_extras_follows_it_and
     assert set(said) == {"Big", "Long"}
     assert "server.ram" in said["Long"] and "too long to name it there" in said["Long"]
     assert "too long" not in said["Big"]
+
+
+async def test_a_rule_too_long_to_follow_a_moved_field_still_follows_its_renamed_class(
+    api_database, storage
+) -> None:
+    """Alice's SIM comes as "SIM (2)", her Server's RAM goes to Imported
+    extras. Naming the RAM there would pass 500 characters; the classes' new
+    names alone fit, so the rule takes those."""
+
+    alice = await member(api_database, "alice")
+    await _sim_class(alice)
+    await _server(alice, "Server", "number", "Eva")
+    head = "class:sim sim.expiry<+60d server.ram>=16 "
+    # The class rename adds 4 characters, the move 16 more.
+    q = head + "x" * (490 - len(head))
+    await alice.ok("POST", RULES, {"name": "Both", "q": q})
+    bob = await member(api_database, "bob")
+    await _sim_class(bob, name="SIM!", field="PIN", field_type="text")
+    await _server(bob, "server", "text", "Bob's box")
+
+    done = await import_own(api_database, bob, (await fetch_export(alice)).raw)
+
+    assert await _rules(bob) == {"Both": q.replace("sim", "sim_2")}
+    said = {
+        item["code"]: item["message"]
+        for item in done["result"]["warnings"]
+        if item["code"] in ("rule_class_renamed", "rule_field_moved")
+    }
+    assert "names that one" in said["rule_class_renamed"]
+    assert "too long to name it there" in said["rule_field_moved"]
+
+
+async def test_a_rule_naming_a_skipped_choice_says_it_finds_the_one_here(api_database) -> None:
+    alice = await member(api_database, "io-skip-rule")
+    dave = await member(api_database, "io-skip-rule-dave")
+    await alice.ok("POST", "/api/classes", {"name": "Lens", "fields": LENS_FIELDS})
+    await _lens(alice, {"Mount": "E"})
+    await alice.ok("POST", RULES, {"name": "Sony", "q": "lens.mount:e"})
+    fewer = {"name": "Mount", "type": "choice", "options": ["EF", "RF"]}
+    await dave.ok("POST", "/api/classes", {"name": "Lens", "fields": [fewer]})
+
+    status, created = await upload_own(dave, (await fetch_export(alice)).raw)
+    assert status == 201
+    (row,) = [r for r in created["preview"]["additions"] if r["field_name"] == "Mount"]
+    choices = {"fields": {row["ref"]: "skip"}}
+    await dave.ok("POST", f"/api/imports/{created['id']}/start", {"choices": choices})
+    assert await run_queued_import(api_database)
+    done = await dave.ok("GET", f"/api/imports/{created['id']}")
+
+    assert await _rules(dave) == {"Sony": "lens.mount:e"}
+    said = [w["message"] for w in done["result"]["warnings"] if w["code"] == "rule_field_skipped"]
+    assert said == [
+        (
+            "Sony: it names lens.mount, which was left out: it finds this workspace's own field "
+            "of that name"
+        )
+    ]
 
 
 async def test_a_rule_that_cannot_be_read_is_left_out_with_a_warning(api_database, storage) -> None:

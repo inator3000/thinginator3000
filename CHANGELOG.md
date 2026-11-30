@@ -884,7 +884,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   travel in the own export and import. As with a list, a rule's search
   follows a class that came in under another name and a field that went to
   Imported extras, and the import says so (or that the search is too long to
-  follow them); one that cannot be read is left out with a warning. A workspace holds up to 50 rules (migration
+  follow them, or that a field it names was left out); one that cannot be
+  read is left out with a warning. A workspace holds up to 50 rules (migration
   `0057_maintenance_rules`).
 - **Notifications.** A bell beside Search at the top of the sidebar (in the
   top bar on a phone) opens the account's inbox (`/api/notifications`):

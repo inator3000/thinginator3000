@@ -144,8 +144,16 @@ def _named_paths(spec: OwnList) -> list[tuple[str, str]]:
     one), its columns, pins and sort field."""
 
     named = [_path_key(column) for column in [*spec.columns, *spec.pins, spec.sort_field]]
+    named.extend(_search_paths(spec.q))
+    return [one for one in dict.fromkeys(named) if one is not None]
+
+
+def _search_paths(q: str | None) -> list[tuple[str, str] | None]:
+    """Every class's field a search names: a term, a sort by one."""
+
+    named: list[tuple[str, str] | None] = []
     try:
-        node = parse(spec.q or "")
+        node = parse(q or "")
     except QueryError:
         node = None
     for item in walk(node) if node is not None else ():
@@ -158,7 +166,7 @@ def _named_paths(spec: OwnList) -> list[tuple[str, str]]:
             if not colon or direction.casefold() not in ("asc", "desc"):
                 path = item.value
             named.append(_path_key(path))
-    return [one for one in dict.fromkeys(named) if one is not None]
+    return named
 
 
 def _renamed_query(
@@ -439,6 +447,16 @@ def _rule_query(name: str, q: str, plan: ClassPlan, progress: RunProgress) -> st
         progress.warn(
             "rule_field_moved",
             f"{name}: a field it names went to Imported extras, and it names it there",
+        )
+    # A field left out whose path the class here has for one of another kind:
+    # the rule finds this workspace's field now, not the export's.
+    skipped = plan.skipped_here or set()
+    left = [f"{one[0]}.{one[1]}" for one in dict.fromkeys(_search_paths(q)) if one in skipped]
+    if left:
+        progress.warn(
+            "rule_field_skipped",
+            f"{name}: it names {', '.join(left)}, which was left out: it finds this "
+            "workspace's own field of that name",
         )
     return found
 
