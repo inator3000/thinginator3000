@@ -52,7 +52,10 @@ export type FormClass = {
 }
 
 /** One block per class: those the Thing carries, in their order, then those
- * picked in the form (`picked`, looked up in `catalog`). */
+ * picked in the form (`picked`, looked up in `catalog`). A picked class that
+ * extends others starts with their fields, root first, as the server shows
+ * the Thing's block once saved; one already shown (carried, or brought by a
+ * block before) is not shown twice. */
 export function formClasses(
   applied: readonly AppliedClass[],
   picked: readonly string[],
@@ -69,32 +72,41 @@ export function formClasses(
     inSlots: block.fields.reduce((sum, field) => sum + (field.slot?.count ?? 0), 0),
     applied: true,
   }))
+  const shown = new Set(carried.map((block) => block.id))
+  for (const block of applied)
+    for (const field of block.fields) if (field.from_class) shown.add(field.from_class.id)
   const added = picked
     .filter((id) => !carried.some((block) => block.id === id))
     .flatMap((id) => {
       const found = catalog.find((item) => item.id === id)
-      return found
-        ? [
-            {
-              id,
-              name: found.name,
-              fields: found.fields.filter((field) => field.type !== 'item'),
-              slots: found.fields
-                .filter((field) => field.type === 'item')
-                .map((field) => field.name),
-              // What the server writes as it applies the class: the defaults.
-              stored: classDefaults(found),
-              inSlots: 0,
-              applied: false,
-            },
-          ]
-        : []
+      if (!found) return []
+      const inherited = (found.inherited_fields ?? []).filter(
+        (field) => !shown.has(field.from_class.id),
+      )
+      for (const field of inherited) shown.add(field.from_class.id)
+      shown.add(id)
+      const all = [...inherited, ...found.fields]
+      return [
+        {
+          id,
+          name: found.name,
+          fields: all.filter((field) => field.type !== 'item'),
+          slots: all.filter((field) => field.type === 'item').map((field) => field.name),
+          // What the server writes as it applies the class: the defaults,
+          // the classes it extends included.
+          stored: classDefaults({ fields: all }),
+          inSlots: 0,
+          applied: false,
+        },
+      ]
     })
   return [...carried, ...added]
 }
 
 /** The values a class's fields start with once it is applied: their defaults. */
-export function classDefaults(cls: Pick<ThingClass, 'fields'>): Record<string, string> {
+export function classDefaults(cls: {
+  fields: readonly Pick<ThingClass['fields'][number], 'id' | 'type' | 'default'>[]
+}): Record<string, string> {
   return Object.fromEntries(
     cls.fields
       .filter((field) => field.type !== 'item' && field.default)
