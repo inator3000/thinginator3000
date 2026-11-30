@@ -241,6 +241,11 @@ CLASS_STALE = "class.stale"
 ACCEPTS_CLASS_NOT_FOUND = "class.accepts_class_not_found"
 CLASS_NOT_APPLIED = "thing.class_not_applied"
 ARCHIVED_VALUE_NOT_FOUND = "thing.archived_value_not_found"
+CLASS_PARENT_NOT_FOUND = "class.parent_not_found"
+CLASS_PARENT_LOOP = "class.parent_loop"
+CLASS_PARENT_TOO_DEEP = "class.parent_too_deep"
+CLASS_FIELD_INHERITED = "class.field_inherited"
+CLASS_INHERITED = "thing.class_inherited"
 ARCHIVED_VALUE_NO_FIELD = "thing.archived_value_no_field"
 BUILTIN_NOT_SHOWN = "thing.builtin_not_shown"
 FIELD_NOT_APPLICABLE = "thing.field_not_applicable"
@@ -400,6 +405,42 @@ def class_not_applied() -> NotFoundError:
     return NotFoundError(CLASS_NOT_APPLIED, "The thing does not carry this class")
 
 
+def class_parent_not_found() -> NotFoundError:
+    return NotFoundError(CLASS_PARENT_NOT_FOUND, "The class it extends was not found")
+
+
+def class_parent_loop() -> ConflictError:
+    return ConflictError(
+        CLASS_PARENT_LOOP, "A class cannot extend itself or a class that extends it"
+    )
+
+
+def class_parent_too_deep(most: int) -> ConflictError:
+    return ConflictError(
+        CLASS_PARENT_TOO_DEEP,
+        f"At most {most} classes can extend one another in a row",
+        params={"most": most},
+    )
+
+
+def class_field_inherited(field: str, other: str) -> ConflictError:
+    # A Thing of both would show two fields of the name.
+    return ConflictError(
+        CLASS_FIELD_INHERITED,
+        f"{other} has a field {field} too: a class and the classes it extends "
+        "or that extend it name their fields apart",
+        params={"field": field, "class": other},
+    )
+
+
+def class_inherited(name: str, via: str) -> ConflictError:
+    return ConflictError(
+        CLASS_INHERITED,
+        f"{name} comes with {via}: remove {via} instead",
+        params={"class": name, "via": via},
+    )
+
+
 def archived_value_not_found() -> NotFoundError:
     return NotFoundError(ARCHIVED_VALUE_NOT_FOUND, "Archived value not found")
 
@@ -465,7 +506,7 @@ def class_file_outside(field: str, reference: str, how: str) -> InvalidInputErro
     """A class file's field that refers to a class not in the file: the file
     would not hold together on its own."""
 
-    what = "follows" if how == "follows" else "accepts the class"
+    what = {"follows": "follows", "extends": "extends"}.get(how, "accepts the class")
     return InvalidInputError(
         CLASS_FILE_OUTSIDE,
         f"{field} {what} {reference}, which is not in the file: export the classes it "

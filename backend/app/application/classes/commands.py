@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application import errors
-from app.application.classes import follow, queries, state
+from app.application.classes import follow, lineage, queries, state
 from app.application.classes import values as field_values
 from app.application.classes.values import Value
 from app.application.thing_query.sections import reserved_section
@@ -80,6 +80,34 @@ async def _name_free(
     alike = next((other for other in others if ref_key(other) == ref_key(name)), None)
     if alike is not None:
         raise errors.class_name_taken(alike)
+
+
+async def check_lineage(
+    db: AsyncSession,
+    workspace_id: UUID,
+    class_id: UUID | None,
+    parent_id: UUID | None,
+    fields: list[ClassFieldIn],
+) -> list[ClassField]:
+    """``parent_id`` as the class's parent (``lineage.check_parent``), and no
+    field of ``fields`` named as one of a class it would extend or that
+    extends it. The fields it has from the classes it extends, root first."""
+
+    tree = await lineage.parents(db, workspace_id)
+    lineage.check_parent(tree, class_id, parent_id)
+    after = {**tree}
+    if class_id is not None:
+        after[class_id] = parent_id
+    above = lineage.ancestors(after, class_id) if class_id is not None else []
+    if class_id is None and parent_id is not None:
+        above = [parent_id, *lineage.ancestors(after, parent_id)]
+    below = lineage.descendants(after, class_id) if class_id is not None else set()
+    related = await state.classes_by_id(db, workspace_id, [*above, *below])
+    lineage.check_names(
+        [spec.name for spec in fields],
+        [(related[i], [item.name for item in related[i].fields]) for i in [*above, *below]],
+    )
+    return [item for i in reversed(above) for item in related[i].fields]
 
 
 async def _accepted_classes_exist(
@@ -237,12 +265,14 @@ async def create_class(
             # the field's foreign key with a 500 instead of a 404.
             await tree.lock_tree(db, workspace_id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, None)
+        inherited = await check_lineage(db, workspace_id, None, payload.parent_id, payload.fields)
         await check_sources(db, workspace_id, payload.fields)
         cls = ThingClass(
             workspace_id=workspace_id,
             name=payload.name,
             description=payload.description,
-            name_template=checked_template(payload.name_template, payload.fields),
+            name_template=checked_template(payload.name_template, payload.fields, inherited),
+            parent_id=payload.parent_id,
         )
         db.add(cls)
         await flush_name(db)
@@ -272,8 +302,10 @@ async def update_class(
         check_unchanged(cls.updated_at, payload.updated_at)
         await _name_free(db, workspace_id, payload.name, cls.id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, cls.id)
+        parent_id = payload.parent_id if "parent_id" in payload.model_fields_set else cls.parent_id
+        inherited = await check_lineage(db, workspace_id, cls.id, parent_id, payload.fields)
         await check_sources(db, workspace_id, payload.fields, cls.fields)
-        template = kept_template(cls, payload)
+        template = kept_template(cls, payload, inherited)
         await replace_fields(
             db,
             workspace_id,
@@ -285,6 +317,8 @@ async def update_class(
         cls.name = payload.name
         cls.description = payload.description
         cls.name_template = template
+        if parent_id != cls.parent_id:
+            await reparent(db, workspace_id, cls, parent_id)
         # Its name, template or fields may rename the Things it names.
         await auto_names.mark_class_stale(db, workspace_id, [cls.id])
         cls.updated_at = utc_now()
@@ -294,18 +328,49 @@ async def update_class(
         return result
 
 
-def checked_template(template: str | None, fields: list[ClassFieldIn]) -> str | None:
-    """``template`` as sent, refused if a token names nothing ``fields`` has."""
+async def reparent(
+    db: AsyncSession, workspace_id: UUID, cls: ThingClass, parent_id: UUID | None
+) -> None:
+    """``cls`` extends ``parent_id`` from now on: every Thing carrying it (or a
+    class extending it) carries the new chain, as a class change would: the
+    classes it no longer extends are taken off it, their values archived."""
+
+    cls.parent_id = parent_id
+    await db.flush()
+    thing_ids = list(
+        (
+            await db.execute(
+                select(ThingClassLink.thing_id).where(
+                    ThingClassLink.workspace_id == workspace_id,
+                    ThingClassLink.class_id == cls.id,
+                )
+            )
+        ).scalars()
+    )
+    await class_links.sync_inherited(db, workspace_id, thing_ids, "parent_changed")
+    await archive_stamp(db, workspace_id, thing_ids)
+    await auto_names.mark_stale(db, workspace_id, thing_ids)
+
+
+def checked_template(
+    template: str | None, fields: list[ClassFieldIn], inherited: Sequence[ClassField] = ()
+) -> str | None:
+    """``template`` as sent, refused if a token names nothing ``fields`` (or
+    the fields from the classes it extends, ``inherited``) has."""
 
     if template is None:
         return None
-    unknown = name_templates.unknown_tokens(template, name_templates.field_names(fields))
+    unknown = name_templates.unknown_tokens(
+        template, name_templates.field_names([*inherited, *fields])
+    )
     if unknown:
         raise errors.class_name_template_unknown(unknown)
     return template
 
 
-def kept_template(cls: ThingClass, payload: ClassUpdateIn) -> str | None:
+def kept_template(
+    cls: ThingClass, payload: ClassUpdateIn, inherited: Sequence[ClassField] = ()
+) -> str | None:
     """The template a ``PUT`` leaves the class with: the one sent (checked)
     or, left out, the class's own; either way a token naming a field this
     save renames names it by its new name."""
@@ -324,7 +389,7 @@ def kept_template(cls: ThingClass, payload: ClassUpdateIn) -> str | None:
         and name_templates.token_key(old_names[spec.id]) not in new_names
     }
     template = name_templates.rename_tokens(template, renamed)
-    return checked_template(template, payload.fields) if sent else template
+    return checked_template(template, payload.fields, inherited) if sent else template
 
 
 async def replace_fields(
@@ -632,12 +697,41 @@ async def delete_class(
             raise errors.class_use_changed(len(thing_ids))
         # Named by the class, they are named by their next one (in the background).
         await auto_names.mark_stale(db, workspace_id, thing_ids)
+        # The classes extending it extend its parent now; the Things given it
+        # keep the classes it extends, as their own.
+        await db.execute(
+            update(ThingClass)
+            .where(ThingClass.workspace_id == workspace_id, ThingClass.parent_id == cls.id)
+            .values(parent_id=cls.parent_id),
+            execution_options={"synchronize_session": False},
+        )
+        extends = await lineage.parents(db, workspace_id)
+        above = lineage.ancestors(extends, cls.id)
+        if above:
+            own = select(ThingClassLink.thing_id).where(
+                ThingClassLink.workspace_id == workspace_id,
+                ThingClassLink.class_id == cls.id,
+                ThingClassLink.inherited.is_(False),
+            )
+            await db.execute(
+                update(ThingClassLink)
+                .where(
+                    ThingClassLink.workspace_id == workspace_id,
+                    ThingClassLink.class_id.in_(above),
+                    ThingClassLink.thing_id.in_(own),
+                )
+                .values(inherited=False),
+                execution_options={"synchronize_session": False},
+            )
         for thing_id in thing_ids:
             await class_links.unlink_class(
                 db, workspace_id, thing_id, cls, "class_deleted", keep_values=not discard_values
             )
         # Its archived values are matched by its name from now on.
         await archive.class_deleted(db, workspace_id, cls)
+        # What it brought goes unless another class still brings it (a class
+        # it extends stays on the Things it was given, as theirs).
+        await class_links.sync_inherited(db, workspace_id, thing_ids)
         # Slots that asked for this class keep their other classes; asking
         # for none, they take anything.
         await db.execute(

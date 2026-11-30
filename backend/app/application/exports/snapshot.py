@@ -248,6 +248,10 @@ async def _classes_used(
     pending = list(used)
     while pending:
         row = custom.get(pending.pop())
+        # The class it extends goes with it.
+        if row is not None and row.parent_id in custom and row.parent_id not in used:
+            used.add(row.parent_id)
+            pending.append(row.parent_id)
         for item in row.fields if row is not None else ():
             for accepted in item.accepts_class_ids:
                 if accepted not in used:
@@ -292,6 +296,8 @@ def _classes_out(classes: list[ThingClass], ids: _ClassIds) -> list[dict]:
                 "description": row.description,
                 "name_template": row.name_template,
                 "fields": [_field_out(item, ids) for item in row.fields],
+                # The class it extends, by its id in the export.
+                "extends": ids.classes.get(row.parent_id),
             }
         )
         for row in classes

@@ -274,6 +274,10 @@ async def apply_class(
     )
     # What each held in the class's fields before (``archive``), as one applied alone.
     await archive.restore_matching(db, workspace_id, cls, applying, "class_applied")
+    # And the classes it extends (``lineage``), as one applied alone.
+    from app.application.things import class_links
+
+    await class_links.sync_inherited(db, workspace_id, applying)
     return Changed(done=len(applying), unchanged=len(ids) - len(applying))
 
 

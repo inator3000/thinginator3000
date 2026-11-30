@@ -40,18 +40,24 @@ def field_specs(cls: ThingClass) -> list[FieldSpec]:
 
 
 def name_for(thing: Thing, classes: state.ThingClasses) -> str:
-    """The name the Thing's first class's template gives it."""
+    """The name the template of the Thing's first class of its own gives it:
+    that class's template, else the nearest class it extends that has one
+    (``{class}`` is still the first class's name); the fields of the classes
+    it extends name too."""
 
-    first = classes.classes[0] if classes.classes else None
+    own = classes.own()
+    first = own[0] if own else None
+    chain = classes.lineage(first) if first is not None else []
+    template = next((cls.name_template for cls in reversed(chain) if cls.name_template), None)
     fields: dict = {}
-    if first is not None:
-        for item in first.fields:
+    for cls in reversed(chain):
+        for item in cls.fields:
             if item.field_type not in name_templates.NAMED_TYPES:
                 continue
             spec = FieldSpec(item.name, item.field_type, item.unit)
             fields.setdefault(token_key(item.name), (spec, classes.value_text(item)))
     return name_templates.render(
-        first.name_template if first is not None else None,
+        template,
         first.name if first is not None else None,
         lambda column: getattr(thing, column),
         fields,

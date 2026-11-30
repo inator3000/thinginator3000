@@ -546,6 +546,14 @@ class ThingClass(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMix
     name: Mapped[str] = mapped_column(String(120))
     name_key: Mapped[str] = mapped_column(String(360))
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The class it extends (SSD extends Storage; ``app.application.classes.tree``):
+    # its Things carry the parent too, as an inherited link. Custom classes
+    # only, one parent, no loops, at most ``MAX_DEPTH`` deep.
+    parent_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("thing_classes.id", ondelete="SET NULL", name="fk_thing_classes_parent"),
+        nullable=True,
+    )
     # How its Things nobody named are named (``app.contracts.name_templates``);
     # ``NULL``: the default, ``{class} {maker} {model}``.
     name_template: Mapped[str | None] = mapped_column(String(300), nullable=True)
@@ -708,6 +716,9 @@ class ThingClassLink(WorkspaceOwnedMixin, Base):
     thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     class_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     position: Mapped[int] = mapped_column(Integer)
+    # Carried because a class the Thing carries extends it (SSD → Storage):
+    # it comes and goes with that class, never on its own.
+    inherited: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class ThingFieldValue(WorkspaceOwnedMixin, Base):

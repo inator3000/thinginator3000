@@ -14,12 +14,12 @@ from uuid import UUID
 
 from inator_backend_kit import workspace_owned_row_or_error
 from inator_backend_kit.context import OperationContext
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application import errors
-from app.application.classes import follow, state
+from app.application.classes import follow, lineage, state
 from app.application.things import archive, auto_names, presenters, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing, reloaded_thing
@@ -53,10 +53,18 @@ async def owned_class(db: AsyncSession, workspace_id: UUID, class_id: UUID) -> T
     return cls
 
 
-async def link_class(db: AsyncSession, workspace_id: UUID, thing: Thing, cls: ThingClass) -> bool:
+async def link_class(
+    db: AsyncSession,
+    workspace_id: UUID,
+    thing: Thing,
+    cls: ThingClass,
+    *,
+    via: ThingClass | None = None,
+) -> bool:
     """Apply ``cls`` after the Thing's other classes, its fields filled with
-    their defaults and sources (``follow.fill_applied``); False if it already
-    carries it."""
+    their defaults and sources (``follow.fill_applied``), then the classes it
+    extends (``sync_inherited``); False if it already carries it. ``via``:
+    carried because ``via`` extends it, an inherited link."""
 
     applied = (
         await db.execute(
@@ -70,10 +78,17 @@ async def link_class(db: AsyncSession, workspace_id: UUID, thing: Thing, cls: Th
     position = max((position for _class_id, position in applied), default=-1) + 1
     db.add(
         ThingClassLink(
-            workspace_id=workspace_id, thing_id=thing.id, class_id=cls.id, position=position
+            workspace_id=workspace_id,
+            thing_id=thing.id,
+            class_id=cls.id,
+            position=position,
+            inherited=via is not None,
         )
     )
-    db.add(event(workspace_id, thing.id, "class_applied", {"class": presenters.class_ref(cls)}))
+    payload = {"class": presenters.class_ref(cls)}
+    if via is not None:
+        payload["via"] = presenters.class_ref(via)
+    db.add(event(workspace_id, thing.id, "class_applied", payload))
     await db.flush()
     # What it held in the class's fields before: before defaults and sources.
     await archive.restore_matching(db, workspace_id, cls, [thing.id], "class_applied")
@@ -89,7 +104,90 @@ async def link_class(db: AsyncSession, workspace_id: UUID, thing: Thing, cls: Th
             )
         )
         await db.flush()
+    if via is None:
+        await sync_inherited(db, workspace_id, [thing.id])
     return True
+
+
+async def sync_inherited(
+    db: AsyncSession,
+    workspace_id: UUID,
+    thing_ids: list[UUID],
+    reason: str | None = None,
+) -> None:
+    """Make each Thing's inherited links what its own classes extend
+    (``lineage``): a class of its own that another of them extends becomes
+    inherited (shown once, under that one), an inherited class nothing
+    extends any more is taken off (its values archived, ``reason`` in its
+    History), one now extended is applied. The caller holds the tree lock."""
+
+    if not thing_ids:
+        return
+    await db.flush()
+    tree = await lineage.parents(db, workspace_id)
+    links = (
+        await db.execute(
+            select(ThingClassLink.thing_id, ThingClassLink.class_id, ThingClassLink.inherited)
+            .where(
+                ThingClassLink.workspace_id == workspace_id,
+                ThingClassLink.thing_id.in_(list(thing_ids)),
+            )
+            .order_by(ThingClassLink.position)
+        )
+    ).all()
+    by_thing: dict[UUID, list[tuple[UUID, bool]]] = {}
+    for thing_id, class_id, inherited in links:
+        by_thing.setdefault(thing_id, []).append((class_id, inherited))
+    for thing_id, carried in by_thing.items():
+        own = [class_id for class_id, inherited in carried if not inherited]
+        # Each wanted class with the first own class that brings it.
+        wanted: dict[UUID, UUID] = {}
+        for class_id in own:
+            for above in lineage.ancestors(tree, class_id):
+                wanted.setdefault(above, class_id)
+        collapsing = [class_id for class_id in own if class_id in wanted]
+        if collapsing:
+            await db.execute(
+                update(ThingClassLink)
+                .where(
+                    ThingClassLink.workspace_id == workspace_id,
+                    ThingClassLink.thing_id == thing_id,
+                    ThingClassLink.class_id.in_(collapsing),
+                )
+                .values(inherited=True),
+                execution_options={"synchronize_session": False},
+            )
+        has = {class_id for class_id, _inherited in carried}
+        dropping = [
+            class_id for class_id, inherited in carried if inherited and class_id not in wanted
+        ]
+        adding = [class_id for class_id in wanted if class_id not in has]
+        if not dropping and not adding:
+            continue
+        classes = await state.classes_by_id(db, workspace_id, [*dropping, *adding, *own])
+        for class_id in dropping:
+            await unlink_class(db, workspace_id, thing_id, classes[class_id], reason)
+        if adding:
+            thing = await db.get(Thing, thing_id)
+            # Root first: a parent's defaults before its child's.
+            for class_id in sorted(adding, key=lambda one: len(lineage.ancestors(tree, one))):
+                await link_class(
+                    db, workspace_id, thing, classes[class_id], via=classes[wanted[class_id]]
+                )
+
+
+async def inherited_via(
+    db: AsyncSession, workspace_id: UUID, thing_id: UUID, cls: ThingClass
+) -> ThingClass | None:
+    """The Thing's own class that brings ``cls``, when it carries ``cls`` only so."""
+
+    classes = (await state.load(db, workspace_id, [thing_id]))[thing_id]
+    if cls.id not in classes.inherited:
+        return None
+    for own in classes.own():
+        if cls in classes.lineage(own):
+            return own
+    return None
 
 
 async def unlink_class(
@@ -195,9 +293,16 @@ async def change_classes(
     applied = (await state.class_ids_of(db, workspace_id, [thing.id]))[thing.id]
     changed = False
     for cls in removing:
+        via = await inherited_via(db, workspace_id, thing.id, cls) if cls.id in applied else None
+        if via is not None:
+            raise errors.class_inherited(cls.name, via.name)
+    for cls in removing:
         if cls.id in applied:
             await unlink_class(db, workspace_id, thing.id, cls, None)
             changed = True
+    if changed:
+        # What the removed classes brought goes with them.
+        await sync_inherited(db, workspace_id, [thing.id])
     for cls in adding:
         changed = await link_class(db, workspace_id, thing, cls) or changed
     return changed
@@ -261,7 +366,11 @@ async def remove_class(
         applied = await state.class_ids_of(db, workspace_id, [thing.id])
         if cls.id not in applied[thing.id]:
             raise errors.class_not_applied()
+        via = await inherited_via(db, workspace_id, thing.id, cls)
+        if via is not None:
+            raise errors.class_inherited(cls.name, via.name)
         await unlink_class(db, workspace_id, thing.id, cls, None)
+        await sync_inherited(db, workspace_id, [thing.id])
         thing.updated_at = utc_now()
         await auto_names.refresh(db, workspace_id, [thing.id])
         result = await reloaded_thing(db, workspace_id, thing.id)

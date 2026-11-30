@@ -163,6 +163,8 @@ class OwnClass:
     description: str | None
     fields: list[OwnField]
     name_template: str | None = None
+    # The export's id of the class it extends.
+    extends: str | None = None
     # Its template named a field the import leaves out (one it cannot read):
     # those tokens are gone, and its Things keep the names they came with.
     names_kept: bool = False
@@ -476,17 +478,31 @@ def _read_classes(rows: Any, seen: set[str], left: _Left) -> list[OwnClass]:
         names.add(name.casefold())
         fields = _read_fields(raw.get("fields"), seen, left, IMPORTED_TYPES)
         template = short_text(raw.get("name_template"), TEMPLATE_MAX_LENGTH, left.cut, left.joined)
-        unknown = unknown_tokens(template, field_names(fields)) if template else []
         classes.append(
             OwnClass(
                 ref=ref,
                 name=name,
                 description=short_text(raw.get("description"), DESCRIPTION_MAX, left.cut),
                 fields=fields,
-                name_template=without_tokens(template, unknown) if unknown else template,
-                names_kept=bool(unknown),
+                name_template=template,
+                extends=str_id(raw.get("extends")),
             )
         )
+    by_ref = {cls.ref: cls for cls in classes}
+    for cls in classes:
+        # A template may name the fields of the classes it extends.
+        chain, current = [cls], by_ref.get(cls.extends or "")
+        while current is not None and current not in chain:
+            chain.append(current)
+            current = by_ref.get(current.extends or "")
+        if cls.extends is not None and cls.extends not in by_ref:
+            cls.extends = None
+        if cls.name_template:
+            names = field_names([spec for one in chain for spec in one.fields])
+            unknown = unknown_tokens(cls.name_template, names)
+            if unknown:
+                cls.name_template = without_tokens(cls.name_template, unknown)
+                cls.names_kept = True
     return classes
 
 

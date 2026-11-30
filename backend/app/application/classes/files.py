@@ -150,6 +150,9 @@ async def export_classes(
             if cls.id in chosen:
                 continue
             chosen.add(cls.id)
+            # The class it extends goes with it.
+            if cls.parent_id in by_id:
+                todo.append(cls.parent_id)
             for item in cls.fields:
                 todo.extend(i for i in item.accepts_class_ids if i in by_id)
                 if item.follows_field_id in owner:
@@ -191,6 +194,7 @@ async def export_classes(
             description=cls.description,
             name_template=cls.name_template,
             fields=[field_out(item) for item in cls.fields],
+            extends=ref_key(by_id[cls.parent_id].name) if cls.parent_id in by_id else None,
         )
         for cls in classes
         if cls.id in chosen
@@ -223,7 +227,9 @@ async def export_classes(
     # refusing the key it does not know.
     written = [item for cls in out for item in cls.fields]
     written += [item for row in orders for item in row.fields or ()]
-    if any(item.options for item in written):
+    if any(item.extends for item in out):
+        version = 4
+    elif any(item.options for item in written):
         version = 3
     else:
         version = 2 if any(item.fields for item in orders) else 1
@@ -258,6 +264,9 @@ def _check_file(file: ClassFileIn) -> None:
 
     classes = {cls.key: cls for cls in file.classes}
     carried = {entry.block.value: entry.fields for entry in file.builtin}
+    for cls in file.classes:
+        if cls.extends is not None and cls.extends == cls.key:
+            raise errors.class_parent_loop()
     for cls in file.classes:
         for spec in cls.fields:
             for key in spec.accepts:
@@ -444,6 +453,10 @@ async def _plan(db: AsyncSession, workspace_id: UUID, file: ClassFileIn) -> _Pla
                 and tail not in plan.fields.get(head, {})
             ):
                 _block_field(plan, owner, spec)
+    keys = {cls.key for cls in file.classes}
+    for cls in file.classes:
+        if cls.extends is not None and cls.extends not in keys and cls.extends not in existing:
+            raise errors.class_file_outside(cls.name, cls.extends, "extends")
     plan.conflicts = [cls for cls in file.classes if cls.key in existing]
     taken = set(existing) | {cls.key for cls in file.classes}
     for cls in plan.conflicts:
@@ -650,6 +663,8 @@ async def import_classes(
             for key, row in (await state.builtin_rows(db, workspace_id)).items()
         }
 
+        await _set_parents(db, workspace_id, plan, targets)
+
         # What each field follows, then each source checked on the workspace
         # as the import leaves it (``commands.check_sources``).
         for target, specs in written:
@@ -707,6 +722,50 @@ async def import_classes(
         )
         await uow.commit()
         return result
+
+
+async def _set_parents(
+    db: AsyncSession, workspace_id: UUID, plan: _Plan, targets: dict[str, _Target]
+) -> None:
+    """The class each added or replaced class extends (``extends``): one of the
+    file, else the workspace's of that key, parents first; checked as the
+    class editor checks a parent (``lineage``). A replaced class whose parent
+    changes moves its Things' values as the editor's change would."""
+
+    def depth(key: str) -> int:
+        seen = 0
+        current = targets.get(key)
+        while current is not None and current.source.extends in targets and seen < len(targets):
+            seen += 1
+            current = targets[current.source.extends]
+        return seen
+
+    for key in sorted(targets, key=depth):
+        target = targets[key]
+        if target.how == ClassConflict.SKIP.value:
+            continue
+        wanted = target.source.extends
+        parent = None
+        if wanted is not None:
+            found = targets.get(wanted)
+            parent = found.cls if found is not None else plan.existing.get(wanted)
+            if parent is None:
+                raise errors.class_file_outside(target.source.name, wanted, "extends")
+        parent_id = parent.id if parent is not None else None
+        if parent_id == target.cls.parent_id:
+            continue
+        await commands.check_lineage(
+            db,
+            workspace_id,
+            target.cls.id,
+            parent_id,
+            [ClassFieldIn(name=item.name, type=item.field_type) for item in target.cls.fields],
+        )
+        if target.how == ClassConflict.REPLACE.value:
+            await commands.reparent(db, workspace_id, target.cls, parent_id)
+        else:
+            target.cls.parent_id = parent_id
+            await db.flush()
 
 
 def _adding(plan: _Plan, payload: ClassImportIn) -> dict[str, list[ClassFileFieldIn]]:

@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.application.classes import follow, state
+from app.application.classes import follow, lineage, state
 from app.application.things import class_links, slot_queries
 from app.contracts import name_templates
 from db.models import ThingClass, ThingClassLink
@@ -36,10 +36,23 @@ async def things_counts(
 
 
 async def present(db: AsyncSession, workspace_id: UUID, classes: list[ThingClass]) -> list[dict]:
+    tree = await lineage.parents(db, workspace_id)
+    chains = {cls.id: lineage.ancestors(tree, cls.id)[::-1] for cls in classes}
+    known = {cls.id: cls for cls in classes}
+    known.update(
+        await state.classes_by_id(
+            db,
+            workspace_id,
+            {i for chain in chains.values() for i in chain} - set(known),
+        )
+    )
+    above = {cls.id: [known[i] for i in chains[cls.id] if i in known] for cls in classes}
     field_ids = [item.id for cls in classes for item in cls.fields]
+    field_ids += [item.id for chain in above.values() for one in chain for item in one.fields]
     usage = await slot_queries.field_usage(db, workspace_id, field_ids)
     counts = await things_counts(db, workspace_id, [cls.id for cls in classes])
-    accepts_ids = {i for cls in classes for item in cls.fields for i in item.accepts_class_ids}
+    every = [*classes, *{one.id: one for chain in above.values() for one in chain}.values()]
+    accepts_ids = {i for cls in every for item in cls.fields for i in item.accepts_class_ids}
     names = {cls.id: cls for cls in classes}
     names.update(
         await state.classes_by_id(db, workspace_id, [i for i in accepts_ids if i not in names])
@@ -48,7 +61,7 @@ async def present(db: AsyncSession, workspace_id: UUID, classes: list[ThingClass
     sources = await follow.source_names(
         db,
         workspace_id,
-        {item.follows_field_id for cls in classes for item in cls.fields} - {None},
+        {item.follows_field_id for cls in every for item in cls.fields} - {None},
     )
 
     def follows_out(item) -> dict | None:
@@ -82,14 +95,26 @@ async def present(db: AsyncSession, workspace_id: UUID, classes: list[ThingClass
             "slotted_count": slotted_count,
         }
 
+    def ref(cls: ThingClass | None) -> dict | None:
+        return None if cls is None else {"id": cls.id, "name": cls.name}
+
     return [
         {
             "id": cls.id,
             "name": cls.name,
             "description": cls.description,
+            "parent": ref(known.get(cls.parent_id)) if cls.parent_id else None,
+            "inherited_fields": [
+                {**field_out(item), "from_class": ref(one)}
+                for one in above[cls.id]
+                for item in one.fields
+            ],
             "name_template": cls.name_template,
             "name_template_unknown": name_templates.unknown_tokens(
-                cls.name_template or "", name_templates.field_names(cls.fields)
+                cls.name_template or "",
+                name_templates.field_names(
+                    [*(item for one in above[cls.id] for item in one.fields), *cls.fields]
+                ),
             ),
             "fields": [field_out(item) for item in cls.fields],
             "things_count": counts[cls.id],

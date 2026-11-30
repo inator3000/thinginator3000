@@ -242,6 +242,12 @@ class ClassIn(StrictRequestModel):
     # token naming nothing the class has answers 422 ``class.name_template_unknown``.
     name_template: NameTemplate = None
     fields: ClassFields = Field(default_factory=list)
+    # The class it extends (SSD extends Storage): its Things carry that one's
+    # fields too, and count as it wherever a class is matched. ``null``: none;
+    # left out of a ``PUT``: kept as it is. 404 ``class.parent_not_found``,
+    # 409 ``class.parent_loop``, ``class.parent_too_deep``,
+    # ``class.field_inherited`` (a field of the name there).
+    parent_id: UUID | None = None
 
     @field_validator("fields")
     @classmethod
@@ -389,10 +395,20 @@ class ClassFieldOut(StrictResponseModel):
     slotted_count: int
 
 
+class InheritedFieldOut(ClassFieldOut):
+    """A field a class has from a class it extends, read-only there."""
+
+    from_class: ClassRefOut
+
+
 class ClassOut(StrictResponseModel):
     id: UUID
     name: str
     description: str | None
+    # The class it extends, and the fields it has from it (and from what that
+    # one extends), root first: before its own on every Thing.
+    parent: ClassRefOut | None
+    inherited_fields: list[InheritedFieldOut]
     # ``null``: the default, ``{class} {maker} {model}``.
     name_template: str | None
     # Its tokens that name nothing the class has (a field deleted since, as

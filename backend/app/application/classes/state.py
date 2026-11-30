@@ -33,6 +33,9 @@ class ThingClasses:
     """The classes applied to one Thing and how it fills them."""
 
     classes: list[ThingClass] = field(default_factory=list)
+    # Those of ``classes`` it carries because another of them extends them
+    # (``lineage``): shown under that one, never on their own.
+    inherited: set[UUID] = field(default_factory=set)
     # The workspace's rows of the built-in classes the Thing shows: their
     # custom fields apply like a class's, with no link to the Thing.
     builtin: list[ThingClass] = field(default_factory=list)
@@ -59,6 +62,20 @@ class ThingClasses:
         if item.field_type == "item":
             return self.slot_counts.get(item.id, 0) < self.limits(item)[0]
         return item.required and self.value_text(item) is None
+
+    def own(self) -> list[ThingClass]:
+        """The classes the Thing was given, in order (not the inherited ones)."""
+
+        return [cls for cls in self.classes if cls.id not in self.inherited]
+
+    def lineage(self, cls: ThingClass) -> list[ThingClass]:
+        """``cls`` and the classes it extends that the Thing carries, root first."""
+
+        by_id = {other.id: other for other in self.classes}
+        chain = [cls]
+        while chain[-1].parent_id in by_id and by_id[chain[-1].parent_id] not in chain:
+            chain.append(by_id[chain[-1].parent_id])
+        return chain[::-1]
 
     def applied(self) -> list[ThingClass]:
         return [*self.builtin, *self.classes]
@@ -89,7 +106,7 @@ async def load(
     links = list(
         (
             await db.execute(
-                select(ThingClassLink.thing_id, ThingClassLink.class_id)
+                select(ThingClassLink.thing_id, ThingClassLink.class_id, ThingClassLink.inherited)
                 .where(
                     ThingClassLink.workspace_id == workspace_id, ThingClassLink.thing_id.in_(ids)
                 )
@@ -98,10 +115,12 @@ async def load(
         ).all()
     )
     classes = await classes_by_id(
-        db, workspace_id, {class_id for _thing, class_id in links}, fresh=fresh
+        db, workspace_id, {class_id for _thing, class_id, _inherited in links}, fresh=fresh
     )
-    for thing_id, class_id in links:
+    for thing_id, class_id, inherited in links:
         result[thing_id].classes.append(classes[class_id])
+        if inherited:
+            result[thing_id].inherited.add(class_id)
     rows = [row for row in (await builtin_rows(db, workspace_id)).values() if row.fields]
     if rows:
         for thing_id, *shown in await db.execute(

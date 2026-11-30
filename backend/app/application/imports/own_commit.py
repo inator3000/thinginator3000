@@ -43,6 +43,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.application.classes import lineage
 from app.application.classes import state as class_state
 from app.application.classes import values as field_values
 from app.application.errors import InvalidInputError
@@ -65,7 +66,7 @@ from app.application.imports.preview import imported_refs
 from app.application.imports.run_state import ImportJob, RunProgress
 from app.application.thing_query.catalog import ref_key
 from app.application.thing_query.sections import reserved_section
-from app.application.things import auto_names
+from app.application.things import auto_names, class_links
 from app.application.things.builtin import BLOCKS, PURCHASE
 from app.application.things.history import event
 from db.models import (
@@ -675,6 +676,7 @@ async def _resolve_custom(
     # Where the export itself has two the search read as one, it found the
     # first: its lists keep meaning that one, whatever name it gets here.
     seen: set[str] = set()
+    created: dict[str, ThingClass] = {}
     for step in _class_steps(export.classes, existing):
         cls, name = step.cls, step.name
         first = ref_key(cls.name) not in seen
@@ -708,6 +710,7 @@ async def _resolve_custom(
             for spec, item in zip(cls.fields, added, strict=True):
                 plan.fields[spec.ref] = _target(item, row.id, origin=cls.ref)
             plan.classes[cls.ref] = row.id
+            created[cls.ref] = row
             result["classes_created"] += 1
             continue
         row = step.row
@@ -1093,6 +1096,9 @@ async def add_thing(
     applied = _add_classes(db, workspace_id, entity, thing, plan)
     dropped = _add_values(db, workspace_id, entity, thing, plan, applied)
     _add_archived(db, workspace_id, entity, thing)
+    # A class it carries because another extends it is carried so here too.
+    await db.flush()
+    await class_links.sync_inherited(db, workspace_id, [thing.id])
     if dropped:
         progress.warn("value_left_out", f"{entity.name}: {dropped} of its values left out")
     await auto_names.refresh(db, workspace_id, [thing.id])

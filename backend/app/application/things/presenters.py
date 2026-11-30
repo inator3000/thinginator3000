@@ -77,7 +77,8 @@ def _summary(
         "children_count": children_count[0],
         "inside_count": children_count[1],
         "slot_field_id": thing.slot_field_id,
-        "classes": [class_ref(cls) for cls in classes.classes],
+        # The classes it was given; those they extend are carried, not named.
+        "classes": [class_ref(cls) for cls in classes.own()],
         "missing_required": classes.missing_required(),
         "hidden_fields": hidden,
         "cover": cover,
@@ -280,15 +281,25 @@ async def _applied_classes(
         }
         return out
 
-    return [
-        {
-            "id": cls.id,
-            "name": cls.name,
-            "description": cls.description,
-            "fields": [field_out(item) for item in cls.fields],
-        }
-        for cls in classes.classes
-    ]
+    # Each class it was given, the fields of the classes it extends first
+    # ("from Storage"); a class two of them extend shows under the first.
+    shown: set[UUID] = set()
+    blocks = []
+    for own in classes.own():
+        fields = []
+        for cls in classes.lineage(own):
+            if cls.id in shown:
+                continue
+            shown.add(cls.id)
+            inherited = cls.id != own.id
+            fields += [
+                {**field_out(item), "from_class": class_ref(cls) if inherited else None}
+                for item in cls.fields
+            ]
+        blocks.append(
+            {"id": own.id, "name": own.name, "description": own.description, "fields": fields}
+        )
+    return blocks
 
 
 async def _builtin_fields(

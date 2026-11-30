@@ -12,7 +12,9 @@ version, and a server that does not read it says so instead of guessing.
 Version 2 adds the custom fields a workspace gave the built-in classes
 (``builtin[].fields``); a file without them is version 1, as before, so a
 Thinginator that reads version 1 only still reads it. Version 3 adds a choice
-field's ``options``: a file without a choice is 1 or 2, as before. A server refuses keys
+field's ``options``: a file without a choice is 1 or 2, as before. Version 4
+adds ``extends``, the key of the class a class extends (a class of the file, or
+one the workspace has): a file without it is 1, 2 or 3. A server refuses keys
 it does not know, so a version 1 reader would refuse a file with them: the
 version says so by name instead.
 """
@@ -53,7 +55,7 @@ from app.contracts.things import BuiltinBlock
 CLASS_FILE_KIND = "classes"
 # Every version this server reads: Export writes the lowest that holds what
 # the file has (``ClassFileOut.version``).
-CLASS_FILE_VERSIONS = (1, 2, 3)
+CLASS_FILE_VERSIONS = (1, 2, 3, 4)
 # The most classes a file holds: what Export writes and Import reads (a
 # workspace with more exports them in parts).
 CLASS_FILE_MAX_CLASSES = 500
@@ -164,11 +166,15 @@ class ClassFileClassIn(StrictRequestModel):
     fields: Annotated[list[ClassFileFieldIn], bounded_collection(max_length=CLASS_FIELDS_MAX)] = (
         Field(default_factory=list)
     )
+    # The key of the class it extends (version 4): a class of the file, or the
+    # workspace's of that key. Its template may name that one's fields too.
+    extends: Key | None = None
 
     @model_validator(mode="after")
     def _fit(self) -> ClassFileClassIn:
         self.key = _key_of(self.name, self.key, "class")
-        if self.name_template is not None:
+        # A class that extends another may name its fields: checked by the file.
+        if self.name_template is not None and self.extends is None:
             unknown = unknown_tokens(self.name_template, field_names(self.fields))
             if unknown:
                 named = ", ".join("{" + token + "}" for token in unknown)
@@ -240,10 +246,10 @@ def _known_format(data: object) -> object:
 
 
 class ClassFileIn(StrictRequestModel):
-    """A classes file (``kind: classes``, ``version`` 1, 2 or 3)."""
+    """A classes file (``kind: classes``, ``version`` 1 to 4)."""
 
     kind: Literal["classes"]
-    version: Literal[1, 2, 3]
+    version: Literal[1, 2, 3, 4]
     classes: Annotated[
         list[ClassFileClassIn], bounded_collection(max_length=CLASS_FILE_MAX_CLASSES)
     ] = Field(default_factory=list)
@@ -268,6 +274,24 @@ class ClassFileIn(StrictRequestModel):
         blocks = [item.block for item in self.builtin]
         if len(set(blocks)) != len(blocks):
             raise ValueError("a built-in class's order may be given once")
+        by_key = {item.key: item for item in self.classes}
+        for item in self.classes:
+            chain, current = [item], by_key.get(item.extends or "")
+            while current is not None:
+                if current in chain:
+                    raise ValueError(f"{item.key}: the classes it extends lead back to it")
+                chain.append(current)
+                current = by_key.get(current.extends or "")
+            if item.name_template is None or item.extends is None:
+                continue
+            if chain[-1].extends is not None and chain[-1].extends not in by_key:
+                # It extends a class of the workspace: its fields are checked there.
+                continue
+            fields = [spec for one in chain for spec in one.fields]
+            unknown = unknown_tokens(item.name_template, field_names(fields))
+            if unknown:
+                named = ", ".join("{" + token + "}" for token in unknown)
+                raise ValueError(f"{item.key}: the name template names no field {named}")
         return self
 
 
@@ -294,6 +318,7 @@ class ClassFileClassOut(StrictResponseModel):
     description: str | None = None
     name_template: str | None = None
     fields: list[ClassFileFieldOut]
+    extends: str | None = None
 
 
 class ClassFileBuiltinOut(StrictResponseModel):
@@ -308,9 +333,10 @@ class ClassFileOut(StrictResponseModel):
     response leaves out what is ``null``), so the file reads short."""
 
     kind: Literal["classes"] = CLASS_FILE_KIND
-    # 3 when a field is a choice (``options``); else 2 when a built-in class
-    # carries fields (``builtin[].fields``); else 1.
-    version: Literal[1, 2, 3] = 1
+    # 4 when a class extends another (``extends``); else 3 when a field is a
+    # choice (``options``); else 2 when a built-in class carries fields
+    # (``builtin[].fields``); else 1.
+    version: Literal[1, 2, 3, 4] = 1
     classes: list[ClassFileClassOut]
     builtin: list[ClassFileBuiltinOut] | None = None
 

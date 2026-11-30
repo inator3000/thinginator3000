@@ -456,9 +456,15 @@ class ThingFieldOut(StrictResponseModel):
     # It follows a source but was changed by hand on this Thing: the
     # source's changes are no longer written into it here.
     unfollowed: bool
+    # A field the class has from a class it extends ("from Storage"); ``null``
+    # for its own (and a built-in class's).
+    from_class: ClassRefOut | None = None
 
 
 class AppliedClassOut(StrictResponseModel):
+    """A class the Thing was given, with the fields of the classes it extends
+    first (each once on the page: under the first class that brings it)."""
+
     id: UUID
     name: str
     description: str | None
