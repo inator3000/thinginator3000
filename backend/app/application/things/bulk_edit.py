@@ -732,13 +732,21 @@ def _prepare(plans: list[_Plan], workspace: OperationContext) -> _Prepared:
     )
 
 
-async def _apply(db: AsyncSession, workspace: OperationContext, prepared: _Prepared) -> None:
+async def _apply(
+    db: AsyncSession,
+    workspace: OperationContext,
+    prepared: _Prepared,
+    put_back: dict[UUID, list[dict]] | None = None,
+) -> dict[UUID, list[dict]]:
     """Write what ``_prepare`` worked out, a statement per table: the Things'
     rows, their tags, their class values and followers' markings, their
-    History. Under the tree lock, in the caller's transaction."""
+    History. Under the tree lock, in the caller's transaction. ``put_back``:
+    purchases an undone edit removed; answers the purchases this one removed,
+    per Thing."""
 
     workspace_id = workspace.workspace_id
     now = utc_now()
+    removed: dict[UUID, list[dict]] = {}
     if prepared.things:
         table = Thing.__table__
         stamp = {"b_updated_at": now, "b_updated_by_id": workspace.actor_id}
@@ -756,8 +764,8 @@ async def _apply(db: AsyncSession, workspace: OperationContext, prepared: _Prepa
         )
         if any(key in (*purchases.COLUMNS, PURCHASE.flag) for key in prepared.keys):
             # Their purchase fields are the purchases they show.
-            await purchases.follow_things(
-                db, workspace_id, [row["b_id"] for row in prepared.things]
+            removed = await purchases.follow_things(
+                db, workspace_id, [row["b_id"] for row in prepared.things], put_back
             )
 
     adding = sorted({name for _thing, name in prepared.tags_added}, key=name_key)
@@ -816,6 +824,7 @@ async def _apply(db: AsyncSession, workspace: OperationContext, prepared: _Prepa
     # A few renamed at once, the rest in the background.
     await auto_names.refresh(db, workspace_id, prepared.changed[: auto_names.BATCH])
     await auto_names.mark_stale(db, workspace_id, prepared.changed[auto_names.BATCH :])
+    return removed
 
 
 async def _delete_pairs(
@@ -857,6 +866,28 @@ def _kept(plan: _Plan) -> dict:
     if plan.unfollow:
         entry["unfollowed"] = plan.unfollow
     return presenters.json_value(entry)
+
+
+def _with_purchases(kept: list[dict], removed: dict[UUID, list[dict]]) -> list[dict]:
+    """The edit's entries with the purchases it removed (its Purchase block
+    hidden, or every purchase field cleared), so its undo puts them back."""
+
+    if not removed:
+        return kept
+    return [
+        {**entry, "purchases_removed": removed[UUID(entry["id"])]}
+        if UUID(entry["id"]) in removed
+        else entry
+        for entry in kept
+    ]
+
+
+def _purchases_removed(kept: list[dict]) -> dict[UUID, list[dict]]:
+    return {
+        UUID(entry["id"]): entry["purchases_removed"]
+        for entry in kept
+        if entry.get("purchases_removed")
+    }
 
 
 # -- answered -----------------------------------------------------------------------
@@ -1112,14 +1143,14 @@ async def run(
             prepared = _prepare(changing, workspace)
         edit_id = None
         if changing:
-            await _apply(db, workspace, prepared)
+            removed = await _apply(db, workspace, prepared)
             edit_id = prepared.edit_id
             await db.execute(
                 insert(ThingBulkEdit).values(
                     id=edit_id,
                     workspace_id=workspace_id,
                     count=len(changing),
-                    things=prepared.kept,
+                    things=_with_purchases(prepared.kept, removed),
                     created_by_id=workspace.actor_id,
                     updated_by_id=workspace.actor_id,
                 )
@@ -1172,7 +1203,7 @@ async def undo(
         if not await _unchanged(db, workspace_id, loaded, classes):
             loaded, plans = await _planned_undo(db, workspace_id, kept, lock=True)
             prepared = _prepare([plan for plan in plans if plan.changed()], workspace)
-        await _apply(db, workspace, prepared)
+        await _apply(db, workspace, prepared, _purchases_removed(kept))
         await db.execute(
             update(ThingBulkEdit)
             .where(ThingBulkEdit.workspace_id == workspace_id, ThingBulkEdit.id == edit_id)

@@ -384,9 +384,20 @@ async def test_clearing_every_purchase_field_removes_the_shown_purchase_only(
     [["purchased_at"], ["purchased_at", "vendor", "price", "link"]],
     ids=["day", "everything"],
 )
-async def test_a_bulk_clear_of_a_purchase_bought_twice_undoes(api_database, clear) -> None:
+async def test_a_bulk_clear_of_a_purchase_bought_twice_undoes(
+    api_database, file_store, clear
+) -> None:
     alice = await member(api_database, "alice")
     atom = await _bought_twice(alice)
+    status, receipt = await alice.upload(
+        f"/api/things/{atom['id']}/documents", PDF, "receipt.pdf", kind="receipt"
+    )
+    assert status == 201, receipt
+    market = next(
+        item for item in (await alice.ok("GET", _path(atom)))["items"] if item["vendor"] == "Market"
+    )
+    await alice.ok("PATCH", _path(atom, market), {"receipt_file_id": receipt["id"]})
+    before = await alice.ok("GET", _path(atom))
 
     body = await alice.ok(
         "POST", "/api/things:bulk-edit", {"ids": [atom["id"]], "edit": {"clear": clear}}
@@ -403,9 +414,8 @@ async def test_a_bulk_clear_of_a_purchase_bought_twice_undoes(api_database, clea
         "Market",
         "12.00",
     )
-    rows = await _rows_of(alice, atom)
-    assert SHOP in rows
-    assert [row[:2] for row in rows if row != SHOP] == [("Market", "2026-11-01")]
+    # The same purchases as before: ids, quantities, totals, the receipt, stats.
+    assert await alice.ok("GET", _path(atom)) == before
 
 
 async def test_a_purchase_is_of_one_or_more(api_database) -> None:

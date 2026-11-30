@@ -1661,7 +1661,9 @@ revokes, the account's tokens of every workspace it is in, each with its
   endpoints leave it. Writing them (`PATCH /things/{id}`, bulk edit and its
   undo, import) changes that same purchase whatever its day becomes;
   clearing them all removes it, the others stay (the Thing shows none until
-  they are written again: a new purchase of one). A total holds the largest
+  they are written again: a new purchase of one). A bulk edit that removed a
+  purchase that way, or by hiding the Purchase block, keeps it: its undo puts
+  the same purchases back. A total holds the largest
   price of one times the largest quantity. Migration `0061_thing_purchases`
   makes each Thing's recorded purchase its first purchase row (quantity: the
   Thing's; no total where that product is past the bound).

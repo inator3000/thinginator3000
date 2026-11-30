@@ -13,7 +13,9 @@ of one, as before. Both are kept in step in the same transaction:
   purchase takes the columns' values, and stays the shown one whatever its
   day becomes, so the next save writes the same purchase. With none shown, a
   value written makes one; every value cleared removes the shown one (the
-  others stay, and the Thing shows none until the next purchase).
+  others stay, and the Thing shows none until the next purchase). What it
+  removes it answers (``kept``), so a bulk edit's undo puts the same rows
+  back (``follow_things(..., put_back=...)``).
 
 Recording a purchase may add its quantity to the Thing's (``add_to_stock``):
 by default every purchase but the first, which the Thing's quantity counts
@@ -131,18 +133,20 @@ def _total(price: Decimal | None, quantity: int) -> Decimal | None:
 
 async def follow_thing(
     db: AsyncSession, thing: Thing, rows: list[ThingPurchase] | None = None
-) -> None:
+) -> list[dict]:
     """The Thing's purchase columns were written another way: the purchase it
     shows takes them, and stays the one it shows. ``rows``: its purchases,
-    when the caller read them already."""
+    when the caller read them already. Answers the purchases it removed, each
+    as ``kept`` keeps it."""
 
     if rows is None:
         rows = await _rows(db, thing.workspace_id, thing.id)
     if not thing.purchase_shown:
         # Its Purchase block hidden: its values and its purchases are gone.
+        removed = [kept(row) for row in rows]
         for row in rows:
             await db.delete(row)
-        return
+        return removed
     shown = next((row for row in rows if row.shown), None)
     recorded = any(getattr(thing, column) is not None for column in RECORDED)
     if shown is None:
@@ -162,11 +166,12 @@ async def follow_thing(
                     shown=True,
                 )
             )
-        return
+        return []
     if not recorded:
         # Every value cleared: the purchase they showed goes; the others stay.
+        removed = [kept(shown)]
         await db.delete(shown)
-        return
+        return removed
     shown.purchased_at = thing.purchased_at
     shown.vendor = thing.vendor
     shown.link = thing.link
@@ -175,11 +180,77 @@ async def follow_thing(
         shown.total = None
     elif unit_price(shown.total, shown.quantity) != thing.price:
         shown.total = _total(thing.price, shown.quantity)
+    return []
 
 
-async def follow_things(db: AsyncSession, workspace_id: UUID, thing_ids: list[UUID]) -> None:
-    """``follow_thing`` for Things whose columns a set-based update wrote."""
+def kept(row: ThingPurchase) -> dict:
+    """A purchase as a bulk edit keeps it for its undo (JSON)."""
 
+    return {
+        "id": str(row.id),
+        "purchased_at": None if row.purchased_at is None else row.purchased_at.isoformat(),
+        "vendor": row.vendor,
+        "link": row.link,
+        "quantity": row.quantity,
+        "total": None if row.total is None else str(Decimal(row.total).quantize(CENT)),
+        "currency": row.currency,
+        "shown": bool(row.shown),
+        "receipt_file_id": None if row.receipt_file_id is None else str(row.receipt_file_id),
+        "created_at": _stamp(row.created_at).isoformat(),
+        "created_by_id": None if row.created_by_id is None else str(row.created_by_id),
+    }
+
+
+async def _put_back(
+    db: AsyncSession, thing: Thing, rows: list[ThingPurchase], removed: list[dict]
+) -> None:
+    """The purchases a bulk edit removed, back as they were (``rows``: the
+    Thing's purchases now, which the ones put back join). A receipt deleted
+    since stays cleared; one shown now keeps being the shown one."""
+
+    held = {row.id for row in rows}
+    receipts = await _receipts(db, thing.workspace_id, thing.id)
+    showing = any(row.shown for row in rows)
+    for entry in removed:
+        purchase_id = UUID(entry["id"])
+        if purchase_id in held:
+            continue
+        receipt = None if entry["receipt_file_id"] is None else UUID(entry["receipt_file_id"])
+        shown = bool(entry["shown"]) and not showing
+        showing |= shown
+        row = ThingPurchase(
+            id=purchase_id,
+            workspace_id=thing.workspace_id,
+            thing_id=thing.id,
+            purchased_at=None
+            if entry["purchased_at"] is None
+            else date.fromisoformat(entry["purchased_at"]),
+            vendor=entry["vendor"],
+            link=entry["link"],
+            quantity=entry["quantity"],
+            total=None if entry["total"] is None else Decimal(entry["total"]),
+            currency=entry["currency"],
+            shown=shown,
+            receipt_file_id=receipt if receipt in receipts else None,
+            created_at=datetime.fromisoformat(entry["created_at"]),
+            created_by_id=None if entry["created_by_id"] is None else UUID(entry["created_by_id"]),
+        )
+        db.add(row)
+        rows.append(row)
+    await db.flush()
+
+
+async def follow_things(
+    db: AsyncSession,
+    workspace_id: UUID,
+    thing_ids: list[UUID],
+    put_back: dict[UUID, list[dict]] | None = None,
+) -> dict[UUID, list[dict]]:
+    """``follow_thing`` for Things whose columns a set-based update wrote;
+    ``put_back``: purchases an undone bulk edit removed, back first. Answers
+    the purchases removed, per Thing."""
+
+    removed: dict[UUID, list[dict]] = {}
     for start in range(0, len(thing_ids), 1000):
         chunk = thing_ids[start : start + 1000]
         things = (
@@ -199,7 +270,13 @@ async def follow_things(db: AsyncSession, workspace_id: UUID, thing_ids: list[UU
         ).scalars():
             held.setdefault(row.thing_id, []).append(row)
         for thing in list(things):
-            await follow_thing(db, thing, held.get(thing.id, []))
+            rows = held.get(thing.id, [])
+            if put_back and put_back.get(thing.id):
+                await _put_back(db, thing, rows, put_back[thing.id])
+            gone = await follow_thing(db, thing, rows)
+            if gone:
+                removed[thing.id] = gone
+    return removed
 
 
 async def restore(db: AsyncSession, thing: Thing, rows: list) -> None:
