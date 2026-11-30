@@ -35,7 +35,8 @@ from app.application.thing_query.syntax import (
     walk,
 )
 from app.contracts.lists import NAME_MAX_LENGTH, QUERY_MAX_LENGTH
-from db.models import ListItem, Thing, ThingList, name_key
+from app.contracts.maintenance import RULES_MAX
+from db.models import ListItem, MaintenanceRule, Thing, ThingList, name_key
 
 _CHUNK = 500
 
@@ -403,3 +404,43 @@ async def add_lists(
     result["lists_created"] = result.get("lists_created", 0) + created
     # A run that carries on finds the lists it made: still made by this import.
     result["lists_matched"] = max(handled - result["lists_created"], 0)
+
+
+async def add_rules(
+    db: AsyncSession, job: ImportJob, export: OwnExport, progress: RunProgress, plan: ClassPlan
+) -> None:
+    """Find or make the export's maintenance rules, each search naming its
+    classes as they came here (``Server (2)``). A rule of the same name and
+    search is that rule, so a run that carries on, or the same export again,
+    makes none twice. The caller holds the lease and commits."""
+
+    if not export.rules:
+        return
+    workspace_id = job.workspace_id
+    rows = await db.execute(
+        select(MaintenanceRule.name, MaintenanceRule.q).where(
+            MaintenanceRule.workspace_id == workspace_id
+        )
+    )
+    taken = {(name, q) for name, q in rows}
+    held = len(taken)
+    result = progress.result
+    created = matched = 0
+    for spec in export.rules:
+        q, _too_long, _moved = _renamed_query(spec.q, plan.renamed, plan.renamed_fields, plan.moved)
+        if (spec.name, q) in taken:
+            matched += 1
+            continue
+        if held >= RULES_MAX:
+            progress.warn(
+                "rule_limit", f"{spec.name}: not made, a workspace holds {RULES_MAX} rules"
+            )
+            continue
+        db.add(MaintenanceRule(workspace_id=workspace_id, name=spec.name, q=q))
+        taken.add((spec.name, q))
+        held += 1
+        created += 1
+    await db.flush()
+    result["rules_created"] = result.get("rules_created", 0) + created
+    # A run that carries on finds the rules it made: still made by this import.
+    result["rules_matched"] = max(created + matched - result["rules_created"], 0)

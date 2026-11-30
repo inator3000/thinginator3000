@@ -696,6 +696,22 @@ def maintenance_series_limit(limit: int) -> ConflictError:
     )
 
 
+MAINTENANCE_RULE_NOT_FOUND = "maintenance.rule_not_found"
+MAINTENANCE_RULE_LIMIT = "maintenance.rule_limit_reached"
+
+
+def maintenance_rule_not_found() -> NotFoundError:
+    return NotFoundError(MAINTENANCE_RULE_NOT_FOUND, "Maintenance rule not found")
+
+
+def maintenance_rule_limit(limit: int) -> ConflictError:
+    return ConflictError(
+        MAINTENANCE_RULE_LIMIT,
+        f"A workspace holds at most {limit} maintenance rules",
+        params={"limit": limit},
+    )
+
+
 FILE_NOT_FOUND = "file.not_found"
 FILE_MISSING = "file.missing"
 FILE_TOO_LARGE = "file.too_large"

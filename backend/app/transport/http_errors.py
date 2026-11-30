@@ -154,6 +154,8 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.MAINTENANCE_SERIES_OPEN_EXISTS: application_error_http_spec(ErrorKind.CONFLICT),
     errors.MAINTENANCE_SERIES_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.MAINTENANCE_SERIES_LIMIT: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.MAINTENANCE_RULE_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
+    errors.MAINTENANCE_RULE_LIMIT: application_error_http_spec(ErrorKind.CONFLICT),
     errors.FILE_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.FILE_MISSING: application_error_http_spec(ErrorKind.INVALID_INPUT, status_code=422),
     errors.FILE_TOO_LARGE: application_error_http_spec(ErrorKind.INVALID_INPUT, status_code=413),

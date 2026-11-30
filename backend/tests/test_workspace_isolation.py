@@ -243,6 +243,9 @@ NO_ID_ROUTES = {
     ),
     "POST /api/dashboards/import": "adds a page from a file: no id in the body",
     "POST /api/label-templates": "adds a label template to the header's workspace: no id",
+    "POST /api/maintenance/rules": (
+        "adds a rule to the header's workspace: its search names classes and fields by name, no id"
+    ),
     "POST /api/dashboards/import-pages": (
         "imports a file by a plan of page indexes: a page's id in the file is not read, and "
         "replace finds its page by name among the member's own workspace's"
@@ -430,6 +433,9 @@ async def _seed(
         },
     )
     template = await _send(client, "POST", "/api/label-templates", {"definition": _template(label)})
+    rule = await _send(
+        client, "POST", "/api/maintenance/rules", {"name": f"{label} rule", "q": "status:owned"}
+    )
     # The shelf's tag, under a group tag (so the tag list shows both).
     (shelf_tag,) = await _send(client, "GET", "/api/things/tags")
     group_tag = await _send(client, "POST", "/api/things/tags", {"name": f"{label}-group"})
@@ -478,6 +484,7 @@ async def _seed(
         "notification_id": await _notice(database, me["id"], workspace["id"], label),
         "tag_id": shelf_tag["id"],
         "group_tag_id": group_tag["id"],
+        "rule_id": rule["id"],
     }
 
 
@@ -763,6 +770,15 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         client_a, "POST", f"/api/dashboards/{own['dashboard_id']}/charts", {}
                     )
                     return {"card_id": chart["id"]}
+                # Deleting a maintenance rule takes it away: a fresh one of A's.
+                if route == "DELETE /api/maintenance/rules/{rule_id}":
+                    fresh = await _send(
+                        client_a,
+                        "POST",
+                        "/api/maintenance/rules",
+                        {"name": "probe rule", "q": "status:owned"},
+                    )
+                    return {"rule_id": fresh["id"]}
                 # Deleting a label template takes it away: a fresh one of A's.
                 if route == "DELETE /api/label-templates/{template_id}":
                     fresh = await _send(
@@ -837,6 +853,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "reservation_id": foreign["reservation_id"],
                     "notification_id": foreign["notification_id"],
                     "tag_id": foreign["tag_id"],
+                    "rule_id": foreign["rule_id"],
                 },
                 own_ids={
                     "thing_id": own["spare_id"],
@@ -864,6 +881,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "reservation_id": own["reservation_id"],
                     "notification_id": own["notification_id"],
                     "tag_id": own["tag_id"],
+                    "rule_id": own["rule_id"],
                 },
                 route_ids=_route_ids(foreign, own),
                 # An asset id is a number, not a uuid: one neither workspace has.
@@ -1075,6 +1093,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         "name": "probe view",
                         "place_id": ids["place_id"],
                     },
+                    "PATCH /api/maintenance/rules/{rule_id}": {"name": "probe rule"},
+                    "PUT /api/maintenance/rules/{rule_id}/things/{thing_id}": {"ignored": True},
                     "PATCH /api/lists/{list_id}": lambda ids: {
                         "name": "probe renamed view",
                         "place_id": ids["place_id"],

@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -33,6 +33,7 @@ from app.application.things import tags, tree
 from app.application.things.presenters import json_value
 from db.models import (
     ListItem,
+    MaintenanceRule,
     MaintenanceSeries,
     Tag,
     Thing,
@@ -202,8 +203,9 @@ class _ClassIds:
 
 async def _listed_classes(db: AsyncSession, workspace_id: UUID) -> set[str]:
     """The classes the workspace's lists name in their searches, columns and
-    sort, by ``ref_key``: a list that names one no Thing carries still reads
-    after the export is imported."""
+    sort, and its maintenance rules in their searches, by ``ref_key``: a list
+    or rule that names one no Thing carries still reads after the export is
+    imported."""
 
     rows = await db.execute(
         select(ThingList.q, ThingList.columns, ThingList.sort_field).where(
@@ -215,6 +217,12 @@ async def _listed_classes(db: AsyncSession, workspace_id: UUID) -> set[str]:
         names |= named_classes(q)
         paths = [*(columns if isinstance(columns, list) else []), sort_field]
         names.update(name for name in map(path_class, paths) if name is not None)
+    # A maintenance rule's search, read the same way.
+    rules = await db.execute(
+        select(MaintenanceRule.q).where(MaintenanceRule.workspace_id == workspace_id)
+    )
+    for (q,) in rules:
+        names |= named_classes(q)
     return names
 
 
@@ -626,7 +634,18 @@ async def _lists_out(db: AsyncSession, workspace_id: UUID, local_ids: dict[UUID,
             if row.place_id is not None:
                 entry["place"] = local_ids.get(row.place_id)
         out.append(entry)
-    return _json({"lists": out})
+    document: dict = {"lists": out}
+    rules = (
+        await db.execute(
+            select(MaintenanceRule.name, MaintenanceRule.q)
+            .where(MaintenanceRule.workspace_id == workspace_id)
+            .order_by(func.lower(MaintenanceRule.name), MaintenanceRule.id)
+        )
+    ).all()
+    if rules:
+        # Each maintenance rule's name and search; its snoozes and ignores stay here.
+        document["maintenance_rules"] = [{"name": name, "q": q} for name, q in rules]
+    return _json(document)
 
 
 async def read_snapshot(

@@ -6,7 +6,9 @@ used, the workspace's built-in classes and the Things, parents before their
 children, each naming the others by ids that mean something in this export
 only (``t1``, ``c1``, ``f1``): no row id, workspace, user, email or token ever
 leaves. ``lists.json`` (version 2, the whole workspace's export only) holds its
-lists, a static one's Things named by those ids. ``files/`` holds each photo's
+lists, a static one's Things named by those ids, and its maintenance rules
+(``maintenance_rules``: a name and a search each; an older import leaves them
+out). ``files/`` holds each photo's
 and document's bytes as uploaded, under a number, without thumbnails.
 
 A Thing's repeating maintenance (version 3) is its ``maintenance_series``,

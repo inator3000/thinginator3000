@@ -173,6 +173,9 @@ class ImportResultOut(StrictResponseModel):
     # Lists made, and lists of the same name and settings found here already.
     lists_created: int = 0
     lists_matched: int = 0
+    # Maintenance rules made, and rules of the same name and search found here already.
+    rules_created: int = 0
+    rules_matched: int = 0
     tags_created: int
     already_imported: int
     renumbered: int

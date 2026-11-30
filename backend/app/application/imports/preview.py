@@ -25,6 +25,8 @@ EMPTY_RESULT = {
     "classes_matched": 0,
     "lists_created": 0,
     "lists_matched": 0,
+    "rules_created": 0,
+    "rules_matched": 0,
     "tags_created": 0,
     "already_imported": 0,
     "renumbered": 0,

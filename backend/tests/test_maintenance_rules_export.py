@@ -1,0 +1,123 @@
+"""Maintenance rules in the whole workspace's export (``lists.json``'s
+``maintenance_rules``) and back: each rule's name and search, its classes
+named as they came (``SIM (2)``); its snoozes and ignores stay behind. The
+same export imported again makes no rule twice.
+
+Every test runs on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on
+its own PostgreSQL database.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+
+import pytest
+
+from tests.export_support import fetch_export, import_own, upload_own
+from tests.things_support import Member, member
+
+pytestmark = pytest.mark.asyncio
+
+RULES = "/api/maintenance/rules"
+
+
+async def _sim_class(
+    owner: Member, name: str = "SIM", field: str = "Expiry", field_type: str = "date"
+) -> dict:
+    return await owner.ok(
+        "POST", "/api/classes", {"name": name, "fields": [{"name": field, "type": field_type}]}
+    )
+
+
+async def _rules(owner: Member) -> dict[str, str]:
+    return {item["name"]: item["q"] for item in (await owner.ok("GET", RULES))["items"]}
+
+
+async def test_a_round_trip_keeps_each_rules_name_and_search(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    cls = await _sim_class(alice)
+    sim = await alice.thing(
+        "SIM 1",
+        class_ids=[cls["id"]],
+        field_values=[{"field_id": cls["fields"][0]["id"], "value": "2026-12-01"}],
+    )
+    rule = await alice.ok("POST", RULES, {"name": "SIM expiry", "q": "sim.expiry<+60d"})
+    await alice.ok("POST", RULES, {"name": "Warranty", "q": "warranty<today"})
+    await alice.ok("PUT", f"{RULES}/{rule['id']}/things/{sim['id']}", {"ignored": True})
+
+    export = await fetch_export(alice)
+    document = json.loads(export.file("lists.json"))
+    assert document["maintenance_rules"] == [
+        {"name": "SIM expiry", "q": "sim.expiry<+60d"},
+        {"name": "Warranty", "q": "warranty<today"},
+    ]
+
+    bob = await member(api_database, "bob")
+    done = await import_own(api_database, bob, export.raw)
+    assert (done["result"]["rules_created"], done["result"]["rules_matched"]) == (2, 0)
+    assert await _rules(bob) == {"SIM expiry": "sim.expiry<+60d", "Warranty": "warranty<today"}
+    # Alice's ignore stays with her: Bob's copy of the SIM is found.
+    [bobs] = (await bob.ok("GET", RULES))["items"][:1]
+    assert (bobs["matching"], bobs["ignored"]) == (1, 0)
+
+    again = await import_own(api_database, bob, export.raw)
+    assert (again["result"]["rules_created"], again["result"]["rules_matched"]) == (0, 2)
+    assert len(await _rules(bob)) == 2
+
+
+async def test_a_rules_class_that_came_under_another_name_is_named_so(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    await _sim_class(alice)
+    await alice.ok("POST", RULES, {"name": "SIM expiry", "q": "class:sim sim.expiry<+60d"})
+    bob = await member(api_database, "bob")
+    # Bob's own class, a name the search reads as Alice's: hers comes as "SIM (2)".
+    await _sim_class(bob, name="SIM!", field="PIN", field_type="text")
+
+    await import_own(api_database, bob, (await fetch_export(alice)).raw)
+
+    assert await _rules(bob) == {"SIM expiry": "class:sim_2 sim_2.expiry<+60d"}
+
+
+async def test_a_rule_that_cannot_be_read_is_left_out_with_a_warning(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("Lamp")
+    raw = (await fetch_export(alice)).raw
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(raw)) as old, zipfile.ZipFile(out, "w") as new:
+        for name in old.namelist():
+            data = old.read(name)
+            if name == "lists.json":
+                data = json.dumps(
+                    {
+                        "lists": [],
+                        "maintenance_rules": [
+                            {"name": "Good", "q": "status:owned"},
+                            {"name": "", "q": "status:owned"},
+                            {"name": "Two lines", "q": "status:owned\nclass:x"},
+                            {"name": "Long", "q": "x" * 501},
+                            "not a rule",
+                        ],
+                    }
+                ).encode()
+            new.writestr(name, data)
+
+    bob = await member(api_database, "bob")
+    status, preview = await upload_own(bob, out.getvalue())
+    assert status == 201, preview
+    assert "rule_left_out" in {item["code"] for item in preview["preview"]["warnings"]}
+    await import_own(api_database, bob, out.getvalue())
+
+    assert await _rules(bob) == {"Good": "status:owned"}
+
+
+async def test_a_part_of_the_workspace_carries_no_rules(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    lamp = await alice.thing("Lamp")
+    await alice.ok("POST", RULES, {"name": "Owned", "q": "status:owned"})
+
+    export = await fetch_export(alice, f"/api/things/{lamp['id']}/export")
+    assert "lists.json" not in export.names()

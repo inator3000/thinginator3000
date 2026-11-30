@@ -5,7 +5,10 @@ digest has no zone of its own:
 
 - ``maintenance.due``: an open entry whose day is today;
 - ``maintenance.overdue``: one still open after its day (up to a week back);
-- ``maintenance.digest``: per workspace, "3 overdue, 2 due today".
+- ``maintenance.rule``: the Things a maintenance rule newly finds, once each
+  (``rules.tell_rules``);
+- ``maintenance.digest``: per workspace, "3 overdue, 2 due today, 1 new by
+  a rule", the rules' overdue and due-today Things counted in.
 
 Each goes to the inbox and the account's devices as its notification
 preferences say (backend-kit's notifications); the old digest switch is the
@@ -31,6 +34,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.application import zones
+from app.application.maintenance import rules
 from app.application.maintenance.notices import (
     MAINTENANCE_DIGEST,
     MAINTENANCE_DUE,
@@ -197,12 +201,14 @@ async def due_counts(db: AsyncSession, workspace_id: UUID, today: date) -> tuple
     return overdue, due_today
 
 
-def body_text(overdue: int, due_today: int) -> str:
+def body_text(overdue: int, due_today: int, new: int = 0) -> str:
     parts = []
     if overdue:
         parts.append(f"{overdue} overdue")
     if due_today:
         parts.append(f"{due_today} due today")
+    if new:
+        parts.append(f"{new} new by a rule")
     return ", ".join(parts)
 
 
@@ -305,7 +311,13 @@ async def tell_workspace(
             now=instant,
         )
     overdue, due_today = await due_counts(db, workspace_id, today)
-    if not (overdue or due_today):
+    by_rules = await rules.tell_rules(
+        db, notifier, user_id=user_id, workspace_id=workspace_id, today=today, instant=instant
+    )
+    # The link opens the entries where there are any, else the rules.
+    url = link(workspace_id, overdue) if overdue or due_today else rules.rule_link(workspace_id)
+    overdue, due_today = overdue + by_rules[0], due_today + by_rules[1]
+    if not (overdue or due_today or by_rules[2]):
         return False
     told = await notifier.notify(
         db,
@@ -313,8 +325,8 @@ async def tell_workspace(
         event=MAINTENANCE_DIGEST,
         title="Maintenance · {workspace}",
         texts={"workspace": name},
-        body=body_text(overdue, due_today),
-        url=link(workspace_id, overdue),
+        body=body_text(overdue, due_today, by_rules[2]),
+        url=url,
         dedupe_key=f"digest:{workspace_id}:{day}",
         tag=tag(workspace_id),
         workspace_id=workspace_id,
@@ -365,7 +377,10 @@ async def run_digest(
             )
             for workspace_id, name in memberships:
                 # Counted as of the look: notices stored past midnight say what is due now.
-                if await due_counts(db, workspace_id, local.date()) != (0, 0):
+                if await due_counts(db, workspace_id, local.date()) != (
+                    0,
+                    0,
+                ) or await rules.has_rules(db, workspace_id):
                     plans.append((user_id, workspace_id, name, day, local.date()))
     digests = 0
     for user_id, workspace_id, name, day, today in plans:

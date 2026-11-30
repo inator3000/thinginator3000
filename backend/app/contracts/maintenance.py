@@ -8,7 +8,12 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from inator_backend_kit import BoundedDate, StrictRequestModel, StrictResponseModel
+from inator_backend_kit import (
+    BoundedDate,
+    StrictRequestModel,
+    StrictResponseModel,
+    bounded_string,
+)
 from pydantic import Field, field_validator, model_validator
 
 from app.contracts.things import CurrencyCode, OptionalNotes, Price, ThingName, ThingSummaryOut
@@ -259,3 +264,109 @@ class MaintenanceDigestOut(StrictResponseModel):
     time_zone: str
     # Whether this server sends Web Push at all (its VAPID keys are set).
     push_available: bool
+
+
+# -- maintenance rules ------------------------------------------------------
+
+# Rules one workspace holds.
+RULES_MAX = 50
+# Things a rule's list shows at most; the Things page shows them all.
+RULE_THINGS_MAX = 200
+RULE_QUERY_MAX_LENGTH = 500
+RULE_NAME_MAX_LENGTH = 80
+
+RuleName = Annotated[
+    str,
+    bounded_string(
+        min_length=1, max_length=RULE_NAME_MAX_LENGTH, strip_whitespace=True, single_line=True
+    ),
+]
+RuleQuery = Annotated[
+    str,
+    bounded_string(
+        min_length=1, max_length=RULE_QUERY_MAX_LENGTH, strip_whitespace=True, single_line=True
+    ),
+]
+# ``matching``: what the search finds, less the snoozed and ignored;
+# ``snoozed``: the Things snoozed until a later day; ``ignored``: the ignored ones.
+RuleShow = Literal["matching", "snoozed", "ignored"]
+
+
+class MaintenanceRuleIn(StrictRequestModel):
+    """A rule: a name and a search, as the Things page reads it
+    (``class:SIM sim.expiry<+60d``)."""
+
+    name: RuleName
+    q: RuleQuery
+
+
+class MaintenanceRulePatch(StrictRequestModel):
+    name: RuleName | None = None
+    q: RuleQuery | None = None
+
+
+class QueryProblemOut(StrictResponseModel):
+    """Why a saved search no longer reads (a class renamed): the message and
+    the span of ``q`` it is about, in Unicode code points, end exclusive."""
+
+    message: str
+    start: int
+    end: int
+
+
+class MaintenanceRuleOut(StrictResponseModel):
+    id: UUID
+    name: str
+    q: str
+    # The date the search compares (``sim.expiry`` of ``sim.expiry<+60d``),
+    # each Thing's due day; null when it compares none.
+    due_key: str | None
+    # What the search finds now, less the snoozed and ignored.
+    matching: int
+    # Of those, the ones whose due day has passed.
+    overdue: int
+    # Snoozed until a later day, and ignored.
+    snoozed: int
+    ignored: int
+    # Set when the search no longer reads: it finds nothing until changed.
+    problem: QueryProblemOut | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class MaintenanceRulesOut(StrictResponseModel):
+    items: list[MaintenanceRuleOut]
+    # The reader's day ``overdue`` counts from.
+    today: date
+
+
+class MaintenanceRuleThingOut(StrictResponseModel):
+    thing: ThingSummaryOut
+    # The Thing's value of the date the search compares; null without one.
+    due_on: date | None
+    overdue: bool
+    # Hidden before this day; null when not snoozed.
+    snoozed_until: date | None
+    ignored: bool
+
+
+class MaintenanceRuleThingsOut(StrictResponseModel):
+    items: list[MaintenanceRuleThingOut]
+    # How many there are; ``items`` holds the first RULE_THINGS_MAX.
+    total: int
+    today: date
+
+
+class MaintenanceRuleThingIn(StrictRequestModel):
+    """A Thing under a rule: snoozed until a day (null: not snoozed), ignored
+    or not. Neither: as the search finds it."""
+
+    snoozed_until: BoundedDate | None = None
+    ignored: bool = False
+
+
+class MaintenanceRuleThingStateOut(StrictResponseModel):
+    rule_id: UUID
+    thing_id: UUID
+    snoozed_until: date | None
+    ignored: bool

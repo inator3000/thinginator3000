@@ -1,0 +1,575 @@
+"""Maintenance rules: a name and a search (``class:SIM sim.expiry<+60d``).
+Every Thing the search finds is under the rule on the Maintenance page,
+found anew on each read, so a Thing that starts to match is there at once
+and one that stops (its date edited) is gone. Only what someone did about a
+Thing under a rule is stored (``maintenance_rule_things``):
+
+- snoozed until a day: hidden before it, back on it if the search still
+  finds it;
+- ignored: hidden until someone undoes it.
+
+A Thing's due day is its value of the first date the search compares
+outside a ``-`` (``sim.expiry`` of ``sim.expiry<+60d``, ``warranty`` of
+``warranty<today``), overdue once that day has passed; a search comparing no
+date gives no day. Today is the reader's (``thing_query.today``).
+
+The daily notices (``tell_rules``, from ``digest.py``) tell an account of each
+Thing a rule newly finds, once: ``maintenance_rule_notices`` holds the ones
+told, and a Thing no longer found (snoozed, ignored, edited) leaves it, so it
+is told of again when it comes back.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from datetime import date, datetime
+from typing import Any
+from urllib.parse import urlencode
+from uuid import UUID
+
+from inator_backend_kit.context import OperationContext
+from inator_backend_kit.notifications import Notifier
+from sqlalchemy import ColumnElement, and_, delete, exists, func, not_, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.application import errors, thing_query
+from app.application.maintenance.notices import MAINTENANCE_RULE
+from app.application.thing_query.sections import TOP_LEVEL, resolve
+from app.application.thing_query.syntax import All, Condition, Node
+from app.application.thing_query.syntax import Any as AnyOf
+from app.application.thing_query.today import search_today
+from app.application.things import presenters
+from app.contracts.maintenance import (
+    RULE_THINGS_MAX,
+    RULES_MAX,
+    MaintenanceRuleIn,
+    MaintenanceRulePatch,
+    MaintenanceRuleThingIn,
+    RuleShow,
+)
+from app.ports.persistence import UnitOfWorkFactory
+from db.models import (
+    MaintenanceRule,
+    MaintenanceRuleNotice,
+    MaintenanceRuleThing,
+    Thing,
+    ThingFieldValue,
+)
+
+# The names a notice lists before "and N more".
+NOTICE_NAMES = 3
+
+
+# -- the search --------------------------------------------------------------
+
+
+def _terms(node: Node | None) -> Iterator[Condition]:
+    """The query's terms in order, those under a ``-`` left out."""
+
+    if isinstance(node, Condition):
+        yield node
+    elif isinstance(node, (All, AnyOf)):
+        for item in node.items:
+            yield from _terms(item)
+
+
+class Due:
+    """The date a rule's search compares, as a column of each Thing: a
+    built-in date (``Date``) or a date field's value (``2026-11-29`` text)."""
+
+    def __init__(self, key: str, value: ColumnElement, as_text: bool) -> None:
+        self.key = key
+        self.value = value
+        self.as_text = as_text
+
+    def _day(self, day: date) -> object:
+        return day.isoformat() if self.as_text else day
+
+    def before(self, day: date) -> ColumnElement[bool]:
+        return self.value < self._day(day)
+
+    def on(self, day: date) -> ColumnElement[bool]:
+        return self.value == self._day(day)
+
+    def read(self, value: Any) -> date | None:
+        if value is None or value == "":
+            return None
+        if isinstance(value, date):
+            return value
+        try:
+            return date.fromisoformat(str(value))
+        except ValueError:
+            return None
+
+
+def due_of(query: thing_query.Query) -> Due | None:
+    """The first date ``query`` compares outside a ``-``; ``None`` for none."""
+
+    for term in _terms(query.node):
+        if term.total or term.op in ("filled", "empty", "any"):
+            continue
+        if len(term.key) == 1:
+            about = TOP_LEVEL.get(term.key[0].casefold())
+            if about is not None and about.type == "date" and not about.instant:
+                return Due(term.written, getattr(Thing, about.column), as_text=False)
+            continue
+        try:
+            resolved = resolve(query.catalog, term.key[0], term.key[1], *term.key_spans)
+        except thing_query.QueryError:
+            continue
+        if resolved.column is not None:
+            about = resolved.column
+            if about.type == "date" and not about.instant:
+                return Due(term.written, getattr(Thing, about.column), as_text=False)
+            continue
+        assert resolved.found is not None
+        _cls, item = resolved.found
+        if item.type == "date":
+            value = (
+                select(ThingFieldValue.text_value)
+                .where(
+                    ThingFieldValue.workspace_id == query.workspace_id,
+                    ThingFieldValue.thing_id == Thing.id,
+                    ThingFieldValue.field_id == item.id,
+                )
+                .correlate(Thing)
+                .scalar_subquery()
+            )
+            return Due(term.written, value, as_text=True)
+    return None
+
+
+async def _read(
+    db: AsyncSession, workspace_id: UUID, text: str, today: date
+) -> tuple[thing_query.Query, ColumnElement[bool]]:
+    """The rule's search and its condition; raises ``QueryError``."""
+
+    query = await thing_query.read(db, workspace_id, text, today=today)
+    return query, query.condition()
+
+
+async def _check(db: AsyncSession, workspace_id: UUID, text: str) -> None:
+    """A search sent for a rule reads, as the Things page reads it."""
+
+    try:
+        query, _condition = await _read(db, workspace_id, text, await search_today(db))
+        query.sorts()
+    except thing_query.QueryError as error:
+        raise errors.query_invalid(error.message, error.start, error.end) from None
+
+
+def _hidden(rule_id: UUID, today: date) -> ColumnElement[bool]:
+    """The Thing is snoozed past ``today`` or ignored under the rule."""
+
+    return exists().where(
+        MaintenanceRuleThing.rule_id == rule_id,
+        MaintenanceRuleThing.thing_id == Thing.id,
+        or_(MaintenanceRuleThing.ignored, MaintenanceRuleThing.snoozed_until > today),
+    )
+
+
+def _found(rule: MaintenanceRule, condition: ColumnElement[bool], today: date):
+    """What the rule finds now, less the snoozed and ignored."""
+
+    return select(Thing).where(
+        Thing.workspace_id == rule.workspace_id, condition, not_(_hidden(rule.id, today))
+    )
+
+
+# -- reads -------------------------------------------------------------------
+
+
+async def _owned(db: AsyncSession, workspace_id: UUID, rule_id: UUID) -> MaintenanceRule:
+    rule = await db.get(MaintenanceRule, rule_id)
+    if rule is None or rule.workspace_id != workspace_id:
+        raise errors.maintenance_rule_not_found()
+    return rule
+
+
+def _snoozed(rule_id: UUID, today: date) -> ColumnElement[bool]:
+    return and_(
+        MaintenanceRuleThing.rule_id == rule_id,
+        not_(MaintenanceRuleThing.ignored),
+        MaintenanceRuleThing.snoozed_until > today,
+    )
+
+
+def _ignored(rule_id: UUID) -> ColumnElement[bool]:
+    return and_(MaintenanceRuleThing.rule_id == rule_id, MaintenanceRuleThing.ignored)
+
+
+async def rule_out(db: AsyncSession, rule: MaintenanceRule, today: date) -> dict:
+    """The rule with its counts as of ``today``."""
+
+    snoozed, ignored = (
+        await db.execute(
+            select(
+                func.count().filter(_snoozed(rule.id, today)),
+                func.count().filter(_ignored(rule.id)),
+            ).where(MaintenanceRuleThing.rule_id == rule.id)
+        )
+    ).one()
+    out = {
+        "id": rule.id,
+        "name": rule.name,
+        "q": rule.q,
+        "due_key": None,
+        "matching": 0,
+        "overdue": 0,
+        "snoozed": snoozed,
+        "ignored": ignored,
+        "problem": None,
+        "created_at": rule.created_at,
+        "updated_at": rule.updated_at,
+    }
+    try:
+        query, condition = await _read(db, rule.workspace_id, rule.q, today)
+    except thing_query.QueryError as error:
+        out["problem"] = {"message": error.message, "start": error.start, "end": error.end}
+        return out
+    due = due_of(query)
+    found = _found(rule, condition, today).subquery()
+    if due is None:
+        out["matching"] = await db.scalar(select(func.count()).select_from(found))
+        return out
+    out["due_key"] = due.key
+    statement = _found(rule, condition, today).with_only_columns(
+        func.count(), func.count().filter(due.before(today))
+    )
+    out["matching"], out["overdue"] = (await db.execute(statement)).one()
+    return out
+
+
+async def list_rules(workspace: OperationContext, db: AsyncSession) -> dict:
+    today = await search_today(db)
+    rules = (
+        await db.execute(
+            select(MaintenanceRule)
+            .where(MaintenanceRule.workspace_id == workspace.workspace_id)
+            .order_by(func.lower(MaintenanceRule.name), MaintenanceRule.id)
+        )
+    ).scalars()
+    return {"items": [await rule_out(db, rule, today) for rule in rules], "today": today}
+
+
+async def get_rule(rule_id: UUID, workspace: OperationContext, db: AsyncSession) -> dict:
+    rule = await _owned(db, workspace.workspace_id, rule_id)
+    return await rule_out(db, rule, await search_today(db))
+
+
+async def rule_things(
+    rule_id: UUID, show: RuleShow, workspace: OperationContext, db: AsyncSession
+) -> dict:
+    """The Things under the rule, by due day (the undated last), then name."""
+
+    workspace_id = workspace.workspace_id
+    rule = await _owned(db, workspace_id, rule_id)
+    today = await search_today(db)
+    empty = {"items": [], "total": 0, "today": today}
+    try:
+        query, condition = await _read(db, workspace_id, rule.q, today)
+    except thing_query.QueryError:
+        query = condition = None
+    due = due_of(query) if query is not None else None
+    due_value = due.value if due is not None else None
+    state = (MaintenanceRuleThing.snoozed_until, MaintenanceRuleThing.ignored)
+    if show == "matching":
+        if condition is None:
+            return empty
+        statement = _found(rule, condition, today)
+        state = ()
+    else:
+        statement = (
+            select(Thing)
+            .join(
+                MaintenanceRuleThing,
+                (MaintenanceRuleThing.thing_id == Thing.id)
+                & (MaintenanceRuleThing.workspace_id == Thing.workspace_id),
+            )
+            .where(
+                Thing.workspace_id == workspace_id,
+                _snoozed(rule.id, today) if show == "snoozed" else _ignored(rule.id),
+            )
+        )
+    total = await db.scalar(statement.with_only_columns(func.count()))
+    columns = [*state, *([due_value] if due_value is not None else [])]
+    order = [due_value.is_(None), due_value] if due_value is not None else []
+    rows = list(
+        await db.execute(
+            statement.add_columns(*columns)
+            .options(selectinload(Thing.tags))
+            .order_by(*order, Thing.name_key, Thing.id)
+            .limit(RULE_THINGS_MAX)
+        )
+    )
+    things = [row[0] for row in rows]
+    summaries = {
+        summary["id"]: summary for summary in await presenters.summaries(db, workspace_id, things)
+    }
+    items = []
+    for row in rows:
+        thing, rest = row[0], list(row[1:])
+        snoozed_until, ignored = (rest.pop(0), rest.pop(0)) if state else (None, False)
+        due_on = due.read(rest.pop(0)) if due is not None else None
+        items.append(
+            {
+                "thing": summaries[thing.id],
+                "due_on": due_on,
+                "overdue": due_on is not None and due_on < today,
+                "snoozed_until": snoozed_until
+                if snoozed_until is not None and snoozed_until > today
+                else None,
+                "ignored": bool(ignored),
+            }
+        )
+    return {"items": items, "total": total, "today": today}
+
+
+# -- writes ------------------------------------------------------------------
+
+
+async def create_rule(
+    payload: MaintenanceRuleIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> dict:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        held = await db.scalar(
+            select(func.count()).where(MaintenanceRule.workspace_id == workspace_id)
+        )
+        if (held or 0) >= RULES_MAX:
+            raise errors.maintenance_rule_limit(RULES_MAX)
+        await _check(db, workspace_id, payload.q)
+        actor = workspace.actor_id if isinstance(workspace.actor_id, UUID) else None
+        rule = MaintenanceRule(
+            workspace_id=workspace_id,
+            name=payload.name,
+            q=payload.q,
+            created_by_id=actor,
+            updated_by_id=actor,
+        )
+        db.add(rule)
+        await db.flush()
+        await db.refresh(rule)
+        result = await rule_out(db, rule, await search_today(db))
+        await uow.commit()
+        return result
+
+
+async def update_rule(
+    rule_id: UUID,
+    payload: MaintenanceRulePatch,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> dict:
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        rule = await _owned(db, workspace_id, rule_id)
+        if payload.name is not None:
+            rule.name = payload.name
+        if payload.q is not None and payload.q != rule.q:
+            await _check(db, workspace_id, payload.q)
+            rule.q = payload.q
+        if isinstance(workspace.actor_id, UUID):
+            rule.updated_by_id = workspace.actor_id
+        await db.flush()
+        await db.refresh(rule)
+        result = await rule_out(db, rule, await search_today(db))
+        await uow.commit()
+        return result
+
+
+async def delete_rule(
+    rule_id: UUID,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> None:
+    async with uow_factory() as uow:
+        rule = await _owned(db, workspace.workspace_id, rule_id)
+        await db.delete(rule)
+        await uow.commit()
+
+
+async def set_thing(
+    rule_id: UUID,
+    thing_id: UUID,
+    payload: MaintenanceRuleThingIn,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+) -> dict:
+    """Snoozes, ignores or restores one Thing under the rule."""
+
+    workspace_id = workspace.workspace_id
+    async with uow_factory() as uow:
+        await _owned(db, workspace_id, rule_id)
+        thing = await db.get(Thing, thing_id)
+        if thing is None or thing.workspace_id != workspace_id:
+            raise errors.thing_not_found()
+        row = await db.get(MaintenanceRuleThing, (rule_id, thing_id), with_for_update=True)
+        if payload.snoozed_until is None and not payload.ignored:
+            if row is not None:
+                await db.delete(row)
+        else:
+            if row is None:
+                row = MaintenanceRuleThing(
+                    workspace_id=workspace_id, rule_id=rule_id, thing_id=thing_id
+                )
+                db.add(row)
+            row.snoozed_until = payload.snoozed_until
+            row.ignored = payload.ignored
+        await db.flush()
+        await uow.commit()
+    return {
+        "rule_id": rule_id,
+        "thing_id": thing_id,
+        "snoozed_until": payload.snoozed_until,
+        "ignored": payload.ignored,
+    }
+
+
+# -- notices -----------------------------------------------------------------
+
+
+def rule_link(workspace_id: UUID, rule_id: UUID | None = None) -> str:
+    query = {"view": "rules", **({"rule": str(rule_id)} if rule_id else {})}
+    return f"/maintenance?{urlencode({**query, 'workspace': str(workspace_id)})}"
+
+
+def _names(names: list[str]) -> str:
+    shown = ", ".join(names[:NOTICE_NAMES])
+    more = len(names) - NOTICE_NAMES
+    return f"{shown} and {more} more" if more > 0 else shown
+
+
+async def tell_rules(
+    db: AsyncSession,
+    notifier: Notifier,
+    *,
+    user_id: UUID,
+    workspace_id: UUID,
+    today: date,
+    instant: datetime,
+) -> tuple[int, int, int]:
+    """Tells the account of the Things each rule of the workspace newly
+    finds, one notification per rule, and forgets the ones it no longer
+    finds. Returns what the rules find overdue, due today, and newly."""
+
+    overdue = due_today = new = 0
+    rules = (
+        await db.execute(
+            select(MaintenanceRule)
+            .where(MaintenanceRule.workspace_id == workspace_id)
+            .order_by(MaintenanceRule.id)
+        )
+    ).scalars()
+    for rule in list(rules):
+        try:
+            query, condition = await _read(db, workspace_id, rule.q, today)
+        except thing_query.QueryError:
+            # A search that no longer reads finds nothing; told ones are forgotten.
+            found: dict[UUID, tuple[str, date | None]] = {}
+        else:
+            due = due_of(query)
+            statement = _found(rule, condition, today).with_only_columns(
+                Thing.id, Thing.name, *([due.value] if due is not None else [])
+            )
+            found = {
+                row[0]: (row[1], due.read(row[2]) if due is not None else None)
+                for row in await db.execute(statement.order_by(Thing.name_key, Thing.id))
+            }
+        told = set(
+            (
+                await db.execute(
+                    select(MaintenanceRuleNotice.thing_id).where(
+                        MaintenanceRuleNotice.user_id == user_id,
+                        MaintenanceRuleNotice.rule_id == rule.id,
+                    )
+                )
+            ).scalars()
+        )
+        gone = told - found.keys()
+        if gone:
+            await db.execute(
+                delete(MaintenanceRuleNotice).where(
+                    MaintenanceRuleNotice.user_id == user_id,
+                    MaintenanceRuleNotice.rule_id == rule.id,
+                    MaintenanceRuleNotice.thing_id.in_(gone),
+                )
+            )
+        fresh = [thing_id for thing_id in found if thing_id not in told]
+        db.add_all(
+            MaintenanceRuleNotice(user_id=user_id, rule_id=rule.id, thing_id=thing_id)
+            for thing_id in fresh
+        )
+        await db.flush()
+        overdue += sum(1 for _n, day in found.values() if day is not None and day < today)
+        due_today += sum(1 for _n, day in found.values() if day == today)
+        new += len(fresh)
+        if fresh:
+            await _tell(db, notifier, user_id, workspace_id, rule, fresh, found, today, instant)
+    return overdue, due_today, new
+
+
+async def _tell(
+    db: AsyncSession,
+    notifier: Notifier,
+    user_id: UUID,
+    workspace_id: UUID,
+    rule: MaintenanceRule,
+    fresh: list[UUID],
+    found: dict[UUID, tuple[str, date | None]],
+    today: date,
+    instant: datetime,
+) -> None:
+    common = {
+        "user_id": user_id,
+        "event": MAINTENANCE_RULE,
+        "dedupe_key": f"rule:{rule.id}:{today}",
+        "tag": f"maintenance.rule:{rule.id}",
+        "workspace_id": workspace_id,
+        "now": instant,
+    }
+    if len(fresh) == 1:
+        name, day = found[fresh[0]]
+        if day is None:
+            body, dates = "Now matches this rule", {}
+        elif day < today:
+            body, dates = "Overdue since {day:date}", {"day": day}
+        elif day == today:
+            body, dates = "Due today", {}
+        else:
+            body, dates = "Due {day:date}", {"day": day}
+        await notifier.notify(
+            db,
+            title="{rule} · {thing}",
+            body=body,
+            texts={"rule": rule.name, "thing": name},
+            dates=dates,
+            url=f"/things/{fresh[0]}?{urlencode({'workspace': str(workspace_id)})}",
+            **common,
+        )
+        return
+    await notifier.notify(
+        db,
+        title="{rule}",
+        body="{count} things now match: {names}",
+        texts={
+            "rule": rule.name,
+            "count": str(len(fresh)),
+            "names": _names([found[thing_id][0] for thing_id in fresh]),
+        },
+        url=rule_link(workspace_id, rule.id),
+        **common,
+    )
+
+
+async def has_rules(db: AsyncSession, workspace_id: UUID) -> bool:
+    return bool(
+        await db.scalar(select(exists().where(MaintenanceRule.workspace_id == workspace_id)))
+    )

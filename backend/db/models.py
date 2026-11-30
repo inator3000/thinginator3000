@@ -1630,6 +1630,83 @@ class MaintenanceNoticeState(Base):
     last_sent_on: Mapped[date] = mapped_column(Date)
 
 
+class MaintenanceRule(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
+    """A maintenance rule: a name and a search. Every Thing the search finds
+    is on the Maintenance page under the rule, found anew on each read; no row
+    per Thing is kept but its snooze or ignore (``maintenance_rule_things``).
+    Goes with the workspace."""
+
+    __tablename__ = "maintenance_rules"
+    __table_args__ = (
+        UniqueConstraint("id", "workspace_id", name="uq_maintenance_rules_id_workspace"),
+    )
+
+    name: Mapped[str] = mapped_column(String(80))
+    q: Mapped[str] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
+    )
+
+
+class MaintenanceRuleThing(WorkspaceOwnedMixin, Base):
+    """What was done about one Thing under one rule: snoozed until a day
+    (hidden before it), ignored (hidden until undone), or both. No row: as
+    the search finds it. Goes with the rule and with the Thing."""
+
+    __tablename__ = "maintenance_rule_things"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["rule_id", "workspace_id"],
+            ["maintenance_rules.id", "maintenance_rules.workspace_id"],
+            name="fk_maintenance_rule_things_rule_workspace",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["thing_id", "workspace_id"],
+            ["things.id", "things.workspace_id"],
+            name="fk_maintenance_rule_things_thing_workspace",
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(
+            "ignored OR snoozed_until IS NOT NULL", name="ck_maintenance_rule_things_state"
+        ),
+        Index("ix_maintenance_rule_things_workspace_thing", "workspace_id", "thing_id"),
+    )
+
+    rule_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    snoozed_until: Mapped[date | None] = mapped_column(Date, nullable=True)
+    ignored: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
+    )
+
+
+class MaintenanceRuleNotice(Base):
+    """A Thing an account was told matches a rule. The daily notices tell an
+    account of each Thing a rule finds that it has no row for, and drop the
+    rows of those it no longer finds (edited, snoozed, ignored), so a Thing is
+    told of once each time it starts to match: again after a snooze ends."""
+
+    __tablename__ = "maintenance_rule_notices"
+    __table_args__ = (Index("ix_maintenance_rule_notices_rule", "rule_id"),)
+
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    rule_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("maintenance_rules.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    thing_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("things.id", ondelete="CASCADE"), primary_key=True
+    )
+
+
 class Notification(NotificationMixin, Base):
     """A notification in an account's inbox behind the bell (backend-kit's
     notifications): unique per account by its dedupe key, gone with the

@@ -51,6 +51,7 @@ async def _homebox_after(db, job, export, progress, _plan) -> None:
 async def _own_after(db, job, export, progress, plan) -> None:
     await _fill_tags(db, job, export, progress)
     await own_lists.add_lists(db, job, export, progress, plan)
+    await own_lists.add_rules(db, job, export, progress, plan)
 
 
 @dataclass(frozen=True, slots=True)

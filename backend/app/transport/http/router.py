@@ -13,6 +13,7 @@ from app.transport.http import (
     lists,
     maintenance,
     maintenance_digest,
+    maintenance_rules,
     notifications,
     places,
     preferences,
@@ -40,6 +41,7 @@ router.include_router(classes.router, prefix="/api")
 router.include_router(files.router, prefix="/api")
 router.include_router(maintenance.router, prefix="/api")
 router.include_router(maintenance_digest.router, prefix="/api")
+router.include_router(maintenance_rules.router, prefix="/api")
 router.include_router(push.router, prefix="/api")
 router.include_router(avatars.router, prefix="/api")
 router.include_router(preferences.router, prefix="/api")

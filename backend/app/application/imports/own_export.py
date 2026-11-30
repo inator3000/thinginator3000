@@ -55,6 +55,7 @@ from app.application.things.builtin import BLOCKS
 from app.application.things.field_values import MAX_NUMBER
 from app.application.things.tags import TagSpec, with_ancestors
 from app.contracts import lists as list_contract
+from app.contracts import maintenance as maintenance_contract
 from app.contracts.asset_ids import MAX_ASSET_ID
 from app.contracts.card_icon import ICON_MAX_LENGTH, is_card_icon
 from app.contracts.classes import (
@@ -273,12 +274,21 @@ class OwnList:
 
 
 @dataclass
+class OwnRule:
+    """A maintenance rule of the export: its name and search."""
+
+    name: str
+    q: str
+
+
+@dataclass
 class OwnExport(HomeboxExport):
     classes: list[OwnClass] = field(default_factory=list)
     builtin: dict[str, OwnBuiltin] = field(default_factory=dict)
     app_version: str | None = None
     export_id: str = ""
     lists: list[OwnList] = field(default_factory=list)
+    rules: list[OwnRule] = field(default_factory=list)
 
 
 @dataclass
@@ -304,6 +314,7 @@ class _Left:
     list_items: int = 0
     list_items_missing: int = 0
     list_places_missing: int = 0
+    rules: int = 0
 
     def notices(self, archive: OwnArchive, orphans: int, cyclic: int, duplicates: int) -> list:
         candidates = (
@@ -327,6 +338,11 @@ class _Left:
             ("text_joined", "Texts on several lines were made one line", len(self.joined)),
             ("tags_capped", "Things with too many tags keep the first ones", len(self.capped)),
             ("list_left_out", "Lists that could not be read were left out", self.lists),
+            (
+                "rule_left_out",
+                "Maintenance rules that could not be read were left out",
+                self.rules,
+            ),
             (
                 "list_detail_left_out",
                 "List settings that could not be used were left out",
@@ -1191,6 +1207,32 @@ def _read_lists(document: Any, things: set[str], left: _Left) -> list[OwnList]:
     return lists
 
 
+def _read_rules(document: Any, left: _Left) -> list[OwnRule]:
+    """``lists.json``'s ``maintenance_rules``: a name and a search each; one
+    whose search is too long or on several lines is left out, not cut."""
+
+    rows = document.get("maintenance_rules") if isinstance(document, dict) else None
+    if not isinstance(rows, list):
+        return []
+    out: list[OwnRule] = []
+    for raw in rows:
+        name = q = None
+        if isinstance(raw, dict):
+            name = short_text(
+                raw.get("name"), maintenance_contract.RULE_NAME_MAX_LENGTH, left.cut, left.joined
+            )
+            text = raw.get("q")
+            if isinstance(text, str) and "\n" not in text and "\r" not in text:
+                text = text.strip()
+                if 0 < len(text) <= maintenance_contract.RULE_QUERY_MAX_LENGTH:
+                    q = text
+        if not name or not q or len(out) >= maintenance_contract.RULES_MAX:
+            left.rules += 1
+            continue
+        out.append(OwnRule(name=name, q=q))
+    return out
+
+
 def read_export(archive: OwnArchive) -> OwnExport:
     """Every Thing of the archive to create, parents first, and what could not
     be used as warnings."""
@@ -1224,8 +1266,11 @@ def read_export(archive: OwnArchive) -> OwnExport:
         entities[ref] = _read_thing(
             raw, ref, export_id, default_currency, class_refs, fields, archive, listed, left
         )
+    rules: list[OwnRule] = []
     if manifest["version"] >= export_format.LISTS_VERSION:
-        lists = _read_lists(archive.read_json(export_format.LISTS_ENTRY), set(entities), left)
+        lists_document = archive.read_json(export_format.LISTS_ENTRY)
+        lists = _read_lists(lists_document, set(entities), left)
+        rules = _read_rules(lists_document, left)
     else:
         lists = []
         archive.ignored_entries += export_format.LISTS_ENTRY in archive.json_entries
@@ -1244,6 +1289,7 @@ def read_export(archive: OwnArchive) -> OwnExport:
         app_version=short_text(manifest.get("app_version"), 64, []),
         export_id=export_id,
         lists=lists,
+        rules=rules,
         tag_tree=tag_tree,
     )
 
