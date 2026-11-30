@@ -1,7 +1,7 @@
 """counted classes: a class whose Things are counted, as consumables are
 
-Revision ID: 0061_counted_classes
-Revises: 0060_quantity_zero
+Revision ID: 0062_counted_classes
+Revises: 0061_quantity_zero
 Create Date: 2026-11-30 20:00:00
 
 ``thing_classes.counted`` is new, ``false`` for every class there is: the
@@ -19,8 +19,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0061_counted_classes"
-down_revision: Union[str, Sequence[str], None] = "0060_quantity_zero"
+revision: str = "0062_counted_classes"
+down_revision: Union[str, Sequence[str], None] = "0061_quantity_zero"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 

@@ -18,7 +18,7 @@ from tests.test_maintenance_records_migration import _alembic
 
 pytestmark = pytest.mark.asyncio
 
-BEFORE = "0060_quantity_zero"
+BEFORE = "0061_quantity_zero"
 
 
 async def test_every_class_from_before_is_not_counted(postgres_database: str) -> None:
