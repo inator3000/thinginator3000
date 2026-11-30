@@ -755,7 +755,7 @@ async def _apply(db: AsyncSession, workspace: OperationContext, prepared: _Prepa
             [{**row, **stamp} for row in prepared.things],
         )
         if any(key in (*purchases.COLUMNS, PURCHASE.flag) for key in prepared.keys):
-            # Their purchase fields are their latest purchases'.
+            # Their purchase fields are the purchases they show.
             await purchases.follow_things(
                 db, workspace_id, [row["b_id"] for row in prepared.things]
             )

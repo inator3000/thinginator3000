@@ -1655,11 +1655,16 @@ revokes, the account's tokens of every workspace it is in, each with its
   `unit_price`, never both (422); `add_to_stock` adds its `quantity` to the
   Thing's (default: every purchase but the first; 409 `purchase.stock_full`
   past a million); `receipt_file_id` names one of the Thing's documents (400
-  `purchase.receipt_not_found` otherwise). The Thing's `purchased_at`,
-  `price` (of one), `currency`, `vendor` and `link` read as its latest
-  purchase, and writing them (`PATCH /things/{id}`, bulk edit, import)
-  changes that one. Migration `0060_thing_purchases` makes each Thing's
-  recorded purchase its first purchase row (quantity: the Thing's).
+  `purchase.receipt_not_found` otherwise); a quantity is 1 or more (422).
+  The Thing's `purchased_at`, `price` (of one), `currency`, `vendor` and
+  `link` read as the purchase it shows: its latest, as the purchase
+  endpoints leave it. Writing them (`PATCH /things/{id}`, bulk edit and its
+  undo, import) changes that same purchase whatever its day becomes;
+  clearing them all removes it, the others stay (the Thing shows none until
+  they are written again: a new purchase of one). A total holds the largest
+  price of one times the largest quantity. Migration `0061_thing_purchases`
+  makes each Thing's recorded purchase its first purchase row (quantity: the
+  Thing's; no total where that product is past the bound).
 - Classes and slots: `/classes`, `/classes/builtin`, `/things/{id}/classes`,
   `/things/{id}/fields`, `/things/{id}/slot`, `/things/{id}/slots/{field_id}`
   (with `/candidates`), `/things/{id}/builtin/{details|purchase}`. `PUT

@@ -61,12 +61,15 @@ const actionError = ref('')
 const recorded = computed(
   () => !!(props.thing.purchased_at || props.thing.price || props.thing.vendor || props.thing.link),
 )
-// A Thing bought once reads as it always has: its fields, no list.
-const listed = computed(() => (purchases.value.length >= 2 ? purchases.value : []))
+// A Thing bought once reads as it always has: its fields, no list. Its fields
+// cleared while other purchases stay (it shows none of them): those, listed.
+const listed = computed(() =>
+  purchases.value.length >= 2 || (purchases.value.length && !recorded.value) ? purchases.value : [],
+)
 const statLines = computed(() => (listed.value.length ? statsLines(stats.value) : []))
 
 async function loadPurchases() {
-  if (!recorded.value) {
+  if (!recorded.value && !edit.value) {
     purchases.value = []
     stats.value = []
     return
@@ -82,7 +85,7 @@ async function loadPurchases() {
   }
 }
 watch(
-  () => [props.thing.id, props.thing.updated_at, recorded.value],
+  () => [props.thing.id, props.thing.updated_at, recorded.value, edit.value],
   () => void loadPurchases(),
   { immediate: true },
 )

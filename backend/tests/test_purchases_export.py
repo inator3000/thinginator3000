@@ -106,3 +106,36 @@ async def test_purchases_past_the_limit_or_unreadable_are_left_out(api_database,
     counts = warning_counts(done["preview"]["warnings"])
     assert counts["purchase_left_out"] == 2
     assert counts["price_dropped"] == 1
+
+
+async def test_a_total_past_a_price_comes_back_while_its_price_of_one_fits(
+    api_database, storage
+) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    most = "999999999999.99"
+    pallet = await alice.thing("Pallet", quantity=2, price=most, currency="EUR")
+    assert [item["total"] for item in await _purchases(alice, pallet)] == ["1999999999999.98"]
+
+    await import_own(api_database, bob, (await fetch_export(alice)).raw)
+
+    copy = (await things_by_name(bob))["Pallet"]
+    assert [item["total"] for item in await _purchases(bob, copy)] == ["1999999999999.98"]
+    assert copy["price"] == most
+
+    data = own_zip(
+        [
+            {
+                "id": "t1",
+                "name": "Crate",
+                "purchases": [{"quantity": 1, "total": "1999999999999.98", "currency": "EUR"}],
+            }
+        ]
+    )
+    done = await import_own(api_database, bob, data)
+
+    crate = (await things_by_name(bob))["Crate"]
+    # One of it would cost more than any price: left without one, with a warning.
+    assert [item["total"] for item in await _purchases(bob, crate)] == [None]
+    assert crate["price"] is None
+    assert warning_counts(done["preview"]["warnings"])["price_dropped"] == 1

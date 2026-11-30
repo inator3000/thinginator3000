@@ -53,6 +53,7 @@ from app.application.maintenance.recurrence import ANCHORS, UNITS
 from app.application.text import one_line
 from app.application.things.builtin import BLOCKS
 from app.application.things.field_values import MAX_NUMBER
+from app.application.things.purchases import unit_price
 from app.application.things.tags import TagSpec, with_ancestors
 from app.contracts import lists as list_contract
 from app.contracts import maintenance as maintenance_contract
@@ -102,6 +103,8 @@ TAG_COLOR_NAMES = frozenset(TAG_COLORS)
 
 SOURCE = "thinginator"
 PRICE_LIMIT = Decimal(10**12)  # Numeric(14, 2)
+# A purchase's ``total`` (Numeric(20, 2)): any price of one times any quantity.
+TOTAL_LIMIT = Decimal(10**18)
 # The contract's bounds of a class (``contracts.classes``) and of what one
 # Thing carries (``contracts.things``).
 CLASS_NAME_MAX = 120
@@ -627,7 +630,7 @@ def _read_events(rows: Any, left: _Left) -> list[OwnEvent]:
 
 
 def _read_price(
-    raw: dict, default_currency: str | None, left: _Left
+    raw: dict, default_currency: str | None, left: _Left, limit: Decimal = PRICE_LIMIT
 ) -> tuple[Decimal | None, str | None]:
     value = raw.get("price")
     named = raw.get("currency")
@@ -642,7 +645,7 @@ def _read_price(
         left.prices += 1
         return None, None
     currency = own_currency or default_currency
-    if not price.is_finite() or price < 0 or price >= PRICE_LIMIT or currency is None:
+    if not price.is_finite() or price < 0 or price >= limit or currency is None:
         left.prices += 1
         return None, None
     return price, currency
@@ -658,13 +661,22 @@ def _read_purchases(rows: Any, default_currency: str | None, left: _Left) -> lis
             left.purchases += 1
             continue
         total, currency = _read_price(
-            {"price": raw.get("total"), "currency": raw.get("currency")}, default_currency, left
+            {"price": raw.get("total"), "currency": raw.get("currency")},
+            default_currency,
+            left,
+            TOTAL_LIMIT,
         )
+        quantity = max(whole_quantity(raw.get("quantity", 1), left.quantities), 1)
+        one = unit_price(total, quantity)
+        if one is not None and one >= PRICE_LIMIT:
+            # Its price of one would not fit the Thing's price.
+            left.prices += 1
+            total, currency = None, None
         row = OwnPurchase(
             purchased_at=day_of(raw.get("purchased_at")),
             vendor=short_text(raw.get("vendor"), TEXT_MAX_LENGTH, left.cut, left.joined),
             link=_link(raw.get("link")),
-            quantity=max(whole_quantity(raw.get("quantity", 1), left.quantities), 1),
+            quantity=quantity,
             total=total,
             currency=currency,
             created_at=instant_of(raw.get("created_at")),

@@ -4,21 +4,24 @@ from __future__ import annotations
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Annotated
 from uuid import UUID
 
 from inator_backend_kit import BoundedDate, StrictRequestModel, StrictResponseModel
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from app.contracts.things import (
+    QUANTITY_MAX,
     CurrencyCode,
     OptionalLink,
     OptionalText200,
     Price,
-    Quantity,
 )
 
 # Purchases one Thing holds.
 PURCHASE_MAX = 1000
+# How many one purchase bought: one at least (a Thing's own quantity may be 0).
+PurchaseQuantity = Annotated[int, Field(ge=1, le=QUANTITY_MAX)]
 
 
 class _PurchaseFields(StrictRequestModel):
@@ -35,7 +38,7 @@ class PurchaseIn(_PurchaseFields):
     ``unit_price`` (one of them), never both; the other one follows. A price
     without a currency is in the Thing's currency, else the workspace's."""
 
-    quantity: Quantity = 1
+    quantity: PurchaseQuantity = 1
     total: Price | None = None
     unit_price: Price | None = None
     currency: CurrencyCode | None = None
@@ -56,7 +59,7 @@ class PurchasePatch(_PurchaseFields):
     ``unit_price`` is times the (new) quantity. Its quantity changes the
     purchase only, never the Thing's quantity: that is the stock, set apart."""
 
-    quantity: Quantity | None = None
+    quantity: PurchaseQuantity | None = None
     total: Price | None = None
     unit_price: Price | None = None
     currency: CurrencyCode | None = None

@@ -10,9 +10,11 @@ the Thing's documents).
 
 Each Thing with a purchase recorded (a day, a price, a vendor or a link) gets
 it as its one purchase row: its quantity is the Thing's, its total the price of
-one times that quantity, its currency the Thing's. The Thing's own purchase
-columns stay as they are and keep reading as its latest purchase (expand: no
-column is dropped here).
+one times that quantity (``total`` holds any price of one times any
+quantity up to a million; a product past its bound is left without a total),
+its currency the Thing's; it is the purchase the Thing shows
+(``shown``). The Thing's own purchase columns stay as they are and keep reading
+as that purchase (expand: no column is dropped here).
 
 Idempotent: a table or index that exists already (a rerun after a partial
 upgrade) is left as it is, and a Thing that has a purchase row already gets no
@@ -21,6 +23,7 @@ purchase in their own columns.
 """
 
 from collections.abc import Sequence
+from decimal import Decimal
 
 import sqlalchemy as sa
 from alembic import op
@@ -34,6 +37,9 @@ depends_on: str | Sequence[str] | None = None
 
 TABLE = "thing_purchases"
 PAGE = 500
+# The largest ``total`` (Numeric(20, 2)); a Thing's price times a quantity past
+# it is moved without a total rather than stopping the upgrade.
+TOTAL_MAX = Decimal("999999999999999999.99")
 
 
 def _tables() -> set[str]:
@@ -55,8 +61,9 @@ def _create() -> None:
             sa.Column("vendor", sa.String(length=200), nullable=True),
             sa.Column("link", sa.String(length=2000), nullable=True),
             sa.Column("quantity", sa.Integer(), server_default="1", nullable=False),
-            sa.Column("total", sa.Numeric(14, 2), nullable=True),
+            sa.Column("total", sa.Numeric(20, 2), nullable=True),
             sa.Column("currency", sa.String(length=3), nullable=True),
+            sa.Column("shown", sa.Boolean(), server_default=sa.false(), nullable=False),
             sa.Column("receipt_file_id", sa.Uuid(), nullable=True),
             sa.Column(
                 "created_at",
@@ -106,6 +113,15 @@ def _create() -> None:
         op.create_index("ix_thing_purchases_workspace_thing", TABLE, ["workspace_id", "thing_id"])
     if "ix_thing_purchases_receipt" not in indexes:
         op.create_index("ix_thing_purchases_receipt", TABLE, ["receipt_file_id"])
+    if "ux_thing_purchases_shown" not in indexes:
+        op.create_index(
+            "ux_thing_purchases_shown",
+            TABLE,
+            ["workspace_id", "thing_id"],
+            unique=True,
+            postgresql_where=sa.text("shown"),
+            sqlite_where=sa.text("shown"),
+        )
 
 
 def _move_purchases() -> int:
@@ -132,8 +148,9 @@ def _move_purchases() -> int:
         sa.column("vendor", sa.String()),
         sa.column("link", sa.String()),
         sa.column("quantity", sa.Integer()),
-        sa.column("total", sa.Numeric(14, 2)),
+        sa.column("total", sa.Numeric(20, 2)),
         sa.column("currency", sa.String()),
+        sa.column("shown", sa.Boolean()),
         sa.column("created_by_id", sa.Uuid()),
         sa.column("created_at", sa.DateTime(timezone=True)),
         sa.column("updated_at", sa.DateTime(timezone=True)),
@@ -165,6 +182,7 @@ def _move_purchases() -> int:
         made = []
         for row in rows:
             quantity = max(row.quantity or 1, 1)
+            total = None if row.price is None else row.price * quantity
             made.append(
                 {
                     "id": uuid7(),
@@ -174,8 +192,9 @@ def _move_purchases() -> int:
                     "vendor": row.vendor,
                     "link": row.link,
                     "quantity": quantity,
-                    "total": None if row.price is None else row.price * quantity,
+                    "total": total if total is not None and total <= TOTAL_MAX else None,
                     "currency": row.currency,
+                    "shown": True,
                     "created_by_id": row.created_by_id,
                     "created_at": row.created_at,
                     "updated_at": row.created_at,

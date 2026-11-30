@@ -929,8 +929,9 @@ class ThingPurchase(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAudit
     together (``total``, in ``currency``; one of them is ``total / quantity``).
 
     The Thing's own purchase columns (``purchased_at``, ``price`` per unit,
-    ``currency``, ``vendor``, ``link``) read as its latest purchase
-    (``application.things.purchases``): kept in step in the same transaction.
+    ``currency``, ``vendor``, ``link``) read as its ``shown`` purchase, one at
+    most per Thing (``application.things.purchases``): kept in step in the
+    same transaction. ``total`` holds any price of one times any quantity.
     ``receipt_file_id`` names one of the Thing's documents; that key is the
     file id alone, so a deleted document only clears it (the workspace column
     is never nulled with it). Rows go with their Thing.
@@ -955,6 +956,15 @@ class ThingPurchase(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAudit
         ),
         Index("ix_thing_purchases_workspace_thing", "workspace_id", "thing_id"),
         Index("ix_thing_purchases_receipt", "receipt_file_id"),
+        # The purchase the Thing's own purchase columns show: one at most.
+        Index(
+            "ux_thing_purchases_shown",
+            "workspace_id",
+            "thing_id",
+            unique=True,
+            postgresql_where=text("shown"),
+            sqlite_where=text("shown"),
+        ),
     )
 
     thing_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True))
@@ -962,8 +972,10 @@ class ThingPurchase(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAudit
     vendor: Mapped[str | None] = mapped_column(String(200), nullable=True)
     link: Mapped[str | None] = mapped_column(String(2000), nullable=True)
     quantity: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
-    total: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    # Up to the largest price of one times the largest quantity.
+    total: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
     currency: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    shown: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     receipt_file_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("thing_files.id", name="fk_thing_purchases_receipt", ondelete="SET NULL"),

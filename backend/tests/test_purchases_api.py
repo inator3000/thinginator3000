@@ -309,6 +309,136 @@ async def test_the_thing_form_edits_its_latest_purchase_and_clearing_it_removes_
     assert again["purchased_at"] == "2026-11-30"
 
 
+async def _bought_twice(person) -> dict:
+    """A Thing bought at Shop (one for 10.00), then two more at Market (12.00 each)."""
+
+    thing = await person.thing(
+        "Atom", purchased_at="2026-10-01", price="10.00", currency="EUR", vendor="Shop"
+    )
+    await person.ok(
+        "POST",
+        _path(thing),
+        {"purchased_at": "2026-11-01", "vendor": "Market", "quantity": 2, "unit_price": "12.00"},
+    )
+    return await _thing(person, thing)
+
+
+async def _rows_of(person, thing: dict) -> list[tuple]:
+    items = (await person.ok("GET", _path(thing)))["items"]
+    return sorted(
+        (item["vendor"] or "", item["purchased_at"], item["quantity"], item["total"])
+        for item in items
+    )
+
+
+SHOP = ("Shop", "2026-10-01", 1, "10.00")
+
+
+async def test_the_form_keeps_writing_the_purchase_it_shows_after_its_day_is_cleared(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    atom = await _bought_twice(alice)
+    path = f"/api/things/{atom['id']}"
+
+    await alice.ok("PATCH", path, {"purchased_at": None})
+
+    # The day the form cleared stays cleared; the Shop purchase is not shown.
+    read = await _thing(alice, atom)
+    assert (read["purchased_at"], read["vendor"], read["price"]) == (None, "Market", "12.00")
+    assert await _rows_of(alice, atom) == [("Market", None, 2, "24.00"), SHOP]
+
+    # The next save writes that same purchase again.
+    await alice.ok("PATCH", path, {"vendor": "Bazaar", "price": "11.00"})
+    assert await _rows_of(alice, atom) == [("Bazaar", None, 2, "22.00"), SHOP]
+
+
+async def test_clearing_every_purchase_field_removes_the_shown_purchase_only(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    atom = await _bought_twice(alice)
+    path = f"/api/things/{atom['id']}"
+    cleared = {"purchased_at": None, "vendor": None, "price": None, "link": None}
+
+    await alice.ok("PATCH", path, cleared)
+
+    read = await _thing(alice, atom)
+    assert (read["purchased_at"], read["vendor"], read["price"], read["link"]) == (
+        None,
+        None,
+        None,
+        None,
+    )
+    # The stock is set apart: removing a purchase leaves it.
+    assert read["quantity"] == atom["quantity"]
+    assert await _rows_of(alice, atom) == [SHOP]
+
+    # Written again from the form: one more purchase, of one.
+    await alice.ok("PATCH", path, {"vendor": "Kiosk", "price": "9.00"})
+    assert await _rows_of(alice, atom) == [("Kiosk", None, 1, "9.00"), SHOP]
+
+
+@pytest.mark.parametrize(
+    "clear",
+    [["purchased_at"], ["purchased_at", "vendor", "price", "link"]],
+    ids=["day", "everything"],
+)
+async def test_a_bulk_clear_of_a_purchase_bought_twice_undoes(api_database, clear) -> None:
+    alice = await member(api_database, "alice")
+    atom = await _bought_twice(alice)
+
+    body = await alice.ok(
+        "POST", "/api/things:bulk-edit", {"ids": [atom["id"]], "edit": {"clear": clear}}
+    )
+    read = await _thing(alice, atom)
+    assert all(read[key] is None for key in clear)
+    assert SHOP in await _rows_of(alice, atom)
+
+    await alice.ok("POST", f"/api/things:bulk-edit/{body['edit_id']}/undo")
+
+    read = await _thing(alice, atom)
+    assert (read["purchased_at"], read["vendor"], read["price"]) == (
+        "2026-11-01",
+        "Market",
+        "12.00",
+    )
+    rows = await _rows_of(alice, atom)
+    assert SHOP in rows
+    assert [row[:2] for row in rows if row != SHOP] == [("Market", "2026-11-01")]
+
+
+async def test_a_purchase_is_of_one_or_more(api_database) -> None:
+    alice = await member(api_database, "alice")
+    drill = await alice.thing("Drill")
+    status, body, _ = await alice.call("POST", _path(drill), {"quantity": 0, "vendor": "OBI"})
+    assert status == 422, body
+
+    saved = (await alice.ok("POST", _path(drill), {"vendor": "OBI"}))["purchase"]
+    status, body, _ = await alice.call("PATCH", _path(drill, saved), {"quantity": 0})
+    assert status == 422, body
+    assert (await alice.ok("GET", _path(drill)))["items"][0]["quantity"] == 1
+
+
+async def test_the_largest_price_of_one_times_the_largest_quantity_is_a_total(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    most = "999999999999.99"
+    pallet = await alice.thing("Pallet", quantity=2)
+
+    # The Thing's own price, on a Thing of two: its purchase totals both.
+    await alice.ok("PATCH", f"/api/things/{pallet['id']}", {"price": most})
+    [first] = (await alice.ok("GET", _path(pallet)))["items"]
+    assert (first["total"], first["unit_price"]) == ("1999999999999.98", most)
+
+    saved = await alice.ok(
+        "POST", _path(pallet), {"unit_price": most, "quantity": 1_000_000, "add_to_stock": False}
+    )
+    assert saved["purchase"]["unit_price"] == most
+    assert (await _thing(alice, pallet))["price"] == most
+
+
 async def test_a_bulk_edit_of_the_vendor_reaches_each_things_latest_purchase(api_database) -> None:
     alice = await member(api_database, "alice")
     a = await alice.thing("A", vendor="Shop", purchased_at="2026-01-01")

@@ -124,6 +124,19 @@ describe('the Purchase & warranty card', () => {
     wrapper.unmount()
   })
 
+  it('its fields cleared while a purchase stays, lists that purchase', async () => {
+    api.purchases.mockResolvedValue(listOf([first]))
+    const cleared = { ...thing, purchased_at: null, price: null, vendor: null, link: null }
+    const wrapper = mount(() => h(ThingPurchaseCard, { thing: cleared as Thing }), {
+      attachTo: document.body,
+      global: { plugins: [createPinia()] },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[aria-label="Purchases"]').text()).toContain('M5Stack')
+    wrapper.unmount()
+  })
+
   it('bought more times, lists each with its price and the stats per currency bought in twice', async () => {
     api.purchases.mockResolvedValue(
       listOf(
