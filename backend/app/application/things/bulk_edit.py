@@ -417,28 +417,30 @@ def _plan_edit(
             return classes.value_text(found[1]) if found else None
 
         # Its custom fields start to apply: a source's value, else the default
-        # (``follow.fill_applied``).
-        for custom in revealed:
-            for item in custom.fields:
-                if item.field_type == "item" or not (
-                    item.default_value is not None or follow.follows(item)
-                ):
-                    continue
-                if value_of(item.id) is not None:
-                    continue
-                value = None
-                if item.follows_column is not None:
-                    value = follow.column_value(_After(after), item.follows_column)
-                elif item.follows_field_id is not None and (
-                    source := value_of(item.follows_field_id)
-                ):
-                    value = follow.Value(source)
-                if value is None and item.default_value is not None:
-                    value = follow.parse(item, item.default_value)
-                if value is None:
-                    continue
-                plan.filled.append(_Value(custom, item, None, value.text))
-                now[item.id] = value.text
+        # (``follow.fill_applied``): sources first, so a follower takes the
+        # default its source was just given, whatever the fields' order.
+        starting = sorted(
+            ((custom, item) for custom in revealed for item in custom.fields),
+            key=lambda pair: follow.follows(pair[1]),
+        )
+        for custom, item in starting:
+            if item.field_type == "item" or not (
+                item.default_value is not None or follow.follows(item)
+            ):
+                continue
+            if value_of(item.id) is not None:
+                continue
+            value = None
+            if item.follows_column is not None:
+                value = follow.column_value(_After(after), item.follows_column)
+            elif item.follows_field_id is not None and (source := value_of(item.follows_field_id)):
+                value = follow.Value(source)
+            if value is None and item.default_value is not None:
+                value = follow.parse(item, item.default_value)
+            if value is None:
+                continue
+            plan.filled.append(_Value(custom, item, None, value.text))
+            now[item.id] = value.text
 
         for entry in edit.field_values:
             found = applied.get(entry.field_id)
@@ -455,8 +457,11 @@ def _plan_edit(
             if follow.follows(item) and item.id not in own:
                 plan.unfollow.append(item.id)
 
-        # What follows a column or a value this edit changed (``follow.propagate``).
-        changed_fields = {value.item.id for value in plan.values}
+        # What follows a column or a value this edit changed, a source filled
+        # with its default included (``follow.propagate``).
+        changed_fields = {value.item.id for value in plan.values} | {
+            value.item.id for value in plan.filled if not follow.follows(value.item)
+        }
         kept = own | set(plan.unfollow)
         for follower in followers:
             if follower.follows_column is not None:
@@ -989,8 +994,20 @@ async def _planned(
         columns.add("name")
     if "price" in columns:
         columns.add("currency")
+    # A built-in block's custom field the edit may reveal is a source too: it
+    # starts with its default.
+    revealable = [
+        item.id
+        for row in loaded.builtin.values()
+        for item in row.fields
+        if item.default_value is not None and not follow.follows(item)
+    ]
     followers = await _followers(
-        db, workspace_id, columns, [entry.field_id for entry in edit.field_values], fresh=lock
+        db,
+        workspace_id,
+        columns,
+        [*(entry.field_id for entry in edit.field_values), *revealable],
+        fresh=lock,
     )
     currency = None
     if "price" in edit.set.model_fields_set and "currency" not in edit.set.model_fields_set:

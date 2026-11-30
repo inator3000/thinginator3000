@@ -751,9 +751,10 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   12, Threads 12), which is what Save leaves in it; typing into it (not
   just clicking into it) stops it following. An empty number field shows
   no grey 0. A source that starts to apply with its default (its class
-  applied, its block shown) passes the default on to every follower the
-  Thing has, whatever the order of the fields and classes, and whether the
-  follower's class or block came in the same save or earlier. Each field of
+  applied, its block shown, in one edit or a bulk edit) passes the default
+  on to every follower the Thing has, whatever the order of the fields and
+  classes, and whether the follower's class or block came in the same save
+  or earlier. Each field of
   a Thing in the API carries `follows` (its source and name) and
   `unfollowed`.
 - **Classes as a file.** Classes → Export writes all custom classes, or the
