@@ -1235,7 +1235,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   Remove photo in Settings → Account's photo menu is off, saying "Synced
   from <the sign-in button's label>. Change it there, or upload your own."
   (`/auth/me` `avatar_source`, `avatar_sso_label`; backend-kit 2.24.0, UI
-  kit 2.48.1). A picture that cannot be fetched changes
+  kit 2.49.1). A picture that cannot be fetched changes
   nothing and never stops the sign-in. `OIDC_SYNC_PICTURE=off` turns it
   off (README «Single sign-on»). Migration `0054_oidc_identity_picture` adds
   two empty columns to `oidc_identities` (backend-kit 2.23.0). With
