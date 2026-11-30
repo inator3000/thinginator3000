@@ -23,6 +23,7 @@ const api = vi.hoisted(() => ({
   photos: vi.fn(),
   documents: vi.fn(),
   maintenance: vi.fn(),
+  purchases: vi.fn(async () => ({ items: [], stats: [] })),
   dashboard: vi.fn(),
   places: vi.fn(),
   dashboards: vi.fn(),

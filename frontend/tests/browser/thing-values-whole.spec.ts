@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   photos: vi.fn(),
   documents: vi.fn(),
   maintenance: vi.fn(),
+  purchases: vi.fn(async () => ({ items: [], stats: [] })),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
