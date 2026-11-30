@@ -28,8 +28,8 @@ import DashboardJsonDialog from './DashboardJsonDialog.vue'
 // the row's right end however few the tabs; Export for anyone who sees it,
 // the rest for who may change it), then Edit all pages as text and Export
 // all pages (anyone: a viewer edits their own pages there), and tabs dragged
-// into another order within their group. "As text": YAML when it opens,
-// JSON a switch away, so the menu names neither.
+// into another order within their group. "As text": the editor has YAML
+// only, so the menu names no format.
 const props = defineProps<{
   pages: DashboardPage[]
   customizing: boolean

@@ -2,8 +2,8 @@ import { isApiError } from '@inator/ui-kit/api'
 import type { DashboardsDefinition } from '../api/contracts'
 
 // A page as data (`{ name, cards }`), or all of them (`{ pages: [{ id?,
-// name, scope, cards }] }`), as the editor has it in YAML or JSON (the
-// kit's data-format reads and writes the text): the problems the server
+// name, scope, cards }] }`), as the editor has it in YAML (the kit's
+// data-format reads and writes the text): the problems the server
 // names, what a Save of all of them (or an import by name) does with the
 // pages there, the name of an exported file.
 
