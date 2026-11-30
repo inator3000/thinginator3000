@@ -1339,7 +1339,7 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   Signing out of a single sign-on session signs out at the provider too
   (`OIDC_LOGOUT_AT_PROVIDER`, on); the provider can end sessions itself
   (back-channel logout, `POST /api/auth/oidc/sso/backchannel-logout`;
-  migration `0057` adds `browser_sessions.oidc_sid`); `OIDC_SYNC_EMAIL`
+  migration `0059` adds `browser_sessions.oidc_sid`); `OIDC_SYNC_EMAIL`
   copies the verified e-mail; `OIDC_ADMIN_GROUPS` / `OIDC_ALLOWED_GROUPS`
   manage the admin role and who may sign in from the provider's groups
   (README "Single sign-on").

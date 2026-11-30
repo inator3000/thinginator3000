@@ -1,7 +1,7 @@
 """the provider's session per browser session (back-channel logout)
 
-Revision ID: 0057_browser_session_oidc_sid
-Revises: 0056_date_choice_boolean_fields
+Revision ID: 0059_browser_session_oidc_sid
+Revises: 0058_class_inheritance
 Create Date: 2026-11-30 15:30:00
 
 ``browser_sessions.oidc_sid`` (backend-kit 2.25 ``BrowserSessionOidcMixin``),
@@ -18,8 +18,8 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "0057_browser_session_oidc_sid"
-down_revision: str | Sequence[str] | None = "0056_date_choice_boolean_fields"
+revision: str = "0059_browser_session_oidc_sid"
+down_revision: str | Sequence[str] | None = "0058_class_inheritance"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

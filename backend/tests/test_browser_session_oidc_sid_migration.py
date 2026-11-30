@@ -1,4 +1,4 @@
-"""0057: the provider's session a browser session belongs to. Existing
+"""0059: the provider's session a browser session belongs to. Existing
 sessions keep working and name no provider session (a back-channel logout
 naming their account still ends them); a session holds the longest ``sid``
 the kit stores; the downgrade takes the column away and keeps every session
@@ -22,7 +22,7 @@ from tests.test_maintenance_records_migration import _alembic
 
 pytestmark = pytest.mark.asyncio
 
-BEFORE = "0056_date_choice_boolean_fields"
+BEFORE = "0058_class_inheritance"
 USER = (
     "INSERT INTO users (id, username, password_hash, locale, is_admin)"
     " VALUES (:id, :name, '!', 'en-US', false)"
