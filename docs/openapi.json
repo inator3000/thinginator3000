@@ -10353,7 +10353,7 @@
           "quantity": {
             "default": 1,
             "maximum": 1000000.0,
-            "minimum": 0.0,
+            "minimum": 1.0,
             "title": "Quantity",
             "type": "integer"
           },
@@ -10607,7 +10607,7 @@
             "anyOf": [
               {
                 "maximum": 1000000.0,
-                "minimum": 0.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
