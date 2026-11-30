@@ -429,9 +429,8 @@ defineExpose({ create })
               piece.text
             }}</span></code
           >
-        </CardContent>
-        <CardContent v-if="!rule.problem && switchable(rule)" class="t-rule-tabs">
           <TextTabs
+            v-if="switchable(rule)"
             :model-value="shown[rule.id] ?? 'matching'"
             :tabs="views(rule)"
             :aria-label="`${rule.name}: show`"
@@ -530,10 +529,6 @@ defineExpose({ create })
 </template>
 
 <style scoped>
-.t-rule-tabs {
-  padding-top: 0;
-  padding-bottom: 0;
-}
 .t-rule-tools {
   display: flex;
   flex-wrap: wrap;
