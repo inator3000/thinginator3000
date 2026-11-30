@@ -1080,3 +1080,63 @@ async def test_a_follower_the_thing_carries_already_takes_the_default_its_source
     assert _value(plain, "Board", "BIOS") is None
     plain = await alice.ok("PATCH", f"/api/things/{plain['id']}", {"details_shown": True})
     assert _value(plain, "Board", "BIOS") == "1.0"
+
+
+async def test_a_bulk_edit_revealing_a_block_passes_its_defaults_on_as_a_single_edit_does(
+    api_database,
+) -> None:
+    """A bulk edit that shows Purchase & warranty (a price written) fills its
+    custom fields as a single edit does: sources first, and a source filled
+    with its default passes it on to followers in the block and outside it."""
+
+    alice = await member(api_database, "alice")
+    purchase = await alice.edit_class_ok(
+        "/api/classes/builtin/purchase",
+        {
+            "hidden_fields": [],
+            "fields": [{"name": "Warranty", "type": "number", "default": "2"}],
+        },
+    )
+    (warranty,) = purchase["custom_fields"]
+    await alice.edit_class_ok(
+        "/api/classes/builtin/purchase",
+        {
+            "hidden_fields": [],
+            "fields": [
+                {"name": "Ext", "type": "number", "follows": {"field_id": warranty["id"]}},
+                {"id": warranty["id"], "name": "Warranty", "type": "number", "default": "2"},
+            ],
+        },
+    )
+    care = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Care",
+            "fields": [
+                {"name": "Years", "type": "number", "follows": {"field_id": warranty["id"]}}
+            ],
+        },
+    )
+
+    def purchase_value(thing: dict, name: str):
+        return next(f["value"] for f in thing["builtin_fields"]["purchase"] if f["name"] == name)
+
+    single = await alice.thing("Single", class_ids=[care["id"]], purchase_shown=False)
+    bulk = await alice.thing("Bulk", class_ids=[care["id"]], purchase_shown=False)
+    assert _value(bulk, "Care", "Years") is None
+    single = await alice.ok(
+        "PATCH",
+        f"/api/things/{single['id']}",
+        {"purchase_shown": True, "price": "30.00", "currency": "EUR"},
+    )
+    await alice.ok(
+        "POST",
+        "/api/things:bulk-edit",
+        {"ids": [bulk["id"]], "edit": {"set": {"price": "30.00", "currency": "EUR"}}},
+    )
+    bulk = await alice.ok("GET", f"/api/things/{bulk['id']}")
+    for thing in (single, bulk):
+        assert purchase_value(thing, "Warranty") == "2", thing["name"]
+        assert purchase_value(thing, "Ext") == "2", thing["name"]
+        assert _value(thing, "Care", "Years") == "2", thing["name"]
