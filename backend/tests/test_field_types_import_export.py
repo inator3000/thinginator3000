@@ -5,7 +5,15 @@ from __future__ import annotations
 
 import pytest
 
-from tests.export_support import fetch_export, import_own, own_zip, things_by_name, warning_counts
+from tests.export_support import (
+    fetch_export,
+    import_own,
+    own_zip,
+    things_by_name,
+    upload_own,
+    warning_counts,
+)
+from tests.homebox_support import run_queued_import
 from tests.test_builtin_fields import _values, _with_field
 from tests.things_support import member
 
@@ -116,6 +124,32 @@ async def test_an_import_puts_a_choice_into_a_class_here_that_has_its_options(
     (extras,) = [f for f in classes[done["preview"]["extras_name"]]["fields"]]
     assert (extras["type"], extras["options"]) == ("choice", ["EF", "RF", "E"])
     assert _value(lens, extras["name"]) == "EF"
+
+
+async def test_a_list_naming_a_skipped_choice_says_it_finds_the_one_here(api_database) -> None:
+    alice = await member(api_database, "io-skip-list")
+    dave = await member(api_database, "io-skip-list-dave")
+    await alice.ok("POST", "/api/classes", {"name": "Lens", "fields": LENS_FIELDS})
+    await _lens(alice, {"Mount": "E"})
+    await alice.ok("POST", "/api/lists", {"name": "Sony", "q": "lens.mount:e", "view": "table"})
+    fewer = {"name": "Mount", "type": "choice", "options": ["EF", "RF"]}
+    await dave.ok("POST", "/api/classes", {"name": "Lens", "fields": [fewer]})
+
+    status, created = await upload_own(dave, (await fetch_export(alice)).raw)
+    assert status == 201
+    (row,) = [r for r in created["preview"]["additions"] if r["field_name"] == "Mount"]
+    assert row["why"] == "options"
+    choices = {"fields": {row["ref"]: "skip"}}
+    await dave.ok("POST", f"/api/imports/{created['id']}/start", {"choices": choices})
+    assert await run_queued_import(api_database)
+    done = await dave.ok("GET", f"/api/imports/{created['id']}")
+    said = [w["message"] for w in done["result"]["warnings"] if w["code"] == "list_field_skipped"]
+    assert said == [
+        (
+            "Sony: it names lens.mount, which was left out: it finds this workspace's own field "
+            "of that name"
+        )
+    ]
 
 
 async def test_a_hand_made_export_leaves_out_what_these_fields_cannot_hold(api_database) -> None:
