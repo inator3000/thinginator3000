@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from datetime import UTC, datetime
+from pathlib import Path
 
 from inator_backend_kit import AsyncSessionBundle, create_async_session_bundle
 from sqlalchemy import make_url
@@ -48,9 +50,16 @@ async def fresh_database() -> AsyncIterator[AsyncSessionBundle]:
 
 
 @asynccontextmanager
-async def database_bundle(database_url: str) -> AsyncIterator[AsyncSessionBundle]:
+async def database_bundle(
+    database_url: str, *, build_schema: bool = True
+) -> AsyncIterator[AsyncSessionBundle]:
     """An empty schema on ``database_url`` that every route of the app uses
-    for the length of the block, through its database dependency."""
+    for the length of the block, through its database dependency.
+
+    ``build_schema=False``: the database is a test's own copy of a template
+    that already has the empty schema (``postgres_schema_database``,
+    ``sqlite_schema_copy``), so it is used as it is and thrown away after.
+    """
 
     from app.main import app
     from app.transport.dependencies import get_db
@@ -62,7 +71,7 @@ async def database_bundle(database_url: str) -> AsyncIterator[AsyncSessionBundle
             yield session
 
     try:
-        async with empty_schema(bundle.engine):
+        async with empty_schema(bundle.engine) if build_schema else nullcontext():
             app.dependency_overrides[get_db] = _db
             try:
                 yield bundle
@@ -70,6 +79,21 @@ async def database_bundle(database_url: str) -> AsyncIterator[AsyncSessionBundle
                 app.dependency_overrides.pop(get_db, None)
     finally:
         await bundle.dispose()
+
+
+def build_sqlite_schema(path: Path) -> None:
+    """Thinginator's empty schema in a new SQLite file at ``path``, built
+    through the app's own engine, as ``empty_schema`` builds it."""
+
+    async def build() -> None:
+        bundle = create_async_session_bundle(f"sqlite+aiosqlite:///{path}")
+        try:
+            async with bundle.engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
+        finally:
+            await bundle.dispose()
+
+    asyncio.run(build())
 
 
 @asynccontextmanager

@@ -582,12 +582,16 @@ async def test_another_workspace_cannot_split_or_receive_a_split(api_database) -
     assert (await alice.ok("GET", f"/api/things/{t['batteries']['id']}"))["quantity"] == 5
 
 
-async def test_two_splits_at_once_never_move_more_than_there_are(postgres_database: str) -> None:
+async def test_two_splits_at_once_never_move_more_than_there_are(
+    postgres_schema_database: str,
+) -> None:
     # Both saw five and each moves three, at the same moment: one lands, the
     # other is refused against the quantity the first one left. Never two new
     # Things of three and a source of minus one, never a lost update.
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         office = await alice.thing("Office", is_place=True)
         for round_number in range(8):

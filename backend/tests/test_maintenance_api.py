@@ -249,9 +249,11 @@ async def test_only_a_planned_entry_given_a_done_day_is_done(api_database) -> No
     assert events[0].payload["changes"] == {}
 
 
-async def test_two_adds_at_once_never_pass_the_limit(postgres_database: str) -> None:
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+async def test_two_adds_at_once_never_pass_the_limit(postgres_schema_database: str) -> None:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         for round_number in range(3):
             shed = await alice.thing(f"Shed {round_number}")

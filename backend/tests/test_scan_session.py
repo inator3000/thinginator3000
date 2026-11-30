@@ -292,14 +292,16 @@ async def test_a_list_holds_at_most_200_things(api_database) -> None:
 
 
 async def test_two_devices_scanning_at_once_lose_nothing_and_repeat_nothing(
-    postgres_database: str,
+    postgres_schema_database: str,
 ) -> None:
     # PostgreSQL only: SQLite runs no concurrent writers in production. The
     # phone and the computer add side by side, some Things on both, to a
     # session that is already going: each Thing once, each at a place of its
     # own in the newest-first order (no two at the same position).
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "scanrace")
         phone, pc = alice, _device(alice)
         await _add(phone, await alice.thing("Seed"))

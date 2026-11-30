@@ -23,10 +23,12 @@ pytestmark = pytest.mark.asyncio
 
 
 async def test_new_tag_of_a_name_a_save_made_meanwhile_is_refused_as_taken(
-    postgres_database: str, monkeypatch: pytest.MonkeyPatch
+    postgres_schema_database: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         rake = await alice.thing("Rake", tags=[])
 

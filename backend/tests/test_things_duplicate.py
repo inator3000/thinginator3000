@@ -553,10 +553,12 @@ async def test_duplicating_nothing_is_404(api_database) -> None:
 
 
 async def test_copies_made_at_once_on_postgresql_never_share_a_number(
-    postgres_database: str,
+    postgres_schema_database: str,
 ) -> None:
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         drill = await alice.thing("Drill")
         for _round in range(3):

@@ -17,9 +17,11 @@ pytestmark = pytest.mark.asyncio
 COUNT = 33_000
 
 
-async def test_deleting_a_subtree_of_33000_things_works(postgres_database: str) -> None:
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+async def test_deleting_a_subtree_of_33000_things_works(postgres_schema_database: str) -> None:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         garage = await alice.thing("Garage", is_place=True)
         box = await alice.thing("Box", parent_id=garage["id"])

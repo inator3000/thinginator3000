@@ -26,9 +26,9 @@ TILES = [
 ]
 
 
-def _bundle(postgres_database: str):
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    return database_bundle(url.render_as_string(hide_password=False))
+def _bundle(postgres_schema_database: str):
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    return database_bundle(url.render_as_string(hide_password=False), build_schema=False)
 
 
 async def _home(alice) -> str:
@@ -40,9 +40,9 @@ async def _cards(alice, page: str) -> list[dict]:
 
 
 async def test_a_group_save_and_a_layout_save_at_once_both_land_on_postgresql(
-    postgres_database: str,
+    postgres_schema_database: str,
 ) -> None:
-    async with _bundle(postgres_database) as database:
+    async with _bundle(postgres_schema_database) as database:
         alice = await member(database, "alice")
         home = await _home(alice)
         cards = await _cards(alice, home)
@@ -82,13 +82,13 @@ def _card_edit(kind: str, card_id: str, title: str) -> tuple[str, str, dict]:
 
 @pytest.mark.parametrize("kind", ["query", "group", "chart"])
 async def test_a_card_edit_is_never_lost_to_an_edit_json_save_on_postgresql(
-    postgres_database: str, kind: str
+    postgres_schema_database: str, kind: str
 ) -> None:
     # Edit JSON's save replaces the page's cards with the definition it was
     # made from. Whichever of the two runs second must see the first: the
     # save is refused as stale, or the edit finds its card already replaced.
     # Never both answered 200 with the edit gone.
-    async with _bundle(postgres_database) as database:
+    async with _bundle(postgres_schema_database) as database:
         alice = await member(database, "alice")
         page = await _home(alice)
         if kind == "chart":
@@ -126,12 +126,12 @@ async def test_a_card_edit_is_never_lost_to_an_edit_json_save_on_postgresql(
 
 
 async def test_a_thing_is_created_while_a_dashboard_save_is_under_way_on_postgresql(
-    postgres_database: str,
+    postgres_schema_database: str,
 ) -> None:
     # Dashboard writes wait only for each other. A page opened, a layout or
     # an import being saved must not hold up a Thing created in the same
     # workspace meanwhile, nor wait for one.
-    async with _bundle(postgres_database) as database:
+    async with _bundle(postgres_schema_database) as database:
         alice = await member(database, "alice")
         home = await _home(alice)
         cards = await _cards(alice, home)

@@ -233,7 +233,7 @@ async def test_a_move_that_is_no_split_by_the_lock_keeps_none_of_its_copies(
 
 
 async def test_no_transaction_waits_on_postgresql_while_the_copies_are_stored(
-    postgres_database: str, tmp_path: Path, monkeypatch
+    postgres_schema_database: str, tmp_path: Path, monkeypatch
 ) -> None:
     """The request's read transaction is over before the bytes are copied:
     an open one would hold back vacuum and a migration's ALTER for as long."""
@@ -244,11 +244,13 @@ async def test_no_transaction_waits_on_postgresql_while_the_copies_are_stored(
     from app.main import app
     from tests.databases import database_bundle
 
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
     store = DiskFileStore(tmp_path / "thing-files", DiskSpaceGuard(tmp_path, 0))
     app.dependency_overrides[get_file_store] = lambda: store
     try:
-        async with database_bundle(url.render_as_string(hide_password=False)) as database:
+        async with database_bundle(
+            url.render_as_string(hide_password=False), build_schema=False
+        ) as database:
             stage = FileCopies.stage
             open_transactions = []
 

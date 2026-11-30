@@ -20,9 +20,11 @@ from tests.things_support import member
 pytestmark = pytest.mark.asyncio
 
 
-async def test_cross_moves_on_postgresql_close_no_loop(postgres_database: str) -> None:
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+async def test_cross_moves_on_postgresql_close_no_loop(postgres_schema_database: str) -> None:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         for round_number in range(10):
             a = await alice.thing(f"A{round_number}")
@@ -42,12 +44,14 @@ async def test_cross_moves_on_postgresql_close_no_loop(postgres_database: str) -
 
 @pytest.mark.parametrize("how", ["create", "set_slot", "move"])
 async def test_two_things_racing_for_the_last_place_in_a_slot(
-    postgres_database: str, how: str
+    postgres_schema_database: str, how: str
 ) -> None:
     # Every way into a slot counts its room under the same tree lock: one of
     # two concurrent fills of the last place lands, the other is told it is full.
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         server = await alice.ok(
             "POST",
@@ -97,14 +101,16 @@ async def _fills(alice, how: str, box_id: str, psu: str) -> list:
 
 @pytest.mark.parametrize("how", ["set_values", "create"])
 async def test_a_type_change_and_a_value_racing_never_leave_a_mismatch(
-    postgres_database: str, how: str
+    postgres_schema_database: str, how: str
 ) -> None:
     # A class edit counts a field's values under the tree lock; a value written
     # meanwhile (on a Thing, or with a new one) takes the same lock. Either the
     # value lands first and the type change is refused, or the type changes
     # first and the text is no number.
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         for round_number in range(10):
             cls = await alice.ok(
@@ -141,9 +147,13 @@ async def test_a_type_change_and_a_value_racing_never_leave_a_mismatch(
             assert (field["type"], field["values_count"]) in (("number", 0), ("text", 1))
 
 
-async def test_deleting_a_class_while_it_is_applied_never_fails(postgres_database: str) -> None:
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+async def test_deleting_a_class_while_it_is_applied_never_fails(
+    postgres_schema_database: str,
+) -> None:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         for round_number in range(10):
             cls = await alice.ok("POST", "/api/classes", {"name": f"Gone {round_number}"})
@@ -158,12 +168,14 @@ async def test_deleting_a_class_while_it_is_applied_never_fails(postgres_databas
 
 
 async def test_a_class_asking_for_a_class_deleted_meanwhile_is_refused_not_a_500(
-    postgres_database: str,
+    postgres_schema_database: str,
 ) -> None:
     # The delete holds the tree lock (as ``DELETE /api/classes`` does) and
     # has removed "Memory" but not committed yet when the create asks for it.
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         memory = await alice.ok("POST", "/api/classes", {"name": "Memory"})
         async with database.engine.connect() as connection:

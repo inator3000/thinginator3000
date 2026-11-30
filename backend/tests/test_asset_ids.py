@@ -182,10 +182,12 @@ async def test_workspaces_number_their_things_apart(api_database) -> None:
 
 
 async def test_concurrent_creates_on_postgresql_never_share_a_number(
-    postgres_database: str,
+    postgres_schema_database: str,
 ) -> None:
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         for round_number in range(5):
             answers = await asyncio.gather(
@@ -215,12 +217,14 @@ async def test_concurrent_creates_on_postgresql_never_share_a_number(
 
 
 async def test_concurrent_number_changes_on_postgresql_answer_409_never_500(
-    postgres_database: str,
+    postgres_schema_database: str,
 ) -> None:
     # A PATCH that sets a number checks it under the same lock as the creates:
     # a lost race is the documented 409, not the unique index's error.
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         for round_number in range(8):
             first = await alice.thing(f"A{round_number}", asset_id=None)

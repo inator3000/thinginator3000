@@ -77,10 +77,12 @@ async def _assert_within_five_levels(alice: Member, leaf: str) -> None:
 
 
 async def test_a_branch_moved_while_a_tag_is_made_under_it_never_goes_past_five_levels(
-    postgres_database: str, monkeypatch: pytest.MonkeyPatch
+    postgres_schema_database: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         lowest, branch = await _four_levels_and_a_branch(alice)
 
@@ -108,10 +110,12 @@ async def test_a_branch_moved_while_a_tag_is_made_under_it_never_goes_past_five_
 
 
 async def test_a_branch_moved_while_an_import_fills_a_tag_in_under_it_never_goes_past_five_levels(
-    postgres_database: str,
+    postgres_schema_database: str,
 ) -> None:
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         lowest, branch = await _four_levels_and_a_branch(alice)
         async with database.session_factory() as db:

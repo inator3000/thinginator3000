@@ -203,9 +203,11 @@ async def test_a_done_day_sent_by_patch_plans_the_next_as_mark_done_does(api_dat
 
 
 @pytest.mark.asyncio
-async def test_two_mark_dones_at_once_plan_one_next(postgres_database: str) -> None:
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+async def test_two_mark_dones_at_once_plan_one_next(postgres_schema_database: str) -> None:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         for round_number in range(3):
             car = await alice.thing(f"Car {round_number}")

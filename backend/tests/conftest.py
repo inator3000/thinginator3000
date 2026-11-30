@@ -1,4 +1,5 @@
 import os
+import shutil
 import tempfile
 
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///:memory:")
@@ -25,8 +26,10 @@ from inator_backend_kit.secret_storage import initialize_keyring_file
 from sqlalchemy import make_url
 
 from app.secret_storage import STORAGE_FORMAT
+from db.base import Base
 from db.session import get_engine
 from tests.databases import (
+    build_sqlite_schema,
     database_bundle,
     refuse_non_scratch_database,
     store_sqlite_timestamps_like_postgresql,
@@ -45,7 +48,9 @@ def pytest_collection_modifyitems(items) -> None:
     # that takes a PostgreSQL database without that word in its name or
     # parameters would skip in the plain run and never be selected there.
     for item in items:
-        if {"postgres_database", "postgres_url"} & set(getattr(item, "fixturenames", ())):
+        if {"postgres_database", "postgres_schema_database", "postgres_url"} & set(
+            getattr(item, "fixturenames", ())
+        ):
             item.add_marker("postgresql")
 
 
@@ -98,21 +103,57 @@ async def _app_pool_per_test() -> AsyncIterator[None]:
     await get_engine().dispose()
 
 
+@pytest.fixture(scope="session")
+def postgres_schema_builder():
+    """Thinginator's tables, built once per worker into the kit's template
+    that every ``postgres_schema_database`` is a copy of."""
+
+    # Imported here: a module-level import would load the kit's plugin before
+    # pytest_plugins does, and pytest could no longer rewrite its asserts.
+    from inator_backend_kit.testing import metadata_schema_builder
+
+    import db.models  # noqa: F401  (every table on Base.metadata)
+
+    return metadata_schema_builder(Base.metadata)
+
+
+@pytest.fixture(scope="session")
+def sqlite_schema_template(tmp_path_factory) -> Path:
+    """An SQLite file with Thinginator's empty schema, built once per worker."""
+
+    import db.models  # noqa: F401  (every table on Base.metadata)
+
+    path = tmp_path_factory.mktemp("sqlite-schema") / "thing.db"
+    build_sqlite_schema(path)
+    return path
+
+
+@pytest.fixture
+def sqlite_schema_copy(sqlite_schema_template: Path, tmp_path: Path) -> str:
+    """A test's own SQLite file with the empty schema: a copy of the template,
+    which skips the ``CREATE TABLE`` run and its disk writes."""
+
+    path = tmp_path / "thing.db"
+    shutil.copyfile(sqlite_schema_template, path)
+    return f"sqlite+aiosqlite:///{path}"
+
+
 @pytest.fixture(params=["sqlite", "postgresql"])
-def api_database_url(request, tmp_path) -> str:
-    """Where ``api_database`` builds its schema: a SQLite file, then the kit's
-    per-test PostgreSQL database (skipped without ``INATOR_TEST_POSTGRES_URL``).
-    Sync, because the kit creates and drops that database with ``asyncio.run``."""
+def api_database_url(request) -> str:
+    """Where ``api_database`` runs: a test's own SQLite file, then the kit's
+    per-test PostgreSQL database (skipped without ``INATOR_TEST_POSTGRES_URL``),
+    both already holding the empty schema. Sync, because the kit creates and
+    drops that database with ``asyncio.run``."""
 
     if request.param == "postgresql":
-        url = make_url(request.getfixturevalue("postgres_database"))
+        url = make_url(request.getfixturevalue("postgres_schema_database"))
         return url.set(drivername="postgresql+asyncpg").render_as_string(hide_password=False)
-    return f"sqlite+aiosqlite:///{tmp_path / 'thing.db'}"
+    return request.getfixturevalue("sqlite_schema_copy")
 
 
 @pytest_asyncio.fixture
 async def api_database(api_database_url: str) -> AsyncIterator[AsyncSessionBundle]:
     """An empty schema the app's routes run on for this test, SQLite and PostgreSQL."""
 
-    async with database_bundle(api_database_url) as bundle:
+    async with database_bundle(api_database_url, build_schema=False) as bundle:
         yield bundle

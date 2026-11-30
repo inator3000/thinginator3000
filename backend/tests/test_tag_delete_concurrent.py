@@ -58,10 +58,12 @@ async def _delete_while_a_save_is_sent(monkeypatch, alice, tag_id: str, thing_id
 
 @pytest.mark.parametrize("had_it", [False, True], ids=["new-to-it", "had-it"])
 async def test_a_save_of_tags_sent_while_the_tag_is_deleted_waits_and_is_kept(
-    postgres_database: str, monkeypatch: pytest.MonkeyPatch, had_it: bool
+    postgres_schema_database: str, monkeypatch: pytest.MonkeyPatch, had_it: bool
 ) -> None:
-    url = make_url(postgres_database).set(drivername="postgresql+asyncpg")
-    async with database_bundle(url.render_as_string(hide_password=False)) as database:
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
         alice = await member(database, "alice")
         hose = await alice.thing("Hose", tags=["Garden"])
         rake = await alice.thing("Rake", tags=["Garden"] if had_it else [])
