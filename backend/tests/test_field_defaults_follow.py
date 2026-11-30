@@ -1155,7 +1155,11 @@ async def test_a_bulk_edit_revealing_a_block_passes_its_defaults_on_as_a_single_
 
 async def test_a_bulk_edit_that_shows_a_block_keeps_a_value_typed_into_it(api_database) -> None:
     """Typing a field of the block the same bulk edit shows wins over its
-    default, and its follower takes the typed value."""
+    default, and its followers take the typed value. The history lists the
+    block's defaults, then the typed value and what follows it in the
+    edit's own entry. A follower outside the block that had nothing shows
+    only the typed value there (a single edit lists it under the block's
+    defaults first): the bulk account is the shorter one."""
 
     alice = await member(api_database, "alice")
     purchase = await alice.edit_class_ok(
@@ -1176,7 +1180,17 @@ async def test_a_bulk_edit_that_shows_a_block_keeps_a_value_typed_into_it(api_da
             ],
         },
     )
-    thing = await alice.thing("Bulk", purchase_shown=False)
+    care = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Care",
+            "fields": [
+                {"name": "Years", "type": "number", "follows": {"field_id": warranty["id"]}}
+            ],
+        },
+    )
+    thing = await alice.thing("Bulk", class_ids=[care["id"]], purchase_shown=False)
     await alice.ok(
         "POST",
         "/api/things:bulk-edit",
@@ -1190,4 +1204,11 @@ async def test_a_bulk_edit_that_shows_a_block_keeps_a_value_typed_into_it(api_da
     )
     thing = await alice.ok("GET", f"/api/things/{thing['id']}")
     values = {f["name"]: f["value"] for f in thing["builtin_fields"]["purchase"]}
-    assert (values["Warranty"], values["Ext"]) == ("7", "7")
+    assert (values["Warranty"], values["Ext"], _value(thing, "Care", "Years")) == ("7", "7", "7")
+    assert sorted(await _changes(alice, thing["id"]), key=repr) == [
+        ("Ext", "2", "7", None),
+        ("Ext", None, "2", "builtin_added"),
+        ("Warranty", "2", "7", None),
+        ("Warranty", None, "2", "builtin_added"),
+        ("Years", None, "7", None),
+    ]
