@@ -7,6 +7,12 @@ const productRoot = resolve(import.meta.dirname, '..', '..')
 const openapi = JSON.parse(readFileSync(resolve(productRoot, 'docs', 'openapi.json'), 'utf8'))
 
 const HTTP_METHODS = new Set(['delete', 'get', 'patch', 'post', 'put'])
+// Operations whose success answers no body, each with why. Any other success
+// declared without content still fails.
+const BODYLESS_SUCCESS = {
+  'POST /api/auth/oidc/{slug}/backchannel-logout':
+    'the provider is answered an empty 200, as OpenID Connect Back-Channel Logout asks',
+}
 
 // The generated client types a response only from its schema: an operation whose success
 // answers JSON without one would reach the frontend as `unknown`.
@@ -23,6 +29,7 @@ test('tracked OpenAPI types every JSON success response', () => {
       assert.ok(success, `${method.toUpperCase()} ${path} has no success response`)
       const [status, response] = success
       if (status === '204') continue
+      if (!response?.content && BODYLESS_SUCCESS[`${method.toUpperCase()} ${path}`]) continue
       // A download answers its bytes under their own media types.
       const content = Object.values(response?.content ?? {})
       if (

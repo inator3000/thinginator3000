@@ -1,5 +1,13 @@
 from app.main import app
 
+# Operations whose success answers no body, each with why. Any other success
+# declared without content still fails.
+BODYLESS_SUCCESS = {
+    "POST /api/auth/oidc/{slug}/backchannel-logout": (
+        "the provider is answered an empty 200, as OpenID Connect Back-Channel Logout asks"
+    ),
+}
+
 
 def test_shared_system_and_security_contracts_are_exposed():
     schema = app.openapi()
@@ -29,9 +37,7 @@ def test_success_responses_have_typed_schemas():
                 continue
             success = responses.get("200") or responses.get("201")
             assert success is not None, f"{method.upper()} {path} has no success response"
-            if "content" not in success:
-                # Declared without a body: back-channel logout answers an empty
-                # 200, as OpenID Connect Back-Channel Logout asks.
+            if "content" not in success and f"{method.upper()} {path}" in BODYLESS_SUCCESS:
                 continue
             content = success["content"]
             # A download describes its bytes under their media types instead.
