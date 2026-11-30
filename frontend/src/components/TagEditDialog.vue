@@ -9,6 +9,7 @@ import {
   InlineNotice,
   Modal,
   ModalFooter,
+  TextInput,
   requestFailureMessage,
   useToast,
   type IconName,
@@ -23,6 +24,8 @@ import TagChip from './TagChip.vue'
 // typed in; none: at the top), its icon and its colour (none: the chip's own
 // grey). A tag never goes under itself or a tag under it, so those are not
 // offered; the server refuses a sixth level and says so here.
+// Tags → New tag (``tag`` null): the same, with the new tag's name first; a
+// name another tag has, whatever its case, is said here and not saved.
 // ``workspace``: the workspace the tags are of; every write goes to it, whichever is active.
 const props = defineProps<{ tag: Tag | null; tags: readonly Tag[]; workspace: string }>()
 const show = defineModel<boolean>('show', { required: true })
@@ -53,6 +56,11 @@ const SUGGESTED_TAG_ICONS: readonly IconName[] = [
   'shipping',
 ]
 
+// The server's limit of a tag's name.
+const TAG_NAME_MAX = 64
+
+const creating = computed(() => !props.tag)
+const name = ref('')
 const parent = ref<string | null>(null)
 const icon = ref<string | null>(null)
 const color = ref<TagColor | null>(null)
@@ -62,10 +70,11 @@ const failure = ref('')
 watch(
   () => [show.value, props.tag] as const,
   ([open, tag]) => {
-    if (!open || !tag) return
-    parent.value = tag.parent_id ?? null
-    icon.value = tag.icon ?? null
-    color.value = tag.color ?? null
+    if (!open) return
+    name.value = ''
+    parent.value = tag?.parent_id ?? null
+    icon.value = tag?.icon ?? null
+    color.value = tag?.color ?? null
     failure.value = ''
   },
   { immediate: true },
@@ -73,19 +82,28 @@ watch(
 
 const knownIds = computed(() => new Set(props.tags.map((tag) => tag.id)))
 const parentOptions = computed(() => {
-  if (!props.tag) return []
-  const unavailable = tagAndBelow(props.tags, props.tag.id)
+  const unavailable = props.tag ? tagAndBelow(props.tags, props.tag.id) : new Set<string>()
   return tagTree(props.tags)
     .filter((node) => !unavailable.has(node.tag.id))
     .map((node) => ({ label: tagPathText(node.path), value: node.tag.id }))
 })
 
-const dirty = computed(
-  () =>
-    !!props.tag &&
-    (parent.value !== (props.tag.parent_id ?? null) ||
+const dirty = computed(() =>
+  props.tag
+    ? parent.value !== (props.tag.parent_id ?? null) ||
       icon.value !== (props.tag.icon ?? null) ||
-      color.value !== (props.tag.color ?? null)),
+      color.value !== (props.tag.color ?? null)
+    : !!name.value.trim() || !!parent.value || !!icon.value || !!color.value,
+)
+const nameTaken = computed(() => {
+  const typed = name.value.trim().toLocaleLowerCase()
+  return typed ? props.tags.find((tag) => tag.name.toLocaleLowerCase() === typed) : undefined
+})
+const nameError = computed(() =>
+  nameTaken.value ? `There is a tag “${nameTaken.value.name}” already` : '',
+)
+const canSave = computed(() =>
+  creating.value ? !!name.value.trim() && !nameTaken.value : dirty.value,
 )
 
 // One radio group per dialog: Tab reaches the picked colour, the arrow keys move along.
@@ -97,7 +115,7 @@ function pickParent(value: string | string[] | null) {
 
 async function save() {
   const tag = props.tag
-  if (!tag || busy.value) return
+  if (!canSave.value || busy.value) return
   busy.value = true
   failure.value = ''
   try {
@@ -106,6 +124,16 @@ async function save() {
     // Typed in, not one of the tags: a new tag to put this one under.
     if (parentId && !knownIds.value.has(parentId)) {
       parentId = (await api.createTag({ name: parentId }, pinned)).id
+    }
+    if (!tag) {
+      await api.createTag(
+        { name: name.value.trim(), parent_id: parentId, icon: icon.value, color: color.value },
+        pinned,
+      )
+      toast.success('Tag created')
+      emit('saved')
+      show.value = false
+      return
     }
     const patch: TagPatch = {}
     if (parentId !== (tag.parent_id ?? null)) patch.parent_id = parentId
@@ -126,14 +154,17 @@ async function save() {
 <template>
   <Modal
     v-model:show="show"
-    title="Edit tag"
+    :title="tag ? 'Edit tag' : 'New tag'"
     :subtitle="tag?.name"
     size="compact"
     :busy="busy"
     :dirty="dirty"
   >
-    <form v-if="tag" @submit.prevent="save">
+    <form @submit.prevent="save">
       <FormStack>
+        <Field v-if="creating" label="Name" :error="nameError">
+          <TextInput v-model="name" :maxlength="TAG_NAME_MAX" aria-label="Name" />
+        </Field>
         <Field
           label="Under"
           optional
@@ -193,7 +224,7 @@ async function save() {
         </Field>
         <div class="t-tag-preview">
           <span class="t-tag-preview__label">Looks like</span>
-          <TagChip :name="tag.name" :look="{ icon, color }" />
+          <TagChip :name="tag?.name ?? (name.trim() || 'New tag')" :look="{ icon, color }" />
         </div>
         <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
       </FormStack>
@@ -201,7 +232,9 @@ async function save() {
     <template #footer="{ requestClose }">
       <ModalFooter>
         <Button :disabled="busy" @click="requestClose">Cancel</Button>
-        <Button variant="primary" :loading="busy" :disabled="!dirty" @click="save">Save</Button>
+        <Button variant="primary" :loading="busy" :disabled="!canSave" @click="save">
+          {{ creating ? 'Create' : 'Save' }}
+        </Button>
       </ModalFooter>
     </template>
   </Modal>

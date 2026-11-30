@@ -67,9 +67,10 @@ async function openAt(path: string, role = 'owner') {
 const heading = () => document.body.querySelector('h1')?.textContent?.trim()
 const shownTags = () =>
   [...document.body.querySelectorAll('.t-tag-row .ik-chip')].map((chip) => chip.textContent?.trim())
+// A tag's ⋯, with Edit and Delete: only for those who change tags.
 const editButton = () =>
   [...document.body.querySelectorAll('button')].find(
-    (button) => button.getAttribute('aria-label') === 'Edit Garden',
+    (button) => button.getAttribute('aria-label') === 'Garden actions',
   )
 
 describe('the Tags page', () => {

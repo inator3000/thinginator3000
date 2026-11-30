@@ -56,3 +56,28 @@ export function tagAndBelow(tags: readonly Tag[], id: string): Set<string> {
 export function tagPathText(path: readonly string[]): string {
   return path.join(' › ')
 }
+
+/**
+ * The rows of the tree a search shows: each tag whose name has every word
+ * (`matchesWords`), and the tags above one, so it shows where it sits.
+ * `match` is false for a tag shown only for one under it. No words: all of
+ * them, each a match.
+ */
+export function tagTreeMatching(
+  nodes: readonly TagNode[],
+  matches: (tag: Tag) => boolean,
+): (TagNode & { match: boolean })[] {
+  const byId = new Map(nodes.map((node) => [node.tag.id, node.tag]))
+  const matched = new Set(nodes.filter((node) => matches(node.tag)).map((node) => node.tag.id))
+  const shown = new Set<string>()
+  for (const id of matched) {
+    let at: Tag | undefined = byId.get(id)
+    while (at && !shown.has(at.id)) {
+      shown.add(at.id)
+      at = at.parent_id ? byId.get(at.parent_id) : undefined
+    }
+  }
+  return nodes
+    .filter((node) => shown.has(node.tag.id))
+    .map((node) => ({ ...node, match: matched.has(node.tag.id) }))
+}

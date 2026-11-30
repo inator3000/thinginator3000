@@ -956,6 +956,18 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   export (format version 4) carries the Things' tags with the tags above
   them; an older export's tags come in at the top as before. Migration
   `0052_tag_tree` adds three empty columns to `tags`.
+- **Tags: New tag, search and Delete.** The Tags page is laid out as
+  Classes: **New tag** in the header (a name, and optionally the tag it sits
+  under, an icon and a color), a search that keeps the tags above a match,
+  and a ⋯ per row (shown on hover or focus, always on a touch screen) with
+  Edit and Delete; a row opens the tag's Edit. Delete says first how many
+  things have the tag ("Remove from 12 things and delete?"), then takes it
+  off them, each with a History entry as a bulk tag removal writes, and
+  deletes it; the tags under it move up a level. `DELETE
+  /api/things/tags/{id}` does it in one transaction and answers
+  `{things_count, moved_up}`. `GET /api/things/tags` now lists every tag of
+  the workspace, one no Thing has too (before, only the tags a Thing had and
+  those above them).
 - **Import from Homebox.** Settings → General → Contents → Import (for the
   workspace's owners; also "Import from a file" on an empty Things page and in
   the Add thing dialog, wherever it opens, at the left of its footer) takes Homebox's collection export ZIP, shows what it would add (places, things, photos, documents,

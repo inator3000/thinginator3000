@@ -1,14 +1,18 @@
-// The Tags page's list: the workspace's tags as a tree, each a step in from the
-// tag it sits under, its chip as a Thing shows it. Edit puts a tag under
-// another (never under itself or a tag under it), or under a new tag typed
-// in, and gives it an icon and a colour; a viewer has no Edit. What the
-// server refuses (a sixth level) is said in the dialog. The page reads and
-// writes the workspace it is of, and drops an answer for one left meanwhile.
+// The Tags page's list, laid out as Classes: the workspace's tags as a tree,
+// each a step in from the tag it sits under, its chip as a Thing shows it; a
+// search that keeps the tags above a match; New tag in the header; a ⋯ per
+// row with Edit and Delete. Edit puts a tag under another (never under
+// itself or a tag under it), or under a new tag typed in, and gives it an
+// icon and a colour; Delete says what it takes the tag off first; a viewer
+// has neither. What the server refuses (a sixth level) is said in the dialog.
+// The page reads and writes the workspace it is of, and drops an answer for
+// one left meanwhile.
+import { ConfirmHost } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => ({
-  api: { tags: vi.fn(), createTag: vi.fn(), updateTag: vi.fn() },
+  api: { tags: vi.fn(), createTag: vi.fn(), updateTag: vi.fn(), deleteTag: vi.fn() },
   success: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
@@ -60,6 +64,7 @@ const garden: Tag = {
 }
 
 let wrapper: ReturnType<typeof mount> | undefined
+let host: ReturnType<typeof mount> | undefined
 
 // Every read and write of the page goes to its workspace, whichever is active.
 const pinned = (workspace = 'w1') => ({
@@ -88,12 +93,19 @@ afterEach(() => {
   workspaceStore.clear()
   wrapper?.unmount()
   wrapper = undefined
+  host?.unmount()
+  host = undefined
   document.body.innerHTML = ''
   vi.clearAllMocks()
 })
 
 async function open(canEdit = true) {
   wrapper = mount(WorkspaceTags, { props: { id: 'w1', canEdit }, attachTo: document.body })
+  // Where a confirmation shows, as the app has it.
+  host = mount(ConfirmHost, {
+    attachTo: document.body,
+    global: { stubs: { transition: false } },
+  })
   await flushPromises()
   return wrapper
 }
@@ -111,6 +123,33 @@ function button(label: string, within: ParentNode = document.body): HTMLButtonEl
       candidate.getAttribute('aria-label') === label || candidate.textContent?.trim() === label,
   )
   if (!found) throw new Error(`no button ${label}`)
+  return found
+}
+
+/** A tag's ⋯ (its row's menu), opened: its rows, the ones the button controls. */
+async function openMenu(name: string) {
+  const trigger = document.body.querySelector<HTMLElement>(`[aria-label="${name} actions"]`)
+  if (!trigger) throw new Error(`no menu of ${name}`)
+  trigger.click()
+  await flushPromises()
+  const menu = document.getElementById(trigger.getAttribute('aria-controls') ?? '')
+  return [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])]
+}
+
+async function choose(name: string, label: string) {
+  const item = (await openMenu(name)).find((one) => one.textContent?.trim() === label)
+  if (!item) throw new Error(`no ${label} in the menu of ${name}`)
+  item.click()
+  await flushPromises()
+}
+
+/** The open confirmation (a question asked before a Delete). */
+const question = () => document.body.querySelector<HTMLElement>('dialog.ik-confirm[open]')
+const answer = (label: string) => {
+  const found = [...(question()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+    (one) => one.textContent?.trim() === label,
+  )
+  if (!found) throw new Error(`no answer ${label}`)
   return found
 }
 
@@ -218,8 +257,7 @@ describe('Tags', () => {
 
   it('never offers a tag itself or a tag under it to go under', async () => {
     await open()
-    button('Edit Cables').click()
-    await flushPromises()
+    await choose('Cables', 'Edit')
     expect(underField().props('options')).toEqual([
       { label: 'Electronics', value: id(1) },
       { label: 'Garden', value: id(4) },
@@ -231,16 +269,14 @@ describe('Tags', () => {
   // group, the empty one "No color".
   it('names the swatches Color, the empty one No color', async () => {
     await open()
-    button('Edit Garden').click()
-    await flushPromises()
+    await choose('Garden', 'Edit')
     const group = swatch('No color').closest('fieldset')
     expect(group?.querySelector('legend')?.textContent).toContain('Color')
   })
 
   it('saves a colour and an icon, and only what changed', async () => {
     await open()
-    button('Edit Garden').click()
-    await flushPromises()
+    await choose('Garden', 'Edit')
     wrapper!.findComponent({ name: 'IconPicker' }).vm.$emit('update:modelValue', 'tools')
     await flushPromises()
     swatch('Green').click()
@@ -265,16 +301,14 @@ describe('Tags', () => {
 
   it('takes a colour away and puts a tag at the top', async () => {
     await open()
-    button('Edit Electronics').click()
-    await flushPromises()
+    await choose('Electronics', 'Edit')
     swatch('No color').click()
     await flushPromises()
     button('Save', dialog()).click()
     await flushPromises()
     expect(mocks.api.updateTag).toHaveBeenCalledWith(id(1), { color: null }, pinned())
 
-    button('Edit Cables').click()
-    await flushPromises()
+    await choose('Cables', 'Edit')
     underField().vm.$emit('update:modelValue', null)
     await flushPromises()
     button('Save', dialog()).click()
@@ -285,8 +319,7 @@ describe('Tags', () => {
   it('puts a tag under a new tag typed in', async () => {
     mocks.api.createTag.mockResolvedValue({ ...garden, id: id(9), name: 'Outdoor' })
     await open()
-    button('Edit Garden').click()
-    await flushPromises()
+    await choose('Garden', 'Edit')
     const input = underField().find('input')
     await input.setValue('Outdoor')
     await input.trigger('keydown', { key: 'Enter' })
@@ -306,8 +339,7 @@ describe('Tags', () => {
       }),
     )
     await open()
-    button('Edit Garden').click()
-    await flushPromises()
+    await choose('Garden', 'Edit')
     underField().vm.$emit('update:modelValue', id(3))
     await flushPromises()
     button('Save', dialog()).click()
@@ -320,6 +352,128 @@ describe('Tags', () => {
   it('lets a viewer see the tags without changing them', async () => {
     await open(false)
     expect(rows()).toHaveLength(4)
-    expect(() => button('Edit Garden')).toThrow()
+    expect(document.body.querySelector('[aria-label="Garden actions"]')).toBeNull()
+    expect(() => button('New tag')).toThrow()
+    // A row of a viewer opens nothing: it is not a button.
+    expect(document.body.querySelector('.t-tag-row button.ik-row__main')).toBeNull()
+  })
+})
+
+describe('Tags as Classes has them', () => {
+  const search = async (text: string) => {
+    const input = document.body.querySelector<HTMLInputElement>('input[aria-label="Search tags"]')
+    if (!input) throw new Error('no search')
+    input.value = text
+    input.dispatchEvent(new Event('input'))
+    await flushPromises()
+  }
+  const quiet = () =>
+    [...document.body.querySelectorAll('.t-tag-row--context .ik-chip')].map((chip) =>
+      chip.textContent?.trim(),
+    )
+
+  it('finds a tag by its name, with the tags above it shown quiet', async () => {
+    await open()
+    await search('us')
+    expect(rows()).toEqual([
+      { name: 'Electronics', depth: '0' },
+      { name: 'Cables', depth: '1' },
+      { name: 'USB', depth: '2' },
+    ])
+    expect(quiet()).toEqual(['Electronics', 'Cables'])
+    await search('')
+    expect(rows()).toHaveLength(4)
+    expect(quiet()).toEqual([])
+  })
+
+  it('says when no tag matches', async () => {
+    await open()
+    await search('kettle')
+    expect(rows()).toEqual([])
+    expect(document.body.textContent).toContain('No tag matches')
+  })
+
+  it('opens a tag to edit with its row, as Classes opens a class', async () => {
+    await open()
+    const row = [...document.body.querySelectorAll<HTMLElement>('.t-tag-row')].find(
+      (one) => one.querySelector('.ik-chip')?.textContent?.trim() === 'Garden',
+    )
+    row?.querySelector<HTMLButtonElement>('button.ik-row__main')?.click()
+    await flushPromises()
+    expect(dialog().textContent).toContain('Edit tag')
+    expect(dialog().textContent).toContain('Garden')
+  })
+
+  it('offers Edit and Delete in each row’s ⋯', async () => {
+    await open()
+    const items = await openMenu('Cables')
+    expect(items.map((one) => one.textContent?.trim())).toEqual(['Edit', 'Delete'])
+  })
+
+  it('asks before deleting a tag things have, saying how many, then deletes it', async () => {
+    mocks.api.deleteTag.mockResolvedValue({ things_count: 3, moved_up: 1 })
+    await open()
+    await choose('Cables', 'Delete')
+    expect(question()?.textContent).toContain('Remove from 3 things and delete?')
+    expect(question()?.textContent).toContain('The tag under it moves up under “Electronics”.')
+    expect(mocks.api.deleteTag).not.toHaveBeenCalled()
+
+    mocks.api.tags.mockResolvedValue([electronics, garden, { ...usb, parent_id: id(1) }])
+    answer('Remove and delete').click()
+    await flushPromises()
+    expect(mocks.api.deleteTag).toHaveBeenCalledWith(id(2), pinned())
+    expect(mocks.success).toHaveBeenCalledWith('“Cables” deleted and taken off 3 things')
+    expect(rows()).toEqual([
+      { name: 'Electronics', depth: '0' },
+      { name: 'USB', depth: '1' },
+      { name: 'Garden', depth: '0' },
+    ])
+  })
+
+  it('deletes nothing when the question is cancelled', async () => {
+    await open()
+    await choose('Garden', 'Delete')
+    answer('Cancel').click()
+    await flushPromises()
+    expect(mocks.api.deleteTag).not.toHaveBeenCalled()
+    expect(rows()).toHaveLength(4)
+  })
+
+  it('asks plainly about a tag no thing has', async () => {
+    mocks.api.deleteTag.mockResolvedValue({ things_count: 0, moved_up: 1 })
+    await open()
+    await choose('Electronics', 'Delete')
+    expect(question()?.textContent).toContain('Delete “Electronics”?')
+    expect(question()?.textContent).toContain('No thing has “Electronics”.')
+    expect(question()?.textContent).toContain('The tag under it moves up to the top.')
+    answer('Delete').click()
+    await flushPromises()
+    expect(mocks.api.deleteTag).toHaveBeenCalledWith(id(1), pinned())
+  })
+
+  it('makes a new tag from the header, and not one of a name a tag has', async () => {
+    mocks.api.createTag.mockResolvedValue({ ...garden, id: id(9), name: 'Spares' })
+    await open()
+    button('New tag').click()
+    await flushPromises()
+    expect(dialog().textContent).toContain('New tag')
+    const name = dialog().querySelector<HTMLInputElement>('input[aria-label="Name"]')
+    if (!name) throw new Error('no name field')
+    name.value = 'garden'
+    name.dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(dialog().textContent).toContain('There is a tag “Garden” already')
+    expect(button('Create', dialog()).disabled).toBe(true)
+
+    name.value = 'Spares'
+    name.dispatchEvent(new Event('input'))
+    await flushPromises()
+    button('Create', dialog()).click()
+    await flushPromises()
+    expect(mocks.api.createTag).toHaveBeenCalledWith(
+      { name: 'Spares', parent_id: null, icon: null, color: null },
+      pinned(),
+    )
+    expect(mocks.success).toHaveBeenCalledWith('Tag created')
   })
 })
