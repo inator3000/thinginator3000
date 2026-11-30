@@ -116,6 +116,37 @@ describe('the class blocks', () => {
     ])
   })
 
+  it('folds a class picked with one that extends it two levels down', () => {
+    // NVMe extends SSD, SSD extends Storage.
+    const storageRef = { id: 'storage', name: 'Storage' }
+    const ssdRef = { id: 'ssd', name: 'SSD' }
+    const cap = { ...field('cap'), from_class: storageRef }
+    const tbw = { ...field('tbw'), from_class: ssdRef }
+    const catalog = [
+      { ...storageRef, parent: null, inherited_fields: [], fields: [field('cap')] },
+      { ...ssdRef, parent: storageRef, inherited_fields: [cap], fields: [field('tbw')] },
+      {
+        id: 'nvme',
+        name: 'NVMe',
+        parent: ssdRef,
+        inherited_fields: [cap, tbw],
+        fields: [field('lanes')],
+      },
+    ] as unknown as ThingClass[]
+    for (const picked of [
+      ['nvme', 'storage'],
+      ['storage', 'nvme'],
+      ['storage', 'ssd', 'nvme'],
+    ])
+      expect(
+        formClasses([], picked, catalog).map((block) => [
+          block.id,
+          block.fields.map((one) => one.id),
+        ]),
+        picked.join(),
+      ).toEqual([['nvme', ['cap', 'tbw', 'lanes']]])
+  })
+
   it('says what taking a class off clears: its filled values and the Things in its slots', () => {
     const [block] = formClasses([server], ['server'], [])
     expect(classCleared(block!, { host: 'eva-02' })).toBe(
