@@ -22,9 +22,12 @@ import type {
   MaintenanceRule,
   MaintenanceRuleShow,
   MaintenanceRuleThing,
+  Purchase,
+  PurchaseSaved,
 } from '../../api/contracts'
 import MaintenanceRuleModal from '../../components/MaintenanceRuleModal.vue'
 import QuantitySteps from '../../components/QuantitySteps.vue'
+import PurchaseModal from '../../components/PurchaseModal.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import { dayKey, dueState } from '../../lib/maintenance'
 import { useQuantitySteps } from '../../lib/quantitySteps'
@@ -134,6 +137,9 @@ function menu(rule: MaintenanceRule, item: MaintenanceRuleThing): ActionMenuOpti
   if (item.ignored) return [{ key: 'restore', label: 'Stop ignoring' }]
   if (item.snoozed_until) return [{ key: 'restore', label: 'Stop snoozing' }]
   return [
+    // Running low: one more of it, from its latest purchase, into its quantity.
+    { key: 'buy', label: 'Buy more' },
+    { type: 'divider', key: 'before-snooze' },
     ...SNOOZES.map((one) => ({ key: `snooze-${one.days}`, label: one.label })),
     { type: 'divider', key: 'before-ignore' },
     { key: 'ignore', label: `Ignore for “${rule.name}”` },
@@ -146,7 +152,31 @@ function plusDays(days: number): string {
   return dayKey(day)
 }
 
+const buying = ref<{ rule: MaintenanceRule; item: MaintenanceRuleThing } | null>(null)
+const buyingLatest = ref<Purchase | null>(null)
+const buyOpen = ref(false)
+
+async function buyMore(rule: MaintenanceRule, item: MaintenanceRuleThing) {
+  try {
+    buyingLatest.value = (await api.purchases(item.thing.id)).items[0] ?? null
+  } catch (error) {
+    toast.error(requestFailureMessage(error, 'The purchases could not be loaded'))
+    return
+  }
+  buying.value = { rule, item }
+  buyOpen.value = true
+}
+
+async function bought(saved: PurchaseSaved) {
+  const was = buying.value
+  if (!was) return
+  toast.success(`${was.item.thing.name}: ${saved.thing_quantity} now`)
+  // Bought enough, it may no longer be found.
+  await refresh(was.rule.id)
+}
+
 async function act(rule: MaintenanceRule, item: MaintenanceRuleThing, key: string | number) {
+  if (key === 'buy') return buyMore(rule, item)
   const name = item.thing.name
   let body: { snoozed_until: string | null; ignored: boolean }
   let said: string
@@ -355,6 +385,14 @@ defineExpose({ create })
         </CardContent>
       </Card>
     </template>
+    <PurchaseModal
+      v-if="buying"
+      v-model:show="buyOpen"
+      :thing-id="buying.item.thing.id"
+      :thing-quantity="buying.item.thing.quantity"
+      :latest="buyingLatest"
+      @saved="bought"
+    />
     <MaintenanceRuleModal
       v-if="canEdit"
       v-model:show="editorOpen"

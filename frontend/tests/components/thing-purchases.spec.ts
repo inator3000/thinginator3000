@@ -172,8 +172,13 @@ describe('Buy more', () => {
       currency: 'EUR',
       add_to_stock: true,
     })
-    // A Thing's first purchase is counted in its quantity already.
-    expect(newPurchaseDraft(null, 'UAH').add_to_stock).toBe(false)
+    // Never bought before: an empty form in the workspace's currency, still more of it.
+    expect(newPurchaseDraft(null, 'UAH')).toMatchObject({
+      vendor: '',
+      price: '',
+      currency: 'UAH',
+      add_to_stock: true,
+    })
   })
 
   it('saves the price as typed, the price of one or of them all', () => {

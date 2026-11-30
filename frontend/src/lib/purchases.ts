@@ -28,8 +28,8 @@ const QUANTITY_MAX = 1_000_000
 /**
  * A new purchase's draft. `latest`: the Thing's latest purchase, whose vendor,
  * link, price of one and currency "Buy more" starts from (quantity 1, today).
- * Its quantity goes into the stock unless it is the Thing's first purchase,
- * which the Thing's quantity counts already.
+ * "Buy more" is more of it: its quantity goes into the stock (the box can be
+ * unticked; a Thing's one purchase is recorded in its own form instead).
  */
 export function newPurchaseDraft(
   latest: Purchase | null,
@@ -45,7 +45,7 @@ export function newPurchaseDraft(
     basis: 'unit',
     currency: latest?.currency ?? defaultCurrency,
     receipt_file_id: null,
-    add_to_stock: !!latest,
+    add_to_stock: true,
   }
 }
 

@@ -30,6 +30,10 @@ const api = vi.hoisted(() => ({
   places: vi.fn(),
   lists: vi.fn(),
   updateThing: vi.fn(),
+  purchases: vi.fn(),
+  addPurchase: vi.fn(),
+  documents: vi.fn(),
+  settings: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -57,7 +61,13 @@ const rule = {
   updated_at: '2026-11-01T10:00:00Z',
 } as unknown as MaintenanceRule
 const thing = (id: string, name: string) =>
-  ({ id, name, is_place: false, cover: null }) as unknown as MaintenanceRuleThing['thing']
+  ({
+    id,
+    name,
+    is_place: false,
+    cover: null,
+    quantity: 1,
+  }) as unknown as MaintenanceRuleThing['thing']
 const matching = [
   {
     thing: thing(SIM1, 'SIM 1'),
@@ -111,6 +121,8 @@ beforeEach(() => {
   })
   api.places.mockResolvedValue({ items: [] })
   api.lists.mockResolvedValue({ items: [] })
+  api.documents.mockResolvedValue({ items: [], limit: 50 })
+  api.settings.mockResolvedValue({ default_currency: 'UAH', default_classes: [] })
 })
 
 afterEach(() => {
@@ -199,6 +211,44 @@ it('Snooze 30 days hides a thing until then; Ignore hides it under this rule', a
   })
   // Each change reads the rule again.
   expect(api.maintenanceRules.mock.calls.length).toBeGreaterThanOrEqual(3)
+})
+
+it('Buy more on a row starts from its latest purchase and adds it to the quantity', async () => {
+  api.purchases.mockResolvedValue({
+    items: [
+      {
+        id: '019f0000-0000-7000-8000-0000000000p1',
+        purchased_at: '2026-09-01',
+        vendor: 'Kyivstar',
+        link: null,
+        quantity: 1,
+        total: '50.00',
+        unit_price: '50.00',
+        currency: 'UAH',
+        receipt_file_id: null,
+        receipt_name: null,
+        created_at: '2026-09-01T10:00:00Z',
+      },
+    ],
+    stats: [],
+  })
+  api.addPurchase.mockResolvedValue({ purchase: {}, thing_quantity: 2 })
+  await open('/maintenance?view=rules')
+
+  await rowMenu('SIM 1', 'Buy more')
+
+  expect(api.purchases).toHaveBeenCalledWith(SIM1)
+  const vendor = dialog()?.querySelector<HTMLInputElement>('input[placeholder="Shop or seller"]')
+  expect(vendor?.value).toBe('Kyivstar')
+  expect(dialog()?.textContent).toContain('Add 1 to the quantity (1 → 2)')
+  button('Add purchase', dialog() ?? document.body)?.click()
+  await flushPromises()
+  expect(api.addPurchase).toHaveBeenCalledWith(
+    SIM1,
+    expect.objectContaining({ vendor: 'Kyivstar', unit_price: '50.00', add_to_stock: true }),
+  )
+  // Bought, it may no longer be low: the rule reads again.
+  expect(api.maintenanceRuleThings.mock.calls.length).toBeGreaterThan(1)
 })
 
 it('the toast of a snooze or an ignore takes it back with Undo', async () => {
