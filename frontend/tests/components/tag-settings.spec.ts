@@ -419,7 +419,10 @@ describe('Tags as Classes has them', () => {
     )
     const link = row?.querySelector<HTMLAnchorElement>('a.ik-row__main')
     expect(link?.getAttribute('href')).toBe('/things?tag=Garden')
-    expect(link?.getAttribute('aria-label')).toContain('Things tagged Garden')
+    expect(link?.getAttribute('aria-label')).toBe('Things tagged Garden, 2 things of its own')
+    // A tag only others sit under opens their things: not announced as empty.
+    const parent = document.body.querySelectorAll<HTMLElement>('.t-tag-row a.ik-row__main')[0]
+    expect(parent?.getAttribute('aria-label')).toBe('Things tagged Electronics')
     row?.querySelector<HTMLElement>('.ik-chip')?.click()
     await flushPromises()
     expect(router.currentRoute.value.path).toBe('/things')

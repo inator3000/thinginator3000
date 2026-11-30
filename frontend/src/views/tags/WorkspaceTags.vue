@@ -158,6 +158,12 @@ function thingsText(count: number): string {
   return thingsWord(count)
 }
 
+/** The row's name as a link: what it opens (the tags under it too), and the tag's own count. */
+function linkLabel(tag: Tag): string {
+  const own = tag.things_count ? `, ${thingsWord(tag.things_count)} of its own` : ''
+  return `Things tagged ${tag.name}${own}`
+}
+
 /** Things filtered by the tag, as a Thing's tag chip opens them (the tags under it too). */
 const thingsOf = (tag: Tag) => ({ path: '/things', query: { tag: tag.name } })
 </script>
@@ -220,7 +226,7 @@ const thingsOf = (tag: Tag) => ({ path: '/things', query: { tag: tag.name } })
           :class="{ 't-tag-row--context': !node.match }"
           interactive
           :to="thingsOf(node.tag)"
-          :aria-label="`Things tagged ${node.tag.name}, ${thingsText(node.tag.things_count)}`"
+          :aria-label="linkLabel(node.tag)"
           :indent="node.depth"
         >
           <span class="t-tag-row__line">
