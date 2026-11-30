@@ -1662,8 +1662,11 @@ revokes, the account's tokens of every workspace it is in, each with its
   undo, import) changes that same purchase whatever its day becomes;
   clearing them all removes it, the others stay (the Thing shows none until
   they are written again: a new purchase of one). A bulk edit that removed a
-  purchase that way, or by hiding the Purchase block, keeps it: its undo puts
-  the same purchases back. A total holds the largest
+  purchase that way keeps it: its undo puts the same purchases back. Its undo
+  is refused (409 `thing.bulk_edit_changed`) for a Thing whose purchases are
+  no longer the ones it left (one bought, changed or removed since): undoing
+  an edit that showed the Purchase block hides it again, and that would take
+  them with it. A total holds the largest
   price of one times the largest quantity. Migration `0062_thing_purchases`
   makes each Thing's recorded purchase its first purchase row (quantity: the
   Thing's; no total where that product is past the bound).

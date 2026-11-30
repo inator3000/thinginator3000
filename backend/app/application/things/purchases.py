@@ -26,6 +26,8 @@ purchase never changes the Thing's quantity: that is the stock, set apart.
 
 from __future__ import annotations
 
+import hashlib
+import json
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
@@ -277,6 +279,32 @@ async def follow_things(
             if gone:
                 removed[thing.id] = gone
     return removed
+
+
+async def marks(db: AsyncSession, workspace_id: UUID, thing_ids: list[UUID]) -> dict[UUID, str]:
+    """Each Thing's purchases as one mark: a digest of every one, as ``kept``
+    keeps it. A bulk edit keeps it, so its undo (which may remove purchases)
+    refuses a Thing whose purchases changed since."""
+
+    held: dict[UUID, list[dict]] = {thing_id: [] for thing_id in thing_ids}
+    for start in range(0, len(thing_ids), 1000):
+        chunk = thing_ids[start : start + 1000]
+        for row in (
+            await db.execute(
+                select(ThingPurchase)
+                .where(
+                    ThingPurchase.workspace_id == workspace_id, ThingPurchase.thing_id.in_(chunk)
+                )
+                .execution_options(populate_existing=True)
+            )
+        ).scalars():
+            held[row.thing_id].append(kept(row))
+    return {
+        thing_id: hashlib.sha256(
+            json.dumps(sorted(rows, key=lambda row: row["id"]), sort_keys=True).encode()
+        ).hexdigest()
+        for thing_id, rows in held.items()
+    }
 
 
 async def restore(db: AsyncSession, thing: Thing, rows: list) -> None:

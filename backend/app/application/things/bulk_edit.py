@@ -762,7 +762,7 @@ async def _apply(
             ),
             [{**row, **stamp} for row in prepared.things],
         )
-        if any(key in (*purchases.COLUMNS, PURCHASE.flag) for key in prepared.keys):
+        if _follows_purchases(prepared):
             # Their purchase fields are the purchases they show.
             removed = await purchases.follow_things(
                 db, workspace_id, [row["b_id"] for row in prepared.things], put_back
@@ -868,18 +868,49 @@ def _kept(plan: _Plan) -> dict:
     return presenters.json_value(entry)
 
 
-def _with_purchases(kept: list[dict], removed: dict[UUID, list[dict]]) -> list[dict]:
-    """The edit's entries with the purchases it removed (its Purchase block
-    hidden, or every purchase field cleared), so its undo puts them back."""
+def _follows_purchases(prepared: _Prepared) -> bool:
+    """The edit writes purchase fields (or the Purchase block's flag), so its
+    Things' purchases follow them."""
 
-    if not removed:
-        return kept
-    return [
-        {**entry, "purchases_removed": removed[UUID(entry["id"])]}
-        if UUID(entry["id"]) in removed
-        else entry
+    return any(key in (*purchases.COLUMNS, PURCHASE.flag) for key in prepared.keys)
+
+
+def _with_purchases(
+    kept: list[dict], removed: dict[UUID, list[dict]], marks: dict[UUID, str]
+) -> list[dict]:
+    """The edit's entries with the purchases it removed (every purchase field
+    cleared), so its undo puts them back, and the mark of the purchases it
+    left, so its undo refuses a Thing whose purchases changed since."""
+
+    def entry_with(entry: dict) -> dict:
+        thing_id = UUID(entry["id"])
+        if thing_id in removed:
+            entry = {**entry, "purchases_removed": removed[thing_id]}
+        if thing_id in marks:
+            entry = {**entry, "purchases_left": marks[thing_id]}
+        return entry
+
+    return [entry_with(entry) for entry in kept]
+
+
+async def _refuse_purchases_changed(
+    db: AsyncSession, workspace_id: UUID, kept: list[dict], loaded: _Loaded
+) -> None:
+    """The undo writes purchase fields back (hiding the Purchase block again
+    removes every purchase): a Thing whose purchases are not the ones the edit
+    left, one recorded, changed or removed since, is its refusal."""
+
+    left = {
+        UUID(entry["id"]): entry["purchases_left"]
         for entry in kept
-    ]
+        if "purchases_left" in entry and UUID(entry["id"]) in loaded.rows
+    }
+    if not left:
+        return
+    now = await purchases.marks(db, workspace_id, list(left))
+    for thing_id, mark in left.items():
+        if now[thing_id] != mark:
+            raise errors.bulk_edit_changed(loaded.rows[thing_id].name)
 
 
 def _purchases_removed(kept: list[dict]) -> dict[UUID, list[dict]]:
@@ -1144,13 +1175,18 @@ async def run(
         edit_id = None
         if changing:
             removed = await _apply(db, workspace, prepared)
+            marks = (
+                await purchases.marks(db, workspace_id, [row["b_id"] for row in prepared.things])
+                if _follows_purchases(prepared)
+                else {}
+            )
             edit_id = prepared.edit_id
             await db.execute(
                 insert(ThingBulkEdit).values(
                     id=edit_id,
                     workspace_id=workspace_id,
                     count=len(changing),
-                    things=_with_purchases(prepared.kept, removed),
+                    things=_with_purchases(prepared.kept, removed, marks),
                     created_by_id=workspace.actor_id,
                     updated_by_id=workspace.actor_id,
                 )
@@ -1203,6 +1239,7 @@ async def undo(
         if not await _unchanged(db, workspace_id, loaded, classes):
             loaded, plans = await _planned_undo(db, workspace_id, kept, lock=True)
             prepared = _prepare([plan for plan in plans if plan.changed()], workspace)
+        await _refuse_purchases_changed(db, workspace_id, kept, loaded)
         await _apply(db, workspace, prepared, _purchases_removed(kept))
         await db.execute(
             update(ThingBulkEdit)

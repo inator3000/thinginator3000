@@ -418,6 +418,52 @@ async def test_a_bulk_clear_of_a_purchase_bought_twice_undoes(
     assert await alice.ok("GET", _path(atom)) == before
 
 
+async def test_a_bulk_edit_is_not_undone_over_a_purchase_recorded_since(api_database) -> None:
+    # Its undo hides the Purchase block the edit showed again, which removes
+    # the Thing's purchases: one bought after the edit is not taken with it.
+    alice = await member(api_database, "alice")
+    drill = await alice.thing("Drill")
+    await alice.ok("DELETE", f"/api/things/{drill['id']}/builtin/purchase")
+    body = await alice.ok(
+        "POST",
+        "/api/things:bulk-edit",
+        {
+            "ids": [drill["id"]],
+            "edit": {"set": {"purchased_at": "2026-11-20", "price": "50.00", "vendor": "Bulk"}},
+        },
+    )
+    await alice.ok(
+        "POST",
+        _path(drill),
+        {"purchased_at": "2026-10-01", "vendor": "Older", "quantity": 3, "unit_price": "40.00"},
+    )
+    bought = await alice.ok("GET", _path(drill))
+    assert [item["vendor"] for item in bought["items"]] == ["Bulk", "Older"]
+
+    status, answer, _ = await alice.call("POST", f"/api/things:bulk-edit/{body['edit_id']}/undo")
+
+    assert status == 409 and answer["detail"]["code"] == "thing.bulk_edit_changed", answer
+    assert await alice.ok("GET", _path(drill)) == bought
+    assert (await _thing(alice, drill))["vendor"] == "Bulk"
+
+
+async def test_a_bulk_edit_whose_purchases_are_as_it_left_them_undoes(api_database) -> None:
+    alice = await member(api_database, "alice")
+    drill = await alice.thing("Drill")
+    await alice.ok("DELETE", f"/api/things/{drill['id']}/builtin/purchase")
+    body = await alice.ok(
+        "POST",
+        "/api/things:bulk-edit",
+        {"ids": [drill["id"]], "edit": {"set": {"price": "50.00", "vendor": "Bulk"}}},
+    )
+
+    await alice.ok("POST", f"/api/things:bulk-edit/{body['edit_id']}/undo")
+
+    read = await _thing(alice, drill)
+    assert (read["vendor"], read["price"]) == (None, None)
+    assert (await alice.ok("GET", _path(drill)))["items"] == []
+
+
 async def test_a_purchase_is_of_one_or_more(api_database) -> None:
     alice = await member(api_database, "alice")
     drill = await alice.thing("Drill")
