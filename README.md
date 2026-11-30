@@ -160,6 +160,11 @@ sign-on only shows the settings and has a **Test** button.
 | `PASSWORD_LOGIN_BREAK_GLASS` | `off` | emergency only, see below |
 | `OIDC_SYNC_PICTURE` | `on` | the provider's picture becomes your avatar when you sign in, unless you uploaded one; `off` turns this off |
 | `OIDC_PICTURE_ALLOWED_NETWORKS` | unset | networks the picture may come from besides the internet, e.g. `192.168.1.0/24` when the provider runs on your LAN |
+| `OIDC_LOGOUT_AT_PROVIDER` | `on` | signing out of a single sign-on session also signs out at the provider (its "You've logged out" page); `off` signs out of Thinginator only |
+| `OIDC_SYNC_EMAIL` | `off` | `on` copies the provider's verified e-mail to the account at each sign-in, unless another account has it |
+| `OIDC_GROUPS_CLAIM` | `groups` | the ID token claim that lists the user's groups |
+| `OIDC_ADMIN_GROUPS` | unset | comma-separated groups: at each single sign-on, a member is an admin and a non-member is not (see below) |
+| `OIDC_ALLOWED_GROUPS` | unset | comma-separated groups: a single sign-on outside them is refused (see below) |
 
 If a value cannot be used, the app does not start, and the log names the
 variable.
@@ -182,6 +187,27 @@ In Authentik:
 4. As an admin, open Settings → Registration → Single sign-on and press
    **Test**.
 5. Then go to Settings → Account → Link. This asks for your current password.
+6. Signing out at Authentik too (on by default): leave the provider's
+   *Post logout redirect URIs* **empty** (a registered one makes Authentik
+   demand an ID token Thinginator does not keep), and set the application's
+   *Launch URL* to `https://<your origin>/login` (its "Log back into" button).
+7. Optional, so Authentik can end Thinginator sessions (sign-out at
+   Authentik, a deleted session, a deactivated user): on the provider set
+   *Logout URI* `https://<your origin>/api/auth/oidc/sso/backchannel-logout`
+   and *Logout Method* **Back-channel** (Authentik 2025.8 or later).
+
+**Roles from Authentik's groups.** Authentik sends the user's group names in
+`groups` with the `profile` scope. With `OIDC_ADMIN_GROUPS` set, every
+single sign-on makes the admin role match the groups exactly, also for the
+last admin; a password sign-in never changes a role, so keep one
+password-only admin if Authentik should not be able to take every admin
+away. A token without the groups claim changes nothing (the log warns), and
+each change is logged with the groups seen. With `OIDC_ALLOWED_GROUPS` set,
+a single sign-on outside them, or without the groups claim, is refused at
+the login page; list the admin groups there too. Unsetting
+`OIDC_ADMIN_GROUPS` stops the syncing but gives no role back: another admin
+gives it in Settings → Users, and with no admin left only the database can
+(`UPDATE users SET is_admin = true WHERE username = '<name>';`).
 
 Accounts are matched by the provider's subject only, never by e-mail.
 

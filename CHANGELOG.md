@@ -1336,6 +1336,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   read-only with a Test button. ID tokens must be signed with an asymmetric
   key, so pick a signing key in Authentik. Migration `0034` adds the
   `oidc_identities` table and nothing else.
+  Signing out of a single sign-on session signs out at the provider too
+  (`OIDC_LOGOUT_AT_PROVIDER`, on); the provider can end sessions itself
+  (back-channel logout, `POST /api/auth/oidc/sso/backchannel-logout`;
+  migration `0057` adds `browser_sessions.oidc_sid`); `OIDC_SYNC_EMAIL`
+  copies the verified e-mail; `OIDC_ADMIN_GROUPS` / `OIDC_ALLOWED_GROUPS`
+  manage the admin role and who may sign in from the provider's groups
+  (README "Single sign-on").
 - **PostgreSQL 16 or newer**, an empty database owned by its own role, with a
   UTF-8 locale (`en_US.utf8`, the `postgres` image's default). The app
   refuses to migrate or start on a database created with the `C` or `POSIX`
