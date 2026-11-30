@@ -1,29 +1,17 @@
 <script setup lang="ts">
 import { defineAsyncComponent, ref } from 'vue'
-import { Button, Loading, SegmentedPicker } from '@inator/ui-kit/v2'
+import { Button, Loading } from '@inator/ui-kit/v2'
 
-// A page, or all of them, as text: the kit's code field (its syntax in
-// colour, blocks folded from the gutter, line numbers) in YAML or JSON,
-// loaded only when a dialog shows it, with the YAML ⇄ JSON switch, Format
-// and what the dialog adds (a file to read) above it. The dialog converts
-// the text when the switch moves (`update:language`); the switch is off
-// while the text does not read (`switchable`). A `fixed` field has its one
-// language and no switch (a classes file is YAML only).
+// Dashboard pages or classes as YAML text: the kit's code field (its syntax
+// in colour, blocks folded from the gutter, line numbers), loaded only when
+// a dialog shows it, with Format and what the dialog adds (a file to read)
+// above it.
 defineProps<{
   label: string
   hint: string
   placeholder?: string
-  language: 'yaml' | 'json'
-  switchable?: boolean
-  fixed?: boolean
 }>()
-const emit = defineEmits<{ 'update:language': [language: 'yaml' | 'json'] }>()
 const text = defineModel<string>({ required: true })
-
-const FORMATS = [
-  { value: 'yaml' as const, label: 'YAML' },
-  { value: 'json' as const, label: 'JSON' },
-]
 
 const CodeEditor = defineAsyncComponent({
   loader: () => import('@inator/ui-kit/code-editor').then((module) => module.CodeEditor),
@@ -36,10 +24,6 @@ const editor = ref<Editor | null>(null)
 function format() {
   editor.value?.format()
 }
-
-function pick(value: string | number | null) {
-  if (value === 'yaml' || value === 'json') emit('update:language', value)
-}
 </script>
 
 <template>
@@ -48,17 +32,6 @@ function pick(value: string | number | null) {
       <span class="t-json__hint">{{ hint }}</span>
       <span class="t-json__actions">
         <slot name="tools" />
-        <SegmentedPicker
-          v-if="!fixed"
-          :model-value="language"
-          :options="FORMATS"
-          size="small"
-          fit="content"
-          aria-label="Text format"
-          :disabled="!switchable"
-          :title="switchable ? undefined : 'Fix the text first: it is converted as it reads'"
-          @update:model-value="pick"
-        />
         <Button size="small" variant="soft" title="Shift+Alt+F" @click="format">Format</Button>
       </span>
     </div>
@@ -67,7 +40,7 @@ function pick(value: string | number | null) {
         ref="editor"
         v-model="text"
         :label="label"
-        :language="language"
+        language="yaml"
         :placeholder="placeholder ?? ''"
       />
     </div>

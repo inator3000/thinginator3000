@@ -24,7 +24,7 @@ import { loadDataFormat } from '../../lib/dataFormat'
 import DashboardJsonField from './DashboardJsonField.vue'
 import { useSaveShortcut } from '../../lib/saveShortcut'
 
-// A page as text, or all of them, in YAML (JSON a switch away). Edit as text
+// A page as text, or all of them, in YAML. Edit as text
 // (`page` given): the open page's name and cards. Edit all pages (`all`):
 // every page the member may change
 // (an owner's or editor's shared pages and their own; a viewer's own), their
@@ -33,7 +33,7 @@ import { useSaveShortcut } from '../../lib/saveShortcut'
 // a Save that deletes a page or takes one by its name, the member is shown
 // what it does. Either is saved all at once, or nothing when the server
 // finds a problem, each named under the editor with its page and card.
-// The server takes JSON: the text is read here, comments dropped. Import is
+// The server takes the data: the text is read here, comments dropped. Import is
 // DashboardImportDialog.
 const props = defineProps<{
   page?: DashboardPage | null
@@ -48,13 +48,8 @@ const emit = defineEmits<{
 }>()
 const confirmAction = useConfirmAction()
 
-const FORMAT_NAME = { yaml: 'YAML', json: 'JSON' }
-
 const text = ref('')
 const loaded = ref('')
-// The text's format: YAML when the dialog opens, JSON at the switch (the
-// text converted), or as a file read is written.
-const format = ref<'yaml' | 'json'>('yaml')
 // The kit's reader and writer of the text, loaded as the dialog opens.
 const codec = shallowRef<Awaited<ReturnType<typeof loadDataFormat>> | null>(null)
 // What the editor was given: Save overwrites only that.
@@ -71,16 +66,9 @@ const mode = computed(() => (props.all ? 'all' : 'page'))
 const unread = computed(() => (mode.value === 'page' ? !read.value : !readAll.value))
 
 const parsed = computed(() =>
-  codec.value ? codec.value.parseData(text.value, format.value) : { problem: '' },
+  codec.value ? codec.value.parseData(text.value, 'yaml') : { problem: '' },
 )
 const syntax = computed(() => ('problem' in parsed.value ? parsed.value.problem : ''))
-// YAML hands text that starts as JSON does to JSON's reader: a problem
-// there is JSON's, and is titled so.
-const syntaxOf = computed(() => {
-  if (format.value !== 'yaml' || !syntax.value || !codec.value) return FORMAT_NAME[format.value]
-  const json = codec.value.parseData(text.value, 'json')
-  return 'problem' in json && json.problem === syntax.value ? 'JSON' : 'YAML'
-})
 const title = computed(() =>
   mode.value === 'all' ? 'Edit all pages as text' : `Edit “${props.page?.name}” as text`,
 )
@@ -105,7 +93,6 @@ async function open() {
   stale.value = false
   read.value = null
   readAll.value = null
-  format.value = 'yaml'
   text.value = ''
   loaded.value = ''
   loading.value = true
@@ -120,10 +107,10 @@ async function open() {
   try {
     if (mode.value === 'all') {
       readAll.value = await api.editDashboardsDefinition()
-      text.value = stringifyData(readAll.value.definition, format.value)
+      text.value = stringifyData(readAll.value.definition, 'yaml')
     } else if (props.page) {
       read.value = await api.editDashboardDefinition(props.page.id)
-      text.value = stringifyData(read.value.definition, format.value)
+      text.value = stringifyData(read.value.definition, 'yaml')
     }
     loaded.value = text.value
   } catch (error) {
@@ -134,20 +121,6 @@ async function open() {
   } finally {
     loading.value = false
   }
-}
-
-/**
- * The switch moved: the text written as `next`, the same data. Unchanged
- * text stays unchanged (nothing to discard); edits stay edits. The switch
- * is off while the text does not read.
- */
-function switchFormat(next: 'yaml' | 'json') {
-  if (!codec.value || next === format.value) return
-  const converted = codec.value.convertData(text.value, format.value, next)
-  if (!('text' in converted)) return
-  if (text.value === loaded.value) loaded.value = converted.text
-  text.value = converted.text
-  format.value = next
 }
 
 // Above what one Save takes (pages and cards near every limit): what is
@@ -280,22 +253,11 @@ async function save() {
     <FormStack v-else>
       <DashboardJsonField
         v-model="text"
-        :label="`${mode === 'all' ? 'All pages' : 'Page'} as ${FORMAT_NAME[format]}`"
+        :label="`${mode === 'all' ? 'All pages' : 'Page'} as YAML`"
         :hint="hint"
-        :language="format"
-        :switchable="!syntax"
-        @update:language="switchFormat"
       />
-      <p v-if="format === 'yaml'" class="t-json__note">
-        Comments (#) are not kept: Save keeps the data, not the text.
-      </p>
-      <InlineNotice
-        v-if="syntax"
-        tone="error"
-        role="alert"
-        :title="`Not ${syntaxOf}`"
-        :message="syntax"
-      />
+      <p class="t-json__note"> Comments (#) are not kept: Save keeps the data, not the text. </p>
+      <InlineNotice v-if="syntax" tone="error" role="alert" title="Not YAML" :message="syntax" />
       <InlineNotice
         v-if="problems.length"
         tone="error"

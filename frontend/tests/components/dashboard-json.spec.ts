@@ -203,19 +203,6 @@ async function write(value: string) {
 
 const primary = (label: string) => button(label, dialog() ?? document)
 
-/** The editor's YAML ⇄ JSON switch moved to `format`, as a press on its segment. */
-async function switchTo(format: 'yaml' | 'json') {
-  await editor()
-  const segment = [
-    ...(dialog()?.querySelectorAll<HTMLElement>(
-      '[aria-label="Text format"] [role="radio"], [aria-label="Text format"] button',
-    ) ?? []),
-  ].find((one) => text(one) === format.toUpperCase())
-  if (!segment) throw new Error(`No ${format} in the switch`)
-  segment.click()
-  await flushPromises()
-}
-
 describe('Edit as text', () => {
   it('shows the page as YAML and saves its name and cards at once', async () => {
     await open([HOME])
@@ -257,16 +244,6 @@ describe('Edit as text', () => {
     await pressSaveKey((await editor()).contentDOM)
     expect(api.saveDashboardDefinition).toHaveBeenCalledOnce()
     expect(api.saveDashboardDefinition).toHaveBeenCalledWith('home', readOf(DEFINITION), edited)
-  })
-
-  it('says where the text stops being JSON, switched to JSON, and sends nothing', async () => {
-    await open([HOME])
-    await pick('Home: page actions', 'Edit as text')
-    await switchTo('json')
-    await write('{\n  "name": "Home",\n  "cards": [],\n}')
-    expect(text(dialog())).toMatch(/Not JSON.*Line 4, column \d+/)
-    expect(primary('Save').disabled).toBe(true)
-    expect(api.saveDashboardDefinition).not.toHaveBeenCalled()
   })
 
   it('names each problem the server finds with its card, and keeps the page', async () => {
@@ -591,17 +568,6 @@ describe('All pages as text', () => {
     },
   )
 
-  it('lays pasted JSON out with Format, switched to JSON', async () => {
-    await open([HOME])
-    api.dashboardsDefinition.mockResolvedValue(ALL)
-    await pick('Home: page actions', 'Edit all pages as text')
-    await switchTo('json')
-    await write(JSON.stringify(ALL))
-    button('Format', dialog() ?? document).click()
-    await flushPromises()
-    expect(await shown()).toBe(`${JSON.stringify(ALL, null, 2)}\n`)
-  })
-
   it('exports every page without ids as <workspace>.dashboard.yaml', async () => {
     await open([HOME, GARAGE, MINE])
     api.dashboardsDefinition.mockResolvedValue(ALL)
@@ -773,7 +739,7 @@ describe('All pages as text', () => {
   })
 })
 
-describe('As YAML, JSON a switch away', () => {
+describe('As YAML', () => {
   const unknownKey = (...loc: (string | number)[]) =>
     new ApiError(new Response(null, { status: 422 }), 'Unprocessable', {
       detail: [
@@ -786,8 +752,6 @@ describe('As YAML, JSON a switch away', () => {
     })
   const problemsShown = () =>
     [...(dialog()?.querySelectorAll('[aria-label="Problems"] li') ?? [])].map(text)
-  const switchDisabled = () =>
-    dialog()?.querySelector('[aria-label="Text format"]')?.getAttribute('aria-disabled') === 'true'
   // A page whose words YAML 1.1 (or a YAML core reader) would take for
   // something else: they are text, and stay text.
   const WORDS = {
@@ -795,7 +759,7 @@ describe('As YAML, JSON a switch away', () => {
     cards: [{ ...DEFINITION.cards[0], title: '1.10', query: 'on' }, DEFINITION.cards[1]],
   }
 
-  it('round-trips the page YAML → JSON → YAML unchanged, and saves the same page', async () => {
+  it('writes the page in YAML only, its words kept as text, and saves the same page', async () => {
     await open([HOME])
     api.dashboardDefinition.mockResolvedValue(WORDS)
     await pick('Home: page actions', 'Edit as text')
@@ -805,11 +769,8 @@ describe('As YAML, JSON a switch away', () => {
     expect(yaml).toContain("title: '1.10'")
     expect(text(dialog())).toContain('Comments (#) are not kept')
 
-    await switchTo('json')
-    expect(JSON.parse(await shown())).toEqual(WORDS)
-    expect(text(dialog())).not.toContain('Comments (#) are not kept')
-    await switchTo('yaml')
-    expect(await shown()).toBe(yaml)
+    // YAML is the one format offered: no JSON choice in the dialog.
+    expect(text(dialog())).not.toMatch(/JSON/)
 
     api.saveDashboardDefinition.mockResolvedValue({ dashboard: HOME, cards: [], can_edit: true })
     primary('Save').click()
@@ -860,13 +821,12 @@ describe('As YAML, JSON a switch away', () => {
     })
   })
 
-  it('says the line and column where the YAML stops, sends nothing, and holds the switch', async () => {
+  it('says the line and column where the YAML stops, and sends nothing', async () => {
     await open([HOME])
     await pick('Home: page actions', 'Edit as text')
     await write('name: Home\ncards:\n  - kind: query\n   title: RAM\n')
     expect(text(dialog())).toMatch(/Not YAML.*Line 4, column \d+: bad indentation/)
     expect(primary('Save').disabled).toBe(true)
-    expect(switchDisabled()).toBe(true)
     expect(dialog()?.querySelector('.cm-content[aria-label="Page as YAML"]')).not.toBeNull()
     primary('Save').click()
     await flushPromises()
@@ -887,14 +847,5 @@ describe('As YAML, JSON a switch away', () => {
     const line = yaml.split('\n').findIndex((one) => one.includes('colour: red')) + 1
     expect(line).toBeGreaterThan(1)
     expect(problemsShown()).toEqual([`Line ${line} · Card 2 “Servers”: Unknown field "colour"`])
-  })
-
-  it('titles a broken JSON paste in the YAML field as JSON’s problem', async () => {
-    await open([HOME])
-    await pick('Home: page actions', 'Edit as text')
-    await write('{\n  "name": "Home",\n  "cards": [}\n}\n')
-    expect(text(dialog())).toMatch(/Not JSON.*Line 3, column \d+/)
-    expect(text(dialog())).not.toContain('Not YAML')
-    expect(dialog()?.querySelector('.cm-content[aria-label="Page as YAML"]')).not.toBeNull()
   })
 })

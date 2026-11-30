@@ -1,4 +1,4 @@
-# Dashboard pages as text: YAML or JSON
+# Dashboard pages as text: YAML
 
 In Customize, the open page's ⋮ has **Edit as text** and **Export** for
 that page, then **Edit all pages as text** and **Export all pages** for all
@@ -9,11 +9,10 @@ page is its name and its cards, and all pages are a list of pages (below,
 [All pages in one file](#all-pages-in-one-file)). The file has no
 `version`.
 
-## YAML or JSON
+## YAML
 
-The editor opens in **YAML**; the **YAML | JSON** switch above it writes the
-same page in the other format (the switch is off while the text does not
-read). The server takes and keeps JSON either way: the browser reads the
+The editor shows the page in **YAML**, the one format it offers. The server
+takes and keeps the data (the API's body is JSON): the browser reads the
 text, so the API, the checks and the problems they name are the same.
 
 - **Comments are not kept.** A `#` comment is fine to write, but Save and
@@ -23,13 +22,12 @@ text, so the API, the checks and the problems they name are the same.
   number, `true`, `false` or `null` (an empty value is `null`): `no`, `on`,
   `yes`, `~` and a date are text, and so is a number written another way
   than JSON writes it back (`1.10`, `012`, `1e3`). A title `1.10` or a
-  search `on` is saved as written. When the editor writes YAML (opening, the
-  switch, Export) it quotes such text (`title: '1.10'`), so another YAML
+  search `on` is saved as written. When the editor writes YAML (opening,
+  Export) it quotes such text (`title: '1.10'`), so another YAML
   reader agrees.
 - **JSON reads where YAML is edited.** A JSON page pasted into the YAML
   editor, or an older `.dashboard.json` read with **Choose file…**, reads as
-  JSON reads it. A JSON file opens laid out as JSON, the switch on JSON; a
-  YAML file opens as it is.
+  JSON reads it, since YAML reads JSON.
 - Anchors and aliases (`&a`, `*a`) and a key given twice are refused. Where
   the text does not read, the editor says the line and column ("Not YAML ·
   Line 4, column 3: bad indentation of a mapping entry") and sends nothing.
@@ -37,15 +35,12 @@ text, so the API, the checks and the problems they name are the same.
 The editor colours keys, strings, numbers and `true`/`false`/`null` (YAML's
 comments dim), keeps its line numbers, and folds each block from the gutter
 (the chevron beside its first line, by indentation in YAML; Ctrl+Shift+[ at
-the caret). **Format** (or Shift+Alt+F) lays the text out with two spaces.
-In JSON it leaves the caret where it was and changes nothing it would have
-to rewrite: a key given twice, a number past 2^53 or written another way
-(`1.50`), an escape written another way. In YAML it writes the page anew,
-the caret on its line, and leaves text with a comment as it is.
+the caret). **Format** (or Shift+Alt+F) lays the text out with two spaces:
+it writes the page anew, the caret on its line, and leaves text with a
+comment as it is.
 
 - **Export** downloads `<page name>.dashboard.yaml`. Any member who sees
-  the page may export it, viewers too. For JSON, open **Edit as text** and
-  flip the switch to JSON.
+  the page may export it, viewers too.
 
 - **Edit as text** shows the page. **Save** replaces the page's
   name and all of its cards in one step. A card left out of the text is
@@ -100,7 +95,7 @@ cards:
         note_query: '-is:place added>-7d'
 ```
 
-and in JSON:
+and as the API takes it, in JSON:
 
 ```json
 {
@@ -144,7 +139,7 @@ and in JSON:
   workspace's own windows (Settings → Warranty ends soon).
 - A key the format does not have is refused, at its place
   (`loc: ["body", "definition", "version"]`); the editor names it at its
-  line, in YAML or JSON ("Line 2: Unknown field "version""). `version` is such a key: a file
+  line ("Line 2: Unknown field "version""). `version` is such a key: a file
   exported before it was dropped loses that one line and is read as it is.
   There is no built-in card (`"kind": "builtin"`): each is the query card a
   new Home has for it (Export of a new page shows them all), e.g.

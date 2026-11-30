@@ -430,11 +430,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   nothing, and no page is deleted. The JSON editor colours the syntax, folds each
   object and array from the gutter and lays pasted JSON out with Format.
 - **Dashboard pages as YAML.** Edit JSON is now **Edit as text** (and Edit
-  all pages as text): the page opens in YAML, and a YAML | JSON switch
-  writes the same page in the other format. **Export** and **Export all
+  all pages as text): the page opens in YAML, the one format the editor
+  offers (it had a YAML | JSON switch at first). **Export** and **Export all
   pages** download `<page>.dashboard.yaml` (or `<workspace>.dashboard.yaml`)
   and nothing else: the menu no longer has Export as JSON or Export all
-  pages as JSON (Edit as text's switch still shows the JSON). **Import…**
+  pages as JSON. **Import…**
   asks for YAML; YAML reads JSON, so older `.dashboard.json` exports and
   pasted JSON keep working. The server and
   the API still take JSON; the browser reads the text. Unquoted, only what

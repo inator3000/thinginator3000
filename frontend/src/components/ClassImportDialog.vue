@@ -239,8 +239,6 @@ function things(count: number) {
         label="Classes as YAML"
         hint="kind: classes · version: 1"
         :placeholder="PLACEHOLDER"
-        language="yaml"
-        fixed
       >
         <template #tools>
           <input
