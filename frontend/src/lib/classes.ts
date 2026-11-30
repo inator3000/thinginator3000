@@ -191,6 +191,8 @@ export type ClassDraft = {
   fields: FieldDraft[]
   /** The class it extends (its things get that one's fields too); `null`: none. */
   parent_id?: string | null
+  /** Its things are counted: − and + beside their quantity on their page and in lists. */
+  counted?: boolean
 }
 
 let keys = 0
@@ -328,6 +330,7 @@ export function draftFromClass(cls: ThingClass): ClassDraft {
     name_template: cls.name_template ?? '',
     fields: fieldDrafts(cls.fields),
     parent_id: cls.parent?.id ?? null,
+    counted: cls.counted,
   }
 }
 
@@ -363,6 +366,7 @@ export function classPayload(draft: ClassDraft): ClassInput {
     name_template: draft.name_template?.trim() || null,
     fields: draft.fields.map(fieldPayload),
     ...(draft.parent_id !== undefined ? { parent_id: draft.parent_id } : {}),
+    ...(draft.counted !== undefined ? { counted: draft.counted } : {}),
   }
 }
 

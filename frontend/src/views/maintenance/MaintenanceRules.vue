@@ -24,8 +24,10 @@ import type {
   MaintenanceRuleThing,
 } from '../../api/contracts'
 import MaintenanceRuleModal from '../../components/MaintenanceRuleModal.vue'
+import QuantitySteps from '../../components/QuantitySteps.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import { dayKey, dueState } from '../../lib/maintenance'
+import { useQuantitySteps } from '../../lib/quantitySteps'
 import { formatDate } from '../../lib/things'
 
 // The Maintenance page's Rules: each rule a card of what its search finds
@@ -42,6 +44,7 @@ const props = defineProps<{
 const emit = defineEmits<{ consumed: [] }>()
 
 const toast = useToast()
+const quantitySteps = useQuantitySteps()
 const rules = ref<MaintenanceRule[]>([])
 const loading = ref(true)
 const failure = ref('')
@@ -121,6 +124,9 @@ function meta(rule: MaintenanceRule, item: MaintenanceRuleThing): string {
   if (item.snoozed_until) return `Snoozed until ${formatDate(item.snoozed_until)}`
   if (item.ignored) return 'Ignored'
   if (item.due_on && rule.due_name) return `${rule.due_name} ${formatDate(item.due_on)}`
+  // A counted thing's count, where no − and + show it.
+  if (item.thing.counted && !props.canEdit)
+    return item.thing.quantity ? `Quantity ${item.thing.quantity}` : 'Out of stock'
   return ''
 }
 
@@ -324,6 +330,13 @@ defineExpose({ create })
               <span v-if="meta(rule, item)">{{ meta(rule, item) }}</span>
             </span>
             <template v-if="canEdit" #actions>
+              <!-- A counted thing (low stock): take one or restock right here. -->
+              <QuantitySteps
+                v-if="item.thing.counted"
+                :quantity="quantitySteps.count(item.thing)"
+                :name="item.thing.name"
+                @step="quantitySteps.step(item.thing, $event)"
+              />
               <ActionMenu
                 :options="menu(rule, item)"
                 :aria-label="`${item.thing.name}: rule actions`"

@@ -1589,6 +1589,7 @@ onMounted(() => {
           @press="onRow"
           @hold="(event, thing) => press(thing, event)"
           @release="unpress"
+          :quantity-steps="canEdit"
         />
         <ThingTree
           v-else-if="treeOn && found.length"

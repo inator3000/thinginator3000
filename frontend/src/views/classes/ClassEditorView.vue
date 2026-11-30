@@ -84,6 +84,7 @@ const draft = ref<ClassDraft>({
   name_template: '',
   fields: [],
   parent_id: null,
+  counted: false,
 })
 // What the editor last loaded or saved; until the first load, the empty draft
 // (leaving a class that is still loading asks nothing).
@@ -142,6 +143,24 @@ const parentOptions = computed(() => {
     .filter((cls) => !below.has(cls.id))
     .map((cls) => ({ label: cls.name, value: cls.id }))
 })
+// A class it extends (at any depth) is counted: its things are counted too.
+const countedInherited = computed(() => {
+  const seen = new Set<string>()
+  let id = draft.value.parent_id ?? null
+  while (id && !seen.has(id)) {
+    seen.add(id)
+    const cls = allClasses.value.find((one) => one.id === id)
+    if (!cls) break
+    if (cls.counted) return true
+    id = cls.parent?.id ?? null
+  }
+  return false
+})
+const countedHint = computed(() =>
+  countedInherited.value
+    ? 'Counted, as the class it extends is'
+    : 'For consumables: take one or restock from its things’ pages and lists; 0 is out of stock',
+)
 // The fields its things get from the class it extends (and what that one extends).
 const inheritedFields = computed(() => inheritedFrom(allClasses.value, draft.value.parent_id))
 const parentHint = computed(() => {
@@ -240,7 +259,14 @@ async function load(): Promise<boolean> {
     original.value = cls
     draft.value = cls
       ? draftFromClass(cls)
-      : { name: '', description: '', name_template: '', fields: [], parent_id: null }
+      : {
+          name: '',
+          description: '',
+          name_template: '',
+          fields: [],
+          parent_id: null,
+          counted: false,
+        }
     remember()
     if (cls) void loadMembers(cls.id)
     else {
@@ -332,7 +358,14 @@ watch(
     deleteFailure.value = ''
     staleSave.value = ''
     original.value = null
-    draft.value = { name: '', description: '', name_template: '', fields: [], parent_id: null }
+    draft.value = {
+      name: '',
+      description: '',
+      name_template: '',
+      fields: [],
+      parent_id: null,
+      counted: false,
+    }
     members.value = []
     membersTotal.value = 0
     sample.value = null
@@ -652,6 +685,14 @@ useDiscardGuard({
                         preview.name
                       }}</span>
                     </p>
+                  </Field>
+                  <Field label="Stock" optional :hint="countedHint">
+                    <Checkbox
+                      :model-value="countedInherited || !!draft.counted"
+                      :disabled="countedInherited"
+                      @update:model-value="draft.counted = $event"
+                      >Counted: − and + beside the quantity</Checkbox
+                    >
                   </Field>
                   <Field label="Description" optional>
                     <TextArea

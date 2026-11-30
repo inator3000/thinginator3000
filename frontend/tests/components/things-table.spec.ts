@@ -31,6 +31,7 @@ const api = vi.hoisted(() => ({
   createList: vi.fn(),
   updateList: vi.fn(),
   deleteList: vi.fn(),
+  updateThing: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -234,6 +235,51 @@ const button = (text: string) =>
   [...document.querySelectorAll<HTMLButtonElement>('button')].find((one) =>
     one.textContent?.trim().startsWith(text),
   )
+
+describe('a counted thing in the Things table', () => {
+  const button = (label: string) =>
+    document.querySelector<HTMLButtonElement>(`.ik-data-table [aria-label="${label}"]`)
+
+  beforeEach(() => {
+    api.listThings.mockResolvedValue({
+      items: [
+        { ...thing('fuse'), quantity: 1, counted: true },
+        { ...thing('hulk'), counted: false },
+      ],
+      next_cursor: null,
+      has_more: false,
+      total: 2,
+    })
+  })
+
+  it('steps its Qty in place: one PATCH a press, down to 0', async () => {
+    api.updateThing.mockImplementation(async (id: string, patch: { quantity: number }) => ({
+      ...thing('fuse'),
+      id,
+      quantity: patch.quantity,
+      counted: true,
+    }))
+    await open('/things?view=table&cols=name,quantity')
+
+    expect(button('One more hulk')).toBeNull()
+    button('One fewer fuse')?.click()
+    await flushPromises()
+
+    expect(api.updateThing).toHaveBeenCalledTimes(1)
+    expect(api.updateThing.mock.calls[0]?.[1]).toEqual({ quantity: 0 })
+    expect(cells()[0]).toEqual(['fuse', '−0+'])
+    expect(button('One fewer fuse')?.disabled).toBe(true)
+    // The press opened nothing.
+    expect(router.currentRoute.value.path).toBe('/things')
+  })
+
+  it('shows a viewer the count only', async () => {
+    as('viewer')
+    await open('/things?view=table&cols=name,quantity')
+    expect(button('One fewer fuse')).toBeNull()
+    expect(cells()[0]).toEqual(['fuse', '1'])
+  })
+})
 
 describe('the Things table', () => {
   it('shows the class fields the address names, asks the server for them, and a dash where one is empty', async () => {

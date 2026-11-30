@@ -29,6 +29,7 @@ const api = vi.hoisted(() => ({
   workspaceMaintenance: vi.fn(),
   places: vi.fn(),
   lists: vi.fn(),
+  updateThing: vi.fn(),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -350,4 +351,54 @@ it('the Things search menu offers Create maintenance rule… for a search, not f
   expect(plain.some((one) => one.textContent?.includes('Save as list'))).toBe(true)
   const none = plain.find((one) => one.textContent?.includes('Create maintenance rule'))
   expect(none).toBeUndefined()
+})
+
+it('steps a counted thing (low stock) from its row, saved at once, and shows a viewer its count', async () => {
+  const low = {
+    ...rule,
+    name: 'Low stock',
+    q: 'class:consumable quantity<consumable.keep',
+    due_key: null,
+    due_name: null,
+    matching: 1,
+    overdue: 0,
+    ignored: 0,
+  } as unknown as MaintenanceRule
+  const fuse = {
+    ...thing(SIM1, 'Fuse'),
+    quantity: 1,
+    counted: true,
+  } as unknown as MaintenanceRuleThing['thing']
+  api.maintenanceRules.mockResolvedValue({ items: [low], today: '2026-11-02' })
+  api.maintenanceRuleThings.mockResolvedValue({
+    items: [
+      { thing: fuse, due_on: '2026-11-02', overdue: false, snoozed_until: null, ignored: false },
+    ],
+    total: 1,
+    today: '2026-11-02',
+  })
+  api.updateThing.mockImplementation(async (id: string, patch: { quantity: number }) => ({
+    ...fuse,
+    id,
+    quantity: patch.quantity,
+  }))
+  await open('/maintenance?view=rules')
+  const row = () => document.body.querySelector<HTMLElement>('[data-testid="rule-Low stock"]')
+
+  // Due now: the search compares no date.
+  expect(row()?.textContent).toContain('due today')
+  document.body.querySelector<HTMLButtonElement>('button[aria-label="One more Fuse"]')?.click()
+  await flushPromises()
+
+  expect(api.updateThing).toHaveBeenCalledTimes(1)
+  expect(api.updateThing.mock.calls[0]?.[1]).toEqual({ quantity: 2 })
+  expect(row()?.querySelector('.t-steps__count')?.textContent?.trim()).toBe('2')
+  // The press opened nothing.
+  expect(router.currentRoute.value.path).toBe('/maintenance')
+  wrapper?.unmount()
+  document.body.innerHTML = ''
+
+  await open('/maintenance?view=rules', 'viewer')
+  expect(document.body.querySelector('button[aria-label="One more Fuse"]')).toBeNull()
+  expect(row()?.textContent).toContain('Quantity 1')
 })

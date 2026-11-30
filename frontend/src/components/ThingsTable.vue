@@ -19,7 +19,9 @@ import {
   pinnedColumns,
   tableColumns,
 } from '../lib/thingTable'
+import { useQuantitySteps } from '../lib/quantitySteps'
 import { STATUS_TONES } from '../lib/things'
+import QuantitySteps from './QuantitySteps.vue'
 import ThingPath from './ThingPath.vue'
 import ThingThumb from './ThingThumb.vue'
 
@@ -84,8 +86,20 @@ const props = withDefaults(
      * the selection's Space and Shift+arrows. Read once, as the table is made.
      */
     keys?: Partial<ListKeysOptions>
+    /**
+     * A counted Thing's Qty cell has − and +, each press saved at once: the
+     * reader may change the workspace's Things. Not while picking.
+     */
+    quantitySteps?: boolean
   }>(),
-  { columnPicker: true, thenBy: () => [], sorted: () => [], pickable: false, pager: null },
+  {
+    columnPicker: true,
+    thenBy: () => [],
+    sorted: () => [],
+    pickable: false,
+    pager: null,
+    quantitySteps: false,
+  },
 )
 const columns = defineModel<string[]>('columns', { required: true })
 const emit = defineEmits<{
@@ -98,6 +112,7 @@ const emit = defineEmits<{
   hold: [event: PointerEvent, thing: ThingListItem]
   release: [event: PointerEvent]
 }>()
+const steps = useQuantitySteps()
 // The checkbox does not change itself: the row's click picks, once for a
 // press on the box, its label or the rest of the row (the page's own rules,
 // a shift-click's run, a long press's click on lifting, a finger's tap made
@@ -236,6 +251,12 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
             }}</span></template
           >
         </span>
+        <QuantitySteps
+          v-else-if="column.key === 'quantity' && quantitySteps && row.counted && !picked"
+          :quantity="steps.count(row)"
+          :name="row.name"
+          @step="steps.step(row, $event)"
+        />
         <ToneChip v-else-if="column.key === 'status'" :tone="STATUS_TONES[row.status]" compact>{{
           text
         }}</ToneChip>

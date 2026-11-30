@@ -592,6 +592,35 @@ describe('the quantity in edit mode', () => {
   })
 })
 
+describe('the quantity of a counted thing (a consumable)', () => {
+  const value = () =>
+    [...document.body.querySelectorAll('.t-spec')]
+      .find((node) => node.querySelector('.t-spec__label')?.textContent === 'Quantity')
+      ?.querySelector('.t-spec__value')
+      ?.textContent?.trim()
+
+  it('steps in view mode too: taking one is one press, saved at once', async () => {
+    api.updateThing.mockImplementation(async (_id: string, patch: { quantity: number }) => {
+      shown = thing({ quantity: patch.quantity, counted: true })
+      return structuredClone(shown)
+    })
+    await open({ quantity: 7, counted: true })
+    await press(byLabel('One fewer'))
+    await flushPromises()
+
+    expect(api.updateThing).toHaveBeenCalledTimes(1)
+    expect(api.updateThing).toHaveBeenCalledWith(LAMP, { quantity: 6 })
+    expect(value()).toBe('×6')
+  })
+
+  it('has no steps for a viewer', async () => {
+    asRole('viewer')
+    await open({ quantity: 7, counted: true })
+    expect(byLabel('One fewer')).toBeNull()
+    expect(value()).toBe('×7')
+  })
+})
+
 describe('the edit form refused for the role', () => {
   it('says so in plain words, brought into view and focused', async () => {
     const scrolled: Element[] = []

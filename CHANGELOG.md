@@ -902,6 +902,16 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   lists and tiles, and `quantity:0` finds it. The quantity's − goes down to 0. An
   import keeps a 0 as it came (migration `0061_quantity_zero`; the downgrade
   stops while a Thing is at 0).
+- **Counted classes: − and + where stock is taken.** A class page's Stock →
+  Counted marks a class whose Things are counted, as consumables are (a class
+  extending it is counted too). A counted Thing's quantity has − and + on its
+  page in view mode, in its Qty cell in the Things table and a list's table, and
+  in its row under a maintenance rule: one press is saved at once (a run of
+  presses is one History entry), down to 0. A viewer sees the count only
+  (`ClassIn.counted`, `ClassOut.counted` / `counted_inherited`, `counted` on
+  every Thing; migration `0061_counted_classes`). Class files carry it as
+  version 5 (`counted: true`), and the own export too; the class import in the
+  browser now reads versions 1 to 5.
 - **Notifications.** A bell beside Search at the top of the sidebar (in the
   top bar on a phone) opens the account's inbox (`/api/notifications`):
   Unread (the default) and All, Mark all as read, and a gear to Settings →

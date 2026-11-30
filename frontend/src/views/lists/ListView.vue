@@ -640,6 +640,7 @@ const subtitle = computed(() => {
             @update:columns="showColumns"
             @update:pins="pinColumns"
             @sort="sortTable($event.key, $event.direction)"
+            :quantity-steps="canEdit"
           >
             <template v-if="canEdit" #actions="{ thing, index }">
               <template v-if="manual">

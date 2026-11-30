@@ -4,7 +4,7 @@ import { Button, Card, CardAction, CardContent, CardHeader, icons } from '@inato
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
 import { detailSpecs, firstFocus, shownSpecs } from '../lib/thingSpecs'
-import { useEditMode } from '../lib/editMode'
+import { useCanEdit, useEditMode } from '../lib/editMode'
 import LinkValue from './LinkValue.vue'
 import SpecValue from './SpecValue.vue'
 
@@ -19,9 +19,12 @@ const emit = defineEmits<{
 }>()
 
 const edit = useEditMode()
+const canEdit = useCanEdit()
 // In edit mode the quantity steps by one from its tile, down to 0: the
-// form is a long way round for "I bought another".
-const stepped = (spec: { focus: string }) => edit.value && spec.focus === 'quantity'
+// form is a long way round for "I bought another". A counted Thing's
+// (a consumable's) steps in view mode too: taking one is what it is for.
+const stepped = (spec: { focus: string }) =>
+  spec.focus === 'quantity' && (edit.value || (canEdit && props.thing.counted))
 const specs = computed(() => detailSpecs(props.thing))
 const shown = computed(() => shownSpecs(specs.value, edit.value))
 </script>

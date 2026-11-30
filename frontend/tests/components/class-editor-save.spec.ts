@@ -410,3 +410,43 @@ describe('Copy or follow on the class editor', () => {
     })
   })
 })
+
+describe('a counted class (consumables)', () => {
+  const counted = () =>
+    [...document.body.querySelectorAll<HTMLLabelElement>('label')]
+      .find((node) => node.textContent?.includes('Counted'))
+      ?.querySelector<HTMLInputElement>('input[type="checkbox"]')
+
+  it('is saved with counted when Counted is ticked', async () => {
+    api.updateClass.mockResolvedValue({ ...server, counted: true })
+    await openEditor()
+    expect(counted()?.checked).toBe(false)
+    counted()?.click()
+    await flushPromises()
+    await press('Save changes')
+
+    expect(api.updateClass).toHaveBeenCalledOnce()
+    expect(api.updateClass.mock.calls[0]?.[1]).toMatchObject({ counted: true })
+  })
+
+  it('is counted, and cannot be unticked, when the class it extends is', async () => {
+    const PARENT = '019f0000-0000-7000-8000-0000000000c2'
+    const consumable = { ...server, id: PARENT, name: 'Consumable', counted: true, parent: null }
+    api.classes.mockResolvedValue({ items: [consumable] } as never)
+    api.getClass.mockResolvedValue({ ...server, parent: { id: PARENT, name: 'Consumable' } })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/classes/:id', component: ClassEditorView }],
+    })
+    await router.push(`/classes/${SERVER}`)
+    wrapper = mount(
+      { components: { Toaster }, template: '<router-view /><Toaster />' },
+      { attachTo: document.body, global: { plugins: [router, createPinia()] } },
+    )
+    await flushPromises()
+
+    expect(counted()?.checked).toBe(true)
+    expect(counted()?.disabled).toBe(true)
+    expect(document.body.textContent).toContain('Counted, as the class it extends is')
+  })
+})
