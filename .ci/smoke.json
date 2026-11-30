@@ -11,6 +11,7 @@
       "GET /api/version",
       "GET /api/auth/oidc/{slug}/callback",
       "GET /api/auth/oidc/{slug}/start",
+      "POST /api/auth/oidc/{slug}/backchannel-logout",
       "POST /api/auth/login",
       "POST /api/auth/register",
       "GET /api/auth/registration",
