@@ -58,6 +58,14 @@ import type {
   MaintenanceSummary,
   MaintenanceDigest,
   MaintenanceDigestIn,
+  MaintenanceRule,
+  MaintenanceRuleInput,
+  MaintenanceRulePatch,
+  MaintenanceRuleShow,
+  MaintenanceRuleThingInput,
+  MaintenanceRuleThingState,
+  MaintenanceRuleThings,
+  MaintenanceRules,
   WorkspaceMaintenancePage,
   Photo,
   PhotoList,
@@ -711,6 +719,27 @@ export const api = {
   /** The nav badge: how many are overdue on the reader's day. */
   maintenanceSummary: (today: string, init: ApiRequestOptions = {}) =>
     request<MaintenanceSummary>('/maintenance/summary', { ...init, query: { today } }),
+  /** The workspace's maintenance rules, each with what its search finds now. */
+  maintenanceRules: (init: ApiRequestOptions = {}) =>
+    request<MaintenanceRules>('/maintenance/rules', init),
+  createMaintenanceRule: (data: MaintenanceRuleInput) =>
+    request<MaintenanceRule>('/maintenance/rules', { method: 'POST', json: data }),
+  updateMaintenanceRule: (id: string, data: MaintenanceRulePatch) =>
+    request<MaintenanceRule>(path`/maintenance/rules/${id}`, { method: 'PATCH', json: data }),
+  deleteMaintenanceRule: (id: string) =>
+    request<void>(path`/maintenance/rules/${id}`, { method: 'DELETE' }),
+  /** The Things under a rule: what it finds now, or its snoozed or ignored ones. */
+  maintenanceRuleThings: (id: string, show: MaintenanceRuleShow, init: ApiRequestOptions = {}) =>
+    request<MaintenanceRuleThings>(path`/maintenance/rules/${id}/things`, {
+      ...init,
+      query: { show },
+    }),
+  /** One Thing under a rule: snoozed until a day, ignored, or neither. */
+  setMaintenanceRuleThing: (id: string, thingId: string, data: MaintenanceRuleThingInput) =>
+    request<MaintenanceRuleThingState>(path`/maintenance/rules/${id}/things/${thingId}`, {
+      method: 'PUT',
+      json: data,
+    }),
   /** This account's daily maintenance digest (Settings → Account). */
   maintenanceDigest: (init: ApiRequestOptions = {}) =>
     request<MaintenanceDigest>('/account/maintenance-digest', init),

@@ -868,6 +868,23 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   keyring**, since a new key makes every device subscribe again.
   `WEB_PUSH_VAPID_PRIVATE_KEY` / `WEB_PUSH_VAPID_SUBJECT` still override
   it (migration `0029_maintenance_digest`).
+- **Maintenance rules.** A rule is a name and a search, such as "SIM
+  cards" with `class:SIM sim.expiry<+60d`. Maintenance → Rules lists every
+  Thing the search finds right now. A Thing that starts to match is there at
+  once, and one that stops matching (its date edited) is gone. When the
+  search compares a date, each Thing shows that date and is overdue once it
+  has passed, and the overdue come first. A Thing can be snoozed for 7, 30 or
+  90 days, or ignored under one rule. Undo on the toast, or Stop snoozing and
+  Stop ignoring, brings it back. Nothing else is kept per Thing. The rule's
+  dialog has the Things page's search box and shows what it finds as you
+  type. Create maintenance rule… in the Things page's search menu starts one
+  from the current search. When a rule newly finds a Thing, the daily
+  Maintenance digest says so once, with a "Maintenance rule" notification
+  (bell, push, ntfy); a Thing back after a snooze is told of again. Rules
+  travel in the own export and import; one whose class came in under another
+  name is renamed to match, and one that cannot be read is left out with a
+  warning. A workspace holds up to 50 rules (migration
+  `0057_maintenance_rules`).
 - **Notifications.** A bell beside Search at the top of the sidebar (in the
   top bar on a phone) opens the account's inbox (`/api/notifications`):
   Unread (the default) and All, Mark all as read, and a gear to Settings →
@@ -1643,6 +1660,13 @@ revokes, the account's tokens of every workspace it is in, each with its
   /things/{id}/maintenance-series/{series_id}`. A `done_on` sent by `PATCH`
   completes a series' entry as `…/done` does; un-doing one while its next
   is open answers 409 `maintenance.series_open_exists`.
+- Maintenance rules: `GET`/`POST /maintenance/rules`, `GET`/`PATCH`/`DELETE
+  /maintenance/rules/{id}` (with `matching`, `overdue`, `snoozed`, `ignored`,
+  `due_key`, `due_name` and `problem` when its search no longer reads),
+  `GET /maintenance/rules/{id}/things?show=matching|snoozed|ignored` and
+  `PUT /maintenance/rules/{id}/things/{thing_id}` (`snoozed_until`,
+  `ignored`; neither sets it back). A search that does not read answers 422
+  `thing.query_invalid`; the 51st rule 409 `maintenance.rule_limit_reached`.
 - Exports: `/export`, `/things/{id}/export` (`?contents=false`: alone).
 - Accounts: `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/me`
   (with `is_admin`), `/auth/password`, `/auth/logout`, `/auth/revoke-all`,

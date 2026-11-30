@@ -6695,6 +6695,8 @@ export interface components {
             created_at: string;
             /** Due Key */
             due_key: string | null;
+            /** Due Name */
+            due_name: string | null;
             /**
              * Id
              * Format: uuid

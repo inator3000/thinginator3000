@@ -29,6 +29,7 @@ import type {
   WorkspaceMaintenanceQuery,
 } from '../../api/contracts'
 import MaintenanceModal from '../../components/MaintenanceModal.vue'
+import MaintenanceRules from './MaintenanceRules.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import { dayKey, dueState, entryMeta, scheduledText, spentText } from '../../lib/maintenance'
 import { refreshMaintenanceSummary } from '../../lib/maintenanceSummary'
@@ -45,7 +46,7 @@ const router = useRouter()
 const canEdit = useSettingsStore().canEdit()
 
 type Filters = {
-  view: 'upcoming' | 'history'
+  view: 'upcoming' | 'history' | 'rules'
   due: NonNullable<WorkspaceMaintenanceQuery['due']>
   q: string
   place_id: string | null
@@ -64,7 +65,7 @@ function fromRoute(): Filters {
   const due = one('due')
   const repeating = one('repeating')
   return {
-    view: one('view') === 'history' ? 'history' : 'upcoming',
+    view: one('view') === 'history' ? 'history' : one('view') === 'rules' ? 'rules' : 'upcoming',
     due: DUE.includes(due as (typeof DUE)[number]) ? (due as Filters['due']) : 'all',
     q: one('q') ?? '',
     place_id: one('place_id'),
@@ -92,8 +93,20 @@ const marking = ref<WorkspaceMaintenance | null>(null)
 
 const views = [
   { label: 'Upcoming', value: 'upcoming' },
+  { label: 'Rules', value: 'rules' },
   { label: 'History', value: 'history' },
 ]
+// Rules: the rule a notification links to (`?rule=`), and a search to make a
+// new rule of (`?new_rule=`, Create maintenance rule on Things).
+const focusRule = typeof route.query.rule === 'string' ? route.query.rule : null
+const newRuleQuery = ref(typeof route.query.new_rule === 'string' ? route.query.new_rule : null)
+function ruleQueryConsumed() {
+  newRuleQuery.value = null
+  if (route.query.new_rule !== undefined) {
+    const { new_rule: _gone, ...rest } = route.query
+    void router.replace({ query: rest })
+  }
+}
 const dueOptions = [
   { label: 'Overdue', value: 'overdue' },
   { label: 'Next 7 days', value: '7' },
@@ -118,7 +131,7 @@ const tagOptions = computed(() => [
 function query(next: string | null): WorkspaceMaintenanceQuery {
   const f = filters.value
   return {
-    view: f.view,
+    view: f.view === 'history' ? 'history' : 'upcoming',
     due: f.view === 'upcoming' ? f.due : undefined,
     q: f.q.trim() || undefined,
     place_id: f.place_id || undefined,
@@ -134,6 +147,7 @@ function query(next: string | null): WorkspaceMaintenanceQuery {
 
 let asked = 0
 async function load(next: string | null = null) {
+  if (filters.value.view === 'rules') return
   const ask = ++asked
   if (next) more.value = true
   else loading.value = true
@@ -167,7 +181,7 @@ async function load(next: string | null = null) {
 /** The address of these filters: only what differs from the defaults. */
 function toQuery(f: Filters): Record<string, string> {
   const next: Record<string, string> = {}
-  if (f.view === 'history') next.view = 'history'
+  if (f.view !== 'upcoming') next.view = f.view
   if (f.view === 'upcoming' && f.due !== 'all') next.due = f.due
   if (f.q.trim()) next.q = f.q.trim()
   if (f.place_id) next.place_id = f.place_id
@@ -207,6 +221,7 @@ watch(
   () => route.query,
   () => {
     if (route.path !== '/maintenance') return
+    if (typeof route.query.new_rule === 'string') newRuleQuery.value = route.query.new_rule
     const next = fromRoute()
     if (sameAddress(next, filters.value)) return
     clearTimeout(searchTimer)
@@ -276,7 +291,26 @@ const empty = computed(() => {
       :description="subtitle.view === filters.view ? subtitle.text : ''"
       reserve-description
     />
-    <div class="t-stack">
+    <div v-if="filters.view === 'rules'" class="t-stack">
+      <Card>
+        <CardContent padding="compact" class="t-maint-views">
+          <SegmentedPicker
+            v-model="filters.view"
+            :options="views"
+            size="small"
+            fit="content"
+            aria-label="Maintenance view"
+          />
+        </CardContent>
+      </Card>
+      <MaintenanceRules
+        :can-edit="canEdit"
+        :focus="focusRule"
+        :query="newRuleQuery"
+        @consumed="ruleQueryConsumed"
+      />
+    </div>
+    <div v-else class="t-stack">
       <Card>
         <CardContent padding="compact">
           <FilterToolbar
@@ -396,6 +430,10 @@ const empty = computed(() => {
 </template>
 
 <style scoped>
+.t-maint-views {
+  display: flex;
+  justify-content: flex-end;
+}
 .t-maint-row__meta {
   flex-wrap: wrap;
 }

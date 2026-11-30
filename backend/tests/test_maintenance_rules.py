@@ -82,6 +82,7 @@ async def test_a_rule_finds_what_its_search_finds_by_due_day(api_database) -> No
     await alice.thing("Router")
 
     rule = await _rule(alice, "sim.expiry<+60d")
+    assert rule["due_name"] == "Expiry"
     assert (rule["name"], rule["q"], rule["due_key"]) == (
         "SIM expiry",
         "sim.expiry<+60d",
@@ -143,6 +144,7 @@ async def test_a_built_in_date_is_a_due_day_too(api_database) -> None:
 
     rule = await _rule(alice, "warranty<+30d", name="Warranty ending")
     assert (rule["due_key"], rule["matching"], rule["overdue"]) == ("warranty", 2, 1)
+    assert rule["due_name"] == "Warranty until"
     items = await _things(alice, rule)
     assert [(i["thing"]["name"], i["due_on"]) for i in items] == [("Drill", past), ("Saw", soon)]
 

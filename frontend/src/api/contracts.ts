@@ -208,6 +208,15 @@ export type WorkspaceMaintenancePage = Component<'WorkspaceMaintenancePageOut'>
 export type MaintenanceSummary = Component<'MaintenanceSummaryOut'>
 export type MaintenanceDigest = Component<'MaintenanceDigestOut'>
 export type MaintenanceDigestIn = Component<'MaintenanceDigestIn'>
+export type MaintenanceRule = Component<'MaintenanceRuleOut'>
+export type MaintenanceRules = Component<'MaintenanceRulesOut'>
+export type MaintenanceRuleInput = Component<'MaintenanceRuleIn'>
+export type MaintenanceRulePatch = Component<'MaintenanceRulePatch'>
+export type MaintenanceRuleThing = Component<'MaintenanceRuleThingOut'>
+export type MaintenanceRuleThings = Component<'MaintenanceRuleThingsOut'>
+export type MaintenanceRuleThingInput = Component<'MaintenanceRuleThingIn'>
+export type MaintenanceRuleThingState = Component<'MaintenanceRuleThingStateOut'>
+export type MaintenanceRuleShow = 'matching' | 'snoozed' | 'ignored'
 
 export type ThingImport = Component<'ImportOut'>
 export type ImportList = Component<'ImportListOut'>

@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application import errors, thing_query
+from app.application.builtin_fields import BLOCK_SPECS
 from app.application.maintenance.notices import MAINTENANCE_RULE
 from app.application.thing_query.sections import TOP_LEVEL, resolve
 from app.application.thing_query.syntax import All, Condition, Node
@@ -59,6 +60,8 @@ from db.models import (
 
 # The names a notice lists before "and N more".
 NOTICE_NAMES = 3
+# A built-in field's name on the page, by its column.
+_NAMES = {item.column: item.name for block in BLOCK_SPECS for item in block.fields}
 
 
 # -- the search --------------------------------------------------------------
@@ -78,8 +81,10 @@ class Due:
     """The date a rule's search compares, as a column of each Thing: a
     built-in date (``Date``) or a date field's value (``2026-11-29`` text)."""
 
-    def __init__(self, key: str, value: ColumnElement, as_text: bool) -> None:
+    def __init__(self, key: str, name: str, value: ColumnElement, as_text: bool) -> None:
         self.key = key
+        # The field's name on the page: "Expiry", "Warranty until".
+        self.name = name
         self.value = value
         self.as_text = as_text
 
@@ -112,7 +117,7 @@ def due_of(query: thing_query.Query) -> Due | None:
         if len(term.key) == 1:
             about = TOP_LEVEL.get(term.key[0].casefold())
             if about is not None and about.type == "date" and not about.instant:
-                return Due(term.written, getattr(Thing, about.column), as_text=False)
+                return Due(term.written, _NAMES[about.column], getattr(Thing, about.column), False)
             continue
         try:
             resolved = resolve(query.catalog, term.key[0], term.key[1], *term.key_spans)
@@ -121,7 +126,7 @@ def due_of(query: thing_query.Query) -> Due | None:
         if resolved.column is not None:
             about = resolved.column
             if about.type == "date" and not about.instant:
-                return Due(term.written, getattr(Thing, about.column), as_text=False)
+                return Due(term.written, _NAMES[about.column], getattr(Thing, about.column), False)
             continue
         assert resolved.found is not None
         _cls, item = resolved.found
@@ -136,7 +141,7 @@ def due_of(query: thing_query.Query) -> Due | None:
                 .correlate(Thing)
                 .scalar_subquery()
             )
-            return Due(term.written, value, as_text=True)
+            return Due(term.written, item.name, value, as_text=True)
     return None
 
 
@@ -215,6 +220,7 @@ async def rule_out(db: AsyncSession, rule: MaintenanceRule, today: date) -> dict
         "name": rule.name,
         "q": rule.q,
         "due_key": None,
+        "due_name": None,
         "matching": 0,
         "overdue": 0,
         "snoozed": snoozed,
@@ -233,7 +239,7 @@ async def rule_out(db: AsyncSession, rule: MaintenanceRule, today: date) -> dict
     if due is None:
         out["matching"] = await db.scalar(select(func.count()).select_from(found))
         return out
-    out["due_key"] = due.key
+    out["due_key"], out["due_name"] = due.key, due.name
     statement = _found(rule, condition, today).with_only_columns(
         func.count(), func.count().filter(due.before(today))
     )

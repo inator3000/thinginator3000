@@ -321,6 +321,8 @@ class MaintenanceRuleOut(StrictResponseModel):
     # The date the search compares (``sim.expiry`` of ``sim.expiry<+60d``),
     # each Thing's due day; null when it compares none.
     due_key: str | None
+    # That date's name on the page ("Expiry", "Warranty until").
+    due_name: str | None
     # What the search finds now, less the snoozed and ignored.
     matching: int
     # Of those, the ones whose due day has passed.

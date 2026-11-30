@@ -8695,6 +8695,17 @@
             ],
             "title": "Due Key"
           },
+          "due_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Name"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -8745,6 +8756,7 @@
           "name",
           "q",
           "due_key",
+          "due_name",
           "matching",
           "overdue",
           "snoozed",

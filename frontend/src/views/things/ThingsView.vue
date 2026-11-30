@@ -443,6 +443,11 @@ const treeOn = computed(() => view.value === 'tree')
 // table's columns as they show.
 const toast = useToast()
 const csvBusy = ref(false)
+// Create maintenance rule…: Maintenance → Rules opens a new rule of this search.
+function createRule() {
+  const q = sentQuery.value.trim()
+  if (q) void router.push({ path: '/maintenance', query: { view: 'rules', new_rule: q } })
+}
 async function exportCsv() {
   csvBusy.value = true
   try {
@@ -1433,6 +1438,7 @@ onMounted(() => {
             :open="inSearch"
             :exportable="!!found.length && !refused && !csvBusy"
             @export="exportCsv"
+            @rule="createRule"
             @apply="applyState"
             @reset="resetPage"
             @settled="listSettled"

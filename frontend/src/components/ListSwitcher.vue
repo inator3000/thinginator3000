@@ -57,6 +57,7 @@ const emit = defineEmits<{
   reset: []
   settled: []
   export: []
+  rule: []
 }>()
 
 const toast = useToast()
@@ -114,6 +115,7 @@ const UPDATE = ':update'
 const RENAME = ':rename'
 const SHARE = ':share'
 const DELETE = ':delete'
+const RULE = ':maintenance-rule'
 const EXPORT = ':export-csv'
 const menu = computed<ActionMenuOption[]>(() => {
   const shown = lit.value
@@ -129,6 +131,9 @@ const menu = computed<ActionMenuOption[]>(() => {
   const exportRow: ActionMenuOption[] = props.exportable
     ? [{ key: EXPORT, label: 'Export CSV' }]
     : []
+  // A maintenance rule of the search the page shows: what it finds shows up
+  // under Maintenance → Rules.
+  if (props.state.q.trim()) exportRow.push({ key: RULE, label: 'Create maintenance rule…' })
   const actions: ActionMenuOption[] = shown
     ? [
         { key: RENAME, label: 'Rename…' },
@@ -153,6 +158,7 @@ function select(key: string | number) {
   else if (key === ALL) reset()
   else if (key === SAVE) openName('save')
   else if (key === EXPORT && props.exportable) emit('export')
+  else if (key === RULE) emit('rule')
   else if (key === UPDATE && changed.value) void update(changed.value)
   else if (shown && (key === RENAME || key === SHARE || key === DELETE)) void act(key, shown)
   else {
