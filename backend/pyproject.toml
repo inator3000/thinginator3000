@@ -33,8 +33,10 @@ dev = [
 pythonpath = ["."]
 # Four workers: the kit check and the tagged release's `uv run pytest -q`
 # read this; the release gate's PostgreSQL leg asks for eight
-# (scripts/postgres_release_gate.py) and the image's collection pass runs -n 0. Every PostgreSQL test has its own database (the kit's
-# postgres_database), every SQLite one its own file or :memory:.
+# (scripts/postgres_release_gate.py) and the image's collection pass runs
+# -n 0. Every PostgreSQL test has its own database (the kit's
+# postgres_database or a postgres_schema_database copy), every SQLite one
+# its own file or :memory:.
 addopts = ["-n", "4"]
 markers = ["postgresql: runs on PostgreSQL only (the release gate's leg selects it)"]
 
