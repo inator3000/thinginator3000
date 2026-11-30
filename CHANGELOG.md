@@ -811,6 +811,16 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   it cost", what is inside a Thing or a place) add each owned Thing's price
   times its quantity, one currency at a time, and a Thing of several pieces
   shows its line total (`₴4,199 × 3 = ₴12,597`).
+- **Purchases.** A Thing bought more than once keeps each purchase: its day,
+  vendor, link, how many, what they cost (typed as the price of one or of
+  them all; the other one follows) and a receipt among the Thing's
+  documents. The Thing's purchase fields are its latest purchase. "Buy more"
+  on the Purchase & warranty card starts from the latest purchase (vendor,
+  link, price of one, currency) and adds its quantity to the Thing's, with
+  one History entry; the Thing's first purchase is counted in its quantity
+  already. Bought two times or more, the card lists each purchase with the
+  average price of one and the cheapest, per currency (never averaged across
+  currencies). Deleting a purchase leaves the quantity as it is.
 - **Maintenance.** A Thing's page has a Maintenance card: entries planned
   (with an optional day: "due in 5 days", "overdue 3 days") or done, each
   with a cost in any currency and notes. "Mark done" completes a planned one
@@ -1640,6 +1650,16 @@ revokes, the account's tokens of every workspace it is in, each with its
   `thing.bulk_edit_changed`, naming it), one deleted since stays deleted
   (`gone`). Migration `0045_thing_bulk_edits` adds the table that keeps
   each edit for its undo.
+- Purchases: `GET|POST /things/{id}/purchases`, `PATCH|DELETE
+  /things/{id}/purchases/{purchase_id}`. A purchase sends `total` or
+  `unit_price`, never both (422); `add_to_stock` adds its `quantity` to the
+  Thing's (default: every purchase but the first; 409 `purchase.stock_full`
+  past a million); `receipt_file_id` names one of the Thing's documents (400
+  `purchase.receipt_not_found` otherwise). The Thing's `purchased_at`,
+  `price` (of one), `currency`, `vendor` and `link` read as its latest
+  purchase, and writing them (`PATCH /things/{id}`, bulk edit, import)
+  changes that one. Migration `0060_thing_purchases` makes each Thing's
+  recorded purchase its first purchase row (quantity: the Thing's).
 - Classes and slots: `/classes`, `/classes/builtin`, `/things/{id}/classes`,
   `/things/{id}/fields`, `/things/{id}/slot`, `/things/{id}/slots/{field_id}`
   (with `/candidates`), `/things/{id}/builtin/{details|purchase}`. `PUT

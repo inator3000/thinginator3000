@@ -47,6 +47,11 @@ import type {
   DocumentPatch,
   LoginInput,
   MaintenanceEntry,
+  Purchase,
+  PurchaseInput,
+  PurchaseList,
+  PurchasePatch,
+  PurchaseSaved,
   MaintenanceInput,
   MaintenanceList,
   MaintenancePatch,
@@ -687,6 +692,20 @@ export const api = {
     }),
   deleteDocument: (id: string, documentId: string) =>
     request<{ ok: boolean }>(path`/things/${id}/documents/${documentId}`, { method: 'DELETE' }),
+  /** Each time the Thing was bought, the latest first, and the price of one per currency. */
+  purchases: (id: string, init: ApiRequestOptions = {}) =>
+    request<PurchaseList>(path`/things/${id}/purchases`, init),
+  addPurchase: (id: string, data: PurchaseInput) =>
+    request<PurchaseSaved>(path`/things/${id}/purchases`, { method: 'POST', json: data }),
+  updatePurchase: (id: string, purchaseId: string, data: PurchasePatch) =>
+    request<PurchaseSaved>(path`/things/${id}/purchases/${purchaseId}`, {
+      method: 'PATCH',
+      json: data,
+    }),
+  deletePurchase: (id: string, purchaseId: string) =>
+    request<Pick<Purchase, 'id'>>(path`/things/${id}/purchases/${purchaseId}`, {
+      method: 'DELETE',
+    }),
   maintenance: (id: string, init: ApiRequestOptions = {}) =>
     request<MaintenanceList>(path`/things/${id}/maintenance`, init),
   addMaintenance: (id: string, data: MaintenanceInput) =>

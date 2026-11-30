@@ -8,6 +8,26 @@ import { DOCUMENT_KIND_LABELS, formatDate, STATUS_LABELS } from './things'
 // What a Thing's History says about each entry. Only its History reads it,
 // so it loads with the Thing page, not with the app.
 
+/** How History names a purchase. */
+type PurchaseRef = {
+  purchased_at?: string | null
+  vendor?: string | null
+  quantity?: number
+  total?: string | null
+  currency?: string | null
+}
+
+/** `15 Oct 2026 · AliExpress · €30`: what of a purchase there is. */
+function purchaseMeta(purchase: PurchaseRef): string {
+  return [
+    purchase.purchased_at && formatDate(purchase.purchased_at),
+    purchase.vendor,
+    formatMoney(purchase.total, purchase.currency),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 export type EventKind =
   | 'created'
   | 'edited'
@@ -681,6 +701,29 @@ function describeKnownEvent(
         meta: parts.filter(Boolean).join(', '),
       }
     }
+    case 'purchase_added': {
+      const purchase = (payload.purchase ?? {}) as PurchaseRef
+      const stock = payload.quantity as { from: number; to: number } | undefined
+      return {
+        kind: 'edited',
+        title: `Bought ${purchase.quantity ?? 1}`,
+        meta: [purchaseMeta(purchase), stock && `quantity ${stock.from} → ${stock.to}`]
+          .filter(Boolean)
+          .join(' · '),
+      }
+    }
+    case 'purchase_updated':
+      return {
+        kind: 'edited',
+        title: 'Purchase changed',
+        meta: purchaseMeta((payload.purchase ?? {}) as PurchaseRef),
+      }
+    case 'purchase_removed':
+      return {
+        kind: 'removed',
+        title: 'Purchase removed',
+        meta: purchaseMeta((payload.purchase ?? {}) as PurchaseRef),
+      }
     case 'maintenance_added': {
       const done = payload.done_on as string | null
       const day = done ?? (payload.scheduled_on as string | null)

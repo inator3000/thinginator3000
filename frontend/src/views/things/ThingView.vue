@@ -543,6 +543,7 @@ function afterDelete() {
             :thing="thing"
             :soon-days="settings.warrantySoonDays"
             @edit="edit"
+            @changed="filesChanged"
           />
           <ThingNotesCard :thing="thing" @edit="edit" />
           <ThingDocuments
