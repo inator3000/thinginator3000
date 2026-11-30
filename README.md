@@ -201,6 +201,12 @@ its Avatars setting (System → Settings, `gravatar,initials` by default):
   shows its own initials without a picture.
 - A picture sent inline (`data:` PNG, JPEG, WebP or GIF) is used without a
   download, checked like any other (a GIF becomes its first frame).
+- A picture uploaded into Authentik (for example a File field kept in a
+  user attribute and sent as `picture` by a `profile` scope mapping) comes
+  inline inside the sign-in token. Pictures up to about 550 KB work. A
+  larger one makes the token too large: the sign-in fails, the login page
+  says Authentik's answer could not be verified, and the log says the ID
+  token is larger than 1048576 bytes.
 
 An account made with `OIDC_AUTO_REGISTER=on` has no password. Its username
 comes from `preferred_username`:
