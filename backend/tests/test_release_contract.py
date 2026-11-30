@@ -29,6 +29,10 @@ def test_success_responses_have_typed_schemas():
                 continue
             success = responses.get("200") or responses.get("201")
             assert success is not None, f"{method.upper()} {path} has no success response"
+            if "content" not in success:
+                # Declared without a body: back-channel logout answers an empty
+                # 200, as OpenID Connect Back-Channel Logout asks.
+                continue
             content = success["content"]
             # A download describes its bytes under their media types instead.
             response_schema = content.get("application/json", next(iter(content.values())))[

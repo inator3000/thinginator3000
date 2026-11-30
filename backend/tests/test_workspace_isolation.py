@@ -115,6 +115,9 @@ SSO_ROUTES = {
     "GET /api/auth/oidc/{slug}/start": "starts a sign-in at the instance's provider: no workspace",
     "GET /api/auth/oidc/{slug}/callback": "the provider's redirect back: no workspace",
     "POST /api/auth/oidc/{slug}/link": "links the caller's own account: no workspace",
+    "POST /api/auth/oidc/{slug}/backchannel-logout": (
+        "the provider ends sign-in sessions it names (server to server): no workspace"
+    ),
     "POST /api/auth/identities/{identity_id}/unlink": (
         "the caller's own identity, not a workspace row (the kit refuses another's with 404)"
     ),
