@@ -427,8 +427,8 @@ describe('the search field', () => {
     expect(help?.textContent).toContain('changed:2026-11')
     expect(help?.textContent).toContain('added>-7d')
     // Dates counted from today.
-    expect(help?.textContent).toContain('sim.expiry<+60d')
-    expect(help?.textContent).toContain('sim.expiry<today')
+    expect(help?.textContent).toContain('<+60d')
+    expect(help?.textContent).toContain('<today')
     expect(help?.textContent).toContain('place: list: name:')
     expect(help?.textContent).toContain('link: notes:')
     expect(help?.textContent).toContain('currency:eur')

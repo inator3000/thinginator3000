@@ -395,11 +395,6 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
             <dd>field contains it; = exact match</dd>
             <dt>gpu.vram&gt;=12</dt>
             <dd>numbers, dates: &gt; &lt; &gt;= &lt;= = !=</dd>
-            <dt>sim.expiry&lt;+60d</dt>
-            <dd>
-              dates from today: today, +60d, -1y (d, w, m, y); sim.expiry&lt;today has passed,
-              &lt;=today too
-            </dd>
             <dt>!server.board</dt>
             <dd>field or slot empty; server.gpu:* filled</dd>
             <dt>details.maker:AMD</dt>
@@ -407,7 +402,7 @@ const activeId = computed(() => (active.value >= 0 ? `${listId}-${active.value}`
             <dt>price&gt;1000</dt>
             <dd>
               also price:100..500, price&gt;1000eur (only that currency; plain: any),
-              bought:2025-01..2025-06, warranty&lt;2026-01, added&gt;-7d, warranty&lt;+30d
+              bought:2025-01..2025-06, warranty&lt;2026-01, added&gt;-7d, x.date&lt;+60d, &lt;today
             </dd>
             <dt>shop:aliexpress</dt>
             <dd> also link: notes: currency:eur asset:000-123 qty&gt;1 changed:2026-11; !shop </dd>
