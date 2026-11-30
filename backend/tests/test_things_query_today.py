@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from tests.test_list_shares_api import _public, _token
 from tests.test_things_query_api import _invalid, _names
 from tests.things_support import Member, member
 
@@ -151,6 +152,55 @@ async def test_a_saved_lists_search_reads_today_as_its_reader_does(api_database)
 
     assert saved["q"] == "sim.expiry<today"
     assert await _names(alice, "list:Expired") == ["Gone"]
+
+
+async def test_without_a_chosen_zone_today_is_the_day_of_the_zone_the_browser_reported(
+    api_database,
+) -> None:
+    alice = await member(api_database, "today-detected")
+    zone = _far_zone()
+    await alice.ok("PATCH", "/api/auth/preferences", {"detected_time_zone": zone})
+    today = datetime.now(ZoneInfo(zone)).date()
+    for name, days in {"Yesterday": -1, "Today": 0}.items():
+        await alice.thing(name, purchased_at=(today + timedelta(days=days)).isoformat())
+
+    assert await _names(alice, "bought:today") == ["Today"]
+
+
+async def test_the_zone_chosen_in_preferences_wins_over_the_one_the_browser_reported(
+    api_database,
+) -> None:
+    alice = await member(api_database, "today-chosen")
+    zone = _far_zone()
+    await alice.ok(
+        "PATCH", "/api/auth/preferences", {"time_zone": zone, "detected_time_zone": "UTC"}
+    )
+    today = datetime.now(ZoneInfo(zone)).date()
+    assert today != datetime.now(UTC).date()
+    for name, days in {"Yesterday": -1, "Today": 0, "Tomorrow": 1}.items():
+        await alice.thing(name, purchased_at=(today + timedelta(days=days)).isoformat())
+
+    assert await _names(alice, "bought:today") == ["Today"]
+
+
+async def test_a_shared_link_reads_today_as_the_account_that_shared_it(api_database) -> None:
+    """Whoever opens the link has no account; the list finds what its owner's
+    page finds, not what the UTC day would."""
+
+    alice = await member(api_database, "today-link")
+    today = await _far_away(alice)
+    for name, days in {"Yesterday": -1, "Today": 0, "Tomorrow": 1}.items():
+        await alice.thing(name, purchased_at=(today + timedelta(days=days)).isoformat())
+    bought = await alice.ok(
+        "POST", "/api/lists", {"kind": "dynamic", "name": "Bought", "q": "bought:today"}
+    )
+    assert await _names(alice, "list:Bought") == ["Today"]
+    token = _token((await alice.ok("PUT", f"/api/lists/{bought['id']}/share"))["path"])
+
+    status, page, _headers = await _public(token)
+
+    assert status == 200
+    assert [thing["name"] for thing in page["things"]] == ["Today"]
 
 
 async def test_today_takes_no_other_word(api_database) -> None:

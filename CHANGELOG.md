@@ -53,13 +53,13 @@ build reports `0.0.0+local` unless `APP_VERSION` is set.
   (whole; `sort:asset`); `price>1000`
   (or `price:>1000`, any currency, the amount alone), `bought:2025`,
   `bought>2025-06` and `warranty<2026-01` (a year or month is all of its
-  days), dates counted from today: `sim.expiry<today` (passed),
-  `<=today`, `sim.expiry<+60d`, `bought>-1y`, `warranty:today..+30d` (days,
-  weeks, months or years, `d` `w` `m` `y`; a month is a calendar month).
-  Today is the account's day: the time zone chosen in Preferences, else the
-  one its browser reported, else UTC; `-7d` on `added` and `changed` is that
-  moment, `!warranty` or `!warranty:*` (none); `sort:purchase.price:desc` is
-  `sort:price:desc`. `details` and `purchase` are reserved: a class cannot
+  days), `!warranty` or `!warranty:*` (none), dates counted from today:
+  `sim.expiry<today` (passed), `<=today`, `sim.expiry<+60d`, `bought>-1y`,
+  `warranty:today..+30d` (days, weeks, months or years, `d` `w` `m` `y`; a
+  month is a calendar month). Today is the account's day: the time zone
+  chosen in Preferences, else the one its browser reported, else UTC; a
+  shared link counts from the day of whoever shared it. `-7d` on `added` and
+  `changed` is that moment. `sort:purchase.price:desc` is `sort:price:desc`. `details` and `purchase` are reserved: a class cannot
   be called so (any case or punctuation the search reads the same, 422
   `class.name_reserved`), and an import brings one in as `Details (2)`.
   Ranges `price:100..500`, `bought:2025-01..2025-06` (and a class number

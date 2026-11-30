@@ -42,6 +42,7 @@ from app.application.files import presenters as files
 from app.application.files.presenters import PHOTO
 from app.application.lists import reservations
 from app.application.lists.commands import _owned, static_list_items
+from app.application.thing_query.today import account_today
 from app.application.things import presenters
 from app.application.things.queries import filtered, joined, order_by, query_order, thing_order
 from app.contracts.links import web_link
@@ -206,14 +207,23 @@ async def _resolve(token: str, db: AsyncSession, secret: str) -> tuple[ListShare
     return found[0], found[1]
 
 
-async def _found(db: AsyncSession, the_list: ThingList, statement: Select):
+async def _found(db: AsyncSession, share: ListShare, the_list: ThingList, statement: Select):
     """``statement`` narrowed to what the dynamic list's search and filters
     find now, and the search's own sort; ``None`` where the saved search no
-    longer reads (a class renamed): it finds nothing."""
+    longer reads (a class renamed): it finds nothing. Its ``today`` and
+    ``+60d`` count from the day of whoever shared it, as the list's own page
+    does for them (UTC where no account shared it)."""
 
     try:
         query = (
-            await thing_query.read(db, the_list.workspace_id, the_list.q) if the_list.q else None
+            await thing_query.read(
+                db,
+                the_list.workspace_id,
+                the_list.q,
+                today=await account_today(db, share.created_by_id),
+            )
+            if the_list.q
+            else None
         )
         statement = await filtered(
             statement,
@@ -229,9 +239,9 @@ async def _found(db: AsyncSession, the_list: ThingList, statement: Select):
         return None
 
 
-async def _dynamic_things(db: AsyncSession, the_list: ThingList) -> list[Thing]:
+async def _dynamic_things(db: AsyncSession, share: ListShare, the_list: ThingList) -> list[Thing]:
     workspace_id = the_list.workspace_id
-    found = await _found(db, the_list, select(Thing).options(selectinload(Thing.tags)))
+    found = await _found(db, share, the_list, select(Thing).options(selectinload(Thing.tags)))
     if found is None:
         return []
     statement, terms, totals = found
@@ -257,14 +267,14 @@ class _Shown:
     note: str | None
 
 
-async def _shown(db: AsyncSession, the_list: ThingList) -> list[_Shown]:
+async def _shown(db: AsyncSession, share: ListShare, the_list: ThingList) -> list[_Shown]:
     if the_list.kind == ListKind.STATIC:
         items = await static_list_items(db, the_list.workspace_id, the_list, [])
         return [
             _Shown(item.thing.model_dump(), item.note)
             for item in items.items[: PUBLIC_MAX_THINGS + 1]
         ]
-    things = await _dynamic_things(db, the_list)
+    things = await _dynamic_things(db, share, the_list)
     summaries = await presenters.summaries(db, the_list.workspace_id, things)
     return [_Shown(summary, None) for summary in summaries]
 
@@ -278,7 +288,7 @@ async def _public_out(
     holder: str | None = None,
 ) -> PublicListOut:
     hidden = await class_state.hidden_columns(db, the_list.workspace_id)
-    shown = await _shown(db, the_list)
+    shown = await _shown(db, share, the_list)
     reserving = reservations.takes_reservations(the_list)
     states = (
         await reservations.public_states(db, the_list, share.nonce, secret, holder)
@@ -424,7 +434,7 @@ async def public_name(token: str, db: AsyncSession, secret: str) -> str | None:
     return name
 
 
-async def _in_list(db: AsyncSession, the_list: ThingList, thing_id: UUID) -> bool:
+async def _in_list(db: AsyncSession, share: ListShare, the_list: ThingList, thing_id: UUID) -> bool:
     workspace_id = the_list.workspace_id
     if the_list.kind == ListKind.STATIC:
         statement = select(
@@ -435,7 +445,7 @@ async def _in_list(db: AsyncSession, the_list: ThingList, thing_id: UUID) -> boo
             )
         )
         return bool((await db.execute(statement)).scalar_one())
-    found = await _found(db, the_list, select(Thing.id).where(Thing.id == thing_id))
+    found = await _found(db, share, the_list, select(Thing.id).where(Thing.id == thing_id))
     if found is None:
         return False
     return (await db.execute(found[0].limit(1))).scalar_one_or_none() is not None
@@ -453,7 +463,7 @@ async def public_photo(
     """The cover of a Thing the list shows now, its thumbnail or (``large``)
     its preview; anything else is the link's 404. Never the original."""
 
-    _share, the_list = await _resolve(token, db, secret)
+    share, the_list = await _resolve(token, db, secret)
     workspace_id = the_list.workspace_id
     photo = (
         await db.execute(
@@ -464,7 +474,7 @@ async def public_photo(
             )
         )
     ).scalar_one_or_none()
-    if photo is None or not await _in_list(db, the_list, photo.thing_id):
+    if photo is None or not await _in_list(db, share, the_list, photo.thing_id):
         raise errors.list_share_not_found()
     cover = (await files.covers(db, workspace_id, [photo.thing_id])).get(photo.thing_id)
     if cover is None or cover["id"] != photo.id:

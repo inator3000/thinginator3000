@@ -30,6 +30,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.application import zones
 from app.application.maintenance.notices import (
     MAINTENANCE_DIGEST,
     MAINTENANCE_DUE,
@@ -74,18 +75,9 @@ def zone_of(name: str) -> ZoneInfo:
 
 
 def zone_name(chosen: str | None, detected: str | None) -> str:
-    """The account's Preferences zone: the one it chose, else the one its
-    browser reported (Auto), else Kyiv; a name this server cannot read is
-    passed over."""
+    """The account's Preferences zone (``zones.zone_name``), else Kyiv."""
 
-    for name in (chosen, detected):
-        if name:
-            try:
-                ZoneInfo(name)
-            except ZoneInfoNotFoundError, ValueError:
-                continue
-            return name
-    return DIGEST_DEFAULT_ZONE
+    return zones.zone_name(chosen, detected, DIGEST_DEFAULT_ZONE)
 
 
 async def account_zone(db: AsyncSession, user_id: UUID) -> str:
