@@ -202,6 +202,17 @@ describe('the label templates', () => {
 
     await type((await editorText()).replace('    size: 4\n', '    size: 12\n'))
     expect(status()).toBe('fits · 12 × 40 mm')
+
+    // Its keys written level with `qrcode:` instead: named at `size:` all the same.
+    await type(
+      (await editorText()).replace(
+        '  - qrcode:\n      x: 0\n      y: 0\n      size: 12\n',
+        '  - qrcode:\n    x: 0\n    y: 0\n    size: 4\n',
+      ),
+    )
+    expect(status()).toMatch(
+      /^Line 7: a QR code this small does not scan: give it \d+(\.5)? mm or more$/,
+    )
   })
 
   it('shows the server’s refusal at its line, and a saved template in the list', async () => {

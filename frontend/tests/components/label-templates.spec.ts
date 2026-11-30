@@ -61,6 +61,10 @@ describe('a template’s YAML', () => {
     if (read.state !== 'ok' || example.state !== 'ok') throw new Error(JSON.stringify(read))
     expect(templateDefinition(read.spec)).toEqual(templateDefinition(example.spec))
     expect(templateDefinition(read.spec).items[0]).toEqual({ qrcode: { x: 0, y: 0, size: 12 } })
+    // Saved and opened again, the QR code reads as the starter wrote it.
+    const qr = '  - qrcode:\n      x: 0\n      y: 0\n      size: 12\n'
+    expect(starter).toContain(qr)
+    expect(stringifyData(inWrittenOrder(templateDefinition(read.spec)), 'yaml')).toContain(qr)
   })
 
   it('names the line of a position outside the label', () => {
