@@ -246,6 +246,7 @@ CLASS_PARENT_LOOP = "class.parent_loop"
 CLASS_PARENT_TOO_DEEP = "class.parent_too_deep"
 CLASS_FIELD_INHERITED = "class.field_inherited"
 CLASS_INHERITED = "thing.class_inherited"
+CLASS_PARENT_CHANGE_UNCONFIRMED = "class.parent_change_unconfirmed"
 ARCHIVED_VALUE_NO_FIELD = "thing.archived_value_no_field"
 BUILTIN_NOT_SHOWN = "thing.builtin_not_shown"
 FIELD_NOT_APPLICABLE = "thing.field_not_applicable"
@@ -430,6 +431,17 @@ def class_field_inherited(field: str, other: str) -> ConflictError:
         f"{other} has a field {field} too: a class and the classes it extends "
         "or that extend it name their fields apart",
         params={"field": field, "class": other},
+    )
+
+
+def class_parent_change_unconfirmed(things: int) -> ConflictError:
+    # Each of them gains the fields of the new chain and loses (to its
+    # archived values) those of the classes it no longer extends.
+    return ConflictError(
+        CLASS_PARENT_CHANGE_UNCONFIRMED,
+        f"Changing the class it extends changes {things} "
+        f"{'Thing' if things == 1 else 'Things'}: save again to confirm",
+        params={"things": things},
     )
 
 

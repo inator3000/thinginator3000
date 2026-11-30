@@ -304,6 +304,10 @@ async def update_class(
         await _accepted_classes_exist(db, workspace_id, payload.fields, cls.id)
         parent_id = payload.parent_id if "parent_id" in payload.model_fields_set else cls.parent_id
         inherited = await check_lineage(db, workspace_id, cls.id, parent_id, payload.fields)
+        if parent_id != cls.parent_id and not payload.confirm_parent_change:
+            carrying = await _carrying(db, workspace_id, cls.id)
+            if carrying:
+                raise errors.class_parent_change_unconfirmed(len(carrying))
         await check_sources(db, workspace_id, payload.fields, cls.fields)
         template = kept_template(cls, payload, inherited)
         await replace_fields(
@@ -328,6 +332,22 @@ async def update_class(
         return result
 
 
+async def _carrying(db: AsyncSession, workspace_id: UUID, class_id: UUID) -> list[UUID]:
+    """The Things carrying the class, as their own or through a class that
+    extends it."""
+
+    return list(
+        (
+            await db.execute(
+                select(ThingClassLink.thing_id).where(
+                    ThingClassLink.workspace_id == workspace_id,
+                    ThingClassLink.class_id == class_id,
+                )
+            )
+        ).scalars()
+    )
+
+
 async def reparent(
     db: AsyncSession, workspace_id: UUID, cls: ThingClass, parent_id: UUID | None
 ) -> None:
@@ -337,16 +357,7 @@ async def reparent(
 
     cls.parent_id = parent_id
     await db.flush()
-    thing_ids = list(
-        (
-            await db.execute(
-                select(ThingClassLink.thing_id).where(
-                    ThingClassLink.workspace_id == workspace_id,
-                    ThingClassLink.class_id == cls.id,
-                )
-            )
-        ).scalars()
-    )
+    thing_ids = await _carrying(db, workspace_id, cls.id)
     await class_links.sync_inherited(db, workspace_id, thing_ids, "parent_changed")
     await archive_stamp(db, workspace_id, thing_ids)
     await auto_names.mark_stale(db, workspace_id, thing_ids)

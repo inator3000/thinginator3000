@@ -127,6 +127,7 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.CLASS_PARENT_TOO_DEEP: application_error_http_spec(ErrorKind.CONFLICT),
     errors.CLASS_FIELD_INHERITED: application_error_http_spec(ErrorKind.CONFLICT),
     errors.CLASS_INHERITED: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.CLASS_PARENT_CHANGE_UNCONFIRMED: application_error_http_spec(ErrorKind.CONFLICT),
     errors.ARCHIVED_VALUE_NO_FIELD: application_error_http_spec(ErrorKind.CONFLICT),
     errors.BUILTIN_NOT_SHOWN: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.BUILTIN_FIELD_LOCKED: _unprocessable(),

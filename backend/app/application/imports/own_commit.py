@@ -39,6 +39,7 @@ from itertools import count
 from uuid import UUID
 
 from inator_backend_kit import uuid7
+from inator_backend_kit.errors import ConflictError, NotFoundError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -738,6 +739,39 @@ async def _resolve_custom(
             # The class changed: an editor that read it before cannot save over it.
             row.updated_at = utc_now()
             await db.flush()
+    await _link_parents(db, making, export, created)
+
+
+async def _link_parents(
+    db: AsyncSession, making: _Making, export: OwnExport, created: dict[str, ThingClass]
+) -> None:
+    """Each class the run made extends what it extended in the export: the
+    class made for it or found here, whichever order the export lists them
+    in. A class here is never given a new parent; a parent that would make a
+    loop, a chain too long or two fields of one name is left out."""
+
+    tree = await lineage.parents(db, making.workspace_id)
+    for cls in export.classes:
+        row = created.get(cls.ref)
+        parent_id = making.plan.classes.get(cls.extends or "")
+        if row is None or parent_id is None:
+            continue
+        try:
+            lineage.check_parent(tree, row.id, parent_id)
+            above = [parent_id, *lineage.ancestors(tree, parent_id)]
+            below = lineage.descendants(tree, row.id)
+            related = await class_state.classes_by_id(
+                db, making.workspace_id, [*above, *below], fresh=True
+            )
+            lineage.check_names(
+                [spec.name for spec in cls.fields],
+                [(related[i], [item.name for item in related[i].fields]) for i in [*above, *below]],
+            )
+        except ConflictError, NotFoundError:
+            continue
+        row.parent_id = parent_id
+        tree[row.id] = parent_id
+    await db.flush()
 
 
 async def _resolve_block(

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import pytest
 
+from tests.export_support import fetch_export, import_own
 from tests.test_workspaces_api import personal_id
 from tests.things_support import Member, member
 
@@ -143,7 +144,7 @@ async def test_a_child_counts_as_its_parent_in_search_and_slots(api_database) ->
 
 async def test_the_childs_template_wins_otherwise_the_parents(api_database) -> None:
     alice = await member(api_database, "alice")
-    storage, ssd = await _storage(alice)
+    _storage_cls, ssd = await _storage(alice)
     disk = await alice.thing(
         "",
         class_ids=[ssd["id"]],
@@ -169,7 +170,7 @@ async def test_the_childs_template_wins_otherwise_the_parents(api_database) -> N
 
 async def test_a_childs_field_follows_a_parents(api_database) -> None:
     alice = await member(api_database, "alice")
-    storage, ssd = await _storage(alice)
+    _storage_cls, ssd = await _storage(alice)
     capacity = _ids(ssd)["Capacity"]
     ssd = await alice.edit_class_ok(
         f"/api/classes/{ssd['id']}",
@@ -235,9 +236,22 @@ async def test_changing_the_parent_moves_values_and_archives_what_is_lost(api_da
         field_values=[{"field_id": _ids(ssd)["Capacity"], "value": "512"}],
     )
     own_field = {"id": ssd["fields"][0]["id"], "name": "TBW", "type": "number"}
-    await alice.edit_class_ok(
+    # Asked first, with the count of Things it changes; nothing changes yet.
+    status, body, _ = await alice.edit_class(
         f"/api/classes/{ssd['id']}",
         {"name": "SSD", "parent_id": flash["id"], "fields": [own_field]},
+    )
+    assert (status, body["detail"]["code"]) == (409, "class.parent_change_unconfirmed")
+    assert body["detail"]["params"] == {"things": 1}
+    assert _values(await _get(alice, disk))["Capacity"] == "512"
+    await alice.edit_class_ok(
+        f"/api/classes/{ssd['id']}",
+        {
+            "name": "SSD",
+            "parent_id": flash["id"],
+            "fields": [own_field],
+            "confirm_parent_change": True,
+        },
     )
     page = await _get(alice, disk)
     assert _blocks(page) == [("SSD", [("Cells", "Flash"), ("TBW", None)])]
@@ -254,7 +268,12 @@ async def test_changing_the_parent_moves_values_and_archives_what_is_lost(api_da
     # Back under Storage: its values come back from the archive.
     await alice.edit_class_ok(
         f"/api/classes/{ssd['id']}",
-        {"name": "SSD", "parent_id": storage["id"], "fields": [own_field]},
+        {
+            "name": "SSD",
+            "parent_id": storage["id"],
+            "fields": [own_field],
+            "confirm_parent_change": True,
+        },
     )
     page = await _get(alice, disk)
     assert _values(page)["Capacity"] == "512"
@@ -316,7 +335,7 @@ async def test_no_loops_no_deep_chains_no_shared_field_names(api_database) -> No
 
 async def test_deleting_a_class_in_a_chain(api_database) -> None:
     alice = await member(api_database, "alice")
-    storage, ssd = await _storage(alice)
+    _storage_cls, ssd = await _storage(alice)
     nvme = await alice.ok("POST", "/api/classes", {"name": "NVMe", "parent_id": ssd["id"]})
     fast = await alice.thing("Fast", class_ids=[nvme["id"]])
     sata = await alice.thing("Sata", class_ids=[ssd["id"]])
@@ -331,7 +350,7 @@ async def test_deleting_a_class_in_a_chain(api_database) -> None:
 
 async def test_default_and_bulk_classes_bring_their_parents(api_database) -> None:
     alice = await member(api_database, "alice")
-    storage, ssd = await _storage(alice)
+    _storage_cls, ssd = await _storage(alice)
     home = await personal_id(alice)
     await alice.ok("PUT", f"/api/workspaces/{home}/default-classes", {"class_ids": [ssd["id"]]})
     made = await alice.thing("Made")
@@ -342,3 +361,83 @@ async def test_default_and_bulk_classes_bring_their_parents(api_database) -> Non
         "POST", "/api/things:bulk", {"action": "class", "ids": [plain["id"]], "class_id": ssd["id"]}
     )
     assert await _names(alice, "class:Storage") == ["Made", "Plain"]
+
+
+async def test_a_class_without_things_changes_its_parent_unasked(api_database) -> None:
+    alice = await member(api_database, "alice")
+    _storage_cls, ssd = await _storage(alice)
+    moved = await alice.edit_class_ok(
+        f"/api/classes/{ssd['id']}",
+        {
+            "name": "SSD",
+            "parent_id": None,
+            "fields": [{"id": ssd["fields"][0]["id"], "name": "TBW", "type": "number"}],
+        },
+    )
+    assert moved["parent"] is None and moved["inherited_fields"] == []
+
+
+async def test_a_parents_required_field_makes_a_childs_thing_need_attention(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    storage = await alice.ok(
+        "POST",
+        "/api/classes",
+        {"name": "Storage", "fields": [{"name": "Capacity", "type": "number", "required": True}]},
+    )
+    ssd = await alice.ok("POST", "/api/classes", {"name": "SSD", "parent_id": storage["id"]})
+    await alice.thing("Empty disk", class_ids=[ssd["id"]])
+    await alice.thing(
+        "Full disk",
+        class_ids=[ssd["id"]],
+        field_values=[{"field_id": _ids(ssd)["Capacity"], "value": "1"}],
+    )
+    assert await _names(alice, "is:incomplete") == ["Empty disk"]
+    assert await _names(alice, "class:Storage is:incomplete") == ["Empty disk"]
+
+
+async def test_a_class_file_carries_extends_and_brings_the_parent_first(api_database) -> None:
+    alice = await member(api_database, "alice")
+    _storage_cls, ssd = await _storage(alice)
+    file = await alice.ok("GET", "/api/classes/export", class_id=ssd["id"])
+    assert file["version"] == 4
+    by_key = {item["key"]: item for item in file["classes"]}
+    assert by_key["ssd"]["extends"] == "storage"
+    assert "extends" not in by_key["storage"] or by_key["storage"]["extends"] is None
+
+    # The child listed before its parent still imports, the parent made first.
+    file["classes"].sort(key=lambda item: item["key"] != "ssd")
+    bob = await member(api_database, "bob")
+    await bob.ok("POST", "/api/classes/import", {"file": file})
+    classes = {c["name"]: c for c in (await bob.ok("GET", "/api/classes"))["items"]}
+    made = await bob.ok("GET", f"/api/classes/{classes['SSD']['id']}")
+    assert made["parent"]["name"] == "Storage"
+    assert [f["name"] for f in made["inherited_fields"]] == ["Capacity", "Interface"]
+
+    # A file whose class extends one it neither has nor finds here is refused.
+    lone = {**file, "classes": [by_key["ssd"]]}
+    carol = await member(api_database, "carol")
+    status, _body, _ = await carol.call("POST", "/api/classes/import", {"file": lone})
+    assert status in (409, 422)
+    assert (await carol.ok("GET", "/api/classes"))["items"] == []
+
+
+async def test_an_own_export_brings_the_parent_and_the_things_back(api_database) -> None:
+    alice = await member(api_database, "alice")
+    _storage_cls, ssd = await _storage(alice)
+    await alice.thing(
+        "Disk",
+        class_ids=[ssd["id"]],
+        field_values=[{"field_id": _ids(ssd)["Capacity"], "value": "512"}],
+    )
+    bob = await member(api_database, "bob")
+    await import_own(api_database, bob, (await fetch_export(alice)).raw)
+    classes = {c["name"]: c for c in (await bob.ok("GET", "/api/classes"))["items"]}
+    made = await bob.ok("GET", f"/api/classes/{classes['SSD']['id']}")
+    assert made["parent"]["name"] == "Storage"
+    assert await _names(bob, "class:Storage") == ["Disk"]
+    (disk,) = (await bob.ok("GET", "/api/things", q="Disk"))["items"]
+    page = await _get(bob, disk)
+    assert [name for name, _f in _blocks(page)] == ["SSD"]
+    assert _values(page)["Capacity"] == "512"
