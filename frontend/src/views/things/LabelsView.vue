@@ -2,6 +2,7 @@
 import {
   computed,
   defineAsyncComponent,
+  nextTick,
   onBeforeUnmount,
   ref,
   shallowRef,
@@ -618,6 +619,12 @@ const blanksBelow = computed(() => {
   const start = asked ? parseAssetId(asked.start) : null
   return !!asked && start !== null && start < asked.next
 })
+/** A first code past the default: once printed, Add blank skips the codes between for good. */
+const blanksPast = computed(() => {
+  const asked = blanks.value
+  const start = asked ? parseAssetId(asked.start) : null
+  return !!asked && start !== null && start > asked.next
+})
 // Added to To print only: nothing is kept on the server until they are printed.
 function addBlanks() {
   const codes = blankCodes.value
@@ -765,14 +772,57 @@ const printWords = computed(() => {
 const NONE: Picked[] = []
 const printable = computed(() => (state.value === 'ready' ? items.value : NONE))
 const canPrint = computed(() => {
-  if (state.value !== 'ready' || !items.value.length) return false
+  if (state.value !== 'ready' || !items.value.length || checkingBlanks.value) return false
   return output.value === 'sheets' || !!panel.value?.canPrint
 })
-function print() {
+// Blank labels are checked with the server before they print: those below
+// Add blank's code now were printed since they were added (on another
+// device, say) or are a Thing's code, and printing them again would put a
+// second sticker for that code on paper. Print asks about them first.
+const checkingBlanks = ref(false)
+const blanksOut = ref<number[] | null>(null)
+async function print() {
+  const codes = items.value.flatMap((one) => {
+    const code = blankCode(one.id)
+    return code === null ? [] : [code]
+  })
+  if (codes.length) {
+    checkingBlanks.value = true
+    try {
+      const next = (await api.blankNextAssetId()).asset_id
+      const out = codes.filter((code) => next === null || code < next)
+      if (out.length) {
+        blanksOut.value = out
+        return
+      }
+    } catch (error) {
+      toast.error(
+        `Could not check the blank labels: ${requestFailureMessage(error, 'the server did not answer')}`,
+      )
+      return
+    } finally {
+      checkingBlanks.value = false
+    }
+  }
+  printNow()
+}
+function printNow() {
   if (output.value === 'sheets') {
     window.print()
     void blanksPrinted(items.value.map((one) => one.id))
   } else void panel.value?.print()
+}
+// The answer about blank labels printed already: Escape and the × print nothing.
+async function answerBlanksOut(answer: 'print' | 'leave' | 'cancel') {
+  const out = blanksOut.value
+  blanksOut.value = null
+  if (!out || answer === 'cancel') return
+  if (answer === 'leave') {
+    setPicked(items.value.filter((one) => !out.includes(blankCode(one.id) ?? 0)))
+    await nextTick()
+    if (!items.value.length) return
+  }
+  printNow()
 }
 </script>
 
@@ -1066,6 +1116,32 @@ function print() {
       </template>
     </Modal>
     <Modal
+      v-if="blanksOut"
+      :show="!!blanksOut"
+      :title="`${blanksOut.length === 1 ? 'A blank label is' : 'Blank labels are'} printed already`"
+      size="narrow"
+      data-testid="labels-blanks-out"
+      @update:show="(open: boolean) => open || answerBlanksOut('cancel')"
+    >
+      <p class="t-labels__ask">
+        {{ codesSaid(blanksOut) }}
+        {{ blanksOut.length === 1 ? 'was' : 'were' }}
+        printed since {{ blanksOut.length === 1 ? 'it was' : 'they were' }}
+        added, on this or another device, or {{ blanksOut.length === 1 ? 'is' : 'are' }} a Thing's
+        code now. Printing {{ blanksOut.length === 1 ? 'it' : 'them' }} again puts a second sticker
+        for the code on paper.
+      </p>
+      <template #footer>
+        <ModalFooter>
+          <Button @click="answerBlanksOut('cancel')">Cancel</Button>
+          <Button @click="answerBlanksOut('print')">Print anyway</Button>
+          <Button variant="primary" @click="answerBlanksOut('leave')">{{
+            blanksOut.length === 1 ? 'Leave it out' : 'Leave them out'
+          }}</Button>
+        </ModalFooter>
+      </template>
+    </Modal>
+    <Modal
       v-if="blanks"
       :show="!!blanks"
       title="Add blank labels"
@@ -1090,6 +1166,15 @@ function print() {
           {{ blankCodes.length === 1 ? 'Code' : 'Codes' }} {{ codesSaid(blankCodes) }}
         </p>
         <p v-else class="t-labels__ask">Finding free codes…</p>
+        <InlineNotice
+          v-if="blanksPast && !blankFailure"
+          tone="warning"
+          data-testid="labels-blanks-past"
+        >
+          {{ assetLabel(blanks.next) }}
+          is the next blank code. Once these are printed, Add blank starts past them for good, and
+          new Things reach their codes only after every code before.
+        </InlineNotice>
         <InlineNotice
           v-if="blanksBelow && !blankFailure"
           tone="info"

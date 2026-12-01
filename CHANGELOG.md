@@ -1281,7 +1281,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   blank; `GET /api/things/asset-ids/blank-next`, `POST
   /api/things/asset-ids/blanks-printed` for owners and editors, `GET
   /api/things/asset-ids/free?start=&count=`). Adding blanks keeps nothing
-  until they are printed. Blank labels print with the Things in one print,
+  until they are printed; Print checks them first and asks (Leave them
+  out, Print anyway, Cancel) about any printed since on another device or
+  now a Thing's code. A first code typed below Add blank's start says it
+  may already be printed; one past it warns that the codes between are
+  skipped for good once printed. Blank labels print with the Things in one print,
   are remembered and asked about with the list, and are removed like a
   Thing's row; their row opens nothing. Viewers have no Add blank.
 - **Search everything with /.** `/` (outside a field) or Ctrl K / ⌘K opens

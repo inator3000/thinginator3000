@@ -45,6 +45,9 @@ const printer = vi.hoisted(() => {
       cols: number
       rowsData: { rowNumber: number; rowDataBlack?: Uint8Array }[]
     }[],
+    /** waitForFinished fails after the printer said this many pages were out. */
+    finishError: null as Error | null,
+    finishErrorAfter: 0,
   }
   type Listener = (event: unknown) => void
   class FakeClient {
@@ -59,8 +62,9 @@ const printer = vi.hoisted(() => {
           },
           waitForPageFinished: async () => {},
           waitForFinished: async () => {
-            for (let page = 1; page <= options.totalPages; page++)
-              this.emit('printprogress', { page })
+            const out = state.finishError ? state.finishErrorAfter : options.totalPages
+            for (let page = 1; page <= out; page++) this.emit('printprogress', { page })
+            if (state.finishError) throw state.finishError
           },
           printEnd: async () => true,
         }
@@ -106,6 +110,7 @@ vi.mock('@mmote/niimbluelib', async (original) => ({
 }))
 
 import { CodeEditor } from '@inator/ui-kit/code-editor'
+import { PrintError } from '@mmote/niimbluelib'
 import { transport, workspaceStore } from '../../src/api/client'
 import { clearImageCache } from '../../src/lib/files'
 import { disconnectNiimbot } from '../../src/lib/niimbot/session'
@@ -159,6 +164,8 @@ afterEach(async () => {
   clearToasts()
   printer.state.tasks = []
   printer.state.pages = []
+  printer.state.finishError = null
+  api.blanksPrinted.mockClear()
   document.body.innerHTML = ''
   withBluetooth(false)
 })
@@ -358,6 +365,35 @@ describe('the Labels page', () => {
     expect(saying(/\b3 labels\b/)).toHaveLength(1)
     button('Print 3 labels')!.click()
     expect(browserPrint).toHaveBeenCalledOnce()
+  })
+
+  it('prints blank labels on the Niimbot and has the server start the next Add blank past the highest printed', async () => {
+    withBluetooth(true)
+    await labels({ ids: 'blank:41,blank:42,blank:43', out: 'niimbot' })
+    await vi.waitFor(() => expect(button('Connect')).toBeDefined())
+    button('Connect')!.click()
+    await vi.waitFor(() => expect(button('Print 3 labels')?.disabled).toBe(false))
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
+    expect(printer.state.pages).toHaveLength(3)
+    await vi.waitFor(() => expect(api.blanksPrinted.mock.calls).toEqual([[43]]))
+  })
+
+  it('a Niimbot print that stops part way has the server start past the blank labels that came out', async () => {
+    withBluetooth(true)
+    printer.state.finishError = new PrintError('Print error 2: LackPaper', 2)
+    printer.state.finishErrorAfter = 2
+    await labels({ ids: 'blank:41,blank:42,blank:43', out: 'niimbot' })
+    await vi.waitFor(() => expect(button('Connect')).toBeDefined())
+    button('Connect')!.click()
+    await vi.waitFor(() => expect(button('Print 3 labels')?.disabled).toBe(false))
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() =>
+      expect(toasts.map((one) => one.text)).toContain(
+        'The printer is out of labels. Put in a new roll.',
+      ),
+    )
+    await vi.waitFor(() => expect(api.blanksPrinted.mock.calls).toEqual([[42]]))
   })
 
   it('connects the printer in the Print on card, says which it is, its battery and labels left, and disconnects', async () => {

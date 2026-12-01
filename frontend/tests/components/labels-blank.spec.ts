@@ -326,10 +326,108 @@ it('says a first code typed below the default may already be on printed blank la
   expect(codesListed()).toEqual(['000-041'])
 })
 
-it('offers no Add blank to a viewer, who numbers no Things', async () => {
+it('offers no Add blank to a viewer, who numbers no Things, and a viewer\u2019s print of a blank saves nothing', async () => {
   await labels({ ids: id(1) }, 'viewer')
   expect(listed()).toEqual(['Thing 1'])
   expect(button('Add blank')).toBeUndefined()
+  wrapper!.unmount()
+  document.body.innerHTML = ''
+  localStorage.clear()
+
+  const print = vi.fn()
+  vi.stubGlobal('print', print)
+  await labels({ ids: 'blank:41', out: 'sheets' }, 'viewer')
+  expect(codesListed()).toEqual(['000-041'])
+  await printNow()
+  expect(print).toHaveBeenCalledOnce()
+  expect(api.blanksPrinted).not.toHaveBeenCalled()
+})
+
+const blanksOut = () => document.querySelector('dialog[open][data-testid="labels-blanks-out"]')
+
+it('asks before printing blank labels another device printed since they were added: Leave them out, Print anyway or Cancel', async () => {
+  const print = vi.fn()
+  vi.stubGlobal('print', print)
+  for (const answer of ['Cancel', 'Leave them out', 'Print anyway'] as const) {
+    printed = 0
+    await labels({ ids: id(1), out: 'sheets' })
+    await addBlanks(3)
+    // Another device added 000-041 to 000-043 too and printed them.
+    printed = 43
+    await printNow()
+    expect(print).not.toHaveBeenCalled()
+    expect(blanksOut()!.textContent).toContain(
+      '000-041 – 000-043 were printed since they were added, on this or another device',
+    )
+    button(answer, blanksOut()!)!.click()
+    await flushPromises()
+    expect(blanksOut()).toBeNull()
+    if (answer === 'Cancel') {
+      expect(print).not.toHaveBeenCalled()
+      expect(codesListed()).toEqual(['000-001', '000-041', '000-042', '000-043'])
+    } else if (answer === 'Leave them out') {
+      expect(print).toHaveBeenCalledOnce()
+      expect(codesListed()).toEqual(['000-001'])
+      expect(api.blanksPrinted).not.toHaveBeenCalled()
+    } else {
+      expect(print).toHaveBeenCalledOnce()
+      expect(codesListed()).toEqual(['000-001', '000-041', '000-042', '000-043'])
+      expect(api.blanksPrinted.mock.calls).toEqual([[43]])
+    }
+    wrapper!.unmount()
+    wrapper = undefined
+    document.body.innerHTML = ''
+    localStorage.clear()
+    print.mockClear()
+    api.blanksPrinted.mockClear()
+  }
+})
+
+it('asks before printing a blank label whose code a Thing took since, and prints the rest when it is left out', async () => {
+  const print = vi.fn()
+  vi.stubGlobal('print', print)
+  await labels({ out: 'sheets' })
+  await addBlanks(2)
+  held.add(41)
+  await printNow()
+  expect(blanksOut()!.textContent).toContain('000-041 was printed since it was added')
+  button('Leave it out', blanksOut()!)!.click()
+  await flushPromises()
+  expect(codesListed()).toEqual(['000-042'])
+  expect(print).toHaveBeenCalledOnce()
+  expect(api.blanksPrinted.mock.calls).toEqual([[42]])
+})
+
+it('prints nothing when the blank labels could not be checked, and says so', async () => {
+  const print = vi.fn()
+  vi.stubGlobal('print', print)
+  await labels({ out: 'sheets' })
+  await addBlanks(1)
+  api.blankNextAssetId.mockRejectedValueOnce(
+    new ApiError(new Response(null, { status: 503 }), 'Unavailable', { detail: 'Down' }),
+  )
+  await printNow()
+  expect(print).not.toHaveBeenCalled()
+  await vi.waitFor(() =>
+    expect(
+      [...document.querySelectorAll('.ik-toast__text')].map((one) => one.textContent?.trim()),
+    ).toEqual([
+      'Could not check the blank labels: The service is temporarily unavailable. Try again in a moment.',
+    ]),
+  )
+})
+
+it('warns before a first code past the next blank code: Add blank skips the codes between for good once they print', async () => {
+  await labels({})
+  await openBlanks()
+  await shown()
+  expect(dialog()!.querySelector('[data-testid="labels-blanks-past"]')).toBeNull()
+  await type('First code', '000-050')
+  expect(await shown()).toBe('Code 000-050')
+  expect(dialog()!.querySelector('[data-testid="labels-blanks-past"]')!.textContent).toContain(
+    '000-041 is the next blank code. Once these are printed, Add blank starts past them for good',
+  )
+  expect(dialog()!.querySelector('[data-testid="labels-blanks-below"]')).toBeNull()
 })
 
 it('shows the codes for the first code typed last, though an answer for one typed before comes after it', async () => {
