@@ -308,6 +308,24 @@ it('says so when the next blank code could not be saved after a print', async ()
   expect(codesListed()).toEqual(['000-041'])
 })
 
+it('says a first code typed below the default may already be on printed blank labels', async () => {
+  printed = 45
+  await labels({})
+  await openBlanks()
+  expect(input('First code').value).toBe('000-046')
+  await shown()
+  expect(dialog()!.querySelector('[data-testid="labels-blanks-below"]')).toBeNull()
+  await type('First code', '000-041')
+  expect(await shown()).toBe('Code 000-041')
+  expect(dialog()!.querySelector('[data-testid="labels-blanks-below"]')!.textContent).toContain(
+    'Codes below 000-046 may already be on blank labels printed before.',
+  )
+  // Still the user's choice: a reprint is added like any.
+  button('Add 1 blank label', dialog()!)!.click()
+  await flushPromises()
+  expect(codesListed()).toEqual(['000-041'])
+})
+
 it('offers no Add blank to a viewer, who numbers no Things', async () => {
   await labels({ ids: id(1) }, 'viewer')
   expect(listed()).toEqual(['Thing 1'])

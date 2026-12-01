@@ -530,7 +530,8 @@ const countOf = (count: number, one = 'label') => `${count} ${one}${count === 1 
 // past every Thing's and past every blank printed, on any device, so no
 // sticker already on paper is printed again. Things are numbered as before:
 // print blank labels, then add Things, and each takes the next printed code.
-const blanks = ref<{ count: number | null; start: string } | null>(null)
+// `next`: that default, to say when a first code typed below it may repeat a printed one.
+const blanks = ref<{ count: number | null; start: string; next: number } | null>(null)
 const blankRoom = computed(() => MAX_LABELS - items.value.length)
 const blankCodes = ref<number[] | null>(null)
 const blankFailure = ref('')
@@ -543,7 +544,11 @@ async function openBlanks() {
       toast.error('Every code is taken: there is none left for a blank label.')
       return
     }
-    blanks.value = { count: Math.min(1, blankRoom.value), start: assetLabel(next.asset_id) }
+    blanks.value = {
+      count: Math.min(1, blankRoom.value),
+      start: assetLabel(next.asset_id),
+      next: next.asset_id,
+    }
   } catch (error) {
     toast.error(
       `Could not find the next blank code: ${requestFailureMessage(error, 'it did not load')}`,
@@ -606,6 +611,12 @@ watch(
 onBeforeUnmount(() => {
   blankCheck?.abort()
   clearTimeout(blankTimer)
+})
+/** A first code below the default: those codes may be on blank labels printed already. */
+const blanksBelow = computed(() => {
+  const asked = blanks.value
+  const start = asked ? parseAssetId(asked.start) : null
+  return !!asked && start !== null && start < asked.next
 })
 // Added to To print only: nothing is kept on the server until they are printed.
 function addBlanks() {
@@ -1079,6 +1090,13 @@ function print() {
           {{ blankCodes.length === 1 ? 'Code' : 'Codes' }} {{ codesSaid(blankCodes) }}
         </p>
         <p v-else class="t-labels__ask">Finding free codes…</p>
+        <InlineNotice
+          v-if="blanksBelow && !blankFailure"
+          tone="info"
+          data-testid="labels-blanks-below"
+        >
+          Codes below {{ assetLabel(blanks.next) }} may already be on blank labels printed before.
+        </InlineNotice>
       </FormStack>
       <template #footer>
         <ModalFooter>
