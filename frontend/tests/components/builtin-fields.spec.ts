@@ -413,6 +413,7 @@ describe('the built-in class page', () => {
       order: ['quantity', 'manufacturer', 'model', 'serial_number'],
     })
   })
+
   it('refused Save pressed again says it once, not a pile of the same toast', async () => {
     await open('/classes/built-in/details')
     await rename(1, 'model')
@@ -421,18 +422,6 @@ describe('the built-in class page', () => {
     await click(button('Save changes'))
     await click(button('Save changes'))
 
-    expect(api.updateBuiltinClass).not.toHaveBeenCalled()
-    expect(
-      [...document.body.querySelectorAll('.ik-toast__text')].map((el) => el.textContent?.trim()),
-    ).toEqual(['Not saved. Field model: A built-in field has this name'])
-  })
-
-  it('a refused Save pressed again says it once, not a pile of the same toast', async () => {
-    await open('/classes/built-in/details')
-    await rename(1, 'model')
-    await click(button('Save changes'))
-    await click(button('Save changes'))
-    await click(button('Save changes'))
     expect(api.updateBuiltinClass).not.toHaveBeenCalled()
     expect(
       [...document.body.querySelectorAll('.ik-toast__text')].map((el) => el.textContent?.trim()),
