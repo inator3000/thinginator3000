@@ -1266,6 +1266,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   different list is kept ask "You already have N labels to print": Add
   (after the ones kept, each once, at most 500), Replace, or Keep (also
   Escape).
+- **Labels: blank labels.** Add blank in To print adds N labels with a
+  code each and `____` for the name, to write on and stick on a Thing that
+  gets that code later; no Thing is made. The codes start at the next free
+  one (or past the highest blank printed on the device, Niimbot or sheets)
+  or at a first code typed, skip codes a Thing has or the list has already,
+  and are shown before they are added. Blank labels print with the Things
+  in one print, are remembered and asked about with the list, and are
+  removed like a Thing's row; their row opens nothing.
 - **Search everything with /.** `/` (outside a field) or Ctrl K / ⌘K opens
   one search over Things, places, lists, classes and the menu's pages, on
   every page, the Things page included; "Search /" sits in the sidebar and a

@@ -22,6 +22,8 @@ const api = vi.hoisted(() => ({
   getThing: vi.fn(),
   listThings: vi.fn(),
   labelTemplates: vi.fn(async () => ({ items: [], defaults: {} })),
+  // The workspace's Things are numbered up to 000-040.
+  nextAssetId: vi.fn(async () => ({ asset_id: 41, asset_label: '000-041' })),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -674,6 +676,67 @@ describe('the Labels page', () => {
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width)
       if (import.meta.env.VITE_SHOT)
         await page.screenshot({ path: `${import.meta.env.VITE_SHOT}/queue-rows-${width}.png` })
+    })
+
+    it(`adds blank labels to To print on a ${width} screen: their codes shown first, their rows open nothing, each removable`, async () => {
+      withThings()
+      await labels({ ids: things[1]!.id, out: 'sheets' }, width)
+      await vi.waitFor(() => expect(button('Add blank')).toBeDefined())
+      button('Add blank')!.click()
+      const dialog = await vi.waitFor(() => {
+        const open = document.querySelector<HTMLElement>(
+          'dialog[open][data-testid="labels-blanks"]',
+        )
+        expect(open).not.toBeNull()
+        return open!
+      })
+      const count = [...dialog.querySelectorAll<HTMLElement>('.ik-field')]
+        .find((one) => one.querySelector('.ik-field__label')?.textContent?.trim() === 'How many')!
+        .querySelector('input')!
+      count.focus()
+      count.value = '2'
+      count.dispatchEvent(new Event('input', { bubbles: true }))
+      count.dispatchEvent(new Event('change', { bubbles: true }))
+      count.blur()
+      await vi.waitFor(() =>
+        expect(dialog.querySelector('[data-testid="labels-blanks-codes"]')?.textContent).toContain(
+          'Codes 000-041, 000-042',
+        ),
+      )
+      await new Promise((done) => setTimeout(done, 300))
+      for (const one of dialog.querySelectorAll('button, input')) {
+        const box = one.getBoundingClientRect()
+        expect(box.left).toBeGreaterThanOrEqual(0)
+        expect(box.right).toBeLessThanOrEqual(width)
+        expect(box.bottom).toBeLessThanOrEqual(900)
+      }
+      if (import.meta.env.VITE_SHOT)
+        await page.screenshot({ path: `${import.meta.env.VITE_SHOT}/blanks-dialog-${width}.png` })
+      buttonsIn(dialog, 'Add 2 blank labels')[0]!.click()
+
+      const rows = await vi.waitFor(() => {
+        const found = [
+          ...document.querySelectorAll<HTMLElement>('[aria-label="To print"] [role="listitem"]'),
+        ]
+        expect(found).toHaveLength(3)
+        return found
+      })
+      expect(rows[0]!.querySelector('a')?.getAttribute('href')).toBe(`/things/${things[1]!.id}`)
+      for (const [at, row] of rows.slice(1).entries()) {
+        const label = `000-04${at + 1}`
+        expect(row.querySelector('a')).toBeNull()
+        expect(row.textContent).toContain('____')
+        expect(row.textContent).toContain(label)
+        expect(row.textContent).toContain('Blank label')
+        const remove = buttonsIn(row, `Remove blank label ${label}`)[0]!
+        const box = remove.getBoundingClientRect()
+        expect(box.width).toBeGreaterThanOrEqual(28)
+        expect(box.right).toBeLessThanOrEqual(width)
+      }
+      expect(button('Print 3 labels')).toBeDefined()
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width)
+      if (import.meta.env.VITE_SHOT)
+        await page.screenshot({ path: `${import.meta.env.VITE_SHOT}/blanks-rows-${width}.png` })
     })
 
     it(`asks, on a ${width} screen, whether Things arriving are added to the ones remembered`, async () => {

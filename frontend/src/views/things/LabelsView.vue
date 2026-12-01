@@ -34,10 +34,11 @@ import {
   Row,
   SegmentedPicker,
   Select,
+  TextInput,
   useDiscardGuard,
   useToast,
 } from '@inator/ui-kit/v2'
-import { requestFailureMessage } from '@inator/ui-kit/api'
+import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import IncludeWorkspaceField from '../../components/IncludeWorkspaceField.vue'
 import LabelPages from '../../components/LabelPages.vue'
@@ -46,6 +47,16 @@ import ThingPath from '../../components/ThingPath.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import type { ThingCover, ThingListItem, ThingSearch } from '../../api/contracts'
 import { exceptOf, MAX_LABELS, searchOf, withAdded } from '../../lib/labelPicks'
+import { assetLabel, MAX_ASSET_ID, parseAssetId } from '../../lib/assetIds'
+import {
+  blankCode,
+  blankLabel,
+  blankPrintedPast,
+  blanksPrinted,
+  codesSaid,
+  freeCodes,
+  isBlank,
+} from '../../lib/blankLabels'
 import {
   isQueueKey,
   mergedQueue,
@@ -103,7 +114,8 @@ const LabelTemplatesPanel = defineAsyncComponent(
 // - Print, a print workspace: on the left what to print, as the address
 //   names it (`ids`, `within`, `q`, `search`: lib/labelPicks), with a search
 //   to add Things and places (a place with everything in it) on top and
-//   each one's row (its cover photo, else its icon) with Remove; every
+//   each one's row (its cover photo, else its icon) with Remove, and Add
+//   blank for labels with a free code and no Thing (lib/blankLabels); every
 //   change is written back as `ids`. Beside it, sticky on a wide screen, one
 //   "Print on" card: where the labels go (`out`, the last choice kept on the
 //   device) and everything about it, then a preview and the one Print with
@@ -351,7 +363,12 @@ const arrivingNew = computed(() => {
   const fresh = arriving.value?.incoming.filter((one) => !kept.has(one.id)).length ?? 0
   return { fresh, fit: Math.max(0, Math.min(fresh, MAX_LABELS - kept.size)) }
 })
-const named = (ids: readonly string[]) => thingsNamed<Picked>(ids, (id) => api.getThing(id))
+// A blank label's entry stands for itself: nothing to read.
+const named = (ids: readonly string[]) =>
+  thingsNamed<Picked>(ids, async (id) => {
+    const code = blankCode(id)
+    return code === null ? api.getThing(id) : blankLabel(code)
+  })
 // The ids remembered as this tab last read or wrote them; another tab's change
 // waiting for the Niimbot print to end (see followRemembered).
 let synced: string[] = []
@@ -514,6 +531,88 @@ function clearPicked() {
   setPicked([])
 }
 const countOf = (count: number, one = 'label') => `${count} ${one}${count === 1 ? '' : 's'}`
+
+// Add blank labels: `count` codes from `start` (the next free code, or past
+// the highest blank printed here, by default), those of a Thing or already
+// in the list skipped, shown before they are added to To print.
+const blanks = ref<{ count: number | null; start: string; freeFrom: number } | null>(null)
+const blankRoom = computed(() => MAX_LABELS - items.value.length)
+const blankCodes = ref<number[] | null>(null)
+const blankFailure = ref('')
+const openingBlanks = ref(false)
+async function openBlanks() {
+  openingBlanks.value = true
+  try {
+    const next = await api.nextAssetId()
+    const freeFrom = next.asset_id ?? MAX_ASSET_ID + 1
+    const start = Math.min(Math.max(freeFrom, blankPrintedPast()), MAX_ASSET_ID)
+    blanks.value = { count: Math.min(1, blankRoom.value), start: assetLabel(start), freeFrom }
+  } catch (error) {
+    toast.error(
+      `Could not find the next free code: ${requestFailureMessage(error, 'it did not load')}`,
+    )
+  } finally {
+    openingBlanks.value = false
+  }
+}
+let blankChecks = 0
+let blankTimer: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => [blanks.value?.count, blanks.value?.start, blanks.value?.freeFrom, items.value] as const,
+  () => {
+    const asked = blanks.value
+    const mine = ++blankChecks
+    blankCodes.value = null
+    blankFailure.value = ''
+    clearTimeout(blankTimer)
+    if (!asked) return
+    const start = parseAssetId(asked.start)
+    const count = Math.min(asked.count ?? 0, blankRoom.value)
+    if (start === null) {
+      blankFailure.value = 'Type a code, like 000-042.'
+      return
+    }
+    if (count < 1) {
+      blankFailure.value = `Add 1 to ${blankRoom.value}.`
+      return
+    }
+    const taken = new Set(
+      items.value.flatMap((one) => (one.asset_label ? [parseAssetId(one.asset_label) ?? 0] : [])),
+    )
+    blankTimer = setTimeout(async () => {
+      try {
+        const codes = await freeCodes({
+          start,
+          count,
+          taken,
+          freeFrom: asked.freeFrom,
+          isHeld: async (code) => {
+            try {
+              await api.thingByAsset(assetLabel(code))
+              return true
+            } catch (error) {
+              if (isNotFoundFailure(error)) return false
+              throw error
+            }
+          },
+        })
+        if (mine !== blankChecks) return
+        blankCodes.value = codes
+        if (!codes.length) blankFailure.value = 'No free code from there.'
+      } catch (error) {
+        if (mine !== blankChecks) return
+        blankFailure.value = `Could not check the codes: ${requestFailureMessage(error, 'they did not load')}`
+      }
+    }, 250)
+  },
+)
+onBeforeUnmount(() => clearTimeout(blankTimer))
+function addBlanks() {
+  const codes = blankCodes.value
+  if (!codes?.length) return
+  blanks.value = null
+  setPicked(withAdded(items.value, codes.map(blankLabel)).slice(0, MAX_LABELS))
+}
 // The answer to a set arriving over a remembered one: Escape and the × keep it.
 function answerArriving(answer: 'add' | 'replace' | 'keep') {
   const asked = arriving.value
@@ -645,8 +744,11 @@ const canPrint = computed(() => {
   return output.value === 'sheets' || !!panel.value?.canPrint
 })
 function print() {
-  if (output.value === 'sheets') window.print()
-  else void panel.value?.print()
+  if (output.value === 'sheets') {
+    window.print()
+    // The next blank labels start past the highest just printed.
+    blanksPrinted(items.value.map((one) => one.id))
+  } else void panel.value?.print()
 }
 </script>
 
@@ -664,8 +766,22 @@ function print() {
       <div v-if="tab === 'print'" class="t-labels">
         <Card class="t-labels__queue">
           <CardHeader title="To print">
-            <template v-if="state === 'ready' && items.length" #actions>
-              <Button size="small" variant="quiet" :disabled="niimbotBusy" @click="clearPicked">
+            <template v-if="state === 'ready'" #actions>
+              <Button
+                size="small"
+                variant="quiet"
+                :disabled="niimbotBusy || openingBlanks || blankRoom < 1"
+                @click="openBlanks"
+              >
+                Add blank
+              </Button>
+              <Button
+                v-if="items.length"
+                size="small"
+                variant="quiet"
+                :disabled="niimbotBusy"
+                @click="clearPicked"
+              >
                 Clear
               </Button>
             </template>
@@ -709,9 +825,19 @@ function print() {
               </InlineNotice>
             </CardContent>
             <CardRows v-if="items.length" role="list" aria-label="To print">
-              <Row v-for="one in listed" :key="one.id" role="listitem" :to="`/things/${one.id}`">
+              <Row
+                v-for="one in listed"
+                :key="one.id"
+                role="listitem"
+                :to="isBlank(one.id) ? undefined : `/things/${one.id}`"
+                :data-blank="isBlank(one.id) || undefined"
+              >
                 <template #leading>
+                  <span v-if="isBlank(one.id)" class="t-labels__glyph">
+                    <Icon name="tag" />
+                  </span>
                   <ThingThumb
+                    v-else-if="one.cover"
                     v-if="one.cover"
                     :name="one.name"
                     :cover="one.cover"
@@ -726,6 +852,7 @@ function print() {
                   <strong>{{ one.name }}</strong>
                   <span class="t-labels__meta">
                     <span v-if="one.asset_label" class="t-labels__code">{{ one.asset_label }}</span>
+                    <span v-if="isBlank(one.id)">Blank label</span>
                     <ThingPath v-if="one.path?.length" :path="one.path" prefix="in" />
                   </span>
                 </span>
@@ -747,8 +874,8 @@ function print() {
                     shape="round"
                     icon-only
                     :disabled="niimbotBusy"
-                    :aria-label="`Remove ${one.name}`"
-                    :title="`Remove ${one.name}`"
+                    :aria-label="`Remove ${isBlank(one.id) ? `blank label ${one.asset_label}` : one.name}`"
+                    :title="`Remove ${isBlank(one.id) ? `blank label ${one.asset_label}` : one.name}`"
                     @click="remove(one.id)"
                   >
                     <template #icon>
@@ -794,6 +921,7 @@ function print() {
                   hide-printer
                   hide-actions
                   preview-grid
+                  @printed="(done) => blanksPrinted(done.map((one) => one.id))"
                 />
               </FormStack>
               <FormStack v-else>
@@ -910,6 +1038,41 @@ function print() {
           <Button v-if="arrivingNew.fit" variant="primary" @click="answerArriving('add')"
             >Add</Button
           >
+        </ModalFooter>
+      </template>
+    </Modal>
+    <Modal
+      v-if="blanks"
+      :show="!!blanks"
+      title="Add blank labels"
+      size="narrow"
+      data-testid="labels-blanks"
+      @update:show="(open: boolean) => open || (blanks = null)"
+    >
+      <FormStack>
+        <p class="t-labels__ask">
+          Each one has a code of its own and a line for the name, to write on. No Thing is made.
+        </p>
+        <div class="t-labels__pair">
+          <Field label="How many">
+            <NumberInput v-model="blanks.count" :min="1" :max="blankRoom" :step="1" />
+          </Field>
+          <Field label="First code">
+            <TextInput v-model="blanks.start" mono inputmode="numeric" />
+          </Field>
+        </div>
+        <InlineNotice v-if="blankFailure" tone="warning">{{ blankFailure }}</InlineNotice>
+        <p v-else-if="blankCodes" class="t-labels__ask" data-testid="labels-blanks-codes">
+          {{ blankCodes.length === 1 ? 'Code' : 'Codes' }} {{ codesSaid(blankCodes) }}
+        </p>
+        <p v-else class="t-labels__ask">Finding free codes…</p>
+      </FormStack>
+      <template #footer>
+        <ModalFooter>
+          <Button @click="blanks = null">Cancel</Button>
+          <Button variant="primary" :disabled="!blankCodes?.length" @click="addBlanks">{{
+            blankCodes?.length ? `Add ${countOf(blankCodes.length, 'blank label')}` : 'Add'
+          }}</Button>
         </ModalFooter>
       </template>
     </Modal>

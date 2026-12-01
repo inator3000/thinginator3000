@@ -83,7 +83,8 @@ const props = defineProps<{
 }>()
 /** Printing: the dialog holding it stays open meanwhile. */
 const busy = defineModel<boolean>('busy', { default: false })
-const emit = defineEmits<{ leave: [] }>()
+// `printed`: the labels a print put on paper whole (all of them, or those before a cancel or a fault).
+const emit = defineEmits<{ leave: []; printed: [items: readonly LabelThing[]] }>()
 const toast = useToast()
 
 const supported = bluetoothSupported()
@@ -321,8 +322,12 @@ async function printThese(items: readonly LabelThing[]) {
         total: items.length,
         missing: items.slice(printed),
       }
+      emit('printed', items.slice(0, printed))
       toast.info('Printing canceled.')
-    } else toast.success(`Printed ${done}.`)
+    } else {
+      emit('printed', items)
+      toast.success(`Printed ${done}.`)
+    }
   } catch (error) {
     const reason = niimbotErrorMessage(error)
     if (reason) toast.error(reason)
@@ -336,6 +341,7 @@ async function printThese(items: readonly LabelThing[]) {
         total: items.length,
         missing: items.slice(printed),
       }
+      emit('printed', items.slice(0, printed))
     }
   } finally {
     progress.value = null

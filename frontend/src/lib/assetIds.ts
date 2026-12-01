@@ -4,7 +4,7 @@
  * `000-001`, `000001` and `1` all name asset 1.
  */
 
-const MAX_ASSET_ID = 2_147_483_647
+export const MAX_ASSET_ID = 2_147_483_647
 const DIGITS = /^\+?[0-9]+$/
 
 export function assetLabel(assetId: number | null | undefined): string {
