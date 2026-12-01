@@ -353,6 +353,8 @@ it('offers no Add blank to a viewer, who numbers no Things, and a viewer\u2019s 
   expect(codesListed()).toEqual(['000-041'])
   await printNow()
   expect(print).toHaveBeenCalledOnce()
+  // Its Yes would save nothing: not asked.
+  expect(askedPrinted()).toBeNull()
   expect(api.blanksPrinted).not.toHaveBeenCalled()
 })
 
@@ -498,6 +500,58 @@ it('prints nothing when every label in the list is left out', async () => {
   await flushPromises()
   expect(codesListed()).toEqual([])
   expect(print).not.toHaveBeenCalled()
+})
+
+it('keeps what another tab changes while Print checks or asks: only the blanks left out go', async () => {
+  const print = vi.fn()
+  vi.stubGlobal('print', print)
+  const fromAnotherTab = async (ids: string[]) => {
+    localStorage.setItem(KEY, JSON.stringify(ids))
+    window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
+    await flushPromises()
+  }
+  for (const answer of ['Leave them out', 'Print anyway'] as const) {
+    await labels({ ids: id(1), out: 'sheets' })
+    await addBlanks(2)
+    printed = 42
+    await printNow()
+    expect(blanksOut()).not.toBeNull()
+    // Another tab adds Thing 5 while the question is open.
+    await fromAnotherTab([id(1), 'blank:41', 'blank:42', id(5)])
+    expect(listed()).toEqual(['Thing 1', '____', '____', 'Thing 5'])
+    button(answer, blanksOut()!)!.click()
+    await flushPromises()
+    const kept =
+      answer === 'Leave them out' ? [id(1), id(5)] : [id(1), 'blank:41', 'blank:42', id(5)]
+    expect(remembered()).toEqual(kept)
+    expect(listed()).toEqual(
+      answer === 'Leave them out' ? ['Thing 1', 'Thing 5'] : ['Thing 1', '____', '____', 'Thing 5'],
+    )
+    wrapper!.unmount()
+    wrapper = undefined
+    document.body.innerHTML = ''
+    localStorage.clear()
+    printed = 0
+  }
+
+  // No question: another tab removes Thing 1 while the check is out.
+  await labels({ ids: [id(1), id(2)].join(','), out: 'sheets' })
+  await addBlanks(1)
+  let answer = () => {}
+  const real = api.blankNextAssetId.getMockImplementation()!
+  api.blankNextAssetId.mockImplementationOnce(async () => {
+    await new Promise<void>((done) => {
+      answer = done
+    })
+    return real()
+  })
+  document.querySelector<HTMLButtonElement>('[data-testid="labels-print"]')!.click()
+  await flushPromises()
+  await fromAnotherTab([id(2), 'blank:41'])
+  answer()
+  await flushPromises()
+  expect(remembered()).toEqual([id(2), 'blank:41'])
+  expect(listed()).toEqual(['Thing 2', '____'])
 })
 
 it('prints nothing when the blank labels could not be checked, and says so', async () => {

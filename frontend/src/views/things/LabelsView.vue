@@ -825,10 +825,14 @@ async function checkedBlanks<T extends { id: string }>(
 async function print() {
   // A list with no blank label prints in the click itself.
   if (!items.value.some((one) => isBlank(one.id))) return printNow()
-  const list = await checkedBlanks(items.value)
+  const asked = items.value
+  const list = await checkedBlanks(asked)
   if (!list) return
-  if (list.length !== items.value.length) {
-    setPicked([...list])
+  // Only what the answer left out goes: the list as it is now keeps what
+  // another tab changed meanwhile.
+  const left = new Set(asked.filter((one) => !list.includes(one)).map((one) => one.id))
+  if (left.size) {
+    setPicked(items.value.filter((one) => !left.has(one.id)))
     await nextTick()
     if (!items.value.length) return
   }
