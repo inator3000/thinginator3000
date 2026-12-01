@@ -26,6 +26,8 @@ const api = vi.hoisted(() => ({
   getThing: vi.fn(),
   listThings: vi.fn(),
   labelTemplates: vi.fn(async () => ({ items: [] as unknown[], defaults: {} })),
+  // The workspace's Things are numbered up to 000-040 (blank labels start past them).
+  nextAssetId: vi.fn(async () => ({ asset_id: 41, asset_label: '000-041' })),
   setLabelTemplateDefault: vi.fn(async (key: string, ref: string | null) => {
     const defaults = { ...server.defaults.get(server.workspace) }
     if (ref) defaults[key] = ref
@@ -65,6 +67,8 @@ async function labels(
 ) {
   await page.viewport(width, 900)
   server.workspace = workspace
+  // Each visit prints just `items`: no list remembered from the visit before to ask about.
+  localStorage.removeItem(`thinginator.labels.queue.${workspace}`)
   workspaceStore.sync({
     workspaces: [{ id: workspace, name: 'Home', kind: 'personal', role: 'owner' }],
     default_workspace_id: workspace,
@@ -229,6 +233,55 @@ describe('labels on a label maker’s roll, printed', () => {
     await print()
     near(rect(pages()[0]!).width, 90 * MM, 'width')
     expectInside(pages()[0]!.querySelector<HTMLElement>('.t-label')!)
+  })
+})
+
+describe('blank labels printed with the Things', () => {
+  it('prints a Thing and 2 blank labels as 3 labels: the blanks a free code each, one after the other, named ____', async () => {
+    await labels(things(1), '62x29')
+    ;[...document.querySelectorAll<HTMLButtonElement>('button')]
+      .find((one) => one.textContent?.trim() === 'Add blank')!
+      .click()
+    const dialog = await vi.waitFor(() => {
+      const open = document.querySelector<HTMLElement>('dialog[open][data-testid="labels-blanks"]')
+      expect(open).not.toBeNull()
+      return open!
+    })
+    const count = [...dialog.querySelectorAll<HTMLElement>('.ik-field')]
+      .find((one) => one.querySelector('.ik-field__label')?.textContent?.trim() === 'How many')!
+      .querySelector('input')!
+    count.focus()
+    count.value = '2'
+    count.dispatchEvent(new Event('input', { bubbles: true }))
+    count.dispatchEvent(new Event('change', { bubbles: true }))
+    count.blur()
+    await vi.waitFor(() =>
+      expect(dialog.querySelector('[data-testid="labels-blanks-codes"]')?.textContent).toContain(
+        '000-041, 000-042',
+      ),
+    )
+    ;[...dialog.querySelectorAll<HTMLButtonElement>('button')]
+      .find((one) => one.textContent?.trim() === 'Add 2 blank labels')!
+      .click()
+    await vi.waitFor(() =>
+      expect(document.querySelectorAll('.t-labels-print .t-label-page')).toHaveLength(3),
+    )
+    await flushPromises()
+
+    await print()
+    const printed = pages()
+    expect(printed).toHaveLength(3)
+    const [first, ...blanks] = printed.map((one) => one.querySelector<HTMLElement>('.t-label')!)
+    expect(first!.textContent).toContain('Thing 1')
+    expect(decodeSvgQr(code(first!).outerHTML)).toMatch(/\/000-001$/)
+    for (const [at, blank] of blanks.entries()) {
+      const label = `000-04${at + 1}`
+      expect(blank.textContent).toContain('____')
+      expect(blank.textContent).toContain(label)
+      expect(blank.textContent).not.toContain('Thing')
+      expect(decodeSvgQr(code(blank).outerHTML)).toMatch(new RegExp(`/${label}$`))
+      expectInside(blank)
+    }
   })
 })
 
