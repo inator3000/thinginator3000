@@ -337,6 +337,11 @@ const arriving = shallowRef<{
   incoming: Picked[]
   cut: typeof truncated.value
 } | null>(null)
+/** How many of the Things arriving the list does not hold yet: none, and Add would do nothing. */
+const arrivingNew = computed(() => {
+  const kept = new Set(arriving.value?.kept.map((one) => one.id))
+  return arriving.value?.incoming.filter((one) => !kept.has(one.id)).length ?? 0
+})
 const named = (ids: readonly string[]) => thingsNamed<Picked>(ids, (id) => api.getThing(id))
 async function load() {
   const mine = ++loads
@@ -376,10 +381,12 @@ async function load() {
           ids,
         )
       ) {
+        state.value = 'ready'
+        // Nothing arrived (deleted since, a search finding none): the list stays.
+        if (!loaded.length) return setPicked(keptNow)
         items.value = keptNow
         arriving.value = { kept: keptNow, incoming: loaded, cut: truncated.value }
         truncated.value = ''
-        state.value = 'ready'
         return
       }
     }
@@ -812,15 +819,21 @@ function print() {
       data-testid="labels-arriving"
       @update:show="(open: boolean) => open || answerArriving('keep')"
     >
-      <p class="t-labels__ask">
-        Add the {{ countOf(arriving?.incoming.length ?? 0, 'new label') }} to them, or replace them
-        with the new ones. Keep leaves the list as it is.
+      <p v-if="arrivingNew" class="t-labels__ask">
+        Add the {{ countOf(arrivingNew, 'new label') }} to them, or replace them with the
+        {{ countOf(arriving.incoming.length) }}
+        arriving. Keep leaves the list as it is.
+      </p>
+      <p v-else class="t-labels__ask">
+        Every label arriving is in it already. Replace the list with just the
+        {{ countOf(arriving.incoming.length) }}
+        arriving, or keep it as it is.
       </p>
       <template #footer>
         <ModalFooter>
           <Button @click="answerArriving('keep')">Keep</Button>
           <Button @click="answerArriving('replace')">Replace</Button>
-          <Button variant="primary" @click="answerArriving('add')">Add</Button>
+          <Button v-if="arrivingNew" variant="primary" @click="answerArriving('add')">Add</Button>
         </ModalFooter>
       </template>
     </Modal>

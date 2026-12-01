@@ -131,6 +131,48 @@ it('asks before a different set arriving changes the list remembered; Add puts t
   expect(remembered()).toEqual([id(1), id(2), id(3)])
 })
 
+it('counts only the Things new to the list, and offers no Add when none is', async () => {
+  remember(1, 2)
+  await labels({ ids: [2, 3, 4].map(id).join(',') })
+  expect(asking()?.textContent).toContain('Add the 2 new labels')
+
+  wrapper!.unmount()
+  await labels({ ids: id(1) })
+  expect(asking()?.textContent).toContain('Every label arriving is in it already')
+  expect(button('Add', asking()!)).toBeUndefined()
+  button('Replace', asking()!)!.click()
+  await flushPromises()
+  expect(listed()).toEqual(['Thing 1'])
+})
+
+it('keeps the list, asking nothing, when every Thing arriving was deleted', async () => {
+  remember(1, 2)
+  deleted.add(id(9))
+  await labels({ ids: id(9) })
+  expect(asking()).toBeNull()
+  expect(listed()).toEqual(['Thing 1', 'Thing 2'])
+  expect(addressIds()).toBe([1, 2].map(id).join(','))
+  expect(remembered()).toEqual([id(1), id(2)])
+})
+
+it('Add holds at most 500 labels, and says the two together were more', async () => {
+  remember(...Array.from({ length: 499 }, (_, at) => at + 1))
+  await labels({ ids: [1000, 1001, 1002].map(id).join(',') })
+  button('Add', asking()!)!.click()
+  await flushPromises()
+  const ids = String(addressIds()).split(',')
+  expect(ids).toHaveLength(500)
+  expect(ids.at(-1)).toBe(id(1000))
+  expect(document.body.textContent).toContain('only the first 500 labels are here')
+})
+
+it('opens bare with at most 500 of a longer list remembered', async () => {
+  remember(...Array.from({ length: 501 }, (_, at) => at + 1))
+  await labels({})
+  expect(String(addressIds()).split(',')).toHaveLength(500)
+  expect(remembered()).toHaveLength(500)
+})
+
 it('Replace keeps only the set arriving', async () => {
   remember(1, 2)
   await labels({ ids: [2, 3].map(id).join(',') })
