@@ -433,6 +433,27 @@ describe('the Tree, a page more', () => {
     expect(shape().slice(0, 3)).toEqual(['1 Home', '2 Office', '3 Rack'])
   })
 
+  it('keeps "more inside" on the rows drawn while a new search is asked for, until its answer says every match is in', async () => {
+    await page.viewport(1280, 800)
+    let answer: (value: unknown) => void = () => {}
+    api.listThings.mockImplementation(async (query: { cursor?: string; q?: string }) => {
+      // The page more of the first search never comes.
+      if (query.cursor) return new Promise(() => {})
+      if (query.q?.includes('lamp')) return new Promise((resolve) => (answer = resolve))
+      return { items: MATCHES, next_cursor: 'c2', has_more: true, total: MATCHES.length + 1 }
+    })
+    await open()
+    const more = () => document.querySelector('.t-tree__more')?.textContent?.trim()
+    expect(more()).toBe('+3 more inside')
+    // A new search: the rows of the last one stay up while it is asked for.
+    await router.push('/things?q=class:server%20OR%20lamp')
+    await settle()
+    expect(more()).toBe('+3 more inside')
+    answer({ items: MATCHES, next_cursor: null, has_more: false, total: MATCHES.length })
+    await settle()
+    expect(more()).toBe('+3 not matching')
+  })
+
   it('leaves the rows on screen where they were when it adds above them', async () => {
     await page.viewport(1280, 800)
     const shelf = { id: uuid(9), name: 'Shelf', is_place: true }
