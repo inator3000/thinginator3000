@@ -1258,6 +1258,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   template with changes not saved (Back, another tab, the menu, another
   page, a reload) asks first. A browser without Web Bluetooth says so in
   the Print on card; templates and PDF labels work there as everywhere.
+- **Labels: what to print is remembered.** Each Thing in To print opens
+  from its row (a link, so a new tab keeps the list). To print is kept on
+  the device for each workspace: Labels opened from the menu shows it again,
+  less Things deleted since (a Thing that is gone no longer fails the whole
+  list, for a link's `ids` too). Things arriving from Print labels while a
+  different list is kept ask "You already have N labels to print": Add
+  (after the ones kept, each once, at most 500), Replace, or Keep (also
+  Escape).
 - **Search everything with /.** `/` (outside a field) or Ctrl K / ⌘K opens
   one search over Things, places, lists, classes and the menu's pages, on
   every page, the Things page included; "Search /" sits in the sidebar and a
