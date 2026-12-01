@@ -38,11 +38,16 @@ const KEY = 'thinginator.labels.queue.7'
 const remembered = () => JSON.parse(localStorage.getItem(KEY) ?? 'null')
 const remember = (...ns: number[]) => localStorage.setItem(KEY, JSON.stringify(ns.map(id)))
 const deleted = new Set<string>()
+const broken = new Set<string>()
 
 let wrapper: ReturnType<typeof mount> | undefined
 let router: ReturnType<typeof createRouter>
 beforeEach(() => {
   api.getThing.mockImplementation(async (one: string) => {
+    if (broken.has(one))
+      throw new ApiError(new Response(null, { status: 500 }), 'Server Error', {
+        detail: 'Something broke',
+      })
     if (deleted.has(one))
       throw new ApiError(new Response(null, { status: 404 }), 'Not Found', {
         detail: 'Thing not found',
@@ -56,6 +61,7 @@ afterEach(() => {
   document.body.innerHTML = ''
   localStorage.clear()
   deleted.clear()
+  broken.clear()
   vi.clearAllMocks()
 })
 
@@ -324,6 +330,85 @@ it('leaves out a Thing another tab remembered that was deleted since', async () 
   expect(remembered()).toEqual([id(1), id(2)])
   expect(listed()).toEqual(['Thing 1', 'Thing 2'])
   expect(api.getThing.mock.calls.filter(([one]) => one === id(9))).toHaveLength(1)
+})
+
+it('says so when the two tabs together hold more than 500', async () => {
+  remember(...Array.from({ length: 499 }, (_, at) => at + 1))
+  await labels({ ids: id(700) })
+  // There: one more added, its event not here yet.
+  remember(...Array.from({ length: 499 }, (_, at) => at + 1), 600)
+  button('Add', asking()!)!.click()
+  await flushPromises()
+  const kept = remembered() as string[]
+  expect(kept).toHaveLength(500)
+  expect(kept.at(-1)).toBe(id(700))
+  expect(document.body.textContent).toContain('only the first 500 labels are here')
+})
+
+it("keeps saying the list was cut when it follows another tab's change", async () => {
+  remember(...Array.from({ length: 499 }, (_, at) => at + 1))
+  await labels({ ids: [1000, 1001].map(id).join(',') })
+  button('Add', asking()!)!.click()
+  await flushPromises()
+  expect(document.body.textContent).toContain('only the first 500 labels are here')
+  // There: Thing 1 taken off.
+  otherTab(...Array.from({ length: 498 }, (_, at) => at + 2), 1000)
+  await flushPromises()
+  expect(listed()[0]).toBe('Thing 2')
+  expect(document.body.textContent).toContain('only the first 500 labels are here')
+})
+
+it('lists a Thing both tabs added once', async () => {
+  remember(1, 2)
+  await labels({})
+  remember(1, 2, 3)
+  wrapper!.findComponent(LabelsPicker).vm.$emit('add', thing(3))
+  await flushPromises()
+  expect(remembered()).toEqual([id(1), id(2), id(3)])
+})
+
+it('keeps the set that failed to load, with Try again, when another tab changes the list', async () => {
+  remember(1, 2)
+  broken.add(id(9))
+  await labels({ ids: id(9) })
+  expect(button('Try again')).toBeDefined()
+  otherTab(1, 2, 3)
+  await flushPromises()
+  expect(addressIds()).toBe(id(9))
+  expect(button('Try again')).toBeDefined()
+})
+
+it("leaves the list as it is when a print starts while another tab's change is being fetched", async () => {
+  remember(1, 2)
+  await labels({ out: 'niimbot' })
+  const panel = await vi.waitFor(() => {
+    const found = wrapper!.findComponent(NiimbotPrintPanel)
+    expect(found.exists()).toBe(true)
+    return found
+  })
+  const release = held(3)
+  otherTab(1, 2, 3)
+  await flushPromises()
+  panel.vm.$emit('update:busy', true)
+  await release()
+  expect(listed()).toEqual(['Thing 1', 'Thing 2'])
+  panel.vm.$emit('update:busy', false)
+  await flushPromises()
+  expect(listed()).toEqual(['Thing 1', 'Thing 2', 'Thing 3'])
+})
+
+it("keeps the question open when it comes while another tab's change is being fetched", async () => {
+  remember(1, 2)
+  await labels({})
+  const release = held(3)
+  otherTab(1, 2, 3)
+  await flushPromises()
+  await router.push({ path: '/labels', query: { ids: id(5) } })
+  await flushPromises()
+  expect(asking()).not.toBeNull()
+  await release()
+  expect(asking()).not.toBeNull()
+  expect(addressIds()).toBe(id(5))
 })
 
 it('shows at most 500 of a longer list another tab remembered', async () => {

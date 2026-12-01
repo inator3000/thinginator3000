@@ -356,8 +356,8 @@ const named = (ids: readonly string[]) => thingsNamed<Picked>(ids, (id) => api.g
 // waiting for the Niimbot print to end (see followRemembered).
 let synced: string[] = []
 let followLater = false
-/** Loading, asking what to do with a set arriving, or printing: another tab's change waits. */
-const holding = () => niimbotBusy.value || !!arriving.value || state.value === 'loading'
+/** Loading (or failed to, Try again standing), asking what to do with a set arriving, or printing: another tab's change waits. */
+const holding = () => niimbotBusy.value || !!arriving.value || state.value !== 'ready'
 async function load() {
   const mine = ++loads
   arriving.value = null
@@ -431,6 +431,8 @@ function remember(ids: readonly string[]) {
   const kept = merged.slice(0, MAX_LABELS)
   rememberQueue(kept)
   synced = kept
+  // Together more than the most: the last added (here, then there) left out, and said.
+  if (merged.length > MAX_LABELS) truncated.value = 'added'
   if (!sameOrder(kept, ids)) void followRemembered()
 }
 async function followRemembered() {
@@ -457,7 +459,7 @@ async function followRemembered() {
   synced = ids
   const cut = truncated.value
   setPicked(ids.flatMap((id) => have.get(id) ?? []))
-  truncated.value = cut
+  truncated.value ||= cut
 }
 const onStorage = (event: StorageEvent) => {
   if (isQueueKey(event.key)) void followRemembered()
@@ -520,11 +522,11 @@ function answerArriving(answer: 'add' | 'replace' | 'keep') {
   if (answer === 'keep') setPicked(asked.kept)
   else if (answer === 'replace') {
     setPicked(asked.incoming)
-    truncated.value = asked.cut
+    truncated.value ||= asked.cut
   } else {
     const both = withAdded(asked.kept, asked.incoming)
     setPicked(both.slice(0, MAX_LABELS))
-    truncated.value = both.length > MAX_LABELS ? 'added' : asked.cut
+    truncated.value = both.length > MAX_LABELS ? 'added' : truncated.value || asked.cut
   }
 }
 // A long list shows its first ones until Show all.
