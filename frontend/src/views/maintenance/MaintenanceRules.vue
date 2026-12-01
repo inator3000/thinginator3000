@@ -550,9 +550,11 @@ defineExpose({ create })
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* On a phone: the card's summary on a line of its own under the title. */
+/* On a phone: the card's summary on a line of its own under the title, on the content's own
+   top (not t-meta's 2px under a row's title). */
 .t-rule-summary {
   flex: 1 0 100%;
+  margin-top: 0;
 }
 .t-rule-past {
   color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));

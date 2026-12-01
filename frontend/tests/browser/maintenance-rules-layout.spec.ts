@@ -6,8 +6,8 @@
 // "N things · M expired" summary has a line of its own under the title. A rule with
 // nothing snoozed or ignored has no view picker. The rule's dialog, with the search box and what
 // it finds, fits the phone too. Everything in a rule's card (search, tabs, summary, rows) starts on
-// the title's left edge, and the tabs keep the rows' step above the first row. In Chromium with
-// the kit's and the app's styles.
+// the title's left edge, half the card's step under its header, and the tabs keep the rows' step
+// above the first row. In Chromium with the kit's and the app's styles.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -189,7 +189,7 @@ for (const [width, height] of [
     else expect(summary?.top ?? 0).toBeGreaterThanOrEqual(heading?.bottom ?? 999)
   })
 
-  it(`a rule's card keeps one left edge and the row step under its tabs at ${width}x${height}`, async () => {
+  it(`a rule's card keeps one left edge, the kit's step under its header and the row step under its tabs at ${width}x${height}`, async () => {
     await page.viewport(width, height)
     await openAt('/maintenance?view=rules')
     const card = document.querySelector('[data-testid^="rule-"]')
@@ -220,6 +220,20 @@ for (const [width, height] of [
     for (const left of lefts) expect(Math.abs(left - edge)).toBeLessThan(1)
     // From the tabs' underline to the first row's thing: the same step as between two rows.
     const above = Math.max(tabs?.bottom ?? 0, code?.bottom ?? 0)
+    // Under the header strip, the first line (summary on a phone, else search and tabs) sits half
+    // the card's step below it, as the kit places any CardContent under a CardHeader.
+    const step = parseFloat(getComputedStyle(card as Element).getPropertyValue('--ik-card-step'))
+    expect(step).toBeGreaterThan(0)
+    const strip = card?.querySelector('header')?.getBoundingClientRect().bottom ?? -99
+    const lines = [
+      code,
+      tabs,
+      card?.querySelector('[data-testid="rule-summary"]')?.getBoundingClientRect(),
+    ]
+    const firstLine = Math.min(
+      ...lines.filter((box) => box && box.bottom > strip).map((box) => box?.top ?? 999),
+    )
+    expect(Math.abs(firstLine - strip - step / 2)).toBeLessThan(1)
     const first = content(rows[0] as Element)
     const second = content(rows[1] as Element)
     expect(Math.abs(first.top - above - (second.top - first.bottom))).toBeLessThan(1)
