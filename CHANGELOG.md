@@ -1740,7 +1740,8 @@ revokes, the account's tokens of every workspace it is in, each with its
   reads; `muted` is optional on `POST` and `PATCH`),
   `GET /maintenance/rules/{id}/things?show=matching|snoozed|ignored` (each
   Thing's `due_on` and `act_on`, the first day the search finds it when its
-  bound counts from today, null for a written bound) and
+  bound counts from today, the latest such day of the terms the whole search
+  needs on that date; null for a written bound or a date only under an `OR`) and
   `PUT /maintenance/rules/{id}/things/{thing_id}` (`snoozed_until`,
   `ignored`; neither sets it back). A search that does not read answers 422
   `thing.query_invalid`; the 51st rule 409 `maintenance.rule_limit_reached`.

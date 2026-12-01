@@ -92,6 +92,8 @@ async def test_every_term_on_the_date_counts_whatever_their_order(api_database) 
         ("two leads", "sim.expiry<+60d sim.expiry<+30d"),
         # The date under an OR is not the one every find needs.
         ("or first", "(sim.expiry<+5d OR status:owned) sim.expiry<+30d"),
+        # Only under an OR: either side may be why it is found, so no day to act on.
+        ("only or", "sim.expiry<+5d OR sim.expiry<+30d"),
     ):
         [item] = await _things(alice, await _rule(alice, q, name=name))
         got[name] = item["act_on"]
@@ -101,6 +103,7 @@ async def test_every_term_on_the_date_counts_whatever_their_order(api_database) 
         "lower first": _ago(9),
         "two leads": _ago(9),
         "or first": _ago(9),
+        "only or": None,
     }
 
 

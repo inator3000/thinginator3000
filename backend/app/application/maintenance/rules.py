@@ -117,7 +117,7 @@ class Due:
     def act_on(self, day: date | None, today: date) -> date | None:
         """The first day the search finds a Thing whose date is ``day``: the
         latest first day of its terms on that date, as they must all find it;
-        ``None`` when none of them has one."""
+        ``None`` when none of them has one, or the date is only under an ``OR``."""
 
         if day is None:
             return None
@@ -157,8 +157,9 @@ def due_of(query: thing_query.Query) -> Due | None:
             for term in _needed(query.node)
             if not term.total and tuple(part.casefold() for part in term.key) == key
         ]
-        if any(term is due.term for term in same):
-            due.terms = same
+        # A date only under an ``OR`` may not be why the search finds a Thing:
+        # it has no first day to act on.
+        due.terms = same if any(term is due.term for term in same) else []
     return due
 
 
