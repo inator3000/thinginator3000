@@ -6,7 +6,8 @@
 // "N things · M expired" summary has a line of its own under the title. A rule with
 // nothing snoozed or ignored has no view picker. The rule's dialog, with the search box and what
 // it finds, fits the phone too. Everything in a rule's card (search, tabs, summary, rows) starts on
-// the title's left edge. In Chromium with the kit's and the app's styles.
+// the title's left edge, its first line flush under the header. In Chromium with the kit's and
+// the app's styles.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -188,7 +189,7 @@ for (const [width, height] of [
     else expect(summary?.top ?? 0).toBeGreaterThanOrEqual(heading?.bottom ?? 999)
   })
 
-  it(`a rule's card keeps one left edge at ${width}x${height}`, async () => {
+  it(`a rule's card keeps one left edge and its first line under the header at ${width}x${height}`, async () => {
     await page.viewport(width, height)
     await openAt('/maintenance?view=rules')
     const card = document.querySelector('[data-testid^="rule-"]')
@@ -213,6 +214,18 @@ for (const [width, height] of [
     }
     const lefts = [...starts, ...rows.map((row) => content(row).left)]
     for (const left of lefts) expect(Math.abs(left - edge)).toBeLessThan(1)
+    // Its first line stays flush under the header strip: the tabs (desktop) start on it, the
+    // phone's summary sits its t-meta 2px below it.
+    const strip = card?.querySelector('header')?.getBoundingClientRect().bottom ?? -99
+    const lines = [
+      code,
+      tabs,
+      card?.querySelector('[data-testid="rule-summary"]')?.getBoundingClientRect(),
+    ]
+    const firstLine = Math.min(
+      ...lines.filter((box) => box && box.bottom > strip).map((box) => box?.top ?? 999),
+    )
+    expect(Math.abs(firstLine - strip - (width > 767 ? 0 : 2))).toBeLessThan(1)
   })
 
   it(`a rule with nothing snoozed or ignored has no view picker at ${width}x${height}`, async () => {
