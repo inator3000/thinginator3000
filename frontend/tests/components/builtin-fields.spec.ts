@@ -2,6 +2,7 @@
 // after the built-in ones, on the Thing page and in the Edit form; hidden
 // built-in fields, gone from both (their values stay); and the built-in
 // class page that edits them.
+import { clearToasts, Toaster } from '@inator/ui-kit/v2'
 import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -131,6 +132,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  clearToasts()
   wrapper?.unmount()
   wrapper = undefined
   document.body.innerHTML = ''
@@ -163,9 +165,7 @@ async function open(path: string, thing: Record<string, unknown> = camera) {
   })
   await router.push(path)
   wrapper = mount(
-    {
-      template: '<router-view />',
-    },
+    { components: { Toaster }, template: '<router-view /><Toaster />' },
     {
       attachTo: document.body,
       global: { plugins: [router, createPinia()], stubs: { transition: false } },
@@ -387,6 +387,10 @@ describe('the built-in class page', () => {
     await click(button('Save changes'))
     expect(document.body.textContent).toContain('A built-in field has this name')
     expect(api.updateBuiltinClass).not.toHaveBeenCalled()
+    // Said where the user is too, wherever the page is scrolled.
+    expect(
+      [...document.body.querySelectorAll('.ik-toast__text')].map((el) => el.textContent?.trim()),
+    ).toEqual(['Not saved. Field model: A built-in field has this name'])
 
     await rename(1, 'Firmware')
     const trigger = document.body.querySelector('[aria-label="Field actions"]')

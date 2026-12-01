@@ -367,3 +367,29 @@ it('with no thing of the class, names a choice field by its first option', async
   await open()
   expect(preview()).toBe('HDD Red')
 })
+
+// A class that extends another: its template may name the fields it gets from
+// that class, as the server takes it (docs/name-templates.md).
+it('saves a template that names a field the class gets from the class it extends', async () => {
+  const PARENT = '019f0000-0000-7000-8000-0000000000d0'
+  const disk = { ...server, id: PARENT, name: 'Disk', name_template: null }
+  const ssd = {
+    ...server,
+    name: 'SSD',
+    parent: { id: PARENT, name: 'Disk' },
+    name_template: '{class}',
+    fields: [field('f-cells', 'Cells', 'text')],
+    inherited_fields: disk.fields.map((own) => ({
+      ...own,
+      from_class: { id: PARENT, name: 'Disk' },
+    })),
+  }
+  api.classes.mockResolvedValue({ items: [disk, ssd] })
+  api.getClass.mockResolvedValue({ ...ssd })
+  await open()
+  await typeTemplate('{class} {Capacity}')
+  expect(templateInput().getAttribute('aria-invalid')).not.toBe('true')
+  saveButton()?.click()
+  await flushPromises()
+  expect(api.updateClass.mock.calls[0]?.[1]).toMatchObject({ name_template: '{class} {Capacity}' })
+})

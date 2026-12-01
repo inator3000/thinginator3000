@@ -19,7 +19,7 @@ import {
 } from '@inator/ui-kit/v2'
 import { apiErrorCode, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
-import { FIELD_TYPE_LABELS, LEAVE_PROMPT } from '../../lib/classes'
+import { FIELD_TYPE_LABELS, LEAVE_PROMPT, refusalText } from '../../lib/classes'
 import { revealInvalid } from '../../lib/formFocus'
 import { READ_ONLY_TEXT, saveFailureMessage } from '../../lib/saveFailure'
 import { useSettingsStore } from '../../stores/settings'
@@ -119,7 +119,10 @@ const form = useTemplateRef<HTMLElement>('form')
 function requestSave() {
   touched.value = true
   if (!cls.value) return
-  if (Object.keys(builtinDraftErrors(cls.value, draft.value)).length) {
+  const refused = builtinDraftErrors(cls.value, draft.value)
+  if (Object.keys(refused).length) {
+    // Said where the user is, and the field brought into view: Save never just does nothing.
+    toast.error(refusalText(refused, draft.value.fields))
     void revealInvalid(form.value)
     return
   }

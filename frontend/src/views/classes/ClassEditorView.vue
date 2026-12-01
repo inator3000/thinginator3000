@@ -45,6 +45,7 @@ import {
   type BlockFields,
   type ClassDraft,
   classDraftErrors,
+  refusalText,
   classPayload,
   descendantIds,
   draftFromClass,
@@ -176,7 +177,9 @@ const templateDraft = computed(() => ({
   fields: [...fieldDrafts(inheritedFields.value), ...draft.value.fields],
 }))
 
-const errors = computed(() => (touched.value ? classDraftErrors(draft.value) : {}))
+// What stops Save, with the fields from the class it extends, which its template may name.
+const draftErrors = () => classDraftErrors(draft.value, fieldDrafts(inheritedFields.value))
+const errors = computed(() => (touched.value ? draftErrors() : {}))
 // A template naming no field of the class is said as it is typed, not only on Save.
 const templateProblem = computed(() => templateError(templateDraft.value))
 const templateTokens = computed(() =>
@@ -379,7 +382,10 @@ const form = useTemplateRef<HTMLElement>('form')
 
 function requestSave() {
   touched.value = true
-  if (Object.keys(classDraftErrors(draft.value)).length) {
+  const refused = draftErrors()
+  if (Object.keys(refused).length) {
+    // Said where the user is, and the field brought into view: Save never just does nothing.
+    toast.error(refusalText(refused, draft.value.fields))
     void revealInvalid(form.value)
     return
   }

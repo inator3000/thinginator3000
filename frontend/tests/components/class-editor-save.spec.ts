@@ -85,6 +85,9 @@ async function type(target: HTMLInputElement, value: string) {
   await flushPromises()
 }
 
+const toasts = () =>
+  [...document.body.querySelectorAll('.ik-toast__text')].map((el) => el.textContent?.trim())
+
 async function press(name: string) {
   const button = [...document.body.querySelectorAll('button')].find(
     (node) => node.textContent?.trim() === name,
@@ -115,6 +118,30 @@ describe('Save changes with a refused field', () => {
     expect(scrolled).toEqual([marked])
     expect(document.activeElement).toBe(input('Field 2 name'))
     expect(marked.querySelector('[role="alert"]')?.textContent?.trim()).toBeTruthy()
+  })
+
+  it('says in a toast that it did not save, how many things stop it, and the first', async () => {
+    await openEditor()
+    await type(input('Field 3 name'), '')
+    await type(input('Field 2 name'), '')
+
+    await press('Save changes')
+
+    expect(api.updateClass).not.toHaveBeenCalled()
+    expect(toasts()).toEqual(['Not saved: 2 things to fix. Field 2: Name the field'])
+  })
+
+  it('says why in a toast for a refused name template too', async () => {
+    await openEditor()
+    await type(
+      document.body.querySelector<HTMLInputElement>('[data-testid="name-template"] input')!,
+      '{Rpm}',
+    )
+
+    await press('Save changes')
+
+    expect(api.updateClass).not.toHaveBeenCalled()
+    expect(toasts()).toEqual(['Not saved. Name template: {Rpm} is not a field of this class'])
   })
 
   it('saves as before when nothing is refused', async () => {

@@ -463,15 +463,41 @@ function optionsError(options: readonly OptionDraft[]): string {
   return ''
 }
 
-/** What stops the draft from saving, by field key (`name` for the class's own name). */
-export function classDraftErrors(draft: ClassDraft): Record<string, string> {
+/** What stops the draft from saving, by field key (`name` for the class's own name).
+ * `inherited`: the fields it gets from the class it extends, which its template may name. */
+export function classDraftErrors(
+  draft: ClassDraft,
+  inherited: readonly FieldDraft[] = [],
+): Record<string, string> {
   const errors = fieldErrors(draft.fields)
   if (!draft.name.trim()) errors.name = 'Give the class a name'
   const section = reservedSection(draft.name)
   if (section) errors.name = `Reserved for the built-in ${section} section`
-  const template = templateError(draft)
+  const template = templateError({ ...draft, fields: [...inherited, ...draft.fields] })
   if (template) errors.name_template = template
   return errors
+}
+
+/** What a refused Save says where the user is: how many things stop it, and the
+ * first of them as the page shows it, so a Save that does nothing never happens. */
+export function refusalText(
+  errors: Readonly<Record<string, string>>,
+  fields: readonly Pick<FieldDraft, 'key' | 'name'>[],
+): string {
+  const places: [string, string][] = [
+    ['name', 'Name'],
+    ['name_template', 'Name template'],
+    // A field by its name, or by where it is, as its name input is labelled.
+    ...fields.map((field, index): [string, string] => [
+      field.key,
+      `Field ${field.name.trim() || index + 1}`,
+    ]),
+  ]
+  const found = places.filter(([key]) => errors[key])
+  const count = Object.keys(errors).length
+  const [key, where] = found[0] ?? [Object.keys(errors)[0] ?? '', 'This form']
+  const head = count > 1 ? `Not saved: ${count} things to fix.` : 'Not saved.'
+  return `${head} ${where}: ${errors[key] ?? 'something needs fixing'}`
 }
 
 /** What is wrong with the draft's name template: the tokens that name nothing it has. */
