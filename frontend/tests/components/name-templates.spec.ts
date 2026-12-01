@@ -79,14 +79,14 @@ describe('templatePreview', () => {
       serial_number: null,
       applied_classes: [{ id: 'c1', fields: [{ id: 'f1', value: '8' }] }],
     }
-    expect(templatePreview(draft as never, thing as never, 'c1')).toEqual({
+    expect(templatePreview(draft as never, thing as never)).toEqual({
       label: 'Example, Backup disk:',
       name: 'HDD Seagate 8 TB',
     })
   })
 
   it('uses sample values when the class has no thing yet', () => {
-    expect(templatePreview(draft as never, null, null)).toEqual({
+    expect(templatePreview(draft as never, null)).toEqual({
       label: 'Example:',
       name: 'HDD Acme 2 TB',
     })

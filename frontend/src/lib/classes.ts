@@ -523,11 +523,12 @@ const SAMPLE_VALUES: Record<string, (field: FieldDraft) => string> = {
   choice: (field) => field.options.map((option) => option.text.trim()).find(Boolean) ?? field.name,
 }
 
-/** The name the draft's template gives `thing` (one of the class's, as saved), or sample values. */
+/** The name the draft's template gives `thing` (one of the class's, as saved), or sample values.
+ * The draft's fields may come from the classes it extends: each keeps its values in that
+ * class's own block on the thing, so the values are read from every block it has. */
 export function templatePreview(
   draft: Pick<ClassDraft, 'name' | 'name_template' | 'fields'>,
   thing: Thing | null,
-  classId: string | null,
 ): { label: string; name: string } {
   const fields = draft.fields.map((field) => ({
     name: field.name.trim(),
@@ -536,8 +537,11 @@ export function templatePreview(
   }))
   const className = draft.name.trim() || 'New class'
   if (thing) {
-    const block = thing.applied_classes.find((cls) => cls.id === classId)
-    const stored = new Map((block?.fields ?? []).map((field) => [field.id, field.value]))
+    const stored = new Map(
+      thing.applied_classes.flatMap((block) =>
+        block.fields.map((field) => [field.id, field.value] as const),
+      ),
+    )
     const values = Object.fromEntries(
       draft.fields.map((field) => [field.name.trim(), field.id ? stored.get(field.id) : null]),
     )

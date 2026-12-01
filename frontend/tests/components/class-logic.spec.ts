@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { ThingField } from '../../src/api/contracts'
 import {
   classDraftErrors,
+  refusalText,
   classPayload,
   emptyField,
   orList,
@@ -224,5 +225,25 @@ describe("a Thing's class block", () => {
     expect(gone.parts).toBeUndefined()
     // An older entry names no Thing to link.
     expect(entry(null, { id: 'r', name: 'RAM' }, ['p']).parts).toBeUndefined()
+  })
+})
+
+// A refused Save is said in words even when no input on the page shows the error.
+describe('refusalText', () => {
+  it('says an error no field shows, by its own text', () => {
+    expect(refusalText({ parent_id: 'Pick a class it can extend' }, [])).toBe(
+      'Not saved. This form: Pick a class it can extend',
+    )
+  })
+
+  it('names the first place the page shows, and how many there are', () => {
+    const fields = [
+      { key: 'k1', name: '' },
+      { key: 'k2', name: 'Size' },
+    ]
+    expect(refusalText({ k2: 'Another field has this name', name_template: 'x' }, fields)).toBe(
+      'Not saved: 2 things to fix. Name template: x',
+    )
+    expect(refusalText({ k1: 'Name the field' }, fields)).toBe('Not saved. Field 1: Name the field')
   })
 })

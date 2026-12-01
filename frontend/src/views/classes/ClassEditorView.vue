@@ -190,7 +190,7 @@ const templateTokens = computed(() =>
 )
 // A thing of the class whose values the preview names, else sample values.
 const sample = ref<Thing | null>(null)
-const preview = computed(() => templatePreview(templateDraft.value, sample.value, classId.value))
+const preview = computed(() => templatePreview(templateDraft.value, sample.value))
 
 // A field renamed here: its tokens in the template follow it to its new name, as the
 // server's save does. The name each field's tokens carry, by field key, starts as loaded.

@@ -393,3 +393,76 @@ it('saves a template that names a field the class gets from the class it extends
   await flushPromises()
   expect(api.updateClass.mock.calls[0]?.[1]).toMatchObject({ name_template: '{class} {Capacity}' })
 })
+
+it('names a thing of the class with the values of the fields it gets from the classes it extends', async () => {
+  const ITEM = '019f0000-0000-7000-8000-0000000000a0'
+  const CABLE = '019f0000-0000-7000-8000-0000000000a1'
+  const from = (id: string, name: string) => ({ id, name })
+  const item = {
+    ...server,
+    id: ITEM,
+    name: 'Item',
+    name_template: null,
+    fields: [field('g1', 'Color', 'text')],
+  }
+  const cable = {
+    ...server,
+    id: CABLE,
+    name: 'Cable',
+    parent: from(ITEM, 'Item'),
+    name_template: null,
+    fields: [field('p1', 'Size', 'text')],
+    inherited_fields: [{ ...field('g1', 'Color', 'text'), from_class: from(ITEM, 'Item') }],
+  }
+  const usb = {
+    ...server,
+    name: 'USB cable',
+    parent: from(CABLE, 'Cable'),
+    name_template: '{class} {Length} {Type} {Color} {Size}',
+    fields: [field('c1', 'Length', 'text'), field('c2', 'Type', 'text')],
+    inherited_fields: [
+      { ...field('g1', 'Color', 'text'), from_class: from(ITEM, 'Item') },
+      { ...field('p1', 'Size', 'text'), from_class: from(CABLE, 'Cable') },
+    ],
+  }
+  api.classes.mockResolvedValue({ items: [item, cable, usb] })
+  api.getClass.mockResolvedValue({ ...usb })
+  api.listThings.mockResolvedValue({
+    items: [
+      { id: 't1', name: 'Desk cable', missing_required: [], tags: [], classes: [], path: [] },
+    ],
+    next_cursor: null,
+    has_more: false,
+    total: 1,
+  })
+  // Each class the thing counts as keeps its own fields' values in its own block.
+  api.getThing.mockResolvedValue({
+    id: 't1',
+    name: 'Desk cable',
+    manufacturer: null,
+    model: null,
+    serial_number: null,
+    applied_classes: [
+      { id: ITEM, fields: [{ id: 'g1', value: 'Red' }] },
+      { id: CABLE, fields: [{ id: 'p1', value: 'Thick' }] },
+      {
+        id: SERVER,
+        fields: [
+          { id: 'c1', value: '2m' },
+          { id: 'c2', value: 'USB-C' },
+        ],
+      },
+    ],
+  })
+  await open()
+  expect(preview()).toBe('USB cable 2m USB-C Red Thick')
+  saveButton()?.click()
+  await flushPromises()
+  expect(api.updateClass).not.toHaveBeenCalled()
+  await typeTemplate('{class} {Size} {Color} {Length}')
+  saveButton()?.click()
+  await flushPromises()
+  expect(api.updateClass.mock.calls[0]?.[1]).toMatchObject({
+    name_template: '{class} {Size} {Color} {Length}',
+  })
+})
