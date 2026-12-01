@@ -17,7 +17,7 @@ const props = withDefaults(
 const view = defineModel<ThingView>({ required: true })
 const options = computed(() => [
   props.tree
-    ? { value: 'tree' as const, label: 'Tree', icon: icons.places }
+    ? { value: 'tree' as const, label: 'Tree', icon: icons.treeView }
     : { value: 'rows' as const, label: 'Rows', icon: icons.rowsView },
   { value: 'cards' as const, label: 'Cards', icon: icons.cardsView },
   ...(props.table ? [{ value: 'table' as const, label: 'Table', icon: icons.tableView }] : []),

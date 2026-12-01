@@ -396,7 +396,7 @@ describe('the Tree as the sort changes', () => {
       '3 cpu',
       '3 ssd',
       '3 psu',
-      '2 1 more inside',
+      '2 +1 not matching',
     ])
     expect(asked()).toEqual([['srv1']])
     expect(api.listThings.mock.calls.find(([query]) => query.parent_id)?.[0].q).toBe(

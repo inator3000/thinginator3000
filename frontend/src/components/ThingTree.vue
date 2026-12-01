@@ -74,7 +74,7 @@ const props = withDefaults(
     roots?: boolean
     /**
      * No search or filter narrows the list: there is nothing to keep out, so
-     * each node opened shows all it holds, with no "more inside" to ask for.
+     * each node opened shows all it holds, with no "+N not matching" to ask for.
      */
     browse?: boolean
     /** What a screen reader calls the tree. */
@@ -555,7 +555,7 @@ const rows = computed<TreeRow[]>(() => {
             ? [
                 extra(
                   'more',
-                  row.node.branch.length ? `${hidden} more inside` : `Show ${hidden} inside`,
+                  row.node.branch.length ? `+${hidden} not matching` : `Show ${hidden} inside`,
                 ),
               ]
             : []

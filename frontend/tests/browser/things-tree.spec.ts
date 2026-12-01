@@ -1,6 +1,6 @@
 // The Things page's Tree view in Chromium, with the kit's and the app's
 // styles: a tree the keys walk as a tree (APG), picks in selection mode, the
-// counts in one column whether or not a row has a menu, "N more inside"
+// counts in one column whether or not a row has a menu, "+N not matching"
 // where its siblings' names start, a place's menu, Open all in
 // one request, and a page more that leaves the rows on screen where they were.
 import '@inator/ui-kit/style/core.css'
@@ -201,7 +201,7 @@ describe('the Tree view', () => {
       ['2', 'Office › Rack'],
       ['3', 'hulk'],
       ['3', 'nas'],
-      ['3', '3 more inside'],
+      ['3', '+3 not matching'],
       ['2', 'Closet'],
       ['3', 'pve-2'],
       ['1', 'old-optiplex'],

@@ -113,7 +113,7 @@ describe('the Things tree', () => {
     expect(match?.getAttribute('aria-level')).toBe('2')
   })
 
-  it('says how many more a place holds than its matches, and loads them, gone ones left out', async () => {
+  it('says how many a place holds that the search leaves out ("+3 not matching"), and loads them, gone ones left out', async () => {
     const hulk = thing('hulk', [step('Rack')])
     const nas = thing('nas', [step('Rack')])
     api.listThings.mockResolvedValue({
@@ -123,8 +123,8 @@ describe('the Things tree', () => {
       has_more: false,
     })
     await tree({ matches: [hulk], places: [place('Rack', null, 6, 4)] })
-    // Rack holds 4 not gone, one of them shown: 3 more.
-    expect(texts()).toEqual(['Rack 4 inside', 'hulk', '3 more inside'])
+    // Rack holds 4 not gone, one of them shown: 3 the search leaves out.
+    expect(texts()).toEqual(['Rack 4 inside', 'hulk', '+3 not matching'])
     items()[2]?.click()
     await flushPromises()
     expect(api.listThings).toHaveBeenCalledWith(
@@ -176,7 +176,7 @@ describe('the Things tree', () => {
     // Garage holds 2 kept Things and a gone drill, the search's one match.
     const drill = thing('drill', [step('Garage')], { status: 'gone' })
     await tree({ matches: [drill], places: [place('Garage', null, 3, 2)] })
-    expect(texts()).toEqual(['Garage 2 inside', 'drill gone', '2 more inside'])
+    expect(texts()).toEqual(['Garage 2 inside', 'drill gone', '+2 not matching'])
   })
 
   it('marks a gone Thing on the way to a place, and sets it apart from what is inside', async () => {
@@ -196,7 +196,7 @@ describe('the Things tree', () => {
       'OldCabinet gone',
       'Shelf empty',
       'Show everything inside',
-      '1 more inside',
+      '+1 not matching',
     ])
     items()[4]?.click()
     await flushPromises()
