@@ -7224,8 +7224,21 @@
       "IssuedAssetIdsIn": {
         "additionalProperties": false,
         "properties": {
+          "next": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next"
+          },
           "through": {
-            "maximum": 2147483647.0,
+            "maximum": 2147483646.0,
             "minimum": 1.0,
             "title": "Through",
             "type": "integer"
@@ -71805,7 +71818,7 @@
     },
     "/api/things/asset-ids/issued": {
       "post": {
-        "description": "Blank labels were printed up to ``through`` (its owners and editors):\nthe number a Thing created without one gets, and a duplicate's, a split's\nand an import's, goes past it, so none takes a printed label's code. The\nmark only rises. Returns the next free number.",
+        "description": "Blank labels were added up to ``through`` (its owners and editors):\nthe number a Thing created without one gets, and a duplicate's, a split's\nand an import's, goes past it, so none takes a blank label's code. The\nmark only rises; nothing lowers it. With ``next``, the next free number\nthe codes were chosen against: 409 ``thing.asset_ids_moved`` (with the\nnext free one) when it has moved since, and nothing is kept. Returns the\nnext free number.",
         "operationId": "issue_asset_ids_api_things_asset_ids_issued_post",
         "parameters": [
           {
@@ -72136,6 +72149,62 @@
               }
             },
             "description": "The request body was not received in time"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "thing.asset_ids_moved"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Application error: thing.asset_ids_moved"
           },
           "413": {
             "content": {

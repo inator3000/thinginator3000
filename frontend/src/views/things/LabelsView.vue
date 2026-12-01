@@ -38,7 +38,7 @@ import {
   useDiscardGuard,
   useToast,
 } from '@inator/ui-kit/v2'
-import { requestFailureMessage } from '@inator/ui-kit/api'
+import { apiErrorCode, requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import IncludeWorkspaceField from '../../components/IncludeWorkspaceField.vue'
 import LabelPages from '../../components/LabelPages.vue'
@@ -528,7 +528,10 @@ const countOf = (count: number, one = 'label') => `${count} ${one}${count === 1 
 // from `start` (the workspace's next free code by default, past every Thing's
 // and every blank printed) that no Thing and nothing in the list has, shown
 // before they are added to To print.
-const blanks = ref<{ count: number | null; start: string } | null>(null)
+// `next`: the next free code the codes are chosen against (Add sends it: when
+// it has moved, another device's blank labels or a new Thing hold them).
+const blanks = ref<{ count: number | null; start: string; next: number } | null>(null)
+const blankMoved = ref(false)
 const blankRoom = computed(() => MAX_LABELS - items.value.length)
 const blankCodes = ref<number[] | null>(null)
 const blankFailure = ref('')
@@ -541,7 +544,12 @@ async function openBlanks() {
       toast.error('Every code is taken: there is none left for a blank label.')
       return
     }
-    blanks.value = { count: Math.min(1, blankRoom.value), start: assetLabel(next.asset_id) }
+    blankMoved.value = false
+    blanks.value = {
+      count: Math.min(1, blankRoom.value),
+      start: assetLabel(next.asset_id),
+      next: next.asset_id,
+    }
   } catch (error) {
     toast.error(
       `Could not find the next free code: ${requestFailureMessage(error, 'it did not load')}`,
@@ -554,7 +562,7 @@ async function openBlanks() {
 let blankCheck: AbortController | undefined
 let blankTimer: ReturnType<typeof setTimeout> | undefined
 watch(
-  () => [blanks.value?.count, blanks.value?.start, items.value] as const,
+  () => [blanks.value?.count, blanks.value?.start, blanks.value?.next, items.value] as const,
   () => {
     const asked = blanks.value
     blankCheck?.abort()
@@ -605,24 +613,48 @@ onBeforeUnmount(() => {
   blankCheck?.abort()
   clearTimeout(blankTimer)
 })
+/** A first code past the next free one: every Thing added later is numbered past these, for good. */
+const blanksPast = computed(() => {
+  const asked = blanks.value
+  const start = asked ? parseAssetId(asked.start) : null
+  return !!asked && start !== null && start > asked.next
+})
 // Their codes are kept from new Things (the server's next free code goes
 // past the highest) before they are added, so neither a Thing made while
-// they wait to be printed nor another device's blank labels take them.
+// they wait to be printed nor another device's blank labels take them. When
+// the next free code moved since the dialog chose them, nothing is kept: the
+// dialog finds the codes again from the new one. Cancel and Escape wait
+// for the answer.
 const addingBlanks = ref(false)
 async function addBlanks() {
+  const asked = blanks.value
   const codes = blankCodes.value
-  if (!codes?.length || addingBlanks.value) return
+  if (!asked || !codes?.length || addingBlanks.value) return
   addingBlanks.value = true
   try {
-    await api.issueAssetIds(Math.max(...codes))
+    await api.issueAssetIds(Math.max(...codes), asked.next)
   } catch (error) {
-    blankFailure.value = `The codes could not be kept for the blank labels: ${requestFailureMessage(error, 'the server did not answer')}`
+    if (apiErrorCode(error) === 'thing.asset_ids_moved') await blanksMoved(asked)
+    else
+      blankFailure.value = `The codes could not be kept for the blank labels: ${requestFailureMessage(error, 'the server did not answer')}`
     return
   } finally {
     addingBlanks.value = false
   }
   blanks.value = null
   setPicked(withAdded(items.value, codes.map(blankLabel)).slice(0, MAX_LABELS))
+}
+async function blanksMoved(asked: NonNullable<typeof blanks.value>) {
+  try {
+    const next = await api.nextAssetId()
+    if (next.asset_id === null) return
+    const wasDefault = parseAssetId(asked.start) === asked.next
+    asked.next = next.asset_id
+    if (wasDefault) asked.start = assetLabel(next.asset_id)
+    blankMoved.value = true
+  } catch (error) {
+    blankFailure.value = `Could not find the next free code: ${requestFailureMessage(error, 'it did not load')}`
+  }
 }
 // The answer to a set arriving over a remembered one: Escape and the × keep it.
 function answerArriving(answer: 'add' | 'replace' | 'keep') {
@@ -1054,7 +1086,7 @@ function print() {
       title="Add blank labels"
       size="narrow"
       data-testid="labels-blanks"
-      @update:show="(open: boolean) => open || (blanks = null)"
+      @update:show="(open: boolean) => open || addingBlanks || (blanks = null)"
     >
       <FormStack>
         <p class="t-labels__ask">
@@ -1068,21 +1100,38 @@ function print() {
             <TextInput v-model="blanks.start" mono inputmode="numeric" />
           </Field>
         </div>
+        <InlineNotice v-if="blankMoved" tone="info" data-testid="labels-blanks-moved">
+          Those codes were taken meanwhile, by another device's blank labels or a new Thing. These
+          are the next free ones.
+        </InlineNotice>
         <InlineNotice v-if="blankFailure" tone="warning">{{ blankFailure }}</InlineNotice>
         <p v-else-if="blankCodes" class="t-labels__ask" data-testid="labels-blanks-codes">
           {{ blankCodes.length === 1 ? 'Code' : 'Codes' }} {{ codesSaid(blankCodes) }}
         </p>
         <p v-else class="t-labels__ask">Finding free codes…</p>
+        <InlineNotice
+          v-if="blanksPast && !blankFailure"
+          tone="warning"
+          data-testid="labels-blanks-past"
+        >
+          {{ assetLabel(blanks.next) }}
+          is the next free code. Every Thing added from now on is numbered past the last of these,
+          and that cannot be undone.
+        </InlineNotice>
       </FormStack>
       <template #footer>
         <ModalFooter>
-          <Button @click="blanks = null">Cancel</Button>
+          <Button :disabled="addingBlanks" @click="blanks = null">Cancel</Button>
           <Button
             variant="primary"
             :disabled="!blankCodes?.length || addingBlanks"
             @click="addBlanks"
             >{{
-              blankCodes?.length ? `Add ${countOf(blankCodes.length, 'blank label')}` : 'Add'
+              !blankCodes?.length
+              ? 'Add'
+              : blanksPast
+                ? 'Add anyway'
+                : `Add ${countOf(blankCodes.length, 'blank label')}`
             }}</Button
           >
         </ModalFooter>

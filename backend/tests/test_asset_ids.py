@@ -94,11 +94,40 @@ async def test_blank_labels_printed_keep_their_codes_from_new_things(api_databas
 
     # The mark only rises: blanks printed again lower down change nothing.
     assert (await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 2}))["asset_id"] == 7
-    for refused in (0, -1, 2_147_483_648, "x"):
+    # The largest number would leave no next free one: refused too.
+    for refused in (0, -1, 2_147_483_647, 2_147_483_648, "x"):
         status, _body, _ = await alice.call(
             "POST", "/api/things/asset-ids/issued", {"through": refused}
         )
         assert status == 422, refused
+
+
+async def test_blank_labels_chosen_against_a_next_free_code_that_moved_keep_nothing(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("Garage")
+    # Two devices open Add blank: both see 000-002 as the next free code.
+    seen = (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"]
+    assert seen == 2
+    first = await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 4, "next": seen})
+    assert first["asset_id"] == 5
+    # The second device's 000-002 to 000-004 are the first's now: refused, with the next free.
+    status, body, _ = await alice.call(
+        "POST", "/api/things/asset-ids/issued", {"through": 4, "next": seen}
+    )
+    assert status == 409
+    assert body["detail"]["code"] == "thing.asset_ids_moved"
+    assert body["detail"]["params"] == {"asset_id": 5, "asset_label": "000-005"}
+    # A Thing made meanwhile moves it too; nothing was kept by the refused one.
+    await alice.thing("Drill")
+    status, body, _ = await alice.call(
+        "POST", "/api/things/asset-ids/issued", {"through": 7, "next": 5}
+    )
+    assert (status, body["detail"]["params"]["asset_id"]) == (409, 6)
+    assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 6
+    again = await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 8, "next": 6})
+    assert again["asset_id"] == 9
 
 
 async def test_blank_labels_issued_are_the_workspaces_own_and_not_a_viewers(api_database) -> None:

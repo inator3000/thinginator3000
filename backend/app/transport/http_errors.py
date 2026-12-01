@@ -109,6 +109,7 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     ),
     errors.LABEL_TEMPLATE_DEFAULT_INVALID: _unprocessable(),
     errors.ASSET_ID_TAKEN: application_error_http_spec(ErrorKind.CONFLICT),
+    errors.ASSET_IDS_MOVED: application_error_http_spec(ErrorKind.CONFLICT),
     errors.CLASS_NOT_FOUND: application_error_http_spec(ErrorKind.NOT_FOUND),
     errors.CLASS_NAME_TAKEN: application_error_http_spec(ErrorKind.CONFLICT),
     errors.CLASS_NAME_RESERVED: _unprocessable(),

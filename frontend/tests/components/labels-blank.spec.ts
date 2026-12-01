@@ -68,7 +68,12 @@ beforeEach(() => {
       if (!held.has(one)) items.push({ asset_id: one, asset_label: code(one) })
     return { items }
   })
-  api.issueAssetIds.mockImplementation(async (through: number) => {
+  api.issueAssetIds.mockImplementation(async (through: number, seen?: number) => {
+    const next = Math.max(issued, ...held) + 1
+    if (seen !== undefined && seen !== next)
+      throw new ApiError(new Response(null, { status: 409 }), 'Conflict', {
+        detail: { code: 'thing.asset_ids_moved', message: 'Moved', params: {} },
+      })
     issued = Math.max(issued, through)
     return api.nextAssetId()
   })
@@ -247,7 +252,7 @@ it('asks the server once for the codes the dialog says, the list\u2019s own aske
 it('has the server keep the blank labels\u2019 codes from new Things as they are added: another device starts past them', async () => {
   await labels({ ids: id(1) })
   await addBlanks(3)
-  expect(api.issueAssetIds.mock.calls).toEqual([[43]])
+  expect(api.issueAssetIds.mock.calls).toEqual([[43, 41]])
   expect(codesListed()).toEqual(['000-001', '000-041', '000-042', '000-043'])
 
   // Another device, its own list empty: the next free code is past them.
@@ -317,4 +322,71 @@ it('shows the codes for the first code typed last, though an answer for one type
   await new Promise((done) => setTimeout(done, 400))
   await flushPromises()
   expect(await shown()).toBe('Code 000-039')
+})
+
+it('finds the codes again when another device kept them while the dialog was open, and adds the next free ones', async () => {
+  await labels({ ids: id(1) })
+  await openBlanks()
+  await type('How many', '2')
+  expect(await shown()).toBe('Codes 000-041, 000-042')
+  // Another device adds 000-041 to 000-043 meanwhile.
+  issued = 43
+  button('Add 2 blank labels', dialog()!)!.click()
+  await flushPromises()
+  expect(listed()).toEqual(['Thing 1'])
+  expect(dialog()!.querySelector('[data-testid="labels-blanks-moved"]')).not.toBeNull()
+  expect(input('First code').value).toBe('000-044')
+  expect(await shown()).toBe('Codes 000-044, 000-045')
+
+  button('Add 2 blank labels', dialog()!)!.click()
+  await flushPromises()
+  expect(codesListed()).toEqual(['000-001', '000-044', '000-045'])
+  expect(api.issueAssetIds.mock.calls).toEqual([
+    [42, 41],
+    [45, 44],
+  ])
+})
+
+it('keeps the dialog open while Add waits on the server: Cancel and Escape wait too', async () => {
+  await labels({ ids: id(1) })
+  let answer = () => {}
+  const real = api.issueAssetIds.getMockImplementation()!
+  api.issueAssetIds.mockImplementationOnce(async (through: number, seen?: number) => {
+    await new Promise<void>((done) => {
+      answer = done
+    })
+    return real(through, seen)
+  })
+  await openBlanks()
+  await shown()
+  button('Add 1 blank label', dialog()!)!.click()
+  await flushPromises()
+  expect(button('Cancel', dialog()!)!.disabled).toBe(true)
+  dialog()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  dialog()!.dispatchEvent(new Event('cancel', { cancelable: true }))
+  await flushPromises()
+  expect(dialog()).not.toBeNull()
+
+  answer()
+  await flushPromises()
+  expect(dialog()).toBeNull()
+  expect(codesListed()).toEqual(['000-001', '000-041'])
+})
+
+it('warns before blank labels past the next free code: every Thing added later is numbered past them', async () => {
+  await labels({})
+  await openBlanks()
+  await shown()
+  expect(dialog()!.querySelector('[data-testid="labels-blanks-past"]')).toBeNull()
+  expect(button('Add 1 blank label', dialog()!)).toBeDefined()
+
+  await type('First code', '41000')
+  expect(await shown()).toBe('Code 041-000')
+  expect(dialog()!.querySelector('[data-testid="labels-blanks-past"]')!.textContent).toContain(
+    '000-041 is the next free code',
+  )
+  button('Add anyway', dialog()!)!.click()
+  await flushPromises()
+  expect(codesListed()).toEqual(['041-000'])
+  expect(api.issueAssetIds.mock.calls).toEqual([[41000, 41]])
 })

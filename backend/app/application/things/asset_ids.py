@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.application.errors import asset_id_taken, thing_not_found
+from app.application.errors import asset_id_taken, asset_ids_moved, thing_not_found
 from app.application.things import presenters
 from app.contracts.asset_ids import MAX_ASSET_ID, asset_label, parse_asset_id
 from app.ports.persistence import UnitOfWorkFactory
@@ -95,11 +95,17 @@ async def free_asset_ids(
 
 
 async def issue_asset_ids(
-    through: int, workspace: OperationContext, db: AsyncSession, uow_factory: UnitOfWorkFactory
+    through: int,
+    workspace: OperationContext,
+    db: AsyncSession,
+    uow_factory: UnitOfWorkFactory,
+    seen_next: int | None = None,
 ) -> dict:
-    """Blank labels printed up to ``through``: the next free number goes past
-    it. The mark only rises (a lower one printed again leaves it). Returns the
-    next free number."""
+    """Blank labels added up to ``through``: the next free number goes past
+    it. The mark only rises (a lower one again leaves it). ``seen_next``, the
+    next free number the codes were chosen against, must still be it, or
+    another device's blank labels or a Thing made may hold them: nothing is
+    kept (``asset_ids_moved``). Returns the next free number."""
 
     async with uow_factory() as uow:
         found = (
@@ -107,6 +113,10 @@ async def issue_asset_ids(
                 select(Workspace).where(Workspace.id == workspace.workspace_id).with_for_update()
             )
         ).scalar_one()
+        if seen_next is not None:
+            following = await next_free(db, workspace.workspace_id)
+            if following != seen_next:
+                raise asset_ids_moved(following, asset_label(following))
         if through > (found.asset_ids_issued_through or 0):
             found.asset_ids_issued_through = through
             await db.flush()

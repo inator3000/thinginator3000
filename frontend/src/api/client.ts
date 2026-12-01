@@ -267,9 +267,13 @@ export const api = {
   /** The first `count` codes from `start` up that no Thing has: the codes blank labels print with. */
   freeAssetIds: (start: number, count: number, init: ApiRequestOptions = {}) =>
     request<FreeAssetIds>('/things/asset-ids/free', { ...init, query: { start, count } }),
-  /** Blank labels printed up to `through`: the next free code goes past it. */
-  issueAssetIds: (through: number) =>
-    request<NextAssetId>('/things/asset-ids/issued', { method: 'POST', json: { through } }),
+  /**
+   * Blank labels added up to `through`: the next free code goes past it. With
+   * `next`, the next free code they were chosen against: 409
+   * `thing.asset_ids_moved` when it has moved since, and nothing is kept.
+   */
+  issueAssetIds: (through: number, next?: number) =>
+    request<NextAssetId>('/things/asset-ids/issued', { method: 'POST', json: { through, next } }),
   /** The Shop the workspace's Things with a Link on `domain` (aliexpress.com) name most often. */
   shopSuggestion: (domain: string, init: ApiRequestOptions = {}) =>
     request<ShopSuggestion>('/things/shop-suggestion', { ...init, query: { domain } }),

@@ -2482,10 +2482,13 @@ export interface paths {
         put?: never;
         /**
          * Issue Asset Ids
-         * @description Blank labels were printed up to ``through`` (its owners and editors):
+         * @description Blank labels were added up to ``through`` (its owners and editors):
          *     the number a Thing created without one gets, and a duplicate's, a split's
-         *     and an import's, goes past it, so none takes a printed label's code. The
-         *     mark only rises. Returns the next free number.
+         *     and an import's, goes past it, so none takes a blank label's code. The
+         *     mark only rises; nothing lowers it. With ``next``, the next free number
+         *     the codes were chosen against: 409 ``thing.asset_ids_moved`` (with the
+         *     next free one) when it has moved since, and nothing is kept. Returns the
+         *     next free number.
          */
         post: operations["issue_asset_ids_api_things_asset_ids_issued_post"];
         delete?: never;
@@ -6305,6 +6308,8 @@ export interface components {
         };
         /** IssuedAssetIdsIn */
         IssuedAssetIdsIn: {
+            /** Next */
+            next?: number | null;
             /** Through */
             through: number;
         };
@@ -28983,6 +28988,24 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_timeout";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Application error: thing.asset_ids_moved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "thing.asset_ids_moved";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

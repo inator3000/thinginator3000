@@ -1274,9 +1274,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   they are added their codes are kept from new Things and from other
   devices' blank labels: the next free code, for a Thing added without
   one, a duplicate, a split or an import, goes past the highest blank
-  added (new
+  added; it is never lowered, so a first code typed past the next free
+  one asks Add anyway. When another device kept the codes while the
+  dialog was open, it finds the next free ones again (new
   `workspaces.asset_ids_issued_through`, migration 0065; `POST
-  /api/things/asset-ids/issued`, owners and editors; `GET
+  /api/things/asset-ids/issued`, owners and editors, 409
+  `thing.asset_ids_moved` when the next free code moved; `GET
   /api/things/asset-ids/free?start=&count=`). Blank labels print with the
   Things in one print, are remembered and asked about with the list, and
   are removed like a Thing's row; their row opens nothing. Viewers have no

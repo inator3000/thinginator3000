@@ -560,19 +560,30 @@ async def free_asset_ids(
     return await asset_ids.free_asset_ids(start=start, count=count, workspace=workspace, db=db)
 
 
-@router.post("/things/asset-ids/issued", response_model=NextAssetIdOut)
+@router.post(
+    "/things/asset-ids/issued",
+    response_model=NextAssetIdOut,
+    responses=error_responses(errors.ASSET_IDS_MOVED),
+)
 async def issue_asset_ids(
     payload: IssuedAssetIdsIn,
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """Blank labels were printed up to ``through`` (its owners and editors):
+    """Blank labels were added up to ``through`` (its owners and editors):
     the number a Thing created without one gets, and a duplicate's, a split's
-    and an import's, goes past it, so none takes a printed label's code. The
-    mark only rises. Returns the next free number."""
+    and an import's, goes past it, so none takes a blank label's code. The
+    mark only rises; nothing lowers it. With ``next``, the next free number
+    the codes were chosen against: 409 ``thing.asset_ids_moved`` (with the
+    next free one) when it has moved since, and nothing is kept. Returns the
+    next free number."""
 
     return await asset_ids.issue_asset_ids(
-        through=payload.through, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+        through=payload.through,
+        seen_next=payload.next,
+        workspace=workspace,
+        db=db,
+        uow_factory=mutation_uow_factory(db),
     )
 
 
