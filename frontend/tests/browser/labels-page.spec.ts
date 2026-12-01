@@ -48,6 +48,8 @@ const printer = vi.hoisted(() => {
     /** waitForFinished fails after the printer said this many pages were out. */
     finishError: null as Error | null,
     finishErrorAfter: 0,
+    /** waitForFinished says this many pages are out, then waits until the print is canceled. */
+    hangAfter: 0,
   }
   type Listener = (event: unknown) => void
   class FakeClient {
@@ -62,6 +64,11 @@ const printer = vi.hoisted(() => {
           },
           waitForPageFinished: async () => {},
           waitForFinished: async () => {
+            if (state.hangAfter) {
+              for (let page = 1; page <= state.hangAfter; page++)
+                this.emit('printprogress', { page })
+              return new Promise<void>(() => {})
+            }
             const out = state.finishError ? state.finishErrorAfter : options.totalPages
             for (let page = 1; page <= out; page++) this.emit('printprogress', { page })
             if (state.finishError) throw state.finishError
@@ -165,6 +172,8 @@ afterEach(async () => {
   printer.state.tasks = []
   printer.state.pages = []
   printer.state.finishError = null
+  printer.state.hangAfter = 0
+  api.blankNextAssetId.mockClear()
   api.blanksPrinted.mockClear()
   document.body.innerHTML = ''
   withBluetooth(false)
@@ -394,6 +403,54 @@ describe('the Labels page', () => {
       ),
     )
     await vi.waitFor(() => expect(api.blanksPrinted.mock.calls).toEqual([[42]]))
+  })
+
+  it('a Niimbot print canceled part way has the server start past the blank labels that came out', async () => {
+    withBluetooth(true)
+    printer.state.hangAfter = 1
+    await labels({ ids: 'blank:41,blank:42,blank:43', out: 'niimbot' })
+    await vi.waitFor(() => expect(button('Connect')).toBeDefined())
+    button('Connect')!.click()
+    await vi.waitFor(() => expect(button('Print 3 labels')?.disabled).toBe(false))
+    button('Print 3 labels')!.click()
+    const progress = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLElement>('[data-testid="niimbot-progress"]')
+      expect(found).not.toBeNull()
+      return found!
+    })
+    await vi.waitFor(() => expect(progress.textContent).toMatch(/1 of 3|Printing/))
+    buttonsIn(progress, 'Cancel')[0]!.click()
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printing canceled.'))
+    await vi.waitFor(() => expect(api.blanksPrinted.mock.calls).toEqual([[41]]))
+  })
+
+  it('checks the blank labels again before the Niimbot prints the rest of a print that stopped', async () => {
+    withBluetooth(true)
+    printer.state.finishError = new PrintError('Print error 2: LackPaper', 2)
+    printer.state.finishErrorAfter = 2
+    await labels({ ids: 'blank:41,blank:42,blank:43', out: 'niimbot' })
+    await vi.waitFor(() => expect(button('Connect')).toBeDefined())
+    button('Connect')!.click()
+    await vi.waitFor(() => expect(button('Print 3 labels')?.disabled).toBe(false))
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() => expect(api.blanksPrinted.mock.calls).toEqual([[42]]))
+    printer.state.finishError = null
+    // Meanwhile another device printed 000-043: Add blank is at 000-044.
+    api.blankNextAssetId.mockResolvedValueOnce({ asset_id: 44, asset_label: '000-044' })
+    const pages = printer.state.pages.length
+    await vi.waitFor(() => expect(button('Print the 1 not printed')).toBeDefined())
+    button('Print the 1 not printed')!.click()
+    const asked = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLElement>(
+        'dialog[open][data-testid="labels-blanks-out"]',
+      )
+      expect(found).not.toBeNull()
+      return found!
+    })
+    expect(asked.textContent).toContain('000-043 is below 000-044, the next blank code')
+    buttonsIn(asked, 'Cancel')[0]!.click()
+    await flushPromises()
+    expect(printer.state.pages).toHaveLength(pages)
   })
 
   it('connects the printer in the Print on card, says which it is, its battery and labels left, and disconnects', async () => {

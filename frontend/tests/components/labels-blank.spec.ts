@@ -259,6 +259,15 @@ function printNow() {
   document.querySelector<HTMLButtonElement>('[data-testid="labels-print"]')!.click()
   return flushPromises()
 }
+const askedPrinted = () =>
+  document.querySelector('dialog[open][data-testid="labels-blanks-printed"]')
+/** Answers "Did the blank labels print?" after a sheets print. */
+async function didPrint(answer: 'Yes' | 'No') {
+  expect(askedPrinted()!.textContent).toContain('Did the blank labels print?')
+  button(answer, askedPrinted()!)!.click()
+  await flushPromises()
+  expect(askedPrinted()).toBeNull()
+}
 
 it('saves nothing as blank labels are added: until they are printed another device offers the same codes', async () => {
   await labels({ ids: id(1) })
@@ -276,6 +285,9 @@ it('prints blank labels on sheets and has the server start the next Add blank pa
   await addBlanks(2)
   await printNow()
   expect(print).toHaveBeenCalled()
+  expect(askedPrinted()!.textContent).toContain('Yes moves Add blank past 000-042 on every device')
+  expect(api.blanksPrinted).not.toHaveBeenCalled()
+  await didPrint('Yes')
   expect(api.blanksPrinted.mock.calls).toEqual([[42]])
 
   await otherDevice()
@@ -298,6 +310,7 @@ it('says so when the next blank code could not be saved after a print', async ()
   await labels({ out: 'sheets' })
   await addBlanks(1)
   await printNow()
+  await didPrint('Yes')
   await vi.waitFor(() =>
     expect(
       [...document.querySelectorAll('.ik-toast__text')].map((one) => one.textContent?.trim()),
@@ -357,7 +370,7 @@ it('asks before printing blank labels another device printed since they were add
     await printNow()
     expect(print).not.toHaveBeenCalled()
     expect(blanksOut()!.textContent).toContain(
-      '000-041 – 000-043 were printed since they were added, on this or another device',
+      "000-041 – 000-043 are below 000-044, the next blank code: they may already be on stickers printed before, on this or another device, or be a Thing's code.",
     )
     button(answer, blanksOut()!)!.click()
     await flushPromises()
@@ -368,10 +381,13 @@ it('asks before printing blank labels another device printed since they were add
     } else if (answer === 'Leave them out') {
       expect(print).toHaveBeenCalledOnce()
       expect(codesListed()).toEqual(['000-001'])
+      // Nothing blank printed: nothing asked, nothing saved.
+      expect(askedPrinted()).toBeNull()
       expect(api.blanksPrinted).not.toHaveBeenCalled()
     } else {
       expect(print).toHaveBeenCalledOnce()
       expect(codesListed()).toEqual(['000-001', '000-041', '000-042', '000-043'])
+      await didPrint('Yes')
       expect(api.blanksPrinted.mock.calls).toEqual([[43]])
     }
     wrapper!.unmount()
@@ -390,12 +406,98 @@ it('asks before printing a blank label whose code a Thing took since, and prints
   await addBlanks(2)
   held.add(41)
   await printNow()
-  expect(blanksOut()!.textContent).toContain('000-041 was printed since it was added')
+  expect(blanksOut()!.textContent).toContain('000-041 is below 000-042, the next blank code')
   button('Leave it out', blanksOut()!)!.click()
   await flushPromises()
   expect(codesListed()).toEqual(['000-042'])
   expect(print).toHaveBeenCalledOnce()
+  await didPrint('Yes')
   expect(api.blanksPrinted.mock.calls).toEqual([[42]])
+})
+
+it('saves nothing when the print dialog was canceled: No, Escape or the \u00d7 leave Add blank where it was', async () => {
+  vi.stubGlobal('print', vi.fn())
+  await labels({ out: 'sheets' })
+  await addBlanks(2)
+  await printNow()
+  await didPrint('No')
+  await printNow()
+  askedPrinted()!.dispatchEvent(new Event('cancel', { cancelable: true }))
+  await flushPromises()
+  expect(askedPrinted()).toBeNull()
+  expect(api.blanksPrinted).not.toHaveBeenCalled()
+  // Print again: nothing asked about them, they never printed.
+  await printNow()
+  expect(blanksOut()).toBeNull()
+  await didPrint('Yes')
+  expect(api.blanksPrinted.mock.calls).toEqual([[42]])
+})
+
+it('asks about a blank typed below the next blank code (a reprint) as one that may be printed already, dropping nothing unasked', async () => {
+  const print = vi.fn()
+  vi.stubGlobal('print', print)
+  await labels({ out: 'sheets' })
+  // 4 is free of Things, below 000-041.
+  await addBlanks(1, '4')
+  await printNow()
+  expect(blanksOut()!.textContent).toContain(
+    '000-004 is below 000-041, the next blank code: it may already be on stickers printed before',
+  )
+  // No answer is the dialog's default action.
+  for (const answer of ['Cancel', 'Leave it out', 'Print anyway'])
+    expect(button(answer, blanksOut()!)!.classList.contains('ik-button--primary')).toBe(false)
+  button('Print anyway', blanksOut()!)!.click()
+  await flushPromises()
+  expect(print).toHaveBeenCalledOnce()
+  expect(codesListed()).toEqual(['000-004'])
+})
+
+it('checks once for a second click on Print while the check is out, and prints once', async () => {
+  const print = vi.fn()
+  vi.stubGlobal('print', print)
+  await labels({ out: 'sheets' })
+  await addBlanks(1)
+  let answer = () => {}
+  const real = api.blankNextAssetId.getMockImplementation()!
+  api.blankNextAssetId.mockImplementationOnce(async () => {
+    await new Promise<void>((done) => {
+      answer = done
+    })
+    return real()
+  })
+  const printButton = document.querySelector<HTMLButtonElement>('[data-testid="labels-print"]')!
+  printButton.click()
+  await flushPromises()
+  expect(printButton.disabled).toBe(true)
+  printButton.click()
+  await flushPromises()
+  answer()
+  await flushPromises()
+  expect(print).toHaveBeenCalledOnce()
+  // Once for Add blank's dialog, once for Print.
+  expect(api.blankNextAssetId).toHaveBeenCalledTimes(2)
+})
+
+it('asks about every blank label when no code is left past them', async () => {
+  vi.stubGlobal('print', vi.fn())
+  await labels({ out: 'sheets' })
+  await addBlanks(2)
+  api.blankNextAssetId.mockResolvedValueOnce({ asset_id: null, asset_label: null })
+  await printNow()
+  expect(blanksOut()!.textContent).toContain('000-041, 000-042 are past the last code')
+})
+
+it('prints nothing when every label in the list is left out', async () => {
+  const print = vi.fn()
+  vi.stubGlobal('print', print)
+  await labels({ out: 'sheets' })
+  await addBlanks(2)
+  printed = 42
+  await printNow()
+  button('Leave them out', blanksOut()!)!.click()
+  await flushPromises()
+  expect(codesListed()).toEqual([])
+  expect(print).not.toHaveBeenCalled()
 })
 
 it('prints nothing when the blank labels could not be checked, and says so', async () => {

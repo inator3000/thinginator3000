@@ -1281,9 +1281,13 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   blank; `GET /api/things/asset-ids/blank-next`, `POST
   /api/things/asset-ids/blanks-printed` for owners and editors, `GET
   /api/things/asset-ids/free?start=&count=`). Adding blanks keeps nothing
-  until they are printed; Print checks them first and asks (Leave them
-  out, Print anyway, Cancel) about any printed since on another device or
-  now a Thing's code. A first code typed below Add blank's start says it
+  until they are printed; Print (and the Niimbot's print of the rest)
+  checks them first and asks (Cancel, Leave them out, Print anyway) about
+  any below Add blank's code: they may be on stickers printed already, on
+  this or another device, or be a Thing's code. After a sheets print, "Did
+  the blank labels print?" asks before the mark moves (the browser does not
+  say when its print dialog was canceled); a Niimbot print moves it past
+  the blanks that came out, also when it stops part way. A first code typed below Add blank's start says it
   may already be printed; one past it warns that the codes between are
   skipped for good once printed. Blank labels print with the Things in one print,
   are remembered and asked about with the list, and are removed like a

@@ -80,6 +80,8 @@ const props = defineProps<{
   hidePrinter?: boolean
   /** The preview's labels side by side, smaller, rather than one under another. */
   previewGrid?: boolean
+  /** Asked before Print the rest: the labels to print of those (null: none), as the page's Print asks. */
+  check?: (items: readonly LabelThing[]) => Promise<readonly LabelThing[] | null>
 }>()
 /** Printing: the dialog holding it stays open meanwhile. */
 const busy = defineModel<boolean>('busy', { default: false })
@@ -351,8 +353,10 @@ async function printThese(items: readonly LabelThing[]) {
 function print() {
   return printThese(props.items)
 }
-function printMissing() {
-  return printThese(unfinished.value?.missing ?? [])
+async function printMissing() {
+  const missing = unfinished.value?.missing ?? []
+  const items = props.check ? await props.check(missing) : missing
+  if (items?.length) return printThese(items)
 }
 // Another set of labels: what did not print of the last one is no longer said.
 watch(

@@ -632,10 +632,14 @@ function addBlanks() {
   blanks.value = null
   setPicked(withAdded(items.value, codes.map(blankLabel)).slice(0, MAX_LABELS))
 }
+/** The highest blank label's code among `ids`; 0 for none. */
+const highestBlank = (ids: readonly string[]) => Math.max(0, ...ids.map((id) => blankCode(id) ?? 0))
 // A print put these on paper: the next Add blank, on any device, starts past
 // the highest blank among them. Viewers number nothing.
-async function blanksPrinted(ids: readonly string[]) {
-  const highest = Math.max(0, ...ids.map((id) => blankCode(id) ?? 0))
+function blanksPrinted(ids: readonly string[]) {
+  return savePrinted(highestBlank(ids))
+}
+async function savePrinted(highest: number) {
   if (!highest || !canEdit) return
   try {
     await api.blanksPrinted(highest)
@@ -775,54 +779,75 @@ const canPrint = computed(() => {
   if (state.value !== 'ready' || !items.value.length || checkingBlanks.value) return false
   return output.value === 'sheets' || !!panel.value?.canPrint
 })
-// Blank labels are checked with the server before they print: those below
-// Add blank's code now were printed since they were added (on another
-// device, say) or are a Thing's code, and printing them again would put a
-// second sticker for that code on paper. Print asks about them first.
+// Blank labels are checked with the server before they print: one below
+// Add blank's code now may be on a sticker printed already (since it was
+// added, on this or another device, or on purpose: a reprint) or be a
+// Thing's code, and printing it again puts a second sticker for the code on
+// paper. Print asks about them first; the Niimbot's Print the rest too.
 const checkingBlanks = ref(false)
-const blanksOut = ref<number[] | null>(null)
-async function print() {
-  const codes = items.value.flatMap((one) => {
+type BlanksAnswer = 'print' | 'leave' | 'cancel'
+const blanksOut = ref<{
+  codes: number[]
+  next: number | null
+  answer: (answer: BlanksAnswer) => void
+} | null>(null)
+/** `list` less what the answer leaves out once its blank labels are checked; null: print nothing. */
+async function checkedBlanks<T extends { id: string }>(
+  list: readonly T[],
+): Promise<readonly T[] | null> {
+  const codes = list.flatMap((one) => {
     const code = blankCode(one.id)
     return code === null ? [] : [code]
   })
-  if (codes.length) {
-    checkingBlanks.value = true
-    try {
-      const next = (await api.blankNextAssetId()).asset_id
-      const out = codes.filter((code) => next === null || code < next)
-      if (out.length) {
-        blanksOut.value = out
-        return
-      }
-    } catch (error) {
-      toast.error(
-        `Could not check the blank labels: ${requestFailureMessage(error, 'the server did not answer')}`,
-      )
-      return
-    } finally {
-      checkingBlanks.value = false
-    }
+  if (!codes.length) return list
+  checkingBlanks.value = true
+  let next: number | null
+  try {
+    next = (await api.blankNextAssetId()).asset_id
+  } catch (error) {
+    toast.error(
+      `Could not check the blank labels: ${requestFailureMessage(error, 'the server did not answer')}`,
+    )
+    return null
+  } finally {
+    checkingBlanks.value = false
   }
-  printNow()
-}
-function printNow() {
-  if (output.value === 'sheets') {
-    window.print()
-    void blanksPrinted(items.value.map((one) => one.id))
-  } else void panel.value?.print()
-}
-// The answer about blank labels printed already: Escape and the × print nothing.
-async function answerBlanksOut(answer: 'print' | 'leave' | 'cancel') {
-  const out = blanksOut.value
+  const out = codes.filter((code) => next === null || code < next)
+  if (!out.length) return list
+  const answer = await new Promise<BlanksAnswer>((done) => {
+    blanksOut.value = { codes: out, next, answer: done }
+  })
   blanksOut.value = null
-  if (!out || answer === 'cancel') return
-  if (answer === 'leave') {
-    setPicked(items.value.filter((one) => !out.includes(blankCode(one.id) ?? 0)))
+  if (answer === 'cancel') return null
+  if (answer === 'print') return list
+  return list.filter((one) => !out.includes(blankCode(one.id) ?? 0))
+}
+async function print() {
+  // A list with no blank label prints in the click itself.
+  if (!items.value.some((one) => isBlank(one.id))) return printNow()
+  const list = await checkedBlanks(items.value)
+  if (!list) return
+  if (list.length !== items.value.length) {
+    setPicked([...list])
     await nextTick()
     if (!items.value.length) return
   }
   printNow()
+}
+// The browser says nothing of a print dialog canceled: whether blank labels
+// came out is asked before Add blank moves past them.
+const askedPrinted = ref(0)
+function printNow() {
+  if (output.value === 'sheets') {
+    window.print()
+    const highest = highestBlank(items.value.map((one) => one.id))
+    if (highest && canEdit) askedPrinted.value = highest
+  } else void panel.value?.print()
+}
+function answerPrinted(printed: boolean) {
+  const highest = askedPrinted.value
+  askedPrinted.value = 0
+  if (printed) void savePrinted(highest)
 }
 </script>
 
@@ -995,6 +1020,7 @@ async function answerBlanksOut(answer: 'print' | 'leave' | 'cancel') {
                   hide-printer
                   hide-actions
                   preview-grid
+                  :check="checkedBlanks"
                   @printed="(done) => blanksPrinted(done.map((one) => one.id))"
                 />
               </FormStack>
@@ -1118,26 +1144,47 @@ async function answerBlanksOut(answer: 'print' | 'leave' | 'cancel') {
     <Modal
       v-if="blanksOut"
       :show="!!blanksOut"
-      :title="`${blanksOut.length === 1 ? 'A blank label is' : 'Blank labels are'} printed already`"
+      :title="`${blanksOut.codes.length === 1 ? 'A blank label' : 'Blank labels'} may be printed already`"
       size="narrow"
       data-testid="labels-blanks-out"
-      @update:show="(open: boolean) => open || answerBlanksOut('cancel')"
+      @update:show="(open: boolean) => open || blanksOut?.answer('cancel')"
     >
       <p class="t-labels__ask">
-        {{ codesSaid(blanksOut) }}
-        {{ blanksOut.length === 1 ? 'was' : 'were' }}
-        printed since {{ blanksOut.length === 1 ? 'it was' : 'they were' }}
-        added, on this or another device, or {{ blanksOut.length === 1 ? 'is' : 'are' }} a Thing's
-        code now. Printing {{ blanksOut.length === 1 ? 'it' : 'them' }} again puts a second sticker
-        for the code on paper.
+        {{ codesSaid(blanksOut.codes) }}
+        {{ blanksOut.codes.length === 1 ? 'is' : 'are' }}
+        {{
+          blanksOut.next === null ? 'past the last code' : `below ${assetLabel(blanksOut.next)}, the next blank code`
+        }}:
+        {{ blanksOut.codes.length === 1 ? 'it' : 'they' }}
+        may already be on stickers printed before, on this or another device, or be a Thing's code.
+        Printing again puts a second sticker for the code on paper.
       </p>
       <template #footer>
         <ModalFooter>
-          <Button @click="answerBlanksOut('cancel')">Cancel</Button>
-          <Button @click="answerBlanksOut('print')">Print anyway</Button>
-          <Button variant="primary" @click="answerBlanksOut('leave')">{{
-            blanksOut.length === 1 ? 'Leave it out' : 'Leave them out'
+          <Button @click="blanksOut.answer('cancel')">Cancel</Button>
+          <Button @click="blanksOut.answer('leave')">{{
+            blanksOut.codes.length === 1 ? 'Leave it out' : 'Leave them out'
           }}</Button>
+          <Button @click="blanksOut.answer('print')">Print anyway</Button>
+        </ModalFooter>
+      </template>
+    </Modal>
+    <Modal
+      v-if="askedPrinted"
+      :show="!!askedPrinted"
+      title="Did the blank labels print?"
+      size="narrow"
+      data-testid="labels-blanks-printed"
+      @update:show="(open: boolean) => open || answerPrinted(false)"
+    >
+      <p class="t-labels__ask">
+        Yes moves Add blank past {{ assetLabel(askedPrinted) }} on every device, so no sticker is
+        printed twice. No, if the print was canceled, leaves it where it is.
+      </p>
+      <template #footer>
+        <ModalFooter>
+          <Button @click="answerPrinted(false)">No</Button>
+          <Button variant="primary" @click="answerPrinted(true)">Yes</Button>
         </ModalFooter>
       </template>
     </Modal>
