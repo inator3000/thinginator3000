@@ -917,6 +917,9 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "block": "purchase",
                     # A site both workspaces' lamps were bought on.
                     "domain": "example.com",
+                    # Blank labels' free codes: numbers, the same in every workspace.
+                    "start": "1",
+                    "count": "3",
                     # The global search's text: B's own markers all hold it, so a
                     # provider without its workspace filter answers with them.
                     "q": "bob",
@@ -1029,6 +1032,11 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "GET /api/things/{thing_id}/export": (
                         "a compressed ZIP, new on every answer (its export id and time): no "
                         "marker shows in it; test_exports_api reads one and asserts the 404"
+                    ),
+                    "POST /api/things/asset-ids/issued": (
+                        "takes no id, only a number (the highest code printed on a blank "
+                        "label) for the caller's own workspace; test_asset_ids asserts another "
+                        "workspace's next free code is unchanged and a viewer is refused"
                     ),
                     "GET /api/export": (
                         "the caller's own workspace as a compressed ZIP, new on every answer "
@@ -1181,6 +1189,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
             )
             report.assert_clean()
             assert set(report.excluded) == {
+                "POST /api/things/asset-ids/issued",
                 "GET /api/workspace-invites/{code}",
                 "POST /api/workspace-invites/{code}/accept",
                 "GET /api/things/{thing_id}/export",

@@ -41,6 +41,7 @@ const api = vi.hoisted(() => ({
     server.defaults.set(server.workspace, defaults)
     return { items: [], defaults }
   }),
+  issueAssetIds: vi.fn(async (through: number) => ({ asset_id: through + 1, asset_label: '' })),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
@@ -488,6 +489,37 @@ describe('Print on Niimbot', () => {
     const left = document.querySelector('[data-testid="niimbot-unfinished"]')!.textContent
     expect(left).toContain('2 of 3 labels did not print')
     expect(left).toContain('Thing 2 (000-002), Thing 3 (000-003)')
+  })
+
+  it('keeps the codes of the blank labels it printed from new Things: all of a whole print, only those out before a Cancel', async () => {
+    withBluetooth(true)
+    const blank = (code: number) => ({
+      id: `blank:${code}`,
+      name: '____',
+      asset_label: `000-0${code}`,
+      path: [],
+    })
+    listed = [blank(41), blank(42), things[0]!] as typeof things
+    await labelPage()
+    await openDialog()
+    await connectPrinter()
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printed 3 labels.'))
+    expect(api.issueAssetIds.mock.calls).toEqual([[42]])
+
+    api.issueAssetIds.mockClear()
+    clearToasts()
+    printer.state.hang = true
+    button('Print 3 labels')!.click()
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="niimbot-progress"]')?.textContent).toContain(
+        'Printing 1 of 3',
+      ),
+    )
+    button('Cancel')!.click()
+    await vi.waitFor(() => expect(toasts.map((one) => one.text)).toContain('Printing canceled.'))
+    // The printer said one was out: 000-041 is kept, 000-042 is not.
+    expect(api.issueAssetIds.mock.calls).toEqual([[41]])
   })
 
   it('asks before another tab stops a print: Keep printing goes on, Stop printing stops it', async () => {

@@ -170,6 +170,9 @@ class Workspace(UUIDv7UserWorkspaceMixin, Base):
     # The query the Things page lays its search box over; NULL is
     # ``DEFAULT_SEARCH``, '' searches everything.
     default_search: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # The highest asset id printed on a blank label (a code with no Thing yet);
+    # the next free asset id goes past it too. NULL: none printed.
+    asset_ids_issued_through: Mapped[int | None] = mapped_column(Integer, nullable=True)
     memberships: Mapped[list[WorkspaceMembership]] = relationship(
         back_populates="workspace", cascade="all, delete-orphan"
     )

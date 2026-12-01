@@ -633,6 +633,21 @@ class NextAssetIdOut(StrictResponseModel):
     asset_label: str | None
 
 
+class FreeAssetIdOut(StrictResponseModel):
+    asset_id: int
+    asset_label: str
+
+
+class FreeAssetIdsOut(StrictResponseModel):
+    # In order from the start asked for; fewer than asked past the largest number.
+    items: list[FreeAssetIdOut]
+
+
+class IssuedAssetIdsIn(StrictRequestModel):
+    # The highest number just printed on a blank label.
+    through: int = Field(ge=1, le=MAX_ASSET_ID)
+
+
 class ThingListItemOut(ThingSummaryOut):
     # The class fields the request named (``fields=server.ram``), each by the
     # path it was named by: the value as the Thing's page shows it, ``null``

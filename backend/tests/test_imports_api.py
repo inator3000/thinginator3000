@@ -656,6 +656,21 @@ async def test_taken_asset_ids_get_new_numbers_by_default(api_database, storage)
     assert cable_out["parent_id"] == box_out["id"]
 
 
+async def test_an_import_numbers_past_the_blank_labels_printed(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    await alice.thing("My drill", asset_id=2)
+    # Blank labels 000-003 to 000-009 printed: no imported Thing takes one of them.
+    await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 9})
+    taken = entity("Taken", asset_id=2)
+    loose = entity("Loose", asset_id=0)
+    status, preview = await _upload(alice, homebox_zip([taken, loose]))
+    assert status == 201
+    await _import_started(api_database, alice, preview["id"])
+
+    assert (await _by_name(alice, "Taken"))["asset_id"] == 10
+    assert (await _by_name(alice, "Loose"))["asset_id"] == 11
+
+
 async def test_a_thing_left_without_a_number_says_so_and_is_not_counted_renumbered(
     api_database, storage
 ) -> None:

@@ -131,6 +131,7 @@ export type DashboardChartContent = JsonRequest<'/api/dashboard-cards/{card_id}/
 export type DashboardChartPreview = Component<'ChartPreviewOut'>
 export type DashboardChartResult = Component<'ChartResultOut'>
 export type NextAssetId = Component<'NextAssetIdOut'>
+export type FreeAssetIds = Component<'FreeAssetIdsOut'>
 export type ShopSuggestion = Component<'ShopSuggestionOut'>
 export type ThingListQuery = NonNullable<Operation<'/api/things', 'get'>['parameters']['query']>
 export type ThingChildrenQuery = Operation<'/api/things/children', 'get'>['parameters']['query']

@@ -24,6 +24,13 @@ const api = vi.hoisted(() => ({
   labelTemplates: vi.fn(async () => ({ items: [], defaults: {} })),
   // The workspace's Things are numbered up to 000-040.
   nextAssetId: vi.fn(async () => ({ asset_id: 41, asset_label: '000-041' })),
+  freeAssetIds: vi.fn(async (start: number, count: number) => ({
+    items: Array.from({ length: count }, (_, at) => ({
+      asset_id: start + at,
+      asset_label: `000-${String(start + at).padStart(3, '0')}`,
+    })),
+  })),
+  issueAssetIds: vi.fn(async () => ({ asset_id: 50, asset_label: '000-050' })),
 }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()

@@ -21,7 +21,7 @@ from app.application.files.presenters import PHOTO
 from app.application.imports import homebox
 from app.application.imports.file_staging import StagedFile
 from app.application.imports.run_state import ImportJob, RunProgress
-from app.application.things import auto_names, builtin, presenters, purchases
+from app.application.things import asset_ids, auto_names, builtin, presenters, purchases
 from app.application.things.history import event
 from app.application.things.tags import tag_ids_for
 from app.contracts.asset_ids import MAX_ASSET_ID
@@ -87,13 +87,15 @@ async def destination_id(db: AsyncSession, job: ImportJob, progress: RunProgress
 
 
 async def next_asset_id(db: AsyncSession, workspace_id: UUID, reserved_above: int) -> int | None:
-    """The next free number above the workspace's highest and above
-    ``reserved_above`` (the export's own); none past ``MAX_ASSET_ID``."""
+    """The next free number above the workspace's highest, above the highest
+    printed on a blank label and above ``reserved_above`` (the export's own);
+    none past ``MAX_ASSET_ID``."""
 
     highest = (
         await db.execute(select(func.max(Thing.asset_id)).where(Thing.workspace_id == workspace_id))
     ).scalar_one()
-    following = max(highest or 0, reserved_above) + 1
+    issued = await asset_ids.issued_through(db, workspace_id)
+    following = max(highest or 0, issued, reserved_above) + 1
     return following if following <= MAX_ASSET_ID else None
 
 

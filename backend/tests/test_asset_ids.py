@@ -7,18 +7,21 @@ its own PostgreSQL database; the races and the migration run on PostgreSQL only.
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from app.contracts.asset_ids import asset_label, parse_asset_id
+from db.models import WorkspaceMembership
+from tests.app_http import app_request_raw
 from tests.databases import database_bundle
 from tests.things_support import member
 
@@ -70,6 +73,89 @@ async def test_new_things_take_the_next_number_places_too(api_database) -> None:
         ("Drill", "000-002"),
         ("Garage", "000-001"),
     ]
+
+
+async def test_blank_labels_printed_keep_their_codes_from_new_things(api_database) -> None:
+    alice = await member(api_database, "alice")
+    garage = await alice.thing("Garage", is_place=True)
+    assert garage["asset_id"] == 1
+    # Blank labels 000-002 to 000-004 printed, to be stuck on Things later.
+    issued = await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 4})
+    assert issued == {"asset_id": 5, "asset_label": "000-005"}
+    assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 5
+
+    # A Thing made without a number, a duplicate and a split go past them.
+    drill = await alice.thing("Drill")
+    assert drill["asset_id"] == 5
+    copy = await alice.ok("POST", f"/api/things/{drill['id']}/duplicate", {})
+    assert copy["asset_id"] == 6
+    # The Thing a blank label is stuck on takes its code by hand.
+    assert (await alice.thing("Ladder", asset_id=3))["asset_label"] == "000-003"
+
+    # The mark only rises: blanks printed again lower down change nothing.
+    assert (await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 2}))["asset_id"] == 7
+    for refused in (0, -1, 2_147_483_648, "x"):
+        status, _body, _ = await alice.call(
+            "POST", "/api/things/asset-ids/issued", {"through": refused}
+        )
+        assert status == 422, refused
+
+
+async def test_blank_labels_issued_are_the_workspaces_own_and_not_a_viewers(api_database) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 40})
+    assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 41
+    assert (await bob.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 1
+
+    carol = await member(api_database, "carol")
+    workspace = (await alice.ok("GET", "/api/auth/me"))["workspaces"][0]["id"]
+    carol_me = await carol.ok("GET", "/api/auth/me")
+    async with api_database.session_factory() as db:
+        db.add(
+            WorkspaceMembership(
+                workspace_id=UUID(workspace), user_id=UUID(carol_me["id"]), role="viewer"
+            )
+        )
+        await db.commit()
+    status, _headers, _raw = await app_request_raw(
+        "POST",
+        "/api/things/asset-ids/issued",
+        body=json.dumps({"through": 90}).encode(),
+        content_type="application/json",
+        headers={"authorization": f"Bearer {carol.token}", "x-workspace-id": workspace},
+        client_host=carol.host,
+    )
+    assert status == 403
+    assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 41
+
+
+async def test_free_codes_skip_the_things_numbers_from_a_first_one(api_database) -> None:
+    alice = await member(api_database, "alice")
+    for number in (1, 2, 3, 5, 40):
+        await alice.thing(f"Thing {number}", asset_id=number)
+    free = await alice.ok("GET", "/api/things/asset-ids/free", start=1, count=4)
+    assert [one["asset_label"] for one in free["items"]] == [
+        "000-004",
+        "000-006",
+        "000-007",
+        "000-008",
+    ]
+    free = await alice.ok("GET", "/api/things/asset-ids/free", start=39, count=3)
+    assert [one["asset_id"] for one in free["items"]] == [39, 41, 42]
+    # Past the largest number there is: fewer than asked.
+    free = await alice.ok("GET", "/api/things/asset-ids/free", start=2_147_483_646, count=5)
+    assert [one["asset_id"] for one in free["items"]] == [2_147_483_646, 2_147_483_647]
+    # A run of held numbers longer than one window is walked past.
+    for number in range(100, 260):
+        await alice.thing(f"Run {number}", asset_id=number)
+    free = await alice.ok("GET", "/api/things/asset-ids/free", start=100, count=2)
+    assert [one["asset_id"] for one in free["items"]] == [260, 261]
+    for start, count in ((0, 1), (1, 0), (1, 1001)):
+        status, _body, _ = await alice.call(
+            "GET", f"/api/things/asset-ids/free?start={start}&count={count}"
+        )
+        assert status == 422, (start, count)
 
 
 async def test_a_number_given_as_a_label_or_none_at_all(api_database) -> None:

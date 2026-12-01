@@ -23,6 +23,7 @@ from app.application.things import (
     shops,
     tags,
 )
+from app.contracts.asset_ids import MAX_ASSET_ID
 from app.contracts.bulk import (
     BulkOut,
     BulkSearchOut,
@@ -38,6 +39,8 @@ from app.contracts.query_text import QueryText
 from app.contracts.tags import TagCreate, TagDeletedOut, TagOut, TagPatch
 from app.contracts.things import (
     ChildrenPolicy,
+    FreeAssetIdsOut,
+    IssuedAssetIdsIn,
     NextAssetIdOut,
     ShopSuggestionOut,
     SortDirection,
@@ -536,6 +539,41 @@ async def next_asset_id(
     """The number a Thing created now without one named gets."""
 
     return await asset_ids.next_asset_id(workspace=workspace, db=db)
+
+
+# Blank labels: as many free numbers as asked from a first one, and the
+# highest printed, so the next free number goes past it.
+FREE_ASSET_IDS_MAX = 1000
+
+
+@router.get("/things/asset-ids/free", response_model=FreeAssetIdsOut)
+async def free_asset_ids(
+    start: int = Query(ge=1, le=MAX_ASSET_ID, description="The first number to try"),
+    count: int = Query(ge=1, le=FREE_ASSET_IDS_MAX),
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The first ``count`` numbers from ``start`` up that no Thing of the
+    workspace has, in order: the codes blank labels can print with. Fewer past
+    the largest number there is."""
+
+    return await asset_ids.free_asset_ids(start=start, count=count, workspace=workspace, db=db)
+
+
+@router.post("/things/asset-ids/issued", response_model=NextAssetIdOut)
+async def issue_asset_ids(
+    payload: IssuedAssetIdsIn,
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """Blank labels were printed up to ``through`` (its owners and editors):
+    the number a Thing created without one gets, and a duplicate's, a split's
+    and an import's, goes past it, so none takes a printed label's code. The
+    mark only rises. Returns the next free number."""
+
+    return await asset_ids.issue_asset_ids(
+        through=payload.through, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)
+    )
 
 
 @router.get(

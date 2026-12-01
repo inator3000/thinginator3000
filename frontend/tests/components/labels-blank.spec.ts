@@ -1,8 +1,8 @@
 // Blank labels on the Labels page: Add blank puts entries in To print with
 // a free code each and `____` for the name, never a code a Thing has or the
 // list has, shown before they are added; they are remembered and asked about
-// with the rest, removed like a Thing's, and the next ones start past the
-// highest printed.
+// with the rest, removed like a Thing's; once printed the server keeps their
+// codes from new Things, so the next ones start past them.
 import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
@@ -14,7 +14,8 @@ const api = vi.hoisted(() => ({
   getThing: vi.fn(),
   listThings: vi.fn(),
   nextAssetId: vi.fn(),
-  thingByAsset: vi.fn(),
+  freeAssetIds: vi.fn(),
+  issueAssetIds: vi.fn(),
   labelTemplates: vi.fn(async () => ({ items: [], defaults: {} })),
 }))
 vi.mock('../../src/api/client', async (original) => {
@@ -22,8 +23,8 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
+import { clearToasts, toasts } from '@inator/ui-kit/v2'
 import { workspaceStore } from '../../src/api/client'
-import NiimbotPrintPanel from '../../src/components/NiimbotPrintPanel.vue'
 import LabelsView from '../../src/views/things/LabelsView.vue'
 
 const id = (n: number) => `019f0000-0000-7000-8000-${String(n).padStart(12, '0')}`
@@ -40,8 +41,12 @@ const KEY = 'thinginator.labels.queue.7'
 const remembered = () => JSON.parse(localStorage.getItem(KEY) ?? 'null')
 const notFound = () =>
   new ApiError(new Response(null, { status: 404 }), 'Not Found', { detail: 'Thing not found' })
-/** The codes Things hold; the next free one is past the highest. */
+// The server: the codes Things hold, and the highest printed on a blank
+// label; the next free code is past both.
 let held = new Set<number>()
+let issued = 0
+/** The free codes asked for, by `start` and `count`. */
+const asked: [number, number][] = []
 
 let wrapper: ReturnType<typeof mount> | undefined
 let router: ReturnType<typeof createRouter>
@@ -51,14 +56,22 @@ beforeEach(() => {
     if (!/^[0-9a-f-]{36}$/.test(one)) throw notFound()
     return thing(Number(one.slice(-12)))
   })
+  issued = 0
+  asked.length = 0
   api.nextAssetId.mockImplementation(async () => {
-    const next = Math.max(0, ...held) + 1
+    const next = Math.max(issued, ...held) + 1
     return { asset_id: next, asset_label: code(next) }
   })
-  api.thingByAsset.mockImplementation(async (label: string) => {
-    const n = Number(label.replace('-', ''))
-    if (!held.has(n)) throw notFound()
-    return thing(n)
+  api.freeAssetIds.mockImplementation(async (start: number, count: number) => {
+    asked.push([start, count])
+    const items = []
+    for (let one = start; items.length < count; one++)
+      if (!held.has(one)) items.push({ asset_id: one, asset_label: code(one) })
+    return { items }
+  })
+  api.issueAssetIds.mockImplementation(async (through: number) => {
+    issued = Math.max(issued, through)
+    return api.nextAssetId()
   })
 })
 afterEach(() => {
@@ -66,13 +79,14 @@ afterEach(() => {
   wrapper = undefined
   document.body.innerHTML = ''
   localStorage.clear()
+  clearToasts()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 
-async function labels(query: Record<string, string>) {
+async function labels(query: Record<string, string>, role = 'owner') {
   workspaceStore.sync({
-    workspaces: [{ id: '7', name: 'Home', kind: 'personal', role: 'owner' }],
+    workspaces: [{ id: '7', name: 'Home', kind: 'personal', role }],
     default_workspace_id: '7',
   } as never)
   router = createRouter({
@@ -218,7 +232,19 @@ it('keeps blank labels when a set arrives: Keep leaves them, Add puts the set af
   }
 })
 
-it('starts the next blank labels past the highest printed on sheets, though no Thing has those codes yet', async () => {
+it('asks the server once for the codes the dialog says, the list\u2019s own asked for too and left out', async () => {
+  await labels({ ids: id(1) })
+  await addBlanks(2)
+  asked.length = 0
+  await openBlanks()
+  await type('How many', '3')
+  await type('First code', '000-041')
+  // 41 and 42 are in the list: 3 + 2 asked for, those 2 left out.
+  expect(await shown()).toBe('Codes 000-043 – 000-045')
+  expect(asked.at(-1)).toEqual([41, 5])
+})
+
+it('has the server keep the codes of the blank labels printed on sheets from new Things: the next ones start past them', async () => {
   const print = vi.fn()
   vi.stubGlobal('print', print)
   await labels({ ids: id(1), out: 'sheets' })
@@ -226,33 +252,58 @@ it('starts the next blank labels past the highest printed on sheets, though no T
   document.querySelector<HTMLButtonElement>('[data-testid="labels-print"]')!.click()
   await flushPromises()
   expect(print).toHaveBeenCalled()
+  expect(api.issueAssetIds.mock.calls).toEqual([[43]])
 
   button('Clear')!.click()
   await flushPromises()
   await openBlanks()
   expect(input('First code').value).toBe('000-044')
-  // A Thing numbered past them since: the next free code is the start.
-  held.add(50)
-  button('Cancel', dialog()!)!.click()
-  await flushPromises()
-  await openBlanks()
-  expect(input('First code').value).toBe('000-051')
 })
 
-it('starts the next blank labels past the highest the Niimbot printed, not past those it did not', async () => {
-  await labels({ ids: id(1), out: 'niimbot' })
-  await addBlanks(3)
-  const panel = await vi.waitFor(() => {
-    const found = wrapper!.findComponent(NiimbotPrintPanel)
-    expect(found.exists()).toBe(true)
-    return found
-  })
-  // Stopped after the Thing and the first blank label.
-  const items = panel.props('items') as { id: string }[]
-  panel.vm.$emit('printed', items.slice(0, 2))
+it('prints Things alone without asking the server to keep a code', async () => {
+  vi.stubGlobal('print', vi.fn())
+  await labels({ ids: id(1), out: 'sheets' })
+  document.querySelector<HTMLButtonElement>('[data-testid="labels-print"]')!.click()
   await flushPromises()
+  expect(api.issueAssetIds).not.toHaveBeenCalled()
+})
+
+it('says so when the server could not keep the printed codes from new Things', async () => {
+  vi.stubGlobal('print', vi.fn())
+  api.issueAssetIds.mockRejectedValue(
+    new ApiError(new Response(null, { status: 503 }), 'Unavailable', { detail: 'Down' }),
+  )
+  await labels({ out: 'sheets' })
+  await addBlanks(1)
+  document.querySelector<HTMLButtonElement>('[data-testid="labels-print"]')!.click()
+  await vi.waitFor(() =>
+    expect(toasts.map((one) => one.text).join(' ')).toContain(
+      'A Thing added without a code may take one.',
+    ),
+  )
+})
+
+it('offers no Add blank to a viewer, who numbers no Things', async () => {
+  await labels({ ids: id(1) }, 'viewer')
+  expect(listed()).toEqual(['Thing 1'])
+  expect(button('Add blank')).toBeUndefined()
+})
+
+it('shows the codes for the first code typed last, though an answer for one typed before comes after it', async () => {
+  await labels({})
   await openBlanks()
-  // 41 printed; 42 and 43 are still in the list, so the next free from 42 is 44.
-  expect(input('First code').value).toBe('000-042')
-  expect(await shown()).toBe('Code 000-044')
+  await shown()
+  const fast = api.freeAssetIds.getMockImplementation()!
+  api.freeAssetIds.mockImplementation(async (start: number, count: number) => {
+    if (start === 1) await new Promise((done) => setTimeout(done, 400))
+    return fast(start, count)
+  })
+  await type('First code', '1')
+  // Its request is out, and slow; then another code.
+  await new Promise((done) => setTimeout(done, 300))
+  await type('First code', '39')
+  expect(await shown()).toBe('Code 000-039')
+  await new Promise((done) => setTimeout(done, 400))
+  await flushPromises()
+  expect(await shown()).toBe('Code 000-039')
 })

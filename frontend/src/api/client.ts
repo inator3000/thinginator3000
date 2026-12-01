@@ -115,6 +115,7 @@ import type {
   ThingChildren,
   ThingChildrenQuery,
   WorkspaceMaintenanceQuery,
+  FreeAssetIds,
   NextAssetId,
   ShopSuggestion,
   ThingPage,
@@ -263,6 +264,12 @@ export const api = {
     request<Thing>(path`/things/by-asset/${asset}`, init),
   nextAssetId: (init: ApiRequestOptions = {}) =>
     request<NextAssetId>('/things/asset-ids/next', init),
+  /** The first `count` codes from `start` up that no Thing has: the codes blank labels print with. */
+  freeAssetIds: (start: number, count: number, init: ApiRequestOptions = {}) =>
+    request<FreeAssetIds>('/things/asset-ids/free', { ...init, query: { start, count } }),
+  /** Blank labels printed up to `through`: the next free code goes past it. */
+  issueAssetIds: (through: number) =>
+    request<NextAssetId>('/things/asset-ids/issued', { method: 'POST', json: { through } }),
   /** The Shop the workspace's Things with a Link on `domain` (aliexpress.com) name most often. */
   shopSuggestion: (domain: string, init: ApiRequestOptions = {}) =>
     request<ShopSuggestion>('/things/shop-suggestion', { ...init, query: { domain } }),

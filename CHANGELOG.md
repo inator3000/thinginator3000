@@ -1268,12 +1268,18 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   Escape).
 - **Labels: blank labels.** Add blank in To print adds N labels with a
   code each and `____` for the name, to write on and stick on a Thing that
-  gets that code later; no Thing is made. The codes start at the next free
-  one (or past the highest blank printed on the device, Niimbot or sheets)
-  or at a first code typed, skip codes a Thing has or the list has already,
-  and are shown before they are added. Blank labels print with the Things
-  in one print, are remembered and asked about with the list, and are
-  removed like a Thing's row; their row opens nothing.
+  gets that code later; no Thing is made. The codes start at the
+  workspace's next free one or at a first code typed, skip codes a Thing
+  has or the list has already, and are shown before they are added. Once
+  printed (Niimbot or sheets), their codes are kept from new Things: the
+  next free code, for a Thing added without one, a duplicate, a split or
+  an import, goes past the highest blank printed (new
+  `workspaces.asset_ids_issued_through`, migration 0065; `POST
+  /api/things/asset-ids/issued`, owners and editors; `GET
+  /api/things/asset-ids/free?start=&count=`). Blank labels print with the
+  Things in one print, are remembered and asked about with the list, and
+  are removed like a Thing's row; their row opens nothing. Viewers have no
+  Add blank.
 - **Search everything with /.** `/` (outside a field) or Ctrl K / ⌘K opens
   one search over Things, places, lists, classes and the menu's pages, on
   every page, the Things page included; "Search /" sits in the sidebar and a

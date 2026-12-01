@@ -38,7 +38,7 @@ import {
   useDiscardGuard,
   useToast,
 } from '@inator/ui-kit/v2'
-import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
+import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../../api/client'
 import IncludeWorkspaceField from '../../components/IncludeWorkspaceField.vue'
 import LabelPages from '../../components/LabelPages.vue'
@@ -47,16 +47,8 @@ import ThingPath from '../../components/ThingPath.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import type { ThingCover, ThingListItem, ThingSearch } from '../../api/contracts'
 import { exceptOf, MAX_LABELS, searchOf, withAdded } from '../../lib/labelPicks'
-import { assetLabel, MAX_ASSET_ID, parseAssetId } from '../../lib/assetIds'
-import {
-  blankCode,
-  blankLabel,
-  blankPrintedPast,
-  blanksPrinted,
-  codesSaid,
-  freeCodes,
-  isBlank,
-} from '../../lib/blankLabels'
+import { assetLabel, parseAssetId } from '../../lib/assetIds'
+import { blankCode, blankLabel, codesSaid, highestBlank, isBlank } from '../../lib/blankLabels'
 import {
   isQueueKey,
   mergedQueue,
@@ -532,10 +524,11 @@ function clearPicked() {
 }
 const countOf = (count: number, one = 'label') => `${count} ${one}${count === 1 ? '' : 's'}`
 
-// Add blank labels: `count` codes from `start` (the next free code, or past
-// the highest blank printed here, by default), those of a Thing or already
-// in the list skipped, shown before they are added to To print.
-const blanks = ref<{ count: number | null; start: string; freeFrom: number } | null>(null)
+// Add blank labels (owners and editors, who number Things): `count` codes
+// from `start` (the workspace's next free code by default, past every Thing's
+// and every blank printed) that no Thing and nothing in the list has, shown
+// before they are added to To print.
+const blanks = ref<{ count: number | null; start: string } | null>(null)
 const blankRoom = computed(() => MAX_LABELS - items.value.length)
 const blankCodes = ref<number[] | null>(null)
 const blankFailure = ref('')
@@ -544,9 +537,11 @@ async function openBlanks() {
   openingBlanks.value = true
   try {
     const next = await api.nextAssetId()
-    const freeFrom = next.asset_id ?? MAX_ASSET_ID + 1
-    const start = Math.min(Math.max(freeFrom, blankPrintedPast()), MAX_ASSET_ID)
-    blanks.value = { count: Math.min(1, blankRoom.value), start: assetLabel(start), freeFrom }
+    if (next.asset_id === null) {
+      toast.error('Every code is taken: there is none left for a blank label.')
+      return
+    }
+    blanks.value = { count: Math.min(1, blankRoom.value), start: assetLabel(next.asset_id) }
   } catch (error) {
     toast.error(
       `Could not find the next free code: ${requestFailureMessage(error, 'it did not load')}`,
@@ -555,16 +550,18 @@ async function openBlanks() {
     openingBlanks.value = false
   }
 }
-let blankChecks = 0
+// The codes for what the dialog says, a request at a time: a newer one stops the last.
+let blankCheck: AbortController | undefined
 let blankTimer: ReturnType<typeof setTimeout> | undefined
 watch(
-  () => [blanks.value?.count, blanks.value?.start, blanks.value?.freeFrom, items.value] as const,
+  () => [blanks.value?.count, blanks.value?.start, items.value] as const,
   () => {
     const asked = blanks.value
-    const mine = ++blankChecks
+    blankCheck?.abort()
+    blankCheck = undefined
+    clearTimeout(blankTimer)
     blankCodes.value = null
     blankFailure.value = ''
-    clearTimeout(blankTimer)
     if (!asked) return
     const start = parseAssetId(asked.start)
     const count = Math.min(asked.count ?? 0, blankRoom.value)
@@ -576,37 +573,48 @@ watch(
       blankFailure.value = `Add 1 to ${blankRoom.value}.`
       return
     }
+    // The list's own codes from `start` on are asked for too, then left out.
     const taken = new Set(
-      items.value.flatMap((one) => (one.asset_label ? [parseAssetId(one.asset_label) ?? 0] : [])),
+      items.value.flatMap((one) => {
+        const code = one.asset_label ? parseAssetId(one.asset_label) : null
+        return code !== null && code >= start ? [code] : []
+      }),
     )
+    const check = new AbortController()
+    blankCheck = check
     blankTimer = setTimeout(async () => {
       try {
-        const codes = await freeCodes({
-          start,
-          count,
-          taken,
-          freeFrom: asked.freeFrom,
-          isHeld: async (code) => {
-            try {
-              await api.thingByAsset(assetLabel(code))
-              return true
-            } catch (error) {
-              if (isNotFoundFailure(error)) return false
-              throw error
-            }
-          },
+        const free = await api.freeAssetIds(start, Math.min(1000, count + taken.size), {
+          signal: check.signal,
         })
-        if (mine !== blankChecks) return
+        if (check.signal.aborted) return
+        const codes = free.items
+          .map((one) => one.asset_id)
+          .filter((code) => !taken.has(code))
+          .slice(0, count)
         blankCodes.value = codes
         if (!codes.length) blankFailure.value = 'No free code from there.'
       } catch (error) {
-        if (mine !== blankChecks) return
-        blankFailure.value = `Could not check the codes: ${requestFailureMessage(error, 'they did not load')}`
+        if (check.signal.aborted) return
+        blankFailure.value = `Could not find the free codes: ${requestFailureMessage(error, 'they did not load')}`
       }
     }, 250)
   },
 )
-onBeforeUnmount(() => clearTimeout(blankTimer))
+onBeforeUnmount(() => {
+  blankCheck?.abort()
+  clearTimeout(blankTimer)
+})
+/** Blank labels printed (entries' ids among `ids`): the server's next free code goes past the highest. */
+function blanksPrinted(ids: readonly string[]) {
+  const through = highestBlank(ids)
+  if (!through) return
+  api.issueAssetIds(through).catch((error) => {
+    toast.error(
+      `The blank labels' codes could not be kept from new Things: ${requestFailureMessage(error, 'the server did not answer')}. A Thing added without a code may take one.`,
+    )
+  })
+}
 function addBlanks() {
   const codes = blankCodes.value
   if (!codes?.length) return
@@ -770,6 +778,7 @@ function print() {
               <Button
                 size="small"
                 variant="quiet"
+                v-if="canEdit"
                 :disabled="niimbotBusy || openingBlanks || blankRoom < 1"
                 @click="openBlanks"
               >
@@ -838,7 +847,6 @@ function print() {
                   </span>
                   <ThingThumb
                     v-else-if="one.cover"
-                    v-if="one.cover"
                     :name="one.name"
                     :cover="one.cover"
                     :place="one.is_place"
