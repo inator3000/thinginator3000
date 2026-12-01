@@ -6,7 +6,7 @@
 import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
@@ -22,6 +22,7 @@ vi.mock('../../src/api/client', async (original) => {
 
 import { workspaceStore } from '../../src/api/client'
 import LabelsPicker from '../../src/components/LabelsPicker.vue'
+import NiimbotPrintPanel from '../../src/components/NiimbotPrintPanel.vue'
 import LabelsView from '../../src/views/things/LabelsView.vue'
 
 const id = (n: number) => `019f0000-0000-7000-8000-${String(n).padStart(12, '0')}`
@@ -40,6 +41,15 @@ const deleted = new Set<string>()
 
 let wrapper: ReturnType<typeof mount> | undefined
 let router: ReturnType<typeof createRouter>
+beforeEach(() => {
+  api.getThing.mockImplementation(async (one: string) => {
+    if (deleted.has(one))
+      throw new ApiError(new Response(null, { status: 404 }), 'Not Found', {
+        detail: 'Thing not found',
+      })
+    return thing(Number(one.slice(-12)))
+  })
+})
 afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
@@ -54,13 +64,6 @@ async function labels(query: Record<string, string>) {
     workspaces: [{ id: '7', name: 'Home', kind: 'personal', role: 'owner' }],
     default_workspace_id: '7',
   } as never)
-  api.getThing.mockImplementation(async (one: string) => {
-    if (deleted.has(one))
-      throw new ApiError(new Response(null, { status: 404 }), 'Not Found', {
-        detail: 'Thing not found',
-      })
-    return thing(Number(one.slice(-12)))
-  })
   router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -194,6 +197,186 @@ it('follows the list another tab remembers, so its next change does not write ov
   document.querySelector<HTMLButtonElement>('button[aria-label="Remove Thing 1"]')!.click()
   await flushPromises()
   expect(remembered()).toEqual([id(2), id(3)])
+})
+
+const otherTab = (...ns: number[]) => {
+  remember(...ns)
+  window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
+}
+/** The first getThing for `n` waits until the returned function is called. */
+function held(n: number) {
+  let release = () => {}
+  const gate = new Promise<void>((done) => {
+    release = done
+  })
+  const real = api.getThing.getMockImplementation()!
+  let first = true
+  api.getThing.mockImplementation(async (one: string) => {
+    if (one === id(n) && first) {
+      first = false
+      await gate
+    }
+    return real(one)
+  })
+  return async () => {
+    release()
+    await flushPromises()
+  }
+}
+
+it('reloads nothing for another key changed in another tab', async () => {
+  remember(1, 2)
+  await labels({})
+  const calls = api.getThing.mock.calls.length
+  localStorage.setItem('thinginator.labels.format', 'a4-3x8')
+  window.dispatchEvent(new StorageEvent('storage', { key: 'thinginator.labels.format' }))
+  localStorage.setItem('thinginator.labels.queue.8', JSON.stringify([id(3)]))
+  window.dispatchEvent(new StorageEvent('storage', { key: 'thinginator.labels.queue.8' }))
+  await flushPromises()
+  expect(api.getThing).toHaveBeenCalledTimes(calls)
+  expect(listed()).toEqual(['Thing 1', 'Thing 2'])
+})
+
+it("keeps another tab's change made while the page asks, whatever the answer", async () => {
+  remember(1, 2)
+  await labels({ ids: id(5) })
+  expect(asking()).not.toBeNull()
+  otherTab(1, 2, 3)
+  await flushPromises()
+  button('Keep', asking()!)!.click()
+  await flushPromises()
+  expect(remembered()).toEqual([id(1), id(2), id(3)])
+  expect(listed()).toEqual(['Thing 1', 'Thing 2', 'Thing 3'])
+
+  wrapper!.unmount()
+  remember(1, 2)
+  await labels({ ids: id(5) })
+  otherTab(1, 2, 3)
+  await flushPromises()
+  button('Add', asking()!)!.click()
+  await flushPromises()
+  expect(remembered()).toEqual([id(1), id(2), id(5), id(3)])
+  expect(listed()).toEqual(['Thing 1', 'Thing 2', 'Thing 5', 'Thing 3'])
+})
+
+it("keeps another tab's change made while the page loads", async () => {
+  remember(1, 2)
+  const release = held(2)
+  const opening = labels({ ids: [1, 2].map(id).join(',') })
+  await vi.waitFor(() => expect(api.getThing).toHaveBeenCalledWith(id(2)))
+  otherTab(1, 2, 3)
+  await flushPromises()
+  expect(remembered()).toEqual([id(1), id(2), id(3)])
+  await release()
+  await opening
+  await flushPromises()
+  expect(remembered()).toEqual([id(1), id(2), id(3)])
+  expect(listed()).toEqual(['Thing 1', 'Thing 2', 'Thing 3'])
+})
+
+it("keeps another tab's change made while the page opens bare", async () => {
+  remember(1, 2)
+  const release = held(2)
+  const opening = labels({})
+  await vi.waitFor(() => expect(api.getThing).toHaveBeenCalledWith(id(2)))
+  otherTab(1, 2, 3)
+  await release()
+  await opening
+  await flushPromises()
+  expect(remembered()).toEqual([id(1), id(2), id(3)])
+  expect(listed()).toEqual(['Thing 1', 'Thing 2', 'Thing 3'])
+})
+
+it('still asks about a set arriving when another tab changes the list while it loads', async () => {
+  remember(1, 2)
+  const release = held(5)
+  const opening = labels({ ids: id(5) })
+  await vi.waitFor(() => expect(api.getThing).toHaveBeenCalledWith(id(5)))
+  otherTab(1, 2, 3)
+  await release()
+  await opening
+  await flushPromises()
+  expect(asking()?.textContent).toContain('Add the 1 new label')
+  expect(addressIds()).toBe(id(5))
+  button('Keep', asking()!)!.click()
+  await flushPromises()
+  expect(remembered()).toEqual([id(1), id(2), id(3)])
+  expect(listed()).toEqual(['Thing 1', 'Thing 2', 'Thing 3'])
+})
+
+it("keeps a Thing another tab took off out of this tab's next change", async () => {
+  remember(1, 2)
+  await labels({})
+  // Written there; its event not here yet.
+  remember(1)
+  wrapper!.findComponent(LabelsPicker).vm.$emit('add', thing(3))
+  await flushPromises()
+  expect(remembered()).toEqual([id(1), id(3)])
+  expect(listed()).toEqual(['Thing 1', 'Thing 3'])
+})
+
+it('leaves out a Thing another tab remembered that was deleted since', async () => {
+  remember(1, 2)
+  await labels({})
+  deleted.add(id(9))
+  otherTab(1, 2, 9)
+  await flushPromises()
+  expect(remembered()).toEqual([id(1), id(2)])
+  expect(listed()).toEqual(['Thing 1', 'Thing 2'])
+  expect(api.getThing.mock.calls.filter(([one]) => one === id(9))).toHaveLength(1)
+})
+
+it('shows at most 500 of a longer list another tab remembered', async () => {
+  remember(1, 2)
+  await labels({})
+  otherTab(...Array.from({ length: 501 }, (_, at) => at + 1))
+  await flushPromises()
+  expect(String(addressIds()).split(',')).toHaveLength(500)
+})
+
+it("keeps another tab's change when a Remove here comes before the page shows it", async () => {
+  remember(1, 2)
+  await labels({})
+  const release = held(3)
+  otherTab(1, 2, 3)
+  await flushPromises()
+  document.querySelector<HTMLButtonElement>('button[aria-label="Remove Thing 1"]')!.click()
+  await flushPromises()
+  expect(remembered()).toEqual([id(2), id(3)])
+  await release()
+  expect(remembered()).toEqual([id(2), id(3)])
+  expect(listed()).toEqual(['Thing 2', 'Thing 3'])
+})
+
+it("shows another tab's change only once the Niimbot print here is over", async () => {
+  remember(1, 2)
+  await labels({ out: 'niimbot' })
+  const panel = await vi.waitFor(() => {
+    const found = wrapper!.findComponent(NiimbotPrintPanel)
+    expect(found.exists()).toBe(true)
+    return found
+  })
+  panel.vm.$emit('update:busy', true)
+  await flushPromises()
+  otherTab(1, 2, 3)
+  await flushPromises()
+  expect(listed()).toEqual(['Thing 1', 'Thing 2'])
+  panel.vm.$emit('update:busy', false)
+  await flushPromises()
+  expect(listed()).toEqual(['Thing 1', 'Thing 2', 'Thing 3'])
+})
+
+it('stops following other tabs once the page is gone', async () => {
+  remember(1, 2)
+  await labels({})
+  wrapper!.unmount()
+  wrapper = undefined
+  const calls = api.getThing.mock.calls.length
+  await router.push('/things')
+  otherTab(1, 2, 3)
+  await flushPromises()
+  expect(api.getThing).toHaveBeenCalledTimes(calls)
+  expect(router.currentRoute.value.fullPath).toBe('/things')
 })
 
 it('Replace keeps only the set arriving', async () => {

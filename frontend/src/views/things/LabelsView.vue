@@ -48,8 +48,10 @@ import type { ThingCover, ThingListItem, ThingSearch } from '../../api/contracts
 import { exceptOf, MAX_LABELS, searchOf, withAdded } from '../../lib/labelPicks'
 import {
   isQueueKey,
+  mergedQueue,
   rememberedQueue,
   rememberQueue,
+  sameOrder,
   sameThings,
   thingsNamed,
 } from '../../lib/labelQueue'
@@ -350,6 +352,12 @@ const arrivingNew = computed(() => {
   return { fresh, fit: Math.max(0, Math.min(fresh, MAX_LABELS - kept.size)) }
 })
 const named = (ids: readonly string[]) => thingsNamed<Picked>(ids, (id) => api.getThing(id))
+// The ids remembered as this tab last read or wrote them; another tab's change
+// waiting for the Niimbot print to end (see followRemembered).
+let synced: string[] = []
+let followLater = false
+/** Loading, asking what to do with a set arriving, or printing: another tab's change waits. */
+const holding = () => niimbotBusy.value || !!arriving.value || state.value === 'loading'
 async function load() {
   const mine = ++loads
   arriving.value = null
@@ -362,6 +370,7 @@ async function load() {
   truncated.value = ''
   try {
     const kept = rememberedQueue()
+    synced = kept
     let loaded: Picked[] = []
     const search = searchOf(route.query)
     if (within.value) loaded = (await placeAndInside(within.value)).found
@@ -371,8 +380,8 @@ async function load() {
       // Opened bare: the list remembered, less what was deleted since, said as `ids`.
       const restored = await named(kept)
       if (mine !== loads) return
-      setPicked(restored.slice(0, MAX_LABELS))
       state.value = 'ready'
+      setPicked(restored.slice(0, MAX_LABELS))
       return
     }
     if (mine !== loads) return
@@ -399,8 +408,8 @@ async function load() {
     }
     items.value = loaded
     ownIds = ids.join(',')
-    rememberQueue(ids)
     state.value = 'ready'
+    remember(ids)
   } catch (error) {
     if (mine !== loads) return
     failure.value = requestFailureMessage(error, 'The labels could not be loaded')
@@ -409,25 +418,46 @@ async function load() {
 }
 watch([within, idList, searchText], () => void load(), { immediate: true })
 
-// Another tab changed the list remembered (its Print labels, then Add): this
-// one shows it, so its next change does not write over it. Not while this tab
-// prints (then once it is done), nor while it asks what to do with a set
-// arriving (its answer decides).
-let followLater = false
+// Another tab changing the list remembered (its Print labels, then Add):
+// this tab's own writes keep what it changed (`mergedQueue` from the ids it
+// last read or wrote, `synced`), and the page then shows that list. Not while
+// it loads or asks what to do with a set arriving (the write that ends them
+// keeps the change and shows it), nor while it prints on the Niimbot (once
+// the print is over).
+/** Remembers `ids`, with what another tab changed since; the page follows when that differs. */
+function remember(ids: readonly string[]) {
+  const now = rememberedQueue()
+  const merged = sameOrder(now, synced) ? [...ids] : mergedQueue(synced, now, ids)
+  const kept = merged.slice(0, MAX_LABELS)
+  rememberQueue(kept)
+  synced = kept
+  if (!sameOrder(kept, ids)) void followRemembered()
+}
 async function followRemembered() {
-  if (niimbotBusy.value) {
+  if (holding()) {
     followLater = true
     return
   }
   followLater = false
-  if (arriving.value || state.value === 'loading') return
-  const mine = ++loads
+  const ids = rememberedQueue().slice(0, MAX_LABELS)
+  const have = new Map(items.value.map((one) => [one.id, one]))
   try {
-    const restored = await named(rememberedQueue())
-    if (mine === loads) setPicked(restored.slice(0, MAX_LABELS))
+    for (const one of await named(ids.filter((id) => !have.has(id)))) have.set(one.id, one)
   } catch {
-    // Kept as this tab has it; its next change is remembered again.
+    // Shown as this tab has it; its next change still keeps the other tab's.
+    return
   }
+  // Changed again meanwhile: by another tab, whose event follows it; by this
+  // one, whose write keeps the other tab's change and follows when it adds one.
+  if (!sameOrder(rememberedQueue().slice(0, MAX_LABELS), ids)) return
+  if (holding()) {
+    followLater = true
+    return
+  }
+  synced = ids
+  const cut = truncated.value
+  setPicked(ids.flatMap((id) => have.get(id) ?? []))
+  truncated.value = cut
 }
 const onStorage = (event: StorageEvent) => {
   if (isQueueKey(event.key)) void followRemembered()
@@ -443,8 +473,8 @@ const pickedIds = computed(() => new Set(items.value.map((one) => one.id)))
 function setPicked(next: Picked[]) {
   items.value = next
   ownIds = next.map((one) => one.id).join(',')
-  rememberQueue(next.map((one) => one.id))
   truncated.value = ''
+  remember(next.map((one) => one.id))
   void router.replace({
     query: {
       ...route.query,
@@ -487,15 +517,15 @@ function answerArriving(answer: 'add' | 'replace' | 'keep') {
   const asked = arriving.value
   if (!asked) return
   arriving.value = null
-  if (answer === 'keep') return setPicked(asked.kept)
-  if (answer === 'replace') {
+  if (answer === 'keep') setPicked(asked.kept)
+  else if (answer === 'replace') {
     setPicked(asked.incoming)
     truncated.value = asked.cut
-    return
+  } else {
+    const both = withAdded(asked.kept, asked.incoming)
+    setPicked(both.slice(0, MAX_LABELS))
+    truncated.value = both.length > MAX_LABELS ? 'added' : asked.cut
   }
-  const both = withAdded(asked.kept, asked.incoming)
-  setPicked(both.slice(0, MAX_LABELS))
-  truncated.value = both.length > MAX_LABELS ? 'added' : asked.cut
 }
 // A long list shows its first ones until Show all.
 const LIST_SHORT = 12

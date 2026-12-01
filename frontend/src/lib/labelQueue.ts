@@ -38,6 +38,33 @@ export function sameThings(one: readonly string[], other: readonly string[]): bo
   return ids.size === others.size && [...ids].every((id) => others.has(id))
 }
 
+/** Whether two lists name the same Things in the same order. */
+export function sameOrder(one: readonly string[], other: readonly string[]): boolean {
+  return one.length === other.length && one.every((id, at) => id === other[at])
+}
+
+/**
+ * `next`, this tab's list, with what another tab changed since this one last
+ * read or wrote `base` (the list remembered is `now`): the Things it took off
+ * left out, the ones it added after, each once.
+ */
+export function mergedQueue(
+  base: readonly string[],
+  now: readonly string[],
+  next: readonly string[],
+): string[] {
+  const before = new Set(base)
+  const after = new Set(now)
+  const merged = next.filter((id) => !before.has(id) || after.has(id))
+  const have = new Set(merged)
+  for (const id of now) {
+    if (before.has(id) || have.has(id)) continue
+    have.add(id)
+    merged.push(id)
+  }
+  return merged
+}
+
 /**
  * The Things `ids` name, a few at a time, in that order; one deleted since
  * (its 404) is left out, any other failure fails them all.
