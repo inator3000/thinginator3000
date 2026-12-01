@@ -28,6 +28,7 @@ import {
   useConfirmAction,
   useDiscardGuard,
   useToast,
+  type ToastHandle,
 } from '@inator/ui-kit/v2'
 import {
   ApiError,
@@ -380,12 +381,17 @@ watch(
 
 const form = useTemplateRef<HTMLElement>('form')
 
+// The last refused Save's toast: a press again replaces it, never stacks a copy.
+let refusal: ToastHandle | undefined
+
 function requestSave() {
   touched.value = true
+  refusal?.dismiss()
+  refusal = undefined
   const refused = draftErrors()
   if (Object.keys(refused).length) {
     // Said where the user is, and the field brought into view: Save never just does nothing.
-    toast.error(refusalText(refused, draft.value.fields))
+    refusal = toast.error(refusalText(refused, draft.value.fields))
     void revealInvalid(form.value)
     return
   }

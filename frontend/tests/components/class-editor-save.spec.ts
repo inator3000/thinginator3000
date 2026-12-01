@@ -144,6 +144,17 @@ describe('Save changes with a refused field', () => {
     expect(toasts()).toEqual(['Not saved. Name template: {Rpm} is not a field of this class'])
   })
 
+  it('pressed again, says it once, not a pile of the same toast', async () => {
+    await openEditor()
+    await type(input('Field 2 name'), '')
+
+    await press('Save changes')
+    await press('Save changes')
+    await press('Save changes')
+
+    expect(toasts()).toEqual(['Not saved. Field 2: Name the field'])
+  })
+
   it('saves as before when nothing is refused', async () => {
     api.updateClass.mockResolvedValue(server)
     await openEditor()
