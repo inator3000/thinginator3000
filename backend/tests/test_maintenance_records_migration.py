@@ -110,7 +110,7 @@ async def test_homebox_maintenance_history_becomes_entries(postgres_database: st
             "description": None,
             "cost": None,
             "currency": None,
-            "date": "2026-12-01",
+            "date": "2099-12-01",
             "scheduled": True,
             "source": "homebox",
         },
@@ -150,7 +150,8 @@ async def test_homebox_maintenance_history_becomes_entries(postgres_database: st
                 for payload in events.values()
             ]
             # Homebox imports dated a planned entry on its own, future, day.
-            rows[1]["created_at"] = datetime(2026, 12, 1, 12, tzinfo=UTC)
+            # Far enough ahead that it stays in the future on every run.
+            rows[1]["created_at"] = datetime(2099, 12, 1, 12, tzinfo=UTC)
             kept = [
                 # Not an object: nothing to read.
                 _event(workspace, boiler, ["not", "an", "object"]),
@@ -190,7 +191,7 @@ async def test_homebox_maintenance_history_becomes_entries(postgres_database: st
     assert (planned.cost, planned.currency, planned.notes) == (None, None, None)
     # Not written later than the migration ran.
     assert started <= planned.created_at == planned.updated_at <= datetime.now(UTC)
-    assert (planned.scheduled_on, planned.done_on) == (date(2026, 12, 1), None)
+    assert (planned.scheduled_on, planned.done_on) == (date(2099, 12, 1), None)
     # No name, no day: planned some day, called "Maintenance"; a currency that
     # is no ISO code is the workspace's.
     undated = by_title["Maintenance"]
