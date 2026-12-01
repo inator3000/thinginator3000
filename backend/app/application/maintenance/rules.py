@@ -146,9 +146,10 @@ def _needed(node: Node | None) -> Iterator[Condition]:
 
 
 def due_of(query: thing_query.Query) -> Due | None:
-    """The first date ``query`` compares outside a ``-``; ``None`` for none."""
+    """The first date ``query`` compares outside a ``-``, one the whole search
+    needs before one under an ``OR``; ``None`` for none."""
 
-    due = _first_due(query)
+    due = _first_due(query, _needed(query.node)) or _first_due(query, _terms(query.node))
     if due is not None:
         key = tuple(part.casefold() for part in due.term.key)
         same = [
@@ -161,8 +162,8 @@ def due_of(query: thing_query.Query) -> Due | None:
     return due
 
 
-def _first_due(query: thing_query.Query) -> Due | None:
-    for term in _terms(query.node):
+def _first_due(query: thing_query.Query, terms: Iterator[Condition]) -> Due | None:
+    for term in terms:
         if term.total or term.op in ("filled", "empty", "any"):
             continue
         if len(term.key) == 1:

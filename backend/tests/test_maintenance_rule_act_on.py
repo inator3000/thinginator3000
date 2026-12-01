@@ -90,11 +90,18 @@ async def test_every_term_on_the_date_counts_whatever_their_order(api_database) 
         ("lower first", "sim.expiry>today sim.expiry<+30d"),
         # Both must find it: the later of their first days.
         ("two leads", "sim.expiry<+60d sim.expiry<+30d"),
+        # The date under an OR is not the one every find needs.
+        ("or first", "(sim.expiry<+5d OR status:owned) sim.expiry<+30d"),
     ):
         [item] = await _things(alice, await _rule(alice, q, name=name))
         got[name] = item["act_on"]
 
-    assert got == {"upper first": _ago(9), "lower first": _ago(9), "two leads": _ago(9)}
+    assert got == {
+        "upper first": _ago(9),
+        "lower first": _ago(9),
+        "two leads": _ago(9),
+        "or first": _ago(9),
+    }
 
 
 def test_months_step_as_the_search_steps_them() -> None:
