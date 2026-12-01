@@ -454,6 +454,23 @@ describe('the Tree, a page more', () => {
     expect(more()).toBe('+3 not matching')
   })
 
+  it('keeps "more inside" on the rows drawn when a new search fails', async () => {
+    await page.viewport(1280, 800)
+    api.listThings.mockImplementation(async (query: { cursor?: string; q?: string }) => {
+      if (query.cursor) return new Promise(() => {})
+      if (query.q?.includes('lamp')) throw new TypeError('Failed to fetch')
+      return { items: MATCHES, next_cursor: 'c2', has_more: true, total: MATCHES.length + 1 }
+    })
+    await open()
+    const more = () => document.querySelector('.t-tree__more')?.textContent?.trim()
+    expect(more()).toBe('+3 more inside')
+    await router.push('/things?q=class:server%20OR%20lamp')
+    await settle()
+    // The last search's rows stay under the error, and it still had a page more.
+    expect(document.querySelector('[role="tree"]')).not.toBeNull()
+    expect(more()).toBe('+3 more inside')
+  })
+
   it('leaves the rows on screen where they were when it adds above them', async () => {
     await page.viewport(1280, 800)
     const shelf = { id: uuid(9), name: 'Shelf', is_place: true }

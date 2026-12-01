@@ -830,6 +830,10 @@ const pager = useCursorPager<ThingListItem>({
         ),
 })
 const { items, loading, loadError, total, loaded, hasMore } = pager
+// Every match of the search drawn is in: its answer came, with no page more
+// after it. While one is asked for, or failed, the rows shown may be an
+// earlier search's, so what a level holds beyond them is not said to miss it.
+const allIn = computed(() => loaded.value && !loading.value && !loadError.value && !hasMore.value)
 // A query the server refused has no results: until one it reads is answered,
 // the page shows neither the Things of an earlier search nor "Nothing
 // matches", only the complaint under the field.
@@ -1600,7 +1604,7 @@ onMounted(() => {
           :places="placeNodes"
           :places-only="placesTree"
           :browse="!filtered"
-          :partial="hasMore || loading"
+          :partial="!allIn"
           :can-add="canEdit"
           :picked="selecting ? sel.picked.value : undefined"
           :pickable="canEdit"
