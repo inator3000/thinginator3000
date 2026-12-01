@@ -1270,10 +1270,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   code each and `____` for the name, to write on and stick on a Thing that
   gets that code later; no Thing is made. The codes start at the
   workspace's next free one or at a first code typed, skip codes a Thing
-  has or the list has already, and are shown before they are added. Once
-  printed (Niimbot or sheets), their codes are kept from new Things: the
-  next free code, for a Thing added without one, a duplicate, a split or
-  an import, goes past the highest blank printed (new
+  has or the list has already, and are shown before they are added. As
+  they are added their codes are kept from new Things and from other
+  devices' blank labels: the next free code, for a Thing added without
+  one, a duplicate, a split or an import, goes past the highest blank
+  added (new
   `workspaces.asset_ids_issued_through`, migration 0065; `POST
   /api/things/asset-ids/issued`, owners and editors; `GET
   /api/things/asset-ids/free?start=&count=`). Blank labels print with the

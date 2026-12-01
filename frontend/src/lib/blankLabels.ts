@@ -4,8 +4,8 @@ import { assetLabel, parseAssetId } from './assetIds'
 // hand and stuck on a Thing that gets that code later. One is an entry of
 // the Labels page's To print like a Thing's, its id `blank:<asset id>`, so
 // it is remembered, said in the address and asked about with the rest. No
-// Thing is made for it; once printed, the server's next free code goes past
-// it (`/things/asset-ids/issued`), so no Thing made later takes its code.
+// Thing is made for it; once it is added the server's next free code goes
+// past it (`/things/asset-ids/issued`), so no Thing made later takes its code.
 
 const PREFIX = 'blank:'
 /** What a blank label's name prints as: a line to write on. */
@@ -26,11 +26,6 @@ export function blankLabel(code: number) {
     // No class fields to read for it: a template's field prints empty.
     applied_classes: [] as never[],
   }
-}
-
-/** The highest code of the blank labels among `ids` (entries' ids); 0 for none. */
-export function highestBlank(ids: readonly string[]): number {
-  return Math.max(0, ...ids.map((id) => blankCode(id) ?? 0))
 }
 
 /** The codes, said short: `000-041 – 000-043` for a run, each one where they skip. */

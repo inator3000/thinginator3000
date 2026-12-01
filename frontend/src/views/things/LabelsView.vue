@@ -48,7 +48,7 @@ import ThingThumb from '../../components/ThingThumb.vue'
 import type { ThingCover, ThingListItem, ThingSearch } from '../../api/contracts'
 import { exceptOf, MAX_LABELS, searchOf, withAdded } from '../../lib/labelPicks'
 import { assetLabel, parseAssetId } from '../../lib/assetIds'
-import { blankCode, blankLabel, codesSaid, highestBlank, isBlank } from '../../lib/blankLabels'
+import { blankCode, blankLabel, codesSaid, isBlank } from '../../lib/blankLabels'
 import {
   isQueueKey,
   mergedQueue,
@@ -605,19 +605,22 @@ onBeforeUnmount(() => {
   blankCheck?.abort()
   clearTimeout(blankTimer)
 })
-/** Blank labels printed (entries' ids among `ids`): the server's next free code goes past the highest. */
-function blanksPrinted(ids: readonly string[]) {
-  const through = highestBlank(ids)
-  if (!through) return
-  api.issueAssetIds(through).catch((error) => {
-    toast.error(
-      `The blank labels' codes could not be kept from new Things: ${requestFailureMessage(error, 'the server did not answer')}. A Thing added without a code may take one.`,
-    )
-  })
-}
-function addBlanks() {
+// Their codes are kept from new Things (the server's next free code goes
+// past the highest) before they are added, so neither a Thing made while
+// they wait to be printed nor another device's blank labels take them.
+const addingBlanks = ref(false)
+async function addBlanks() {
   const codes = blankCodes.value
-  if (!codes?.length) return
+  if (!codes?.length || addingBlanks.value) return
+  addingBlanks.value = true
+  try {
+    await api.issueAssetIds(Math.max(...codes))
+  } catch (error) {
+    blankFailure.value = `The codes could not be kept for the blank labels: ${requestFailureMessage(error, 'the server did not answer')}`
+    return
+  } finally {
+    addingBlanks.value = false
+  }
   blanks.value = null
   setPicked(withAdded(items.value, codes.map(blankLabel)).slice(0, MAX_LABELS))
 }
@@ -752,11 +755,8 @@ const canPrint = computed(() => {
   return output.value === 'sheets' || !!panel.value?.canPrint
 })
 function print() {
-  if (output.value === 'sheets') {
-    window.print()
-    // The next blank labels start past the highest just printed.
-    blanksPrinted(items.value.map((one) => one.id))
-  } else void panel.value?.print()
+  if (output.value === 'sheets') window.print()
+  else void panel.value?.print()
 }
 </script>
 
@@ -929,7 +929,6 @@ function print() {
                   hide-printer
                   hide-actions
                   preview-grid
-                  @printed="(done) => blanksPrinted(done.map((one) => one.id))"
                 />
               </FormStack>
               <FormStack v-else>
@@ -1078,9 +1077,14 @@ function print() {
       <template #footer>
         <ModalFooter>
           <Button @click="blanks = null">Cancel</Button>
-          <Button variant="primary" :disabled="!blankCodes?.length" @click="addBlanks">{{
-            blankCodes?.length ? `Add ${countOf(blankCodes.length, 'blank label')}` : 'Add'
-          }}</Button>
+          <Button
+            variant="primary"
+            :disabled="!blankCodes?.length || addingBlanks"
+            @click="addBlanks"
+            >{{
+              blankCodes?.length ? `Add ${countOf(blankCodes.length, 'blank label')}` : 'Add'
+            }}</Button
+          >
         </ModalFooter>
       </template>
     </Modal>

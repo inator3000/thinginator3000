@@ -107,6 +107,10 @@ async def test_blank_labels_issued_are_the_workspaces_own_and_not_a_viewers(api_
     await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 40})
     assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 41
     assert (await bob.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 1
+    # A lower mark after it, with no Thing above either: the mark stays.
+    lower = await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 2})
+    assert lower["asset_id"] == 41
+    assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 41
 
     carol = await member(api_database, "carol")
     workspace = (await alice.ok("GET", "/api/auth/me"))["workspaces"][0]["id"]

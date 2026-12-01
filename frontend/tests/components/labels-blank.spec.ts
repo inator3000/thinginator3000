@@ -23,7 +23,6 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import { clearToasts, toasts } from '@inator/ui-kit/v2'
 import { workspaceStore } from '../../src/api/client'
 import LabelsView from '../../src/views/things/LabelsView.vue'
 
@@ -79,7 +78,6 @@ afterEach(() => {
   wrapper = undefined
   document.body.innerHTML = ''
   localStorage.clear()
-  clearToasts()
   vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
@@ -229,6 +227,8 @@ it('keeps blank labels when a set arrives: Keep leaves them, Add puts the set af
     wrapper = undefined
     document.body.innerHTML = ''
     localStorage.clear()
+    // A workspace of its own each time: none of its codes kept yet.
+    issued = 0
   }
 })
 
@@ -244,43 +244,54 @@ it('asks the server once for the codes the dialog says, the list\u2019s own aske
   expect(asked.at(-1)).toEqual([41, 5])
 })
 
-it('has the server keep the codes of the blank labels printed on sheets from new Things: the next ones start past them', async () => {
+it('has the server keep the blank labels\u2019 codes from new Things as they are added: another device starts past them', async () => {
+  await labels({ ids: id(1) })
+  await addBlanks(3)
+  expect(api.issueAssetIds.mock.calls).toEqual([[43]])
+  expect(codesListed()).toEqual(['000-001', '000-041', '000-042', '000-043'])
+
+  // Another device, its own list empty: the next free code is past them.
+  wrapper!.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+  localStorage.clear()
+  await labels({})
+  await openBlanks()
+  expect(input('First code').value).toBe('000-044')
+  expect(await shown()).toBe('Code 000-044')
+})
+
+it('prints blank labels with no further request: their codes were kept as they were added', async () => {
   const print = vi.fn()
   vi.stubGlobal('print', print)
   await labels({ ids: id(1), out: 'sheets' })
-  await addBlanks(3)
+  await addBlanks(2)
+  api.issueAssetIds.mockClear()
   document.querySelector<HTMLButtonElement>('[data-testid="labels-print"]')!.click()
   await flushPromises()
   expect(print).toHaveBeenCalled()
-  expect(api.issueAssetIds.mock.calls).toEqual([[43]])
-
-  button('Clear')!.click()
-  await flushPromises()
-  await openBlanks()
-  expect(input('First code').value).toBe('000-044')
-})
-
-it('prints Things alone without asking the server to keep a code', async () => {
-  vi.stubGlobal('print', vi.fn())
-  await labels({ ids: id(1), out: 'sheets' })
-  document.querySelector<HTMLButtonElement>('[data-testid="labels-print"]')!.click()
-  await flushPromises()
   expect(api.issueAssetIds).not.toHaveBeenCalled()
 })
 
-it('says so when the server could not keep the printed codes from new Things', async () => {
-  vi.stubGlobal('print', vi.fn())
-  api.issueAssetIds.mockRejectedValue(
+it('adds nothing when the server could not keep the codes, says so, and adds them on a second try', async () => {
+  await labels({ ids: id(1) })
+  api.issueAssetIds.mockRejectedValueOnce(
     new ApiError(new Response(null, { status: 503 }), 'Unavailable', { detail: 'Down' }),
   )
-  await labels({ out: 'sheets' })
-  await addBlanks(1)
-  document.querySelector<HTMLButtonElement>('[data-testid="labels-print"]')!.click()
-  await vi.waitFor(() =>
-    expect(toasts.map((one) => one.text).join(' ')).toContain(
-      'A Thing added without a code may take one.',
-    ),
-  )
+  await openBlanks()
+  await type('How many', '2')
+  await shown()
+  button('Add 2 blank labels', dialog()!)!.click()
+  await flushPromises()
+  expect(dialog()!.textContent).toContain('The codes could not be kept for the blank labels')
+  expect(listed()).toEqual(['Thing 1'])
+  expect(remembered()).toEqual([id(1)])
+
+  button('Add 2 blank labels', dialog()!)!.click()
+  await flushPromises()
+  expect(dialog()).toBeNull()
+  expect(codesListed()).toEqual(['000-001', '000-041', '000-042'])
+  expect(issued).toBe(42)
 })
 
 it('offers no Add blank to a viewer, who numbers no Things', async () => {
