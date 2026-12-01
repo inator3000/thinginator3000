@@ -328,7 +328,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   inside each opened a level at a time. With no search or filter a node
   opened shows all it holds at once; under one, a place on the way shows its
   matches and how many more it holds that the search leaves out ("+3 not
-  matching", a click shows them). The view switch draws Tree with a tree
+  matching", a click shows them; "+3 more inside" while a page more
+  of matches is still to come). The view switch draws Tree with a tree
   glyph (UI kit 2.50.0). Every search (none typed too) first
   shows every level open: the way to the matches, the matches and what is
   inside them, what each level holds loading together, a request per

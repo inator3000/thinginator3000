@@ -77,6 +77,12 @@ const props = withDefaults(
      * each node opened shows all it holds, with no "+N not matching" to ask for.
      */
     browse?: boolean
+    /**
+     * A page more of matches is still to come: what a level holds beyond the
+     * matches drawn may be among them, so it reads "+N more inside", not
+     * "+N not matching".
+     */
+    partial?: boolean
     /** What a screen reader calls the tree. */
     label?: string
     /** A top-level Thing's note in a hand-picked list, a line of its own. */
@@ -106,6 +112,7 @@ const props = withDefaults(
     order: '',
     roots: false,
     browse: false,
+    partial: false,
     label: 'Things by where they are',
     note: () => '',
     flag: () => '',
@@ -555,7 +562,11 @@ const rows = computed<TreeRow[]>(() => {
             ? [
                 extra(
                   'more',
-                  row.node.branch.length ? `+${hidden} not matching` : `Show ${hidden} inside`,
+                  !row.node.branch.length
+                    ? `Show ${hidden} inside`
+                    : props.partial
+                      ? `+${hidden} more inside`
+                      : `+${hidden} not matching`,
                 ),
               ]
             : []

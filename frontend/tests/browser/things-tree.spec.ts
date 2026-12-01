@@ -412,13 +412,20 @@ describe('the Tree, a page more', () => {
         (one) =>
           `${one.getAttribute('aria-level')} ${one.querySelector('.t-tree__name')?.getAttribute('title') ?? one.textContent?.trim()}`,
       )
+    const more = () => document.querySelector('.t-tree__more')?.textContent?.trim()
     const before = shape()
     expect(before.slice(0, 2)).toEqual(['1 Home', '2 Office › Rack'])
+    // A page more is to come: the rest of Rack may hold matches still.
+    expect(more()).toBe('+3 more inside')
     second({ items: [lamp], next_cursor: null, has_more: false, total: MATCHES.length + 1 })
     await settle()
+    // Every match is in now: what Rack holds beyond them is what the search leaves out.
+    expect(more()).toBe('+3 not matching')
     // Page 2 brings a lamp into Office: the fold stays, the lamp beside it.
     const after = shape()
-    expect(after.filter((row) => before.includes(row))).toEqual(before)
+    // The rows drawn stay, the "+3" row's words aside.
+    const drawn = (rows: string[]) => rows.filter((row) => !row.includes('+3'))
+    expect(drawn(after).filter((row) => before.includes(row))).toEqual(drawn(before))
     expect(after).toContain('2 Office › zz-lamp')
     // A new search whose first page holds the same and more is drawn anew.
     await router.push('/things?q=class:server%20OR%20lamp')

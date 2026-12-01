@@ -113,6 +113,19 @@ describe('the Things tree', () => {
     expect(match?.getAttribute('aria-level')).toBe('2')
   })
 
+  it('while a page more of matches is to come, calls what a place holds beyond them "more inside", not "not matching"', async () => {
+    // Rack holds hulk and nas, both matches, and 2 more; only hulk's page is in.
+    const hulk = thing('hulk', [step('Rack')])
+    const nas = thing('nas', [step('Rack')])
+    const first = [hulk]
+    await tree({ matches: first, places: [place('Rack', null, 4, 4)], partial: true })
+    expect(texts()).toEqual(['Rack 4 inside', 'hulk', '+3 more inside'])
+    // The next page brings nas, the last one: now the rest is what the search leaves out.
+    await wrapper?.setProps({ matches: [...first, nas], partial: false })
+    await flushPromises()
+    expect(texts()).toEqual(['Rack 4 inside', 'hulk', 'nas', '+2 not matching'])
+  })
+
   it('says how many a place holds that the search leaves out ("+3 not matching"), and loads them, gone ones left out', async () => {
     const hulk = thing('hulk', [step('Rack')])
     const nas = thing('nas', [step('Rack')])

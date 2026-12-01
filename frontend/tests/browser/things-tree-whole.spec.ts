@@ -1,6 +1,6 @@
 // The Things page's Tree view over a tree several levels deep (Home › Rack ›
 // server › motherboard › CPU and RAM), in Chromium: with no search each node
-// opened shows all it holds, no "more inside" to click; Open all opens every
+// opened shows all it holds, no "+N not matching" to click; Open all opens every
 // level down to what holds nothing, with a search or without, Close all
 // closes them all, and the button says which it will do.
 import '@inator/ui-kit/style/core.css'
@@ -257,7 +257,7 @@ const ALL_OPEN = [
 ]
 
 describe('the Tree view with no search', () => {
-  it('opens every level at first, each node showing all it holds, with no "more inside" rows', async () => {
+  it('opens every level at first, each node showing all it holds, with no "+N not matching" rows', async () => {
     await page.viewport(1280, 800)
     await open('/things')
     expect(shape()).toEqual(ALL_OPEN)

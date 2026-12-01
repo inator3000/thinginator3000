@@ -829,7 +829,7 @@ const pager = useCursorPager<ThingListItem>({
           phase === 'reset' ? 'Things could not be loaded' : 'More things could not be loaded',
         ),
 })
-const { items, loading, loadError, total, loaded } = pager
+const { items, loading, loadError, total, loaded, hasMore } = pager
 // A query the server refused has no results: until one it reads is answered,
 // the page shows neither the Things of an earlier search nor "Nothing
 // matches", only the complaint under the field.
@@ -1600,6 +1600,7 @@ onMounted(() => {
           :places="placeNodes"
           :places-only="placesTree"
           :browse="!filtered"
+          :partial="hasMore"
           :can-add="canEdit"
           :picked="selecting ? sel.picked.value : undefined"
           :pickable="canEdit"
