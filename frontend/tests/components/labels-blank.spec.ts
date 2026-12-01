@@ -534,6 +534,25 @@ it('keeps what another tab changes while Print checks or asks: only the blanks l
     printed = 0
   }
 
+  // Another tab removes as many Things as blanks are left out, so the list
+  // is as long as the answer's: the blank still goes.
+  await labels({ ids: [id(1), id(2)].join(','), out: 'sheets' })
+  await addBlanks(1)
+  printed = 41
+  await printNow()
+  await fromAnotherTab([id(1), 'blank:41'])
+  button('Leave it out', blanksOut()!)!.click()
+  await flushPromises()
+  expect(remembered()).toEqual([id(1)])
+  expect(listed()).toEqual(['Thing 1'])
+  expect(print).toHaveBeenCalled()
+  expect(askedPrinted()).toBeNull()
+  wrapper!.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+  localStorage.clear()
+  printed = 0
+
   // No question: another tab removes Thing 1 while the check is out.
   await labels({ ids: [id(1), id(2)].join(','), out: 'sheets' })
   await addBlanks(1)
