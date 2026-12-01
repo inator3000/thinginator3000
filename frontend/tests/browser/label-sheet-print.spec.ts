@@ -298,6 +298,8 @@ describe('blank labels printed with the Things', () => {
       expect(blank.textContent).toContain(label)
       expect(blank.textContent).not.toContain('Thing')
       expect(decodeSvgQr(code(blank).outerHTML)).toMatch(new RegExp(`/${label}$`))
+      // Its code is said by its label, not by the name it has none of.
+      expect(code(blank).getAttribute('aria-label')).toBe(`QR code of blank label ${label}`)
       expectInside(blank)
       // Its name is a line to write on, across the whole of the name's box.
       expect(await longestInk(blank, { ...room, w: name.width, h: name.height })).toBeGreaterThan(
