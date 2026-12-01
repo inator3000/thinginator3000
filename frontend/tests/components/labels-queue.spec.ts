@@ -345,6 +345,19 @@ it('says so when the two tabs together hold more than 500', async () => {
   expect(document.body.textContent).toContain('only the first 500 labels are here')
 })
 
+it('says so when Replace and the other tab together hold more than 500', async () => {
+  remember(...Array.from({ length: 499 }, (_, at) => at + 1))
+  await labels({ ids: Array.from({ length: 500 }, (_, at) => id(at + 1001)).join(',') })
+  // There: one more added, its event not here yet.
+  remember(...Array.from({ length: 499 }, (_, at) => at + 1), 600)
+  button('Replace', asking()!)!.click()
+  await flushPromises()
+  const kept = remembered() as string[]
+  expect(kept).toHaveLength(500)
+  expect(kept).not.toContain(id(600))
+  expect(document.body.textContent).toContain('only the first 500 labels are here')
+})
+
 it("keeps saying the list was cut when it follows another tab's change", async () => {
   remember(...Array.from({ length: 499 }, (_, at) => at + 1))
   await labels({ ids: [1000, 1001].map(id).join(',') })
