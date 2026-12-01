@@ -70,6 +70,29 @@ async def test_a_round_trip_keeps_each_rules_name_and_search(api_database, stora
     assert len(await _rules(bob)) == 2
 
 
+async def test_a_muted_rule_comes_back_muted(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    await _sim_class(alice)
+    quiet = await alice.ok("POST", RULES, {"name": "SIM expiry", "q": "sim.expiry<+60d"})
+    await alice.ok("PATCH", f"{RULES}/{quiet['id']}", {"muted": True})
+    await alice.ok("POST", RULES, {"name": "Warranty", "q": "warranty<today"})
+
+    export = await fetch_export(alice)
+    # Only a muted rule says so: an older reader takes the rest as it was.
+    assert json.loads(export.file("lists.json"))["maintenance_rules"] == [
+        {"name": "SIM expiry", "q": "sim.expiry<+60d", "muted": True},
+        {"name": "Warranty", "q": "warranty<today"},
+    ]
+
+    bob = await member(api_database, "bob")
+    await import_own(api_database, bob, export.raw)
+    items = (await bob.ok("GET", RULES))["items"]
+    assert {item["name"]: item["muted"] for item in items} == {
+        "SIM expiry": True,
+        "Warranty": False,
+    }
+
+
 async def test_a_rules_class_that_came_under_another_name_is_named_so(
     api_database, storage
 ) -> None:

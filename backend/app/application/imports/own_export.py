@@ -295,10 +295,11 @@ class OwnList:
 
 @dataclass
 class OwnRule:
-    """A maintenance rule of the export: its name and search."""
+    """A maintenance rule of the export: its name, search and whether it is muted."""
 
     name: str
     q: str
+    muted: bool = False
 
 
 @dataclass
@@ -1280,8 +1281,9 @@ def _read_lists(document: Any, things: set[str], left: _Left) -> list[OwnList]:
 
 
 def _read_rules(document: Any, left: _Left) -> list[OwnRule]:
-    """``lists.json``'s ``maintenance_rules``: a name and a search each; one
-    whose search is too long or on several lines is left out, not cut."""
+    """``lists.json``'s ``maintenance_rules``: a name and a search each, muted
+    only when it says ``"muted": true``; one whose search is too long or on
+    several lines is left out, not cut."""
 
     rows = document.get("maintenance_rules") if isinstance(document, dict) else None
     if not isinstance(rows, list):
@@ -1301,7 +1303,7 @@ def _read_rules(document: Any, left: _Left) -> list[OwnRule]:
         if not name or not q or len(out) >= maintenance_contract.RULES_MAX:
             left.rules += 1
             continue
-        out.append(OwnRule(name=name, q=q))
+        out.append(OwnRule(name=name, q=q, muted=raw.get("muted") is True))
     return out
 
 

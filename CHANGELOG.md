@@ -892,7 +892,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   page's header, and each rule's ⋮ menu: Edit, Mute or Unmute, Delete (asking
   first). A muted rule still lists what it finds but tells no one: no
   notification, nothing in the digest or the nav's badge; unmuted, it tells
-  only of what it finds after (migration `0064_maintenance_rule_muted`). The
+  only of what it finds after (migration `0064_maintenance_rule_muted`); the
+  own export and import keep a rule muted. The
   nav's Maintenance badge counts the Things the unmuted rules find besides
   the overdue entries, each Thing once. A Thing can be snoozed for 7, 30 or
   90 days, or ignored under one rule. Undo on the toast, or Stop snoozing and

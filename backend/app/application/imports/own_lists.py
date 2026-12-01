@@ -514,7 +514,7 @@ async def add_rules(
                 "rule_limit", f"{spec.name}: not made, a workspace holds {RULES_MAX} rules"
             )
             continue
-        db.add(MaintenanceRule(workspace_id=workspace_id, name=spec.name, q=q))
+        db.add(MaintenanceRule(workspace_id=workspace_id, name=spec.name, q=q, muted=spec.muted))
         taken.add((spec.name, q))
         held += 1
         created += 1

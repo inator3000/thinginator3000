@@ -665,14 +665,17 @@ async def _lists_out(db: AsyncSession, workspace_id: UUID, local_ids: dict[UUID,
     document: dict = {"lists": out}
     rules = (
         await db.execute(
-            select(MaintenanceRule.name, MaintenanceRule.q)
+            select(MaintenanceRule.name, MaintenanceRule.q, MaintenanceRule.muted)
             .where(MaintenanceRule.workspace_id == workspace_id)
             .order_by(func.lower(MaintenanceRule.name), MaintenanceRule.id)
         )
     ).all()
     if rules:
-        # Each maintenance rule's name and search; its snoozes and ignores stay here.
-        document["maintenance_rules"] = [{"name": name, "q": q} for name, q in rules]
+        # Each maintenance rule's name and search, and ``muted`` only when it is
+        # (an older reader takes the rest); its snoozes and ignores stay here.
+        document["maintenance_rules"] = [
+            {"name": name, "q": q} | ({"muted": True} if muted else {}) for name, q, muted in rules
+        ]
     return _json(document)
 
 
