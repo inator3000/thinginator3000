@@ -414,7 +414,7 @@ defineExpose({ create })
             />
           </template>
         </CardHeader>
-        <CardContent padding="compact" class="t-rule-tools">
+        <CardContent class="t-rule-tools">
           <span
             v-if="!rule.problem && phone"
             class="t-mono t-meta t-rule-summary"
@@ -535,7 +535,6 @@ defineExpose({ create })
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
-  padding-top: 0;
 }
 /* The rule's search: a quiet code chip, cut to a line with the whole in its title. */
 .t-rule-q {

@@ -5,7 +5,9 @@
 // on a phone); the rule's ⋮ ends its title's line, and on a phone the
 // "N things · M expired" summary has a line of its own under the title. A rule with
 // nothing snoozed or ignored has no view picker. The rule's dialog, with the search box and what
-// it finds, fits the phone too. In Chromium with the kit's and the app's styles.
+// it finds, fits the phone too. Everything in a rule's card (search, tabs, summary, rows) starts on
+// the title's left edge, and the tabs keep the rows' step above the first row. In Chromium with
+// the kit's and the app's styles.
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
@@ -185,6 +187,42 @@ for (const [width, height] of [
     const summary = card?.querySelector('[data-testid="rule-summary"]')?.getBoundingClientRect()
     if (width > 767) expect(Math.abs((summary?.top ?? 0) - (heading?.top ?? 99))).toBeLessThan(12)
     else expect(summary?.top ?? 0).toBeGreaterThanOrEqual(heading?.bottom ?? 999)
+  })
+
+  it(`a rule's card keeps one left edge and the row step under its tabs at ${width}x${height}`, async () => {
+    await page.viewport(width, height)
+    await openAt('/maintenance?view=rules')
+    const card = document.querySelector('[data-testid^="rule-"]')
+    const edge = card?.querySelector('h2')?.getBoundingClientRect().left ?? -1
+    // The search (and on a phone the summary) starts where the title does, as do the tabs when
+    // they wrap under the search, and every row's thing.
+    const code = card?.querySelector('code')?.getBoundingClientRect()
+    const tabs = card?.querySelector('[role="tablist"]')?.getBoundingClientRect()
+    const starts = [code?.left ?? -1]
+    if ((tabs?.top ?? 0) >= (code?.bottom ?? 0)) starts.push(tabs?.left ?? -1)
+    if (width <= 767) {
+      starts.push(
+        card?.querySelector('[data-testid="rule-summary"]')?.getBoundingClientRect().left ?? -1,
+      )
+    }
+    const rows = [...(card?.querySelectorAll('a[href^="/things/"]') ?? [])]
+    expect(rows.length).toBe(ITEMS.length)
+    const content = (row: Element) => {
+      const box = row.getBoundingClientRect()
+      const style = getComputedStyle(row)
+      return {
+        left: box.left + parseFloat(style.paddingLeft),
+        top: box.top + parseFloat(style.paddingTop),
+        bottom: box.bottom - parseFloat(style.paddingBottom),
+      }
+    }
+    const lefts = [...starts, ...rows.map((row) => content(row).left)]
+    for (const left of lefts) expect(Math.abs(left - edge)).toBeLessThan(1)
+    // From the tabs' underline to the first row's thing: the same step as between two rows.
+    const above = Math.max(tabs?.bottom ?? 0, code?.bottom ?? 0)
+    const first = content(rows[0] as Element)
+    const second = content(rows[1] as Element)
+    expect(Math.abs(first.top - above - (second.top - first.bottom))).toBeLessThan(1)
   })
 
   it(`a rule with nothing snoozed or ignored has no view picker at ${width}x${height}`, async () => {
