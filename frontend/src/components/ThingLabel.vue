@@ -2,7 +2,14 @@
 import { computed } from 'vue'
 import { qrMatrix, qrPath } from '@inator/ui-kit/codes'
 import { LABEL_INSET, labelArea, type LabelFormat } from '../lib/labels'
-import { fitText, fontFace, type LabelContent, type TextMeasure } from '../lib/niimbot/label'
+import {
+  fitText,
+  fontFace,
+  isWriteIn,
+  type LabelContent,
+  type TextMeasure,
+  writeInRule,
+} from '../lib/niimbot/label'
 import {
   fillFields,
   LINE_HEIGHT,
@@ -137,7 +144,7 @@ function partsOf(content: LabelContent): Part[] {
       // One light module round it, as on a Niimbot label.
       out.push({
         kind: 'qr',
-        name: content.name,
+        name: content.writeIn ? `blank label ${content.code ?? ''}`.trim() : content.name,
         x: item.x,
         y: item.y,
         size: item.size,
@@ -145,11 +152,17 @@ function partsOf(content: LabelContent): Part[] {
         path: qrPath(code, 1),
       })
     } else if (item.kind === 'text') {
-      const text = fillFields(item.text, content).trim()
-      if (!text) continue
       const w = item.width ?? size.along * U - item.x
       const em = item.font * MM_PER_PT * U
       const h = item.lines * em * LINE_HEIGHT
+      if (isWriteIn(item.text, content)) {
+        // A blank label's name: a line across its box to write it on (in mm, then the drawing's units).
+        const rule = writeInRule({ x: item.x / U, y: item.y / U, w: w / U, h: h / U }, em / U)
+        out.push({ kind: 'box', x: rule.x * U, y: rule.y * U, w: rule.w * U, h: rule.h * U })
+        continue
+      }
+      const text = fillFields(item.text, content).trim()
+      if (!text) continue
       const dots = DOTS_PER_MM / U
       const fitted = fitText(measurer(), item, text, w * dots, em * dots, smallest * dots)
       const font = fitted.size / dots

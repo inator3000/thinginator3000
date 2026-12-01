@@ -7,6 +7,7 @@ import {
   type LabelTemplateSpec,
   LINE_HEIGHT,
   type LineItem,
+  MM_PER_PT,
   type QrItem,
   type RectItem,
   repeatOf,
@@ -89,6 +90,35 @@ export interface LabelContent extends LabelFields {
   /** The label number (`000-244`), or null for a Thing without one. */
   code: string | null
   name: string
+  /** A blank label: its name is a line to write it on by hand ({@link writeInRule}). */
+  writeIn?: boolean
+}
+
+/**
+ * Whether a text item of a blank label is its name's write-in line: the item
+ * names the name and prints nothing else for it (the blank has no other
+ * values). Text that says more (`Name: {name}`) keeps its words, the name
+ * written short.
+ */
+export function isWriteIn(text: string, content: LabelContent): boolean {
+  if (!content.writeIn) return false
+  return !!fillFields(text, content).trim() && !fillFields(text, { ...content, name: '' }).trim()
+}
+
+/** The write-in line's thickness, in mm: thin as a ruled line, thick enough to print. */
+const WRITE_IN_LEAST = 0.25
+const WRITE_IN_MOST = 0.4
+
+/**
+ * A blank label's write-in line in a text item's box (`x`, `y`, `w` wide,
+ * `h` high, its font `em` high; all in mm): across the whole box, at the
+ * foot of its last line, so the box above it is the room to write in.
+ */
+export function writeInRule(box: { x: number; y: number; w: number; h: number }, em: number) {
+  const h = Math.min(Math.max(WRITE_IN_LEAST, em * 0.1), WRITE_IN_MOST, box.h / 4)
+  // Where the last line's letters stand, kept inside the box.
+  const y = Math.min(box.y + box.h - em * 0.25, box.y + box.h - h) - h / 2
+  return { x: box.x, y: Math.max(box.y, y), w: box.w, h }
 }
 
 export interface RenderedLabel {
@@ -305,6 +335,20 @@ function drawText(
   label: LabelMm,
   dpi: number,
 ) {
+  if (isWriteIn(item.text, content)) {
+    const em = item.font * MM_PER_PT
+    const w = item.width ?? label.along - item.x
+    const rule = writeInRule({ x: item.x, y: item.y, w, h: item.lines * em * LINE_HEIGHT }, em)
+    // Whole dots, never blurred.
+    const left = mmToDots(rule.x, dpi)
+    context.fillRect(
+      left,
+      mmToDots(rule.y, dpi),
+      mmToDots(rule.x + rule.w, dpi) - left,
+      Math.max(1, mmToDots(rule.h, dpi)),
+    )
+    return
+  }
   const text = fillFields(item.text, content).trim()
   if (!text) return
   const x = mmToDots(item.x, dpi)

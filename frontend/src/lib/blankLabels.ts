@@ -1,8 +1,9 @@
 import { assetLabel, parseAssetId } from './assetIds'
 
-// Blank labels: a code of its own and `____` for the name, written on by
-// hand and stuck on a Thing that gets that code later. One is an entry of
-// the Labels page's To print like a Thing's, its id `blank:<asset id>`, so
+// Blank labels: a code of its own and a line for the name (across the
+// name's whole box, label.ts's writeInRule), written on by hand and stuck
+// on a Thing that gets that code later. One is an entry of the Labels
+// page's To print like a Thing's, its id `blank:<asset id>`, so
 // it is remembered, said in the address and asked about with the rest. No
 // Thing is made for it. Things are numbered as before, so after a print the
 // next Things added take the printed codes in order and get their stickers;
@@ -10,7 +11,7 @@ import { assetLabel, parseAssetId } from './assetIds'
 // (`/things/asset-ids/blanks-printed`), so no device prints them again.
 
 const PREFIX = 'blank:'
-/** What a blank label's name prints as: a line to write on. */
+/** A blank label's name, where a template's text says more than the name (else a line is drawn). */
 const BLANK_NAME = '____'
 
 /** The asset id a blank label's entry stands for; null for a Thing's id. */

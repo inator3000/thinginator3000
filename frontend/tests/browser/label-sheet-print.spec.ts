@@ -244,7 +244,7 @@ describe('labels on a label maker’s roll, printed', () => {
 })
 
 describe('blank labels printed with the Things', () => {
-  it('prints a Thing and 2 blank labels as 3 labels: the blanks a free code each, one after the other, named ____', async () => {
+  it('prints a Thing and 2 blank labels as 3 labels: the blanks a free code each, one after the other, a line across the name’s box to write it on', async () => {
     await labels(things(1), '62x29')
     ;[...document.querySelectorAll<HTMLButtonElement>('button')]
       .find((one) => one.textContent?.trim() === 'Add blank')!
@@ -281,16 +281,65 @@ describe('blank labels printed with the Things', () => {
     const [first, ...blanks] = printed.map((one) => one.querySelector<HTMLElement>('.t-label')!)
     expect(first!.textContent).toContain('Thing 1')
     expect(decodeSvgQr(code(first!).outerHTML)).toMatch(/\/000-001$/)
+    // The name's box, where the Thing's name is: the same place on each label.
+    const art = (label: Element) => rect(label.querySelector('.t-label__art')!)
+    const nameBox = [...first!.querySelectorAll('.t-label__text')].find((one) =>
+      one.textContent?.includes('Thing 1'),
+    )!
+    const name = rect(nameBox)
+    const room = { x: name.left - art(first!).left, y: name.top - art(first!).top }
+    // The Thing's name is words: no line across its box.
+    expect(await longestInk(first!, { ...room, w: name.width, h: name.height })).toBeLessThan(
+      name.width * 0.5,
+    )
     for (const [at, blank] of blanks.entries()) {
       const label = `000-04${at + 1}`
-      expect(blank.textContent).toContain('____')
+      expect(blank.textContent).not.toContain('____')
       expect(blank.textContent).toContain(label)
       expect(blank.textContent).not.toContain('Thing')
       expect(decodeSvgQr(code(blank).outerHTML)).toMatch(new RegExp(`/${label}$`))
       expectInside(blank)
+      // Its name is a line to write on, across the whole of the name's box.
+      expect(await longestInk(blank, { ...room, w: name.width, h: name.height })).toBeGreaterThan(
+        name.width * 0.9,
+      )
     }
   })
 })
+
+/**
+ * The longest run of dark pixels in one row of `box` (CSS pixels from the
+ * label's drawing's corner) of `label`'s drawing as painted, in CSS pixels.
+ */
+async function longestInk(label: Element, box: { x: number; y: number; w: number; h: number }) {
+  const SCALE = 4
+  const svg = label.querySelector<SVGSVGElement>('.t-label__art')!
+  const { width, height } = rect(svg)
+  const copy = svg.cloneNode(true) as SVGSVGElement
+  copy.setAttribute('width', String(width * SCALE))
+  copy.setAttribute('height', String(height * SCALE))
+  const image = new Image()
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`
+  await image.decode()
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.ceil(width * SCALE)
+  canvas.height = Math.ceil(height * SCALE)
+  const context = canvas.getContext('2d')!
+  context.drawImage(image, 0, 0)
+  const [x0, y0] = [Math.floor(box.x * SCALE), Math.floor(box.y * SCALE)]
+  const [w, h] = [Math.ceil(box.w * SCALE), Math.ceil(box.h * SCALE)]
+  const { data } = context.getImageData(x0, y0, w, h)
+  let longest = 0
+  for (let y = 0; y < h; y++) {
+    let run = 0
+    for (let x = 0; x < w; x++) {
+      const at = (y * w + x) * 4
+      run = data[at + 3]! > 128 && data[at]! < 128 ? run + 1 : 0
+      longest = Math.max(longest, run)
+    }
+  }
+  return longest / SCALE
+}
 
 describe('the label page on screen', () => {
   it('on a phone the A4 sheets are shrunk to the column, and the print copy is not shown', async () => {

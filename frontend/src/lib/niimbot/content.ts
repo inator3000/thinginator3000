@@ -1,3 +1,4 @@
+import { isBlank } from '../blankLabels'
 import { formatDate } from '../things'
 import type { LabelContent } from './label'
 
@@ -51,6 +52,8 @@ export function labelContent(
     class: (thing.classes ?? []).map((one) => one.name).join(', '),
     bought: formatDate(thing.purchased_at),
     fields: fields ?? {},
+    // A blank label's name prints as a line to write it on.
+    writeIn: isBlank(thing.id),
   }
 }
 
