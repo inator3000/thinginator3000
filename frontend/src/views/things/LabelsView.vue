@@ -46,7 +46,13 @@ import ThingPath from '../../components/ThingPath.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import type { ThingCover, ThingListItem, ThingSearch } from '../../api/contracts'
 import { exceptOf, MAX_LABELS, searchOf, withAdded } from '../../lib/labelPicks'
-import { rememberedQueue, rememberQueue, sameThings, thingsNamed } from '../../lib/labelQueue'
+import {
+  isQueueKey,
+  rememberedQueue,
+  rememberQueue,
+  sameThings,
+  thingsNamed,
+} from '../../lib/labelQueue'
 import {
   fieldValuesOf,
   type LabelThing,
@@ -337,10 +343,11 @@ const arriving = shallowRef<{
   incoming: Picked[]
   cut: typeof truncated.value
 } | null>(null)
-/** How many of the Things arriving the list does not hold yet: none, and Add would do nothing. */
+/** The Things arriving the list does not hold yet, and how many of them fit under {@link MAX_LABELS}: none, and Add would do nothing. */
 const arrivingNew = computed(() => {
   const kept = new Set(arriving.value?.kept.map((one) => one.id))
-  return arriving.value?.incoming.filter((one) => !kept.has(one.id)).length ?? 0
+  const fresh = arriving.value?.incoming.filter((one) => !kept.has(one.id)).length ?? 0
+  return { fresh, fit: Math.max(0, Math.min(fresh, MAX_LABELS - kept.size)) }
 })
 const named = (ids: readonly string[]) => thingsNamed<Picked>(ids, (id) => api.getThing(id))
 async function load() {
@@ -401,6 +408,35 @@ async function load() {
   }
 }
 watch([within, idList, searchText], () => void load(), { immediate: true })
+
+// Another tab changed the list remembered (its Print labels, then Add): this
+// one shows it, so its next change does not write over it. Not while this tab
+// prints (then once it is done), nor while it asks what to do with a set
+// arriving (its answer decides).
+let followLater = false
+async function followRemembered() {
+  if (niimbotBusy.value) {
+    followLater = true
+    return
+  }
+  followLater = false
+  if (arriving.value || state.value === 'loading') return
+  const mine = ++loads
+  try {
+    const restored = await named(rememberedQueue())
+    if (mine === loads) setPicked(restored.slice(0, MAX_LABELS))
+  } catch {
+    // Kept as this tab has it; its next change is remembered again.
+  }
+}
+const onStorage = (event: StorageEvent) => {
+  if (isQueueKey(event.key)) void followRemembered()
+}
+window.addEventListener('storage', onStorage)
+onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
+watch(niimbotBusy, (busy) => {
+  if (!busy && followLater) void followRemembered()
+})
 
 // Changes made here: the list kept, and the address saying it as `ids`.
 const pickedIds = computed(() => new Set(items.value.map((one) => one.id)))
@@ -819,10 +855,16 @@ function print() {
       data-testid="labels-arriving"
       @update:show="(open: boolean) => open || answerArriving('keep')"
     >
-      <p v-if="arrivingNew" class="t-labels__ask">
-        Add the {{ countOf(arrivingNew, 'new label') }} to them, or replace them with the
+      <p v-if="arrivingNew.fit" class="t-labels__ask">
+        Add the {{ countOf(arrivingNew.fit, 'new label') }} to them, or replace them with the
         {{ countOf(arriving.incoming.length) }}
         arriving. Keep leaves the list as it is.
+      </p>
+      <p v-else-if="arrivingNew.fresh" class="t-labels__ask">
+        The list is full ({{ MAX_LABELS }}
+        labels). Replace it with the
+        {{ countOf(arriving.incoming.length) }}
+        arriving, or keep it as it is.
       </p>
       <p v-else class="t-labels__ask">
         Every label arriving is in it already. Replace the list with just the
@@ -833,7 +875,9 @@ function print() {
         <ModalFooter>
           <Button @click="answerArriving('keep')">Keep</Button>
           <Button @click="answerArriving('replace')">Replace</Button>
-          <Button v-if="arrivingNew" variant="primary" @click="answerArriving('add')">Add</Button>
+          <Button v-if="arrivingNew.fit" variant="primary" @click="answerArriving('add')"
+            >Add</Button
+          >
         </ModalFooter>
       </template>
     </Modal>

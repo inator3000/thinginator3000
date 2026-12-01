@@ -8,6 +8,9 @@ import { workspaceStore } from '../api/client'
 const KEY = 'thinginator.labels.queue.'
 const keyOf = () => `${KEY}${workspaceStore.activeWorkspaceId ?? ''}`
 
+/** Whether a `storage` event's key is this workspace's list (changed in another tab). */
+export const isQueueKey = (key: string | null) => key === keyOf()
+
 /** The ids remembered, in order; none when nothing (or nothing readable) is kept. */
 export function rememberedQueue(): string[] {
   try {

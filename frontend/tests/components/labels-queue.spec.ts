@@ -173,6 +173,29 @@ it('opens bare with at most 500 of a longer list remembered', async () => {
   expect(remembered()).toHaveLength(500)
 })
 
+it('offers no Add when the list is full, the Things arriving not fitting', async () => {
+  remember(...Array.from({ length: 500 }, (_, at) => at + 1))
+  await labels({ ids: [1001, 1002].map(id).join(',') })
+  expect(asking()?.textContent).toContain('The list is full (500 labels)')
+  expect(button('Add', asking()!)).toBeUndefined()
+})
+
+it('follows the list another tab remembers, so its next change does not write over it', async () => {
+  remember(1, 2)
+  await labels({})
+  expect(listed()).toEqual(['Thing 1', 'Thing 2'])
+  // Another tab: Print label for Thing 3, then Add.
+  remember(1, 2, 3)
+  window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
+  await flushPromises()
+  expect(listed()).toEqual(['Thing 1', 'Thing 2', 'Thing 3'])
+  expect(addressIds()).toBe([1, 2, 3].map(id).join(','))
+
+  document.querySelector<HTMLButtonElement>('button[aria-label="Remove Thing 1"]')!.click()
+  await flushPromises()
+  expect(remembered()).toEqual([id(2), id(3)])
+})
+
 it('Replace keeps only the set arriving', async () => {
   remember(1, 2)
   await labels({ ids: [2, 3].map(id).join(',') })
