@@ -38,9 +38,9 @@ from app.contracts.history import HistoryKind, ThingEventPageOut
 from app.contracts.query_text import QueryText
 from app.contracts.tags import TagCreate, TagDeletedOut, TagOut, TagPatch
 from app.contracts.things import (
+    BlanksPrintedIn,
     ChildrenPolicy,
     FreeAssetIdsOut,
-    IssuedAssetIdsIn,
     NextAssetIdOut,
     ShopSuggestionOut,
     SortDirection,
@@ -541,9 +541,24 @@ async def next_asset_id(
     return await asset_ids.next_asset_id(workspace=workspace, db=db)
 
 
-# Blank labels: as many free numbers as asked from a first one, and the
-# highest printed, so the next free number goes past it.
+# Blank labels: Add blank's first code, as many free numbers as asked from
+# a first one, and the highest printed, so the next Add blank starts past it.
+# Things are numbered as before: a new Thing takes the next free number, a
+# printed blank's code included (print blanks, then add Things, each taking
+# the next printed code).
 FREE_ASSET_IDS_MAX = 1000
+
+
+@router.get("/things/asset-ids/blank-next", response_model=NextAssetIdOut)
+async def blank_next_asset_id(
+    workspace: OperationContext = Depends(get_thing_context),
+    db: AsyncSession = Depends(get_db),
+):
+    """The first code Add blank offers: past every Thing's number and past
+    the highest printed on a blank label in the workspace (from any device);
+    ``null`` when that is past the largest there is."""
+
+    return await asset_ids.blank_next(workspace=workspace, db=db)
 
 
 @router.get("/things/asset-ids/free", response_model=FreeAssetIdsOut)
@@ -560,27 +575,20 @@ async def free_asset_ids(
     return await asset_ids.free_asset_ids(start=start, count=count, workspace=workspace, db=db)
 
 
-@router.post(
-    "/things/asset-ids/issued",
-    response_model=NextAssetIdOut,
-    responses=error_responses(errors.ASSET_IDS_MOVED),
-)
-async def issue_asset_ids(
-    payload: IssuedAssetIdsIn,
+@router.post("/things/asset-ids/blanks-printed", response_model=NextAssetIdOut)
+async def blanks_printed(
+    payload: BlanksPrintedIn,
     workspace: OperationContext = Depends(get_thing_context),
     db: AsyncSession = Depends(get_db),
 ):
-    """Blank labels were added up to ``through`` (its owners and editors):
-    the number a Thing created without one gets, and a duplicate's, a split's
-    and an import's, goes past it, so none takes a blank label's code. The
-    mark only rises; nothing lowers it. With ``next``, the next free number
-    the codes were chosen against: 409 ``thing.asset_ids_moved`` (with the
-    next free one) when it has moved since, and nothing is kept. Returns the
-    next free number."""
+    """Blank labels were printed up to ``through`` (owners and editors):
+    Add blank's first code goes past it, on every device. The mark only
+    rises; a lower reprint leaves it. New Things are not affected: they still
+    take the next free number, so they get the printed codes in order.
+    Returns Add blank's next first code."""
 
-    return await asset_ids.issue_asset_ids(
+    return await asset_ids.blanks_printed(
         through=payload.through,
-        seen_next=payload.next,
         workspace=workspace,
         db=db,
         uow_factory=mutation_uow_factory(db),

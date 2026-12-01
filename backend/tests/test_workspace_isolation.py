@@ -1033,10 +1033,10 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                         "a compressed ZIP, new on every answer (its export id and time): no "
                         "marker shows in it; test_exports_api reads one and asserts the 404"
                     ),
-                    "POST /api/things/asset-ids/issued": (
+                    "POST /api/things/asset-ids/blanks-printed": (
                         "takes no id, only a number (the highest code printed on a blank "
                         "label) for the caller's own workspace; test_asset_ids asserts another "
-                        "workspace's next free code is unchanged and a viewer is refused"
+                        "workspace's Add blank code is unchanged and a viewer is refused"
                     ),
                     "GET /api/export": (
                         "the caller's own workspace as a compressed ZIP, new on every answer "
@@ -1189,7 +1189,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
             )
             report.assert_clean()
             assert set(report.excluded) == {
-                "POST /api/things/asset-ids/issued",
+                "POST /api/things/asset-ids/blanks-printed",
                 "GET /api/workspace-invites/{code}",
                 "POST /api/workspace-invites/{code}/accept",
                 "GET /api/things/{thing_id}/export",

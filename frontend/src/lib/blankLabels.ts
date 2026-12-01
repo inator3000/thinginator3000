@@ -4,8 +4,10 @@ import { assetLabel, parseAssetId } from './assetIds'
 // hand and stuck on a Thing that gets that code later. One is an entry of
 // the Labels page's To print like a Thing's, its id `blank:<asset id>`, so
 // it is remembered, said in the address and asked about with the rest. No
-// Thing is made for it; once it is added the server's next free code goes
-// past it (`/things/asset-ids/issued`), so no Thing made later takes its code.
+// Thing is made for it. Things are numbered as before, so after a print the
+// next Things added take the printed codes in order and get their stickers;
+// the print raises the workspace's Add blank code past them
+// (`/things/asset-ids/blanks-printed`), so no device prints them again.
 
 const PREFIX = 'blank:'
 /** What a blank label's name prints as: a line to write on. */

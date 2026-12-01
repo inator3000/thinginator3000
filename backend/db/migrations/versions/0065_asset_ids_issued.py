@@ -6,14 +6,14 @@ Create Date: 2026-12-01 12:40:00
 
 ``workspaces.asset_ids_issued_through`` is new, ``NULL`` for every workspace
 there is: the highest asset id printed on a blank label (a code with no Thing
-yet, stuck on one that gets it later). The next free asset id (a Thing created
-without one, a duplicate, a split, an import) goes past it as it goes past the
-highest Thing's, so no Thing takes a printed sticker's code. ``NULL`` changes
-nothing.
+yet, stuck on one that gets it later). Only Add blank reads it: its first code
+goes past it, so a second device does not print a sticker that is already on
+paper. Things are numbered as before (one past the highest Thing's), so new
+Things take the printed codes in order. ``NULL`` changes nothing.
 
 Additive and idempotent: a column that exists already (a rerun after a partial
-upgrade) is left as it is. The downgrade drops it: the next free id is again
-one past the highest Thing's, and may be a printed blank's.
+upgrade) is left as it is. The downgrade drops it: Add blank then starts
+one past the highest Thing's again.
 """
 
 from typing import Sequence, Union

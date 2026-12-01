@@ -2449,6 +2449,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/things/asset-ids/blank-next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Blank Next Asset Id
+         * @description The first code Add blank offers: past every Thing's number and past
+         *     the highest printed on a blank label in the workspace (from any device);
+         *     ``null`` when that is past the largest there is.
+         */
+        get: operations["blank_next_asset_id_api_things_asset_ids_blank_next_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/things/asset-ids/blanks-printed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Blanks Printed
+         * @description Blank labels were printed up to ``through`` (owners and editors):
+         *     Add blank's first code goes past it, on every device. The mark only
+         *     rises; a lower reprint leaves it. New Things are not affected: they still
+         *     take the next free number, so they get the printed codes in order.
+         *     Returns Add blank's next first code.
+         */
+        post: operations["blanks_printed_api_things_asset_ids_blanks_printed_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/things/asset-ids/free": {
         parameters: {
             query?: never;
@@ -2465,32 +2511,6 @@ export interface paths {
         get: operations["free_asset_ids_api_things_asset_ids_free_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/things/asset-ids/issued": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Issue Asset Ids
-         * @description Blank labels were added up to ``through`` (its owners and editors):
-         *     the number a Thing created without one gets, and a duplicate's, a split's
-         *     and an import's, goes past it, so none takes a blank label's code. The
-         *     mark only rises; nothing lowers it. With ``next``, the next free number
-         *     the codes were chosen against: 409 ``thing.asset_ids_moved`` (with the
-         *     next free one) when it has moved since, and nothing is kept. Returns the
-         *     next free number.
-         */
-        post: operations["issue_asset_ids_api_things_asset_ids_issued_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3994,6 +4014,11 @@ export interface components {
         AvatarOut: {
             /** Avatar */
             avatar: string | null;
+        };
+        /** BlanksPrintedIn */
+        BlanksPrintedIn: {
+            /** Through */
+            through: number;
         };
         /**
          * BrowserSessionOut
@@ -6305,13 +6330,6 @@ export interface components {
         InviteSettingsOut: {
             /** Can Create */
             can_create: boolean;
-        };
-        /** IssuedAssetIdsIn */
-        IssuedAssetIdsIn: {
-            /** Next */
-            next?: number | null;
-            /** Through */
-            through: number;
         };
         /** LabelTemplateDefaultIn */
         LabelTemplateDefaultIn: {
@@ -28755,13 +28773,9 @@ export interface operations {
             };
         };
     };
-    free_asset_ids_api_things_asset_ids_free_get: {
+    blank_next_asset_id_api_things_asset_ids_blank_next_get: {
         parameters: {
-            query: {
-                /** @description The first number to try */
-                start: number;
-                count: number;
-            };
+            query?: never;
             header?: {
                 "X-Workspace-ID"?: string | null;
             };
@@ -28776,7 +28790,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FreeAssetIdsOut"];
+                    "application/json": components["schemas"]["NextAssetIdOut"];
                 };
             };
             /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
@@ -28882,7 +28896,7 @@ export interface operations {
             };
         };
     };
-    issue_asset_ids_api_things_asset_ids_issued_post: {
+    blanks_printed_api_things_asset_ids_blanks_printed_post: {
         parameters: {
             query?: never;
             header?: {
@@ -28893,7 +28907,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["IssuedAssetIdsIn"];
+                "application/json": components["schemas"]["BlanksPrintedIn"];
             };
         };
         responses: {
@@ -28996,24 +29010,6 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: thing.asset_ids_moved */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        detail: {
-                            /** @enum {string} */
-                            code: "thing.asset_ids_moved";
-                            message: string;
-                            params?: {
-                                [key: string]: string | number | boolean | null;
-                            };
-                        };
-                    };
-                };
-            };
             /** @description The request body is larger than 1048576 bytes */
             413: {
                 headers: {
@@ -29024,6 +29020,133 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    free_asset_ids_api_things_asset_ids_free_get: {
+        parameters: {
+            query: {
+                /** @description The first number to try */
+                start: number;
+                count: number;
+            };
+            header?: {
+                "X-Workspace-ID"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FreeAssetIdsOut"];
+                };
+            };
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_id_invalid" | "workspace_required";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The API token is not bound to a workspace; The access token or API token is missing, invalid, revoked or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "api_token_workspace_missing";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The user has no workspace, or the workspace header names another workspace than the API token's; The user's role in the workspace does not permit this operation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_mismatch" | "workspace_role_invalid" | "workspace_unavailable";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description The workspace does not exist or the user is not a member of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace_not_found";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

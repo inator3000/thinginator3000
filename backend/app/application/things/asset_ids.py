@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.application.errors import asset_id_taken, asset_ids_moved, thing_not_found
+from app.application.errors import asset_id_taken, thing_not_found
 from app.application.things import presenters
 from app.contracts.asset_ids import MAX_ASSET_ID, asset_label, parse_asset_id
 from app.ports.persistence import UnitOfWorkFactory
@@ -17,7 +17,8 @@ from db.models import Thing, Workspace
 
 
 async def issued_through(db: AsyncSession, workspace_id: UUID) -> int:
-    """The highest number printed on a blank label in the workspace; 0 for none."""
+    """The highest code printed on a blank label in the workspace; 0 for none.
+    Only Add blank reads it: Things are numbered as if it were not there."""
 
     issued = (
         await db.execute(
@@ -28,14 +29,13 @@ async def issued_through(db: AsyncSession, workspace_id: UUID) -> int:
 
 
 async def next_free(db: AsyncSession, workspace_id: UUID) -> int | None:
-    """One past the workspace's highest number, and past the highest printed
-    on a blank label (Homebox's rule: gaps stay gaps); ``None`` when that is
-    the largest there is."""
+    """One past the workspace's highest number (Homebox's rule: gaps stay
+    gaps); ``None`` when the highest is the largest there is."""
 
     highest = (
         await db.execute(select(func.max(Thing.asset_id)).where(Thing.workspace_id == workspace_id))
     ).scalar_one()
-    following = max(highest or 0, await issued_through(db, workspace_id)) + 1
+    following = (highest or 0) + 1
     return following if following <= MAX_ASSET_ID else None
 
 
@@ -94,18 +94,33 @@ async def free_asset_ids(
     return {"items": [{"asset_id": one, "asset_label": asset_label(one)} for one in found]}
 
 
-async def issue_asset_ids(
-    through: int,
-    workspace: OperationContext,
-    db: AsyncSession,
-    uow_factory: UnitOfWorkFactory,
-    seen_next: int | None = None,
+def _blank_next(highest: int | None, mark: int) -> dict:
+    following = max(highest or 0, mark) + 1
+    asset_id = following if following <= MAX_ASSET_ID else None
+    return {"asset_id": asset_id, "asset_label": asset_label(asset_id)}
+
+
+async def blank_next(workspace: OperationContext, db: AsyncSession) -> dict:
+    """The first code Add blank offers: past every Thing's and past the
+    highest printed on a blank label, so it never repeats a sticker already
+    printed. Things are not numbered by it: a new Thing still takes the next
+    free number, a printed blank's code included (the flow: print blank
+    labels, then add Things, each taking the next printed code)."""
+
+    highest = (
+        await db.execute(
+            select(func.max(Thing.asset_id)).where(Thing.workspace_id == workspace.workspace_id)
+        )
+    ).scalar_one()
+    return _blank_next(highest, await issued_through(db, workspace.workspace_id))
+
+
+async def blanks_printed(
+    through: int, workspace: OperationContext, db: AsyncSession, uow_factory: UnitOfWorkFactory
 ) -> dict:
-    """Blank labels added up to ``through``: the next free number goes past
-    it. The mark only rises (a lower one again leaves it). ``seen_next``, the
-    next free number the codes were chosen against, must still be it, or
-    another device's blank labels or a Thing made may hold them: nothing is
-    kept (``asset_ids_moved``). Returns the next free number."""
+    """Blank labels were printed up to ``through``: Add blank's first code
+    goes past it from now on, on every device. The mark only rises (a lower
+    reprint leaves it). Returns Add blank's next first code."""
 
     async with uow_factory() as uow:
         found = (
@@ -113,14 +128,10 @@ async def issue_asset_ids(
                 select(Workspace).where(Workspace.id == workspace.workspace_id).with_for_update()
             )
         ).scalar_one()
-        if seen_next is not None:
-            following = await next_free(db, workspace.workspace_id)
-            if following != seen_next:
-                raise asset_ids_moved(following, asset_label(following))
         if through > (found.asset_ids_issued_through or 0):
             found.asset_ids_issued_through = through
             await db.flush()
-        result = await next_asset_id(workspace, db)
+        result = await blank_next(workspace, db)
         await uow.commit()
         return result
 

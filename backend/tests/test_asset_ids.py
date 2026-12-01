@@ -75,92 +75,88 @@ async def test_new_things_take_the_next_number_places_too(api_database) -> None:
     ]
 
 
-async def test_blank_labels_printed_keep_their_codes_from_new_things(api_database) -> None:
+async def test_things_added_after_blank_labels_print_take_the_printed_codes(api_database) -> None:
+    # The flow: print blank labels, then add Things; each takes the next
+    # printed code, so its sticker is already on paper.
     alice = await member(api_database, "alice")
     garage = await alice.thing("Garage", is_place=True)
     assert garage["asset_id"] == 1
-    # Blank labels 000-002 to 000-004 printed, to be stuck on Things later.
-    issued = await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 4})
-    assert issued == {"asset_id": 5, "asset_label": "000-005"}
-    assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 5
+    assert await alice.ok("GET", "/api/things/asset-ids/blank-next") == {
+        "asset_id": 2,
+        "asset_label": "000-002",
+    }
+    printed = await alice.ok("POST", "/api/things/asset-ids/blanks-printed", {"through": 4})
+    assert printed == {"asset_id": 5, "asset_label": "000-005"}
 
-    # A Thing made without a number, a duplicate and a split go past them.
-    drill = await alice.thing("Drill")
-    assert drill["asset_id"] == 5
-    copy = await alice.ok("POST", f"/api/things/{drill['id']}/duplicate", {})
-    assert copy["asset_id"] == 6
-    # The Thing a blank label is stuck on takes its code by hand.
-    assert (await alice.thing("Ladder", asset_id=3))["asset_label"] == "000-003"
-
-    # The mark only rises: blanks printed again lower down change nothing.
-    assert (await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 2}))["asset_id"] == 7
-    # The largest number would leave no next free one: refused too.
-    for refused in (0, -1, 2_147_483_647, 2_147_483_648, "x"):
-        status, _body, _ = await alice.call(
-            "POST", "/api/things/asset-ids/issued", {"through": refused}
-        )
-        assert status == 422, refused
+    # New Things are numbered as before: the printed codes, in order.
+    assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 2
+    assert (await alice.thing("Drill"))["asset_id"] == 2
+    assert (await alice.thing("Ladder"))["asset_id"] == 3
+    # Add blank still starts past the printed ones.
+    assert (await alice.ok("GET", "/api/things/asset-ids/blank-next"))["asset_id"] == 5
+    assert (await alice.thing("Saw"))["asset_id"] == 4
+    assert (await alice.thing("Vise"))["asset_id"] == 5
+    # Past them, Add blank follows the Things again.
+    assert (await alice.ok("GET", "/api/things/asset-ids/blank-next"))["asset_id"] == 6
 
 
-async def test_blank_labels_chosen_against_a_next_free_code_that_moved_keep_nothing(
+async def test_blank_labels_printed_on_one_device_move_add_blank_on_another(
     api_database,
 ) -> None:
     alice = await member(api_database, "alice")
-    await alice.thing("Garage")
-    # Two devices open Add blank: both see 000-002 as the next free code.
-    seen = (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"]
-    assert seen == 2
-    first = await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 4, "next": seen})
-    assert first["asset_id"] == 5
-    # The second device's 000-002 to 000-004 are the first's now: refused, with the next free.
-    status, body, _ = await alice.call(
-        "POST", "/api/things/asset-ids/issued", {"through": 4, "next": seen}
-    )
-    assert status == 409
-    assert body["detail"]["code"] == "thing.asset_ids_moved"
-    assert body["detail"]["params"] == {"asset_id": 5, "asset_label": "000-005"}
-    # A Thing made meanwhile moves it too; nothing was kept by the refused one.
-    await alice.thing("Drill")
-    status, body, _ = await alice.call(
-        "POST", "/api/things/asset-ids/issued", {"through": 7, "next": 5}
-    )
-    assert (status, body["detail"]["params"]["asset_id"]) == (409, 6)
-    assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 6
-    again = await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 8, "next": 6})
-    assert again["asset_id"] == 9
-
-
-async def test_blank_labels_issued_are_the_workspaces_own_and_not_a_viewers(api_database) -> None:
-    alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")
-    await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 40})
-    assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 41
-    assert (await bob.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 1
-    # A lower mark after it, with no Thing above either: the mark stays.
-    lower = await alice.ok("POST", "/api/things/asset-ids/issued", {"through": 2})
-    assert lower["asset_id"] == 41
-    assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 41
-
     carol = await member(api_database, "carol")
+    await alice.thing("Garage")
     workspace = (await alice.ok("GET", "/api/auth/me"))["workspaces"][0]["id"]
-    carol_me = await carol.ok("GET", "/api/auth/me")
     async with api_database.session_factory() as db:
-        db.add(
-            WorkspaceMembership(
-                workspace_id=UUID(workspace), user_id=UUID(carol_me["id"]), role="viewer"
+        for one, role in ((bob, "editor"), (carol, "viewer")):
+            me = await one.ok("GET", "/api/auth/me")
+            db.add(
+                WorkspaceMembership(workspace_id=UUID(workspace), user_id=UUID(me["id"]), role=role)
             )
-        )
         await db.commit()
-    status, _headers, _raw = await app_request_raw(
-        "POST",
-        "/api/things/asset-ids/issued",
-        body=json.dumps({"through": 90}).encode(),
-        content_type="application/json",
-        headers={"authorization": f"Bearer {carol.token}", "x-workspace-id": workspace},
-        client_host=carol.host,
+
+    async def as_(one, method: str, path: str, body: dict | None = None):
+        return await app_request_raw(
+            method,
+            path,
+            body=json.dumps(body).encode() if body is not None else None,
+            content_type="application/json" if body is not None else None,
+            headers={"authorization": f"Bearer {one.token}", "x-workspace-id": workspace},
+            client_host=one.host,
+        )
+
+    # Alice prints 000-002 to 000-040 on the sheet printer; Bob's phone then
+    # offers 000-041, not a code already on paper.
+    await alice.ok("POST", "/api/things/asset-ids/blanks-printed", {"through": 40})
+    status, _headers, raw = await as_(bob, "GET", "/api/things/asset-ids/blank-next")
+    assert (status, json.loads(raw)["asset_id"]) == (200, 41)
+    # A lower reprint (a typed first code, a sticker printed again) keeps the mark.
+    status, _headers, raw = await as_(
+        bob, "POST", "/api/things/asset-ids/blanks-printed", {"through": 3}
+    )
+    assert (status, json.loads(raw)["asset_id"]) == (200, 41)
+    # A viewer prints no labels for the workspace.
+    status, _headers, _raw = await as_(
+        carol, "POST", "/api/things/asset-ids/blanks-printed", {"through": 90}
     )
     assert status == 403
-    assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == 41
+    assert (await alice.ok("GET", "/api/things/asset-ids/blank-next"))["asset_id"] == 41
+    # Still, the next Thing takes the first printed code.
+    assert (await alice.thing("Drill"))["asset_id"] == 2
+
+
+async def test_blank_labels_printed_are_the_workspaces_own(api_database) -> None:
+    alice = await member(api_database, "alice")
+    dave = await member(api_database, "dave")
+    await alice.ok("POST", "/api/things/asset-ids/blanks-printed", {"through": 40})
+    assert (await dave.ok("GET", "/api/things/asset-ids/blank-next"))["asset_id"] == 1
+    # The largest number would leave Add blank no first code: refused too.
+    for refused in (0, -1, 2_147_483_647, 2_147_483_648, "x"):
+        status, _body, _ = await alice.call(
+            "POST", "/api/things/asset-ids/blanks-printed", {"through": refused}
+        )
+        assert status == 422, refused
 
 
 async def test_free_codes_skip_the_things_numbers_from_a_first_one(api_database) -> None:

@@ -215,17 +215,6 @@ def columns_invalid(most: int) -> InvalidInputError:
 ASSET_ID_TAKEN = "thing.asset_id_taken"
 
 
-ASSET_IDS_MOVED = "thing.asset_ids_moved"
-
-
-def asset_ids_moved(asset_id: int | None, label: str | None) -> ConflictError:
-    return ConflictError(
-        ASSET_IDS_MOVED,
-        f"The next free asset id is now {label or 'none'}",
-        params={"asset_id": asset_id, "asset_label": label},
-    )
-
-
 def asset_id_taken(asset_id: int, label: str, thing_id: UUID, thing_name: str) -> ConflictError:
     return ConflictError(
         ASSET_ID_TAKEN,

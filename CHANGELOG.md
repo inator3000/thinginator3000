@@ -1268,22 +1268,22 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   Escape).
 - **Labels: blank labels.** Add blank in To print adds N labels with a
   code each and `____` for the name, to write on and stick on a Thing that
-  gets that code later; no Thing is made. The codes start at the
-  workspace's next free one or at a first code typed, skip codes a Thing
-  has or the list has already, and are shown before they are added. As
-  they are added their codes are kept from new Things and from other
-  devices' blank labels: the next free code, for a Thing added without
-  one, a duplicate, a split or an import, goes past the highest blank
-  added; it is never lowered, so a first code typed past the next free
-  one asks Add anyway. When another device kept the codes while the
-  dialog was open, it finds the next free ones again (new
-  `workspaces.asset_ids_issued_through`, migration 0065; `POST
-  /api/things/asset-ids/issued`, owners and editors, 409
-  `thing.asset_ids_moved` when the next free code moved; `GET
-  /api/things/asset-ids/free?start=&count=`). Blank labels print with the
-  Things in one print, are remembered and asked about with the list, and
-  are removed like a Thing's row; their row opens nothing. Viewers have no
-  Add blank.
+  gets that code later; no Thing is made. The flow: print blank labels,
+  then add Things, and each new Thing takes the next printed code, so its
+  sticker is already on paper (Things are numbered as before: one past the
+  highest Thing's). Add blank starts past every Thing's code and past the
+  highest blank printed in the workspace, from any device (Niimbot on the
+  phone, sheets on the desktop), so no sticker already printed is printed
+  again; a first code can be typed, and codes a Thing has or the list has
+  already are skipped and shown before they are added. Printing raises that
+  mark and never lowers it: a lower reprint leaves it (new
+  `workspaces.asset_ids_issued_through`, migration 0065, read only by Add
+  blank; `GET /api/things/asset-ids/blank-next`, `POST
+  /api/things/asset-ids/blanks-printed` for owners and editors, `GET
+  /api/things/asset-ids/free?start=&count=`). Adding blanks keeps nothing
+  until they are printed. Blank labels print with the Things in one print,
+  are remembered and asked about with the list, and are removed like a
+  Thing's row; their row opens nothing. Viewers have no Add blank.
 - **Search everything with /.** `/` (outside a field) or Ctrl K / ⌘K opens
   one search over Things, places, lists, classes and the menu's pages, on
   every page, the Things page included; "Search /" sits in the sidebar and a

@@ -643,14 +643,10 @@ class FreeAssetIdsOut(StrictResponseModel):
     items: list[FreeAssetIdOut]
 
 
-class IssuedAssetIdsIn(StrictRequestModel):
-    # The highest number of the blank labels added; below the largest there
-    # is, so a next free number is left.
+class BlanksPrintedIn(StrictRequestModel):
+    # The highest code of the blank labels a print put on paper; below the
+    # largest there is, so Add blank has a next first code.
     through: int = Field(ge=1, le=MAX_ASSET_ID - 1)
-    # The next free number the codes were chosen against: when it has moved
-    # since (another device's blank labels, a Thing made), nothing is kept
-    # and the answer is 409 ``thing.asset_ids_moved`` with the next free one.
-    next: int | None = Field(default=None, ge=1, le=MAX_ASSET_ID)
 
 
 class ThingListItemOut(ThingSummaryOut):
