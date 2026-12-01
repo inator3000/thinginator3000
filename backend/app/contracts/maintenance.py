@@ -361,7 +361,8 @@ class MaintenanceRuleThingOut(StrictResponseModel):
     # The first day the search finds the Thing when its bound counts from
     # today (``expiry<+80d``: 79 days before ``due_on``), the day to act on
     # it; before today, that many days late. Today for a search comparing no
-    # date; null for a written bound (``warranty<2027``).
+    # date; null for a written bound (``warranty<2027``) or a date only under
+    # an ``OR`` (``expiry<+5d OR expiry<+30d``: either side may be why).
     act_on: date | None
     # Hidden before this day; null when not snoozed.
     snoozed_until: date | None
