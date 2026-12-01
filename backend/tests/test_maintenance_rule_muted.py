@@ -30,7 +30,8 @@ from tests.things_support import member
 pytestmark = pytest.mark.asyncio
 
 SUMMARY = "/api/maintenance/summary"
-# The badge counts from the reader's day, held within a day of the server's.
+# The badge's overdue entries count from the reader's day, held within a day
+# of the server's; its rules read on the account's day, as the Rules tab does.
 REAL = datetime.now(UTC).date()
 SHIFT = (REAL - TODAY).days
 
@@ -126,3 +127,18 @@ async def test_the_badge_counts_what_unmuted_rules_find_each_thing_once(api_data
     for rule in (near, far):
         await alice.ok("PATCH", f"{RULES}/{rule['id']}", {"muted": True})
     assert await _badge(alice) == 1
+
+
+async def test_the_badge_counts_what_the_rules_tab_lists_on_another_reader_day(
+    api_database,
+) -> None:
+    alice = await member(api_database, "rule-badge-day")
+    sims = await _sims(alice)
+    await sims.add("Edge", SHIFT + 30)
+    rule = await alice.ok("POST", RULES, {"name": "Near", "q": "sim.expiry<+30d"})
+    # 30 days out is not less than 30 days out: the tab lists nothing today.
+    assert (await alice.ok("GET", f"{RULES}/{rule['id']}/things"))["items"] == []
+
+    # A browser already on tomorrow does not count a Thing the Rules tab does not list.
+    tomorrow = await alice.ok("GET", SUMMARY, today=_day(1))
+    assert tomorrow["rule_things"] == 0

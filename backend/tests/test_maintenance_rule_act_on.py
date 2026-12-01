@@ -78,6 +78,25 @@ async def test_a_written_bound_has_no_day_to_act_on_and_no_date_acts_today(
     assert item["act_on"] == _today().isoformat()
 
 
+@pytest.mark.asyncio
+async def test_every_term_on_the_date_counts_whatever_their_order(api_database) -> None:
+    alice = await member(api_database, "rules-act-on-order")
+    sims = await _sims(alice)
+    await sims.add("Card", 20)
+
+    got = {}
+    for name, q in (
+        ("upper first", "sim.expiry<+30d sim.expiry>today"),
+        ("lower first", "sim.expiry>today sim.expiry<+30d"),
+        # Both must find it: the later of their first days.
+        ("two leads", "sim.expiry<+60d sim.expiry<+30d"),
+    ):
+        [item] = await _things(alice, await _rule(alice, q, name=name))
+        got[name] = item["act_on"]
+
+    assert got == {"upper first": _ago(9), "lower first": _ago(9), "two leads": _ago(9)}
+
+
 def test_months_step_as_the_search_steps_them() -> None:
     today = date(2026, 11, 30)
     # On 2027-02-28 three months on is 2027-05-28; on 2027-03-01, 2027-06-01.

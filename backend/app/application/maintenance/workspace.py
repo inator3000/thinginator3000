@@ -24,6 +24,7 @@ from app.application.maintenance import due as due_rules
 from app.application.maintenance import rules
 from app.application.maintenance.queries import entry_out, series_out, spent_lines
 from app.application.settings.commands import default_currency
+from app.application.thing_query.today import search_today
 from app.application.things import presenters, tree
 from app.application.things.tags import tagged_things
 from app.contracts.things import ThingStatus
@@ -287,7 +288,8 @@ async def summary(workspace: OperationContext, db: AsyncSession, today: date | N
             )
         ).scalars()
     )
-    found = await rules.badge_things(db, workspace.workspace_id, day)
+    # The rules read on the account's day, as the Rules tab and the digest do.
+    found = await rules.badge_things(db, workspace.workspace_id, await search_today(db))
     return {
         "overdue": overdue,
         "due_soon": due_soon,

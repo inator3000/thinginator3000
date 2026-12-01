@@ -240,6 +240,9 @@ async def test_a_rule_that_cannot_be_read_is_left_out_with_a_warning(api_databas
                         "lists": [],
                         "maintenance_rules": [
                             {"name": "Good", "q": "status:owned"},
+                            # Only ``true`` mutes a rule.
+                            {"name": "Said false", "q": "status:owned", "muted": "false"},
+                            {"name": "Said one", "q": "status:owned", "muted": 1},
                             {"name": "", "q": "status:owned"},
                             {"name": "Two lines", "q": "status:owned\nclass:x"},
                             {"name": "Long", "q": "x" * 501},
@@ -255,7 +258,12 @@ async def test_a_rule_that_cannot_be_read_is_left_out_with_a_warning(api_databas
     assert "rule_left_out" in {item["code"] for item in preview["preview"]["warnings"]}
     await import_own(api_database, bob, out.getvalue())
 
-    assert await _rules(bob) == {"Good": "status:owned"}
+    items = (await bob.ok("GET", RULES))["items"]
+    assert {item["name"]: (item["q"], item["muted"]) for item in items} == {
+        "Good": ("status:owned", False),
+        "Said false": ("status:owned", False),
+        "Said one": ("status:owned", False),
+    }
 
 
 async def test_a_part_of_the_workspace_carries_no_rules(api_database, storage) -> None:

@@ -96,6 +96,9 @@ class Due:
 
     def __init__(self, term: Condition, name: str, value: ColumnElement, as_text: bool) -> None:
         self.term = term
+        # The terms ``act_on`` reads: this one, and every other on its date that
+        # the whole search needs too (``expiry>today expiry<+30d``).
+        self.terms = [term]
         self.key = term.written
         # The field's name on the page: "Expiry", "Warranty until".
         self.name = name
@@ -112,9 +115,14 @@ class Due:
         return self.value == self._day(day)
 
     def act_on(self, day: date | None, today: date) -> date | None:
-        """The first day the search finds a Thing whose date is ``day``."""
+        """The first day the search finds a Thing whose date is ``day``: the
+        latest first day of its terms on that date, as they must all find it;
+        ``None`` when none of them has one."""
 
-        return None if day is None else first_day(self.term, day, today)
+        if day is None:
+            return None
+        days = [found for term in self.terms if (found := first_day(term, day, today))]
+        return max(days, default=None)
 
     def read(self, value: Any) -> date | None:
         if value is None or value == "":
@@ -127,9 +135,33 @@ class Due:
             return None
 
 
+def _needed(node: Node | None) -> Iterator[Condition]:
+    """The terms the whole search needs: none under an ``OR`` or a ``-``."""
+
+    if isinstance(node, Condition):
+        yield node
+    elif isinstance(node, All):
+        for item in node.items:
+            yield from _needed(item)
+
+
 def due_of(query: thing_query.Query) -> Due | None:
     """The first date ``query`` compares outside a ``-``; ``None`` for none."""
 
+    due = _first_due(query)
+    if due is not None:
+        key = tuple(part.casefold() for part in due.term.key)
+        same = [
+            term
+            for term in _needed(query.node)
+            if not term.total and tuple(part.casefold() for part in term.key) == key
+        ]
+        if any(term is due.term for term in same):
+            due.terms = same
+    return due
+
+
+def _first_due(query: thing_query.Query) -> Due | None:
     for term in _terms(query.node):
         if term.total or term.op in ("filled", "empty", "any"):
             continue
