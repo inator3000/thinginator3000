@@ -535,6 +535,9 @@ defineExpose({ create })
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
+  /* Its sides are the card's inset (the title's and rows' left edge); its top stays flush under
+     the header, as it was. */
+  padding-top: 0;
 }
 /* The rule's search: a quiet code chip, cut to a line with the whole in its title. */
 .t-rule-q {
@@ -550,11 +553,9 @@ defineExpose({ create })
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* On a phone: the card's summary on a line of its own under the title, on the content's own
-   top (not t-meta's 2px under a row's title). */
+/* On a phone: the card's summary on a line of its own under the title. */
 .t-rule-summary {
   flex: 1 0 100%;
-  margin-top: 0;
 }
 .t-rule-past {
   color: var(--color-danger, var(--color-error, var(--ik-tone-danger-fallback)));
