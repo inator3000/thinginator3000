@@ -652,6 +652,61 @@ describe('the Labels page', () => {
   })
 
   for (const width of [390, 1280]) {
+    it(`opens each Thing to print from its row, Remove beside the link, not in it, on a ${width} screen`, async () => {
+      withThings()
+      await labels({ ids, out: 'sheets' }, width)
+      await vi.waitFor(() => expect(document.body.textContent).toContain('Hex keys'))
+      const rows = [
+        ...document.querySelectorAll<HTMLElement>('[aria-label="To print"] [role="listitem"]'),
+      ]
+      expect(rows).toHaveLength(3)
+      for (const [at, row] of rows.entries()) {
+        const link = row.querySelector<HTMLAnchorElement>('a')!
+        expect(link.getAttribute('href')).toBe(`/things/${things[at]!.id}`)
+        expect(link.textContent).toContain(things[at]!.name.slice(0, 20))
+        const remove = buttonsIn(row, `Remove ${things[at]!.name}`)[0]!
+        expect(link.contains(remove)).toBe(false)
+        // A finger on the row's text opens it; the × is its own target, apart from the link.
+        const [linkBox, removeBox] = [link.getBoundingClientRect(), remove.getBoundingClientRect()]
+        expect(removeBox.left).toBeGreaterThanOrEqual(linkBox.right - 0.5)
+        expect(removeBox.width).toBeGreaterThanOrEqual(28)
+      }
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width)
+      if (import.meta.env.VITE_SHOT)
+        await page.screenshot({ path: `${import.meta.env.VITE_SHOT}/queue-rows-${width}.png` })
+    })
+
+    it(`asks, on a ${width} screen, whether Things arriving are added to the ones remembered`, async () => {
+      withThings()
+      localStorage.setItem(
+        'thinginator.labels.queue.7',
+        JSON.stringify([things[0]!.id, things[1]!.id]),
+      )
+      await labels({ ids: things[2]!.id, out: 'sheets' }, width)
+      const dialog = await vi.waitFor(() => {
+        const open = document.querySelector<HTMLElement>(
+          'dialog[open][data-testid="labels-arriving"]',
+        )
+        expect(open?.textContent).toContain('You already have 2 labels to print')
+        return open!
+      })
+      await new Promise((done) => setTimeout(done, 300))
+      const answers = ['Keep', 'Replace', 'Add'].map((text) => buttonsIn(dialog, text)[0]!)
+      for (const one of answers) {
+        const box = one.getBoundingClientRect()
+        expect(box.width).toBeGreaterThan(0)
+        expect(box.left).toBeGreaterThanOrEqual(0)
+        expect(box.right).toBeLessThanOrEqual(width)
+        expect(box.bottom).toBeLessThanOrEqual(900)
+      }
+      if (import.meta.env.VITE_SHOT)
+        await page.screenshot({ path: `${import.meta.env.VITE_SHOT}/queue-dialog-${width}.png` })
+      answers[2]!.click()
+      await vi.waitFor(() =>
+        expect(router.currentRoute.value.query.ids).toBe(things.map((one) => one.id).join(',')),
+      )
+    })
+
     for (const [state, query] of [
       ['Niimbot, the printer connected', { ids, out: 'niimbot' }],
       ['nothing to print yet', { out: 'niimbot' }],

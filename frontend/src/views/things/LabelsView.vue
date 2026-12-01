@@ -24,6 +24,8 @@ import {
   icons,
   InlineNotice,
   Loading,
+  Modal,
+  ModalFooter,
   NumberInput,
   PageHeader,
   PageShell,
@@ -44,6 +46,7 @@ import ThingPath from '../../components/ThingPath.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import type { ThingCover, ThingListItem, ThingSearch } from '../../api/contracts'
 import { exceptOf, MAX_LABELS, searchOf, withAdded } from '../../lib/labelPicks'
+import { rememberedQueue, rememberQueue, sameThings, thingsNamed } from '../../lib/labelQueue'
 import {
   fieldValuesOf,
   type LabelThing,
@@ -286,7 +289,7 @@ watch(items, () => {
 const state = ref<'loading' | 'ready' | 'failed'>('loading')
 const failure = ref('')
 /** A search, or a place added, held more than {@link MAX_LABELS}: only the first are here. */
-const truncated = ref<'' | 'search' | 'place'>('')
+const truncated = ref<'' | 'search' | 'place' | 'added'>('')
 const toast = useToast()
 const { include, codeWorkspace } = useCodeWorkspace()
 const urlOf = (item: LabelThing) => thingCodeUrl(item, codeWorkspace.value)
@@ -327,8 +330,17 @@ async function found(search: ThingSearch, except: ReadonlySet<string>) {
 let loads = 0
 /** The ids the list holds as loaded or changed here: the address saying them loads nothing again. */
 let ownIds = ''
+// A set arriving (Print labels on the Things page, a link) while another one
+// is remembered: add it, replace it, or keep the one remembered.
+const arriving = shallowRef<{
+  kept: Picked[]
+  incoming: Picked[]
+  cut: typeof truncated.value
+} | null>(null)
+const named = (ids: readonly string[]) => thingsNamed<Picked>(ids, (id) => api.getThing(id))
 async function load() {
   const mine = ++loads
+  arriving.value = null
   // The page's own change, written back as `ids`: nothing to load.
   if (idList.value && idList.value === ownIds && !within.value && !searchText.value) {
     state.value = 'ready'
@@ -337,21 +349,43 @@ async function load() {
   state.value = 'loading'
   truncated.value = ''
   try {
+    const kept = rememberedQueue()
     let loaded: Picked[] = []
     const search = searchOf(route.query)
     if (within.value) loaded = (await placeAndInside(within.value)).found
     else if (search) loaded = await found(search, exceptOf(route.query))
+    else if (idList.value) loaded = await named(idList.value.split(',').filter((id) => id.trim()))
     else {
-      // A few at a time, in the order named.
-      const ids = idList.value.split(',').filter((id) => id.trim())
-      for (let at = 0; at < ids.length; at += 6) {
-        const batch = ids.slice(at, at + 6)
-        loaded.push(...(await Promise.all(batch.map((id) => api.getThing(id)))))
-      }
+      // Opened bare: the list remembered, less what was deleted since, said as `ids`.
+      const restored = await named(kept)
+      if (mine !== loads) return
+      setPicked(restored.slice(0, MAX_LABELS))
+      state.value = 'ready'
+      return
     }
     if (mine !== loads) return
+    const ids = loaded.map((one) => one.id)
+    if (kept.length && !sameThings(kept, ids)) {
+      // What was remembered as it is now: a different list asks first.
+      const keptNow = await named(kept)
+      if (mine !== loads) return
+      if (
+        keptNow.length &&
+        !sameThings(
+          keptNow.map((one) => one.id),
+          ids,
+        )
+      ) {
+        items.value = keptNow
+        arriving.value = { kept: keptNow, incoming: loaded, cut: truncated.value }
+        truncated.value = ''
+        state.value = 'ready'
+        return
+      }
+    }
     items.value = loaded
-    ownIds = loaded.map((one) => one.id).join(',')
+    ownIds = ids.join(',')
+    rememberQueue(ids)
     state.value = 'ready'
   } catch (error) {
     if (mine !== loads) return
@@ -366,6 +400,7 @@ const pickedIds = computed(() => new Set(items.value.map((one) => one.id)))
 function setPicked(next: Picked[]) {
   items.value = next
   ownIds = next.map((one) => one.id).join(',')
+  rememberQueue(next.map((one) => one.id))
   truncated.value = ''
   void router.replace({
     query: {
@@ -402,6 +437,22 @@ function remove(id: string) {
 }
 function clearPicked() {
   setPicked([])
+}
+const countOf = (count: number, one = 'label') => `${count} ${one}${count === 1 ? '' : 's'}`
+// The answer to a set arriving over a remembered one: Escape and the × keep it.
+function answerArriving(answer: 'add' | 'replace' | 'keep') {
+  const asked = arriving.value
+  if (!asked) return
+  arriving.value = null
+  if (answer === 'keep') return setPicked(asked.kept)
+  if (answer === 'replace') {
+    setPicked(asked.incoming)
+    truncated.value = asked.cut
+    return
+  }
+  const both = withAdded(asked.kept, asked.incoming)
+  setPicked(both.slice(0, MAX_LABELS))
+  truncated.value = both.length > MAX_LABELS ? 'added' : asked.cut
 }
 // A long list shows its first ones until Show all.
 const LIST_SHORT = 12
@@ -576,12 +627,14 @@ function print() {
                 {{
                   truncated === 'search'
                     ? `The search finds more: only its first ${MAX_LABELS} are here.`
-                    : `That place holds more: only the first ${MAX_LABELS} labels are here.`
+                    : truncated === 'added'
+                      ? `Together they are more: only the first ${MAX_LABELS} labels are here.`
+                      : `That place holds more: only the first ${MAX_LABELS} labels are here.`
                 }}
               </InlineNotice>
             </CardContent>
             <CardRows v-if="items.length" role="list" aria-label="To print">
-              <Row v-for="one in listed" :key="one.id" role="listitem">
+              <Row v-for="one in listed" :key="one.id" role="listitem" :to="`/things/${one.id}`">
                 <template #leading>
                   <ThingThumb
                     v-if="one.cover"
@@ -751,6 +804,26 @@ function print() {
         />
       </div>
     </Teleport>
+    <Modal
+      v-if="arriving"
+      :show="!!arriving"
+      :title="`You already have ${countOf(arriving?.kept.length ?? 0)} to print`"
+      size="narrow"
+      data-testid="labels-arriving"
+      @update:show="(open: boolean) => open || answerArriving('keep')"
+    >
+      <p class="t-labels__ask">
+        Add the {{ countOf(arriving?.incoming.length ?? 0, 'new label') }} to them, or replace them
+        with the new ones. Keep leaves the list as it is.
+      </p>
+      <template #footer>
+        <ModalFooter>
+          <Button @click="answerArriving('keep')">Keep</Button>
+          <Button @click="answerArriving('replace')">Replace</Button>
+          <Button variant="primary" @click="answerArriving('add')">Add</Button>
+        </ModalFooter>
+      </template>
+    </Modal>
   </PageShell>
 </template>
 
@@ -802,6 +875,12 @@ function print() {
   background: var(--color-surface-inset);
   color: var(--color-text-muted);
   font-size: 15px;
+}
+.t-labels__ask {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 14px;
+  line-height: 1.45;
 }
 .t-labels__copy {
   display: grid;

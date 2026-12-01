@@ -1,0 +1,194 @@
+// The Labels page remembers "To print" on the device, for each workspace:
+// /labels opened bare shows it again (less what was deleted since), and a
+// different set arriving (Print labels on the Things page, a link) asks
+// whether to add it, replace the list with it or keep the list. Each row
+// opens its Thing.
+import { ApiError } from '@inator/ui-kit/api'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import { afterEach, expect, it, vi } from 'vitest'
+import { h } from 'vue'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
+
+const api = vi.hoisted(() => ({
+  getThing: vi.fn(),
+  listThings: vi.fn(),
+  labelTemplates: vi.fn(async () => ({ items: [], defaults: {} })),
+}))
+vi.mock('../../src/api/client', async (original) => {
+  const real = await original<typeof import('../../src/api/client')>()
+  return { ...real, api: { ...real.api, ...api } }
+})
+
+import { workspaceStore } from '../../src/api/client'
+import LabelsPicker from '../../src/components/LabelsPicker.vue'
+import LabelsView from '../../src/views/things/LabelsView.vue'
+
+const id = (n: number) => `019f0000-0000-7000-8000-${String(n).padStart(12, '0')}`
+const thing = (n: number) => ({
+  id: id(n),
+  name: `Thing ${n}`,
+  asset_label: `000-${String(n).padStart(3, '0')}`,
+  path: [],
+  is_place: false,
+  cover: null,
+})
+const KEY = 'thinginator.labels.queue.7'
+const remembered = () => JSON.parse(localStorage.getItem(KEY) ?? 'null')
+const remember = (...ns: number[]) => localStorage.setItem(KEY, JSON.stringify(ns.map(id)))
+const deleted = new Set<string>()
+
+let wrapper: ReturnType<typeof mount> | undefined
+let router: ReturnType<typeof createRouter>
+afterEach(() => {
+  wrapper?.unmount()
+  wrapper = undefined
+  document.body.innerHTML = ''
+  localStorage.clear()
+  deleted.clear()
+  vi.clearAllMocks()
+})
+
+async function labels(query: Record<string, string>) {
+  workspaceStore.sync({
+    workspaces: [{ id: '7', name: 'Home', kind: 'personal', role: 'owner' }],
+    default_workspace_id: '7',
+  } as never)
+  api.getThing.mockImplementation(async (one: string) => {
+    if (deleted.has(one))
+      throw new ApiError(new Response(null, { status: 404 }), 'Not Found', {
+        detail: 'Thing not found',
+      })
+    return thing(Number(one.slice(-12)))
+  })
+  router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/labels', component: LabelsView },
+      { path: '/:p(.*)*', component: { render: () => null } },
+    ],
+  })
+  await router.push({ path: '/labels', query })
+  wrapper = mount(
+    { render: () => h(RouterView) },
+    { global: { plugins: [router, createPinia()] }, attachTo: document.body },
+  )
+  await flushPromises()
+}
+const listed = () =>
+  [...document.querySelectorAll('[aria-label="To print"] [role="listitem"] strong')].map(
+    (one) => one.textContent,
+  )
+const addressIds = () => router.currentRoute.value.query.ids
+const asking = () => document.querySelector('dialog[open][data-testid="labels-arriving"]')
+const button = (text: string, within: ParentNode = document) =>
+  [...within.querySelectorAll('button')].find((one) => one.textContent?.trim() === text)
+
+it('remembers the list as it loads and after each Add, Remove and Clear', async () => {
+  await labels({ ids: [1, 2].map(id).join(',') })
+  expect(remembered()).toEqual([id(1), id(2)])
+
+  wrapper!.findComponent(LabelsPicker).vm.$emit('add', thing(3))
+  await flushPromises()
+  expect(remembered()).toEqual([id(1), id(2), id(3)])
+
+  document.querySelector<HTMLButtonElement>('button[aria-label="Remove Thing 2"]')!.click()
+  await flushPromises()
+  expect(remembered()).toEqual([id(1), id(3)])
+
+  button('Clear')!.click()
+  await flushPromises()
+  expect(remembered()).toEqual([])
+  expect(asking()).toBeNull()
+})
+
+it('shows the remembered list on /labels opened bare, said as ids, less a Thing deleted since', async () => {
+  remember(4, 5, 6)
+  deleted.add(id(5))
+  await labels({})
+  expect(listed()).toEqual(['Thing 4', 'Thing 6'])
+  expect(document.body.textContent).not.toContain('could not be loaded')
+  expect(addressIds()).toBe([4, 6].map(id).join(','))
+  expect(remembered()).toEqual([id(4), id(6)])
+})
+
+it('loads the Things an address names less one deleted since', async () => {
+  deleted.add(id(2))
+  await labels({ ids: [1, 2, 3].map(id).join(',') })
+  expect(listed()).toEqual(['Thing 1', 'Thing 3'])
+})
+
+it('asks before a different set arriving changes the list remembered; Add puts the new ones after it, each once', async () => {
+  remember(1, 2)
+  await labels({ ids: [2, 3].map(id).join(',') })
+  expect(asking()?.textContent).toContain('You already have 2 labels to print')
+  expect(remembered()).toEqual([id(1), id(2)])
+
+  button('Add', asking()!)!.click()
+  await vi.waitFor(() => expect(asking()).toBeNull())
+  expect(listed()).toEqual(['Thing 1', 'Thing 2', 'Thing 3'])
+  expect(addressIds()).toBe([1, 2, 3].map(id).join(','))
+  expect(remembered()).toEqual([id(1), id(2), id(3)])
+})
+
+it('Replace keeps only the set arriving', async () => {
+  remember(1, 2)
+  await labels({ ids: [2, 3].map(id).join(',') })
+  button('Replace', asking()!)!.click()
+  await flushPromises()
+  expect(listed()).toEqual(['Thing 2', 'Thing 3'])
+  expect(remembered()).toEqual([id(2), id(3)])
+})
+
+it('Keep, and Escape, leave the remembered list as it was', async () => {
+  remember(1, 2)
+  await labels({ ids: id(3) })
+  button('Keep', asking()!)!.click()
+  await flushPromises()
+  expect(listed()).toEqual(['Thing 1', 'Thing 2'])
+  expect(addressIds()).toBe([1, 2].map(id).join(','))
+  expect(remembered()).toEqual([id(1), id(2)])
+
+  wrapper!.unmount()
+  await labels({ ids: id(3) })
+  expect(asking()).not.toBeNull()
+  asking()!.dispatchEvent(new Event('cancel', { cancelable: true }))
+  await vi.waitFor(() => expect(asking()).toBeNull())
+  expect(listed()).toEqual(['Thing 1', 'Thing 2'])
+  expect(addressIds()).toBe([1, 2].map(id).join(','))
+  expect(remembered()).toEqual([id(1), id(2)])
+})
+
+it('asks nothing for the same Things arriving, nor for the page writing its own ids', async () => {
+  remember(1, 2)
+  await labels({ ids: [2, 1].map(id).join(',') })
+  expect(asking()).toBeNull()
+  expect(listed()).toEqual(['Thing 2', 'Thing 1'])
+
+  wrapper!.findComponent(LabelsPicker).vm.$emit('add', thing(3))
+  await flushPromises()
+  expect(addressIds()).toBe([2, 1, 3].map(id).join(','))
+  expect(asking()).toBeNull()
+  expect(api.getThing).toHaveBeenCalledTimes(2)
+})
+
+it('asks nothing when every Thing remembered was deleted since', async () => {
+  remember(8)
+  deleted.add(id(8))
+  await labels({ ids: id(3) })
+  expect(asking()).toBeNull()
+  expect(listed()).toEqual(['Thing 3'])
+})
+
+it("opens each row's Thing, its link one a new tab can open", async () => {
+  await labels({ ids: [1, 2].map(id).join(',') })
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('[aria-label="To print"] a')]
+  expect(links.map((one) => one.getAttribute('href'))).toEqual([
+    `/things/${id(1)}`,
+    `/things/${id(2)}`,
+  ])
+  links[0]!.click()
+  await flushPromises()
+  expect(router.currentRoute.value.path).toBe(`/things/${id(1)}`)
+  expect(remembered()).toEqual([id(1), id(2)])
+})
