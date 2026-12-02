@@ -96,12 +96,17 @@ const doneOpen = ref(false)
 const marking = ref<WorkspaceMaintenance | null>(null)
 
 // Upcoming and Rules badge what wants doing there, the nav's count split
-// between them; History none.
+// between them, named for what it is ("Upcoming, 2 overdue"); History none.
 const views = computed(() => {
   const badges = maintenanceViewBadges()
   return [
-    { label: 'Upcoming', value: 'upcoming', badge: badges.upcoming },
-    { label: 'Rules', value: 'rules', badge: badges.rules },
+    {
+      label: 'Upcoming',
+      value: 'upcoming',
+      badge: badges.upcoming,
+      badgeLabel: `${badges.upcoming} overdue`,
+    },
+    { label: 'Rules', value: 'rules', badge: badges.rules, badgeLabel: `${badges.rules} found` },
     { label: 'History', value: 'history' },
   ]
 })

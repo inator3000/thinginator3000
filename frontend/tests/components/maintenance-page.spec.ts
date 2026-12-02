@@ -270,7 +270,13 @@ describe('the view switch’s badges', () => {
     await open('/maintenance')
     expect(badges()).toEqual({ Upcoming: '2', Rules: '3', History: null })
     expect(maintenanceBadge()).toBe('5')
-    expect(document.body.querySelector('[role="radio"][aria-label="Upcoming, 2"]')).not.toBeNull()
+    // Each named for what it is, not heard as a bare figure.
+    expect(
+      document.body.querySelector('[role="radio"][aria-label="Rules, 3 found"]'),
+    ).not.toBeNull()
+    expect(
+      document.body.querySelector('[role="radio"][aria-label="Upcoming, 2 overdue"]'),
+    ).not.toBeNull()
   })
 
   it('shows the badges whichever view is chosen', async () => {
