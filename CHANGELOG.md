@@ -898,7 +898,11 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   only of what it finds after (migration `0064_maintenance_rule_muted`); the
   own export and import keep a rule muted. The
   nav's Maintenance badge counts the Things the unmuted rules find besides
-  the overdue entries, each Thing once. A Thing can be snoozed for 7, 30 or
+  the overdue entries, each Thing once. The page's view switch splits that
+  count: Upcoming's badge is the overdue entries, Rules' the Things the
+  unmuted rules find besides, so the two add up to the nav's (none at zero;
+  History has none). Both follow a Done, a snooze, an ignore or a mute at
+  once. A Thing can be snoozed for 7, 30 or
   90 days, or ignored under one rule. Undo on the toast, or Stop snoozing and
   Stop ignoring, brings it back. Nothing else is kept per Thing. The rule's
   dialog has the Things page's search box and shows what it finds as you
