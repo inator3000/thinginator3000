@@ -34,7 +34,9 @@ const office = {
   kind: 'shared',
   role: 'owner',
 }
+// The nav counts overdue entries plus what the rules find: Home 7 + 3, Office 2 + 0.
 const overdueOf: Record<string, number> = { [home.id]: 7, [office.id]: 2 }
+const ruleThingsOf: Record<string, number> = { [home.id]: 3, [office.id]: 0 }
 
 let wrapper: ReturnType<typeof mount> | undefined
 afterEach(() => {
@@ -63,7 +65,14 @@ async function start() {
       held.push({
         id,
         send: () =>
-          resolve(Response.json({ overdue: overdueOf[id], due_soon: 0, today: '2026-11-19' })),
+          resolve(
+            Response.json({
+              overdue: overdueOf[id],
+              rule_things: ruleThingsOf[id],
+              due_soon: 0,
+              today: '2026-11-19',
+            }),
+          ),
       }),
     )
   })
@@ -103,11 +112,11 @@ async function start() {
   wrapper = mount(App, { attachTo: document.body, global: { plugins: [router] } })
   await flushPromises()
   await answer()
-  expect(badge()).toBe('7')
+  expect(badge()).toBe('10')
   return { asked, answer, auth, router }
 }
 
-it("shows the new workspace's overdue count after a switch from the Things page", async () => {
+it("shows the new workspace's count after a switch from the Things page", async () => {
   const { asked, answer, auth, router } = await start()
 
   // The account menu's other workspace.
@@ -125,7 +134,7 @@ it("keeps the new workspace's count when the old workspace's answer comes last",
 
   await switchWorkspace(router, auth.setActiveWorkspace, office.id)
   await flushPromises()
-  // Asked, not answered yet: the workspace left behind's 7 is not this one's.
+  // Asked, not answered yet: the workspace left behind's 7 overdue and 3 found are not this one's.
   expect(badge()).toBe('')
 
   await answer(office.id)
