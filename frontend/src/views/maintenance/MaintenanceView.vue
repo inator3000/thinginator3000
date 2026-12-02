@@ -34,7 +34,7 @@ import MaintenanceModal from '../../components/MaintenanceModal.vue'
 import MaintenanceRules from './MaintenanceRules.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import { dayKey, dueState, entryMeta, scheduledText, spentText } from '../../lib/maintenance'
-import { refreshMaintenanceSummary } from '../../lib/maintenanceSummary'
+import { maintenanceViewBadges, refreshMaintenanceSummary } from '../../lib/maintenanceSummary'
 import { useSettingsStore } from '../../stores/settings'
 import '../../styles/things.css'
 
@@ -95,11 +95,16 @@ const tags = ref<Tag[]>([])
 const doneOpen = ref(false)
 const marking = ref<WorkspaceMaintenance | null>(null)
 
-const views = [
-  { label: 'Upcoming', value: 'upcoming' },
-  { label: 'Rules', value: 'rules' },
-  { label: 'History', value: 'history' },
-]
+// Upcoming and Rules badge what wants doing there, the nav's count split
+// between them; History none.
+const views = computed(() => {
+  const badges = maintenanceViewBadges()
+  return [
+    { label: 'Upcoming', value: 'upcoming', badge: badges.upcoming },
+    { label: 'Rules', value: 'rules', badge: badges.rules },
+    { label: 'History', value: 'history' },
+  ]
+})
 // Rules: the rule a notification links to (`?rule=`), and a search to make a
 // new rule of (`?new_rule=`, Create maintenance rule on Things).
 const focusRule = typeof route.query.rule === 'string' ? route.query.rule : null

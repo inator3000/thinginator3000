@@ -244,6 +244,85 @@ it('the nav badge is the overdue count, and nothing at none', async () => {
   expect(maintenanceBadge()).toBe('')
 })
 
+// The view switch badges what wants doing: Upcoming the overdue entries,
+// Rules what the unmuted rules find besides; the two make the nav's count.
+describe('the view switch’s badges', () => {
+  const badges = () =>
+    Object.fromEntries(
+      [
+        ...document.body.querySelectorAll<HTMLElement>(
+          '[role="radiogroup"][aria-label="Maintenance view"] [role="radio"]',
+        ),
+      ].map((radio) => [
+        radio.querySelector('.ik-segments__label')?.textContent?.trim(),
+        radio.querySelector('.ik-segments__badge')?.textContent?.trim() ?? null,
+      ]),
+    )
+
+  it('counts Upcoming’s overdue and Rules’ found apart, adding up to the nav badge; History none', async () => {
+    api.maintenanceSummary.mockResolvedValue({
+      overdue: 2,
+      due_soon: 1,
+      rule_things: 3,
+      today: '2026-11-02',
+    })
+    await refreshMaintenanceSummary()
+    await open('/maintenance')
+    expect(badges()).toEqual({ Upcoming: '2', Rules: '3', History: null })
+    expect(maintenanceBadge()).toBe('5')
+    expect(document.body.querySelector('[role="radio"][aria-label="Upcoming, 2"]')).not.toBeNull()
+  })
+
+  it('shows the badges whichever view is chosen', async () => {
+    api.maintenanceSummary.mockResolvedValue({
+      overdue: 1,
+      due_soon: 0,
+      rule_things: 4,
+      today: '2026-11-02',
+    })
+    await refreshMaintenanceSummary()
+    await open('/maintenance?view=history')
+    expect(badges()).toEqual({ Upcoming: '1', Rules: '4', History: null })
+  })
+
+  it('has no badge where there is nothing', async () => {
+    api.maintenanceSummary.mockResolvedValue({
+      overdue: 0,
+      due_soon: 2,
+      rule_things: 1,
+      today: '2026-11-02',
+    })
+    await refreshMaintenanceSummary()
+    await open('/maintenance')
+    expect(badges()).toEqual({ Upcoming: null, Rules: '1', History: null })
+  })
+
+  it('Done reads the count again and the Upcoming badge follows, without a reload', async () => {
+    api.maintenanceSummary.mockResolvedValue({
+      overdue: 1,
+      due_soon: 0,
+      rule_things: 0,
+      today: '2026-11-02',
+    })
+    await refreshMaintenanceSummary()
+    await open('/maintenance')
+    expect(badges().Upcoming).toBe('1')
+    api.maintenanceSummary.mockResolvedValue({
+      overdue: 0,
+      due_soon: 0,
+      rule_things: 0,
+      today: '2026-11-02',
+    })
+    button('Done')?.click()
+    await flushPromises()
+    button('Mark done')?.click()
+    await flushPromises()
+    expect(api.markMaintenanceDone).toHaveBeenCalled()
+    expect(badges()).toEqual({ Upcoming: null, Rules: null, History: null })
+    expect(maintenanceBadge()).toBe('')
+  })
+})
+
 describe('when nothing is found', () => {
   const none = { items: [], next_cursor: null, has_more: false, spent: null }
   const emptyText = () => document.body.querySelector('.ik-empty-state')?.textContent ?? ''

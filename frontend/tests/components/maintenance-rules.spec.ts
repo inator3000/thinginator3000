@@ -42,6 +42,10 @@ vi.mock('../../src/api/client', async (original) => {
 
 import { workspaceStore } from '../../src/api/client'
 import ListSwitcher from '../../src/components/ListSwitcher.vue'
+import {
+  refreshMaintenanceSummary,
+  resetMaintenanceSummary,
+} from '../../src/lib/maintenanceSummary'
 import MaintenanceView from '../../src/views/maintenance/MaintenanceView.vue'
 
 const SIM1 = '019f0000-0000-7000-8000-0000000000a1'
@@ -129,6 +133,7 @@ afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
   workspaceStore.clear()
+  resetMaintenanceSummary()
   vi.useRealTimers()
   document.body.innerHTML = ''
 })
@@ -288,6 +293,40 @@ it('the ignored ones are listed apart and can be brought back', async () => {
     snoozed_until: null,
     ignored: false,
   })
+})
+
+// The Rules badge on the view switch is what the unmuted rules find (the
+// server leaves the snoozed, the ignored and a muted rule's out): a snooze or
+// a mute reads it again, and the badge follows without a reload.
+it('the Rules badge follows a snooze and a mute, and goes at none', async () => {
+  const rulesBadge = () =>
+    document.body
+      .querySelector('[aria-label="Maintenance view"] [role="radio"][aria-label^="Rules"]')
+      ?.querySelector('.ik-segments__badge')
+      ?.textContent?.trim() ?? null
+  const summary = (ruleThings: number) =>
+    api.maintenanceSummary.mockResolvedValue({
+      overdue: 0,
+      due_soon: 0,
+      rule_things: ruleThings,
+      today: '2026-11-02',
+    })
+  api.updateMaintenanceRule.mockImplementation(async (id: string, patch: object) => ({
+    ...rule,
+    id,
+    ...patch,
+  }))
+  summary(2)
+  await refreshMaintenanceSummary()
+  await open('/maintenance?view=rules')
+  expect(rulesBadge()).toBe('2')
+  summary(1)
+  await rowMenu('SIM 2', 'Snooze 30 days')
+  expect(rulesBadge()).toBe('1')
+  summary(0)
+  await ruleMenu('SIM expiry', 'Mute')
+  expect(api.updateMaintenanceRule).toHaveBeenLastCalledWith(rule.id, { muted: true })
+  expect(rulesBadge()).toBeNull()
 })
 
 async function ruleMenu(name: string, label: string) {

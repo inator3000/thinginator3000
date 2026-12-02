@@ -7,9 +7,12 @@ import { dayKey } from './maintenance'
  * nav's "Maintenance" badge. The overdue entries, and the things the unmuted
  * rules find besides (each thing once, however many rules find it). Read when the app
  * opens, on every route change and after a maintenance change; a failed read
- * keeps the last count.
+ * keeps the last count. Maintenance's view switch splits it: Upcoming the
+ * overdue entries, Rules the things the rules find besides; the two add up
+ * to the nav's.
  */
 const overdue = ref(0)
+const ruleThings = ref(0)
 // The workspace the count is for. One read in flight per workspace: a switch
 // while one is out asks the new workspace, and an answer for a workspace left
 // meanwhile is dropped. Another workspace's count is never shown, not even
@@ -21,6 +24,7 @@ export function refreshMaintenanceSummary(): Promise<void> {
   const key = String(workspaceStore.activeWorkspaceId ?? '')
   if (key !== countedFor) {
     overdue.value = 0
+    ruleThings.value = 0
     countedFor = key
   }
   let read = pending.get(key)
@@ -33,7 +37,9 @@ export function refreshMaintenanceSummary(): Promise<void> {
         key ? { workspace: false, headers: { 'X-Workspace-ID': key } } : {},
       )
       .then((summary) => {
-        if (countedFor === key) overdue.value = summary.overdue + (summary.rule_things ?? 0)
+        if (countedFor !== key) return
+        overdue.value = summary.overdue
+        ruleThings.value = summary.rule_things ?? 0
       })
       .catch(() => undefined)
       .finally(() => {
@@ -46,10 +52,24 @@ export function refreshMaintenanceSummary(): Promise<void> {
 
 /** The badge's text: that count, nothing at none. */
 export function maintenanceBadge(): string {
-  return overdue.value ? String(overdue.value) : ''
+  const total = overdue.value + ruleThings.value
+  return total ? String(total) : ''
+}
+
+/**
+ * The view switch's badges, the nav's count split: Upcoming's the overdue
+ * entries, Rules' the things the unmuted rules find that are not overdue
+ * already. Nothing at none.
+ */
+export function maintenanceViewBadges(): { upcoming: string; rules: string } {
+  return {
+    upcoming: overdue.value ? String(overdue.value) : '',
+    rules: ruleThings.value ? String(ruleThings.value) : '',
+  }
 }
 
 export function resetMaintenanceSummary() {
   overdue.value = 0
+  ruleThings.value = 0
   countedFor = null
 }
