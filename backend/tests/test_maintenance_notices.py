@@ -284,6 +284,6 @@ async def test_braces_in_a_things_or_an_entrys_name_are_written_as_they_are(api_
     ]
 
 
-def test_the_server_looks_for_the_days_notices_with_its_other_jobs() -> None:
+async def test_the_server_looks_for_the_days_notices_with_its_other_jobs() -> None:
     # The lifespan starts every one of the installation's periodic jobs.
     assert DAILY_JOB in notifications.installation().periodic_jobs()

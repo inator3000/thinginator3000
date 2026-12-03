@@ -114,6 +114,27 @@ async def test_the_zone_it_names_is_the_accounts_preferences_zone(api_database) 
     assert (await _on(alice, send_at="10:00"))["time_zone"] == "America/New_York"
 
 
+async def test_cleared_quiet_hours_no_longer_name_the_zone(api_database) -> None:
+    """Without a Preferences zone, the quiet hours' zone counts only while a
+    window is set; both routes name the zone the notices come on."""
+
+    alice = await member(api_database, "alice")
+    await _on(alice)
+
+    async def zones() -> tuple[str, str]:
+        legacy = (await alice.ok("GET", PATH))["time_zone"]
+        daily = (await alice.ok("GET", "/api/notifications/preferences"))["daily"]
+        return legacy, daily["time_zone"]
+
+    quiet = {"from": "22:00", "to": "07:00", "time_zone": "America/New_York"}
+    await alice.ok("PUT", "/api/notifications/preferences", {"quiet_hours": quiet})
+    assert await zones() == ("America/New_York", "America/New_York")
+
+    cleared = {"from": None, "to": None, "time_zone": "America/New_York"}
+    await alice.ok("PUT", "/api/notifications/preferences", {"quiet_hours": cleared})
+    assert await zones() == ("Europe/Kyiv", "Europe/Kyiv")
+
+
 async def test_each_account_has_its_own_setting(api_database) -> None:
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")

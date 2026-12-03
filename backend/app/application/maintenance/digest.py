@@ -71,12 +71,12 @@ def tag(workspace_id: UUID) -> str:
 
 async def account_zone(db: AsyncSession, user_id: UUID) -> str:
     """The zone the account's notices come on (``DAILY``'s ladder: chosen in
-    Preferences, its browser's, its quiet hours', else Kyiv)."""
+    Preferences, its browser's, its quiet hours' while a window is set, else
+    Kyiv)."""
 
     saved = await db.get(NotificationSettings, user_id)
-    return await DAILY.time_zone(
-        db, user_id, UserPreferences, saved.time_zone if saved is not None else None
-    )
+    window = saved is not None and saved.quiet_from is not None
+    return await DAILY.time_zone(db, user_id, UserPreferences, saved.time_zone if window else None)
 
 
 # How far back an open entry is still told as overdue.
