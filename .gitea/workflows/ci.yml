@@ -21,9 +21,10 @@ jobs:
       REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
       REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
 
-  # The docs site (docs/, VitePress) builds, and no page links to one that
-  # is not there: VitePress fails the build on a dead link. Node and the
-  # actions are those the pinned ci-kit's node-check uses.
+  # The docs site (docs/, VitePress) builds, and no page links to a page or
+  # a heading that is not there: VitePress fails the build on a dead page
+  # link, check-links.mjs on a dead #anchor. Node and the actions are those
+  # the pinned ci-kit's node-check uses.
   docs:
     name: docs
     runs-on: ubuntu-latest
@@ -55,6 +56,9 @@ jobs:
 
       - name: Build the docs site
         run: npm run docs:build
+
+      - name: Check links between pages and their anchors
+        run: npm run docs:check-links
 
   # Kept so the required status context stays `checks / release-ready
   # (pull_request)`. The entry point has its own aggregate job, but that job

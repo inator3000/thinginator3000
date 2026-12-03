@@ -8,7 +8,7 @@
 shared instance anyone can use. Press **Try the demo** on its sign-in page,
 or sign in as `demo` with the password `thinginator3000`.
 
-- It holds a house of 454 Zigbee devices on four floors, with classes,
+- It holds a house of 428 Zigbee devices in 26 places on four floors, with classes,
   nested tags, maintenance that is due, lists and a public wishlist.
 - Everyone uses the same account, and the data is **reset every hour**: do
   not enter anything private.
