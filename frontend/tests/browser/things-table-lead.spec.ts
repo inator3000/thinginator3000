@@ -1,4 +1,4 @@
-// The Things table's Name cell (Misaka, topic 1144): the picture and the name
+// The Things table's Name cell: the picture and the name
 // sit on the cell's middle, as every other cell's text does; Select puts its
 // checkbox where the picture was, so no column moves or narrows as selecting
 // starts and ends; and the name is no underlined link until a mouse is over

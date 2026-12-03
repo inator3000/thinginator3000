@@ -221,7 +221,7 @@ describe('Duplicate field', () => {
   })
 })
 
-// Misaka, 2026-11-29: the source of a field's values was a Select under
+// The source of a field's values was a Select under
 // every saved field that had a partner of its type in the class, so it was
 // hard to find, missing on a field just added, and limited to the class.
 // It is the ⋮'s Copy or follow… now: a dialog for any value field, saved or
@@ -368,7 +368,7 @@ describe('Copy or follow, in a field’s ⋮', () => {
     })
   })
 
-  // Rei, #479 r1: with the other classes' (or the built-in classes') list
+  // With the other classes' (or the built-in classes') list
   // not loaded, a field's saved source was in no choice: the dialog opened
   // with nothing picked, and Done sent no source, dropping it on Save.
   it('keeps a source it does not list, as set, when Done is pressed', async () => {
@@ -393,7 +393,7 @@ describe('Copy or follow, in a field’s ⋮', () => {
 
     expect((await openSource(0)).selectedOptions[0]?.text).toBe('Details → Firmware')
     expect(toggle('Copy values now').checked).toBe(true)
-    // Of another class (here a built-in one): only its Things get a value (Rei, #479 r2).
+    // Of another class (here a built-in one): only its Things get a value.
     expect(document.body.textContent).toContain('have Details get the value they have there')
     await click(button('Done'))
     expect(sent(list, 0)).toMatchObject({

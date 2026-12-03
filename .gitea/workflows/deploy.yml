@@ -6,7 +6,7 @@ name: deploy
 # exact version instead of `<base>+<distance>.g<sha>`.
 #
 # The tag patterns are ci-kit's canonical managed tag deploy and are read
-# literally by the fleet audit: anything broader is classified as a public
+# literally by the ci-kit audit: anything broader is classified as a public
 # release workflow, which this is not.
 on:
   push:

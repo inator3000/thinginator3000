@@ -1,6 +1,6 @@
 // The Inside card's one sort pill sits in its header's row, beside the Rows /
 // Cards switch, whenever the header holds it with its title whole, and on a
-// row of its own under the header only when it does not (Misaka: on a phone
+// row of its own under the header only when it does not (on a phone
 // at 390 it had gone to a second row though the header held it). Decided by
 // the card's own width, not the screen's, so a narrow card on a wide screen
 // wraps too. The card is mounted as wide as a Thing page gives it (334px on a

@@ -1,5 +1,5 @@
 // While a card is dragged, the page grows by the one slot where it will land.
-// Misaka's page: "Total cores · Total RAM" above "Most valued items", both
+// A real page: "Total cores · Total RAM" above "Most valued items", both
 // across the row. Dragging the counts left their own place open (a card's
 // height of nothing) on top of the slot that opened where they were held, so
 // the page grew by two cards. Measured in Chromium with the kit's stylesheet
@@ -54,7 +54,7 @@ const board = {
 
 const COUNTS = 'counts-id'
 // The counts, then Paid, both across the row.
-const misakas = (): DashboardCard[] => [
+const realPage = (): DashboardCard[] => [
   countsGroup({ things: 9, places: 1, wanted: 2, gone: 0 }),
   { ...builtin('paid'), span: 'row' },
 ]
@@ -300,7 +300,7 @@ const step = 16 // --ik-card-step, between two cards
 describe('the page while a card is dragged: one slot, no place left open (1280)', () => {
   it('the counts held over Most valued items, on a page of cards across the row', async () => {
     await page.viewport(1280, 900)
-    await open(misakas())
+    await open(realPage())
     const { rest, held, blank } = await measure(COUNTS, () => {
       const paid = card('paid').getBoundingClientRect()
       return { x: paid.left + paid.width / 2, y: paid.top + 8 }
@@ -312,7 +312,7 @@ describe('the page while a card is dragged: one slot, no place left open (1280)'
 
   it('the counts held over the empty narrow column below the cards', async () => {
     await page.viewport(1280, 900)
-    await open(misakas())
+    await open(realPage())
     const { rest, held, height, blank, target, words } = await measure(COUNTS, () =>
       middle(column('narrow').getBoundingClientRect()),
     )
@@ -325,7 +325,7 @@ describe('the page while a card is dragged: one slot, no place left open (1280)'
 
   it('the counts held where they are: the page does not change', async () => {
     await page.viewport(1280, 900)
-    await open(misakas())
+    await open(realPage())
     const { rest, held, blank } = await measure(COUNTS, () =>
       middle(card(COUNTS).getBoundingClientRect()),
     )
@@ -396,7 +396,7 @@ describe('a column card dragged out of its column (1280)', () => {
 describe('the page while a card is dragged: one slot, no place left open (390)', () => {
   it('the counts held over Most valued items', async () => {
     await page.viewport(390, 844)
-    await open(misakas())
+    await open(realPage())
     const { rest, held, blank } = await measure(COUNTS, () => {
       const paid = card('paid').getBoundingClientRect()
       return { x: paid.left + paid.width / 2, y: paid.top + 8 }

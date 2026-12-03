@@ -621,7 +621,7 @@ function afterDelete() {
 
 <style scoped>
 /* The photo opens the page on a phone and tops the side column on a desktop,
-   above Purchase & warranty (Misaka 18160); the main column spans both rows.
+   above Purchase & warranty; the main column spans both rows.
    The step under the photo is its own margin, not the rows' gap: without a
    photo the side column starts level with the main one. */
 @media (min-width: 1024px) {

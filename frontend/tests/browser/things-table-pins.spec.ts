@@ -1,4 +1,4 @@
-// The Things table, wide and long (Misaka 2026-11-26, variant A with pins
+// The Things table, wide and long (variant A, with pins
 // from Columns): pinned columns stay at the left after Name as the table
 // scrolls sideways, on a 390px phone Name alone stays when they do not fit;
 // the header stays at the top of the table as its rows scroll up under it;

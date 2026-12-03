@@ -242,7 +242,7 @@ describe('the Thing page in view mode', () => {
   })
 
   // A paste lands on the page in view mode too: the Photos card, hidden with
-  // no photo, must show while the upload runs and when it fails (Rei, #98).
+  // no photo, must show while the upload runs and when it fails.
   it('shows the Photos card with a pasted upload and with its failure, in view mode', async () => {
     let fail: (error: Error) => void = () => {}
     api.uploadPhoto.mockImplementation(

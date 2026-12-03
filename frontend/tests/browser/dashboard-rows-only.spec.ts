@@ -1,5 +1,5 @@
 // A page whose cards are all across the row has no wide or narrow column, so
-// in Customize no card could be dragged into one. Misaka's page: "Most valued
+// in Customize no card could be dragged into one. A real page: "Most valued
 // items" and "Total cores · Total RAM", both across the row. Customize now
 // shows an empty wide and narrow column below the last card; the page itself
 // never does. Measured in Chromium with the kit's stylesheet and the page's own.
@@ -53,7 +53,7 @@ const board = {
 
 const COUNTS = 'counts-id'
 // Paid, then the counts, both across the row.
-const misakas = (): DashboardCard[] => [
+const realPage = (): DashboardCard[] => [
   { ...builtin('paid'), span: 'row' },
   countsGroup({ things: 9, places: 1, wanted: 2, gone: 0 }),
 ]
@@ -178,7 +178,7 @@ const shows = (found: Element | null) =>
 describe('a page with every card across the row, in Customize (1280)', () => {
   it('shows an empty wide and narrow column, side by side below its last card', async () => {
     await page.viewport(1280, 900)
-    await open(misakas())
+    await open(realPage())
     expect(column('wide').textContent).toContain('Wide column: drag a card here')
     expect(column('narrow').textContent).toContain('Narrow column: drag a card here')
     const wide = column('wide').getBoundingClientRect()
@@ -190,7 +190,7 @@ describe('a page with every card across the row, in Customize (1280)', () => {
 
   it('takes a card into the narrow column, on the right below the last card after Done', async () => {
     await page.viewport(1280, 900)
-    await open(misakas())
+    await open(realPage())
     const letGo = await drag('paid', () => middle(column('narrow').getBoundingClientRect()))
     expect(slot(column('narrow'))).not.toBeNull()
     await letGo()
@@ -208,7 +208,7 @@ describe('a page with every card across the row, in Customize (1280)', () => {
 
   it('takes a card into the wide column, below the last card after Done', async () => {
     await page.viewport(1280, 900)
-    await open(misakas())
+    await open(realPage())
     const letGo = await drag('paid', () => middle(column('wide').getBoundingClientRect()))
     expect(slot(column('wide'))).not.toBeNull()
     await letGo()
@@ -224,7 +224,7 @@ describe('a page with every card across the row, in Customize (1280)', () => {
 
   it('saves nothing for the two empty columns: Done leaves the layout as it was', async () => {
     await page.viewport(1280, 900)
-    await open(misakas())
+    await open(realPage())
     await done()
     expect(api.saveDashboardLayout).not.toHaveBeenCalled()
     expect(saved()).toEqual(['paid:row', `${COUNTS}:row`])
@@ -242,7 +242,7 @@ describe('a page with every card across the row, in Customize (1280)', () => {
 describe('a page with every card across the row, not customized', () => {
   it('shows no empty column', async () => {
     await page.viewport(1280, 900)
-    await open(misakas(), false)
+    await open(realPage(), false)
     expect(shows(card(COUNTS))).toBe(true)
     expect(document.querySelector('.t-dash-column')).toBeNull()
     expect(document.querySelector('.t-dash-drop')).toBeNull()
@@ -252,7 +252,7 @@ describe('a page with every card across the row, not customized', () => {
 describe('a page with every card across the row, on a phone (390)', () => {
   it('stacks the empty narrow column under the wide one and takes a card into it', async () => {
     await page.viewport(390, 844)
-    await open(misakas())
+    await open(realPage())
     expect(column('narrow').getBoundingClientRect().top).toBeGreaterThan(
       column('wide').getBoundingClientRect().bottom,
     )

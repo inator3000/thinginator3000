@@ -142,8 +142,8 @@ for (const [width, height] of [
     const box = bar!.getBoundingClientRect()
     expect(box.bottom).toBeLessThanOrEqual(window.innerHeight)
     expect(box.bottom).toBeGreaterThan(window.innerHeight - 40)
-    // A surface of its own, never as wide as the card under it (Misaka
-    // 17/19): inside the page's column on a desktop, 8px from a phone's
+    // A surface of its own, never as wide as the card under it:
+    // inside the page's column on a desktop, 8px from a phone's
     // edges. The kit teleports it to the body.
     const column = document.querySelector<HTMLElement>('.ik-page')!.getBoundingClientRect()
     if (width < 768) {

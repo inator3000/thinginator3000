@@ -1,7 +1,7 @@
 // The Photos card is a card like the page's others, its title and its add
 // button in the header, and one framed square that scrolls through every
 // photo, the cover first, with a counter over it and a tap on a photo opening
-// it (Misaka 18149, 18160, 21354).
+// it.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 

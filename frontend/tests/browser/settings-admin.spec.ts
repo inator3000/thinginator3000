@@ -31,7 +31,7 @@ const home = {
 const users = [
   {
     id: '019f71aa-0000-7000-8000-000000000001',
-    username: 'misaka',
+    username: 'jordan',
     created: '2026-09-01T10:00:00Z',
     last_seen: '2026-11-13T10:00:00Z',
     is_admin: true,
@@ -47,7 +47,7 @@ const users = [
   },
   {
     id: '019f71aa-0000-7000-8000-000000000002',
-    username: 'asuka',
+    username: 'casey',
     created: '2026-10-02T10:00:00Z',
     last_seen: null,
     is_admin: false,
@@ -89,8 +89,8 @@ async function openAt(path: string, { admin }: { admin: boolean }) {
   requested = []
   const me = () => ({
     id: users[0]!.id,
-    username: 'misaka',
-    email: 'misaka@example.test',
+    username: 'jordan',
+    email: 'jordan@example.test',
     avatar_url: null,
     locale: 'en',
     is_admin: admin,
@@ -153,7 +153,7 @@ describe('Settings → Instance', () => {
     expect(groupLabels()).toEqual(['Account', 'Security', 'Workspace', 'Instance'])
     expect(navLabels().slice(-2)).toEqual(['Users', 'Registration'])
     const table = dialog()!.querySelector('.ik-settings-users table')
-    expect(table?.textContent).toContain('misaka')
+    expect(table?.textContent).toContain('jordan')
     expect(requested).toContain('/api/admin/users')
 
     await router.push('/settings/registration')

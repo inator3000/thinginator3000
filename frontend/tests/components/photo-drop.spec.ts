@@ -1,6 +1,6 @@
 // A slight drag inside the page is not an upload: Chrome puts the dragged image
 // in the drag as a file, and the Photos card took it for a new photo — a
-// duplicate (Misaka 17830). The Thing page's own drop is in page-drop.spec.ts;
+// duplicate. The Thing page's own drop is in page-drop.spec.ts;
 // here, the Add document dialog's drop zone and the Photos card's names.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

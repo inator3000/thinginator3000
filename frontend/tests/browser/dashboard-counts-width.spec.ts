@@ -1,7 +1,7 @@
 // The counts take the dashboard's whole row, and Customize shows them as wide
 // as the page does: across both columns on a desktop (1280), the screen's
 // width on a phone (390). Customize once put them in the main column, two
-// thirds as wide as on the page (Misaka). And a card dragged by its handle
+// thirds as wide as on the page. And a card dragged by its handle
 // goes into the other column. Measured in Chromium with the kit's
 // stylesheet and the page's own.
 import '@inator/ui-kit/style/core.css'

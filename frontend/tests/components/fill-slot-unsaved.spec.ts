@@ -1,5 +1,5 @@
 // The fill-slot sheet's "New thing" form asks before it throws a typed new
-// Thing away (Rei r1 on #61); picking an existing Thing loses nothing.
+// Thing away; picking an existing Thing loses nothing.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'

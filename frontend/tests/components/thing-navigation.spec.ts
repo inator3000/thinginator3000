@@ -1,6 +1,6 @@
 // The Thing page is reused from one Thing to the next (a child tile, a breadcrumb).
 // The next Thing must never show the previous one's children or history, also
-// while its own lists are still loading or after they failed (Rei #3 r2).
+// while its own lists are still loading or after they failed.
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'

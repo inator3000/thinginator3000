@@ -2,7 +2,7 @@
 // title gives way: two lines beside them, then it is cut with an ellipsis
 // (its whole name on hover). The
 // tools once moved to a second line where they did not fit, which looked
-// crooked (Misaka). No tool leaves its card, and no card's content leaves the
+// crooked. No tool leaves its card, and no card's content leaves the
 // dashed frame around it: the Classes bars once pushed the frame's contents
 // (and its hide button) past its right edge. Measured in Chromium with the
 // kit's stylesheet and the page's own.

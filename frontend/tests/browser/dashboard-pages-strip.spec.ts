@@ -120,7 +120,7 @@ describe('the page strip with six pages', () => {
   }
 })
 
-// Misaka's strip (topic 1144): page names far longer than a tab, more of
+// A real strip: page names far longer than a tab, more of
 // them than the row holds. Each name is cut, the last tab is reached, the
 // page stays as wide as the screen, and in Customize the + (Add page) stands
 // right after the strip with the page's ⋮ at the row's right end.
@@ -296,7 +296,7 @@ describe('the page strip with many long-named pages', () => {
       expect(within(atStart!, shown(), 1), JSON.stringify({ atStart, shown: shown() })).toBe(true)
     })
 
-    // Misaka, 2026-11-18: on a phone the cut last tab and the faint fade did not
+    // On a phone the cut last tab and the faint fade did not
     // say there were more pages; a chevron on the side that hides some does.
     it(`shows a chevron on the side with more pages and moves along with it at ${width}`, async () => {
       await page.viewport(width, height)
@@ -344,7 +344,7 @@ describe('the page strip with many long-named pages', () => {
   }
 })
 
-// Misaka (topic 1144): with a page or two the + is a browser's new-tab
+// With a page or two the + is a browser's new-tab
 // button right after the last tab, while the page's ⋮ keeps to the row's
 // right end, over the cards' edge, not next to the +.
 const FEW_PAGES: DashboardPage[] = [

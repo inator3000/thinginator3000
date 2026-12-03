@@ -1,4 +1,4 @@
-// The Thing form's photos as one list in Chromium (Misaka 2026-11-26): the
+// The Thing form's photos as one list in Chromium: the
 // saved photos and one picked in the form are the same row, a square
 // picture of the photo cropped to fill (44–56px), as tall as each other; the
 // drop zone under the list is one compact row as wide as it. A photo dragged

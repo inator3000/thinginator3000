@@ -8,7 +8,7 @@ import test from 'node:test'
 const frontend = resolve(import.meta.dirname, '..')
 
 // Every icon comes from the kit (`icons`, `Icon`, `navIcons`): CI's `npm run lint` runs the
-// kit's Biome rule against icon packages, so a direct import fails the build (Misaka).
+// kit's Biome rule against icon packages, so a direct import fails the build.
 test('npm run lint rejects an icon package imported in a script or a component', () => {
   const dir = mkdtempSync(join(tmpdir(), 'thing-icon-imports-'))
   try {

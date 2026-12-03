@@ -157,7 +157,7 @@ describe('the app frame', () => {
     expect(new Set(drawings).size).toBe(drawings.length)
   })
 
-  // Misaka chose Lucide's shapes for Classes (the kinds of things): the kit's
+  // Lucide's shapes for Classes (the kinds of things): the kit's
   // `classes` glyph, not the tags a money category draws.
   it("draws Classes as the kit's shapes, not a category's tags", async () => {
     await openAt('/')

@@ -296,7 +296,7 @@ describe('class values in the edit form', () => {
     })
   })
 
-  // Misaka, 2026-11-29: a class's slots are one line under its fields,
+  // A class's slots are one line under its fields,
   // "+ 10 slots ⓘ". Which they are and how they work is in its tip, so the
   // form shows no list of slot names in each class.
   it.each([

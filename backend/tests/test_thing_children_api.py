@@ -177,7 +177,7 @@ async def test_each_parent_holds_its_contents_in_the_order_its_search_says(api_d
 async def test_each_parent_holds_its_contents_in_a_total_order_its_search_says(
     api_database,
 ) -> None:
-    """Rei, #473 r1: the tree asks a parent's contents in the page's ``sort:``,
+    """The tree asks a parent's contents in the page's ``sort:``,
     ``total(...)`` too. Each row then carries its total beside it for the
     window that ranks it and for its cursor; here, on SQLite and PostgreSQL."""
 

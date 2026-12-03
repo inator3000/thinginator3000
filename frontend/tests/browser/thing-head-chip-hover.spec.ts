@@ -2,7 +2,7 @@
 // and the slot it fills (links to the list and to the Thing it is installed
 // in), and for an editor the "not a …" chip (a button adding the class).
 // Under the mouse they light up as a tag's chip in the Notes card does, with
-// no ring around them: Misaka (2026-11-29) saw the slot chip framed on hover
+// no ring around them: the slot chip was once framed on hover
 // where a tag only lightens. The ring is the keyboard's focus alone. In
 // Chromium with the kit's stylesheet and the app's.
 import '@inator/ui-kit/style/core.css'

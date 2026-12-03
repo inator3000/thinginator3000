@@ -290,7 +290,7 @@ describe('the Tree as it first shows', () => {
     expect(label()).toBe('Close all')
   })
 
-  // Misaka: `class:server` showed one closed "Kitchen › Rack" row, the
+  // `class:server` showed one closed "Kitchen › Rack" row, the
   // matches hidden, because a Close all pressed once was kept and closed
   // every search after it.
   it('shows the matches of a new search, the way open, after a Close all pressed before', async () => {
@@ -428,7 +428,7 @@ describe('the Tree as the sort changes', () => {
     ])
   })
 
-  // Rei, #473 r1: only the first page's late answer was dropped. A next page
+  // Only the first page's late answer was dropped. A next page
   // asked in the old order and answered after the sort changed was merged
   // into the contents asked again, its rows and its cursor in the old order.
   it('drops a next page asked in the old order and answered after the sort changed', async () => {

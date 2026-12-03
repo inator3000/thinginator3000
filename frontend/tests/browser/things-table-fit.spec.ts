@@ -1,4 +1,4 @@
-// The Things table in the app's frame (Misaka 2026-11-29: "the scrollbar is
+// The Things table in the app's frame ("the scrollbar is
 // still somewhere off screen"): under the page's header, its search card
 // and the table's card, the table's box ran past the foot of the window,
 // its horizontal scrollbar with it, so the page had to be scrolled first.
@@ -115,8 +115,8 @@ async function openTable(width: number, height: number) {
   setActivePinia(createPinia())
   useAuthStore().applyUser({
     id: '019f71aa-0000-7000-8000-000000000001',
-    username: 'misaka',
-    email: 'misaka@example.test',
+    username: 'jordan',
+    email: 'jordan@example.test',
     avatar_url: null,
     locale: 'en',
     is_admin: false,
@@ -170,7 +170,7 @@ function expectFits(what: string) {
   expect(at.pageScroll, `${what}: the page has nothing left to scroll`).toBeLessThanOrEqual(1)
 }
 
-// Misaka 2026-11-29, after the fit: "too much empty space below": the
+// After the fit, "too much empty space below": the
 // card ended 76px above the window's foot (the page's bottom space, the
 // pane's padding and the gap above the idle load-more row). Now one card
 // gap under it, as between two cards; on a phone as much above the tab bar.

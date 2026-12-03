@@ -1,6 +1,6 @@
 """Minting an API token through Thinginator's own app needs a signed-in session, no password.
 
-Misaka: an account that signs in through OIDC has no password to give.
+An account that signs in through OIDC has no password to give.
 """
 
 from __future__ import annotations

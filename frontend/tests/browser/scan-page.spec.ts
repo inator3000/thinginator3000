@@ -4,8 +4,8 @@
 // no camera, a typed number no Thing has, and Scan several's selection with
 // the bar over it. Every state shows what it says it does, and nothing a
 // user reads is cut: the camera card's Open / What's inside / Scan several
-// picker (cut on a 390 phone, Misaka) and the label field's Find
-// button (cut on a desktop, Misaka) show their whole text inside their own
+// picker (cut on a 390 phone) and the label field's Find
+// button (cut on a desktop) show their whole text inside their own
 // box, on a desktop (1280) and on phones (390, 360). Chrome on Android zooms
 // pages by the system's font size (Settings › Accessibility › Page zoom):
 // a 390 phone at 130 % lays the page out 300 px wide, where the toggle's
@@ -204,7 +204,7 @@ function found() {
   api.thingByAsset.mockImplementation(async (number: string) => {
     const one = {
       ...thing(
-        number === '41' ? 'Box of cables' : 'SN-REI:AB12CD34EF56GH78IJ90KL12MN34OP56QR78ST90UV12',
+        number === '41' ? 'Box of cables' : 'SN-QRX:AB12CD34EF56GH78IJ90KL12MN34OP56QR78ST90UV12',
       ),
       asset_label: `000-0${number}`,
       children_count: number === '41' ? 27 : 0,
@@ -399,7 +399,7 @@ describe('Scan’s sound switch', () => {
   const speaker = () =>
     document.querySelector<HTMLButtonElement>('button[aria-label="Mute scanner sound"]')!
   // Top right, in the page header's actions as other pages' icon buttons
-  // are: on the title's line, at the header's right edge (Misaka), with a
+  // are: on the title's line, at the header's right edge, with a
   // camera or without one (a number typed beeps too). In Scan several, the
   // one mode that beeps.
   for (const width of [1280, 390, 300] as const) {

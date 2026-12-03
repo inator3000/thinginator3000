@@ -1,7 +1,7 @@
 // The Things page's cards while selecting: every picked card wears the
 // selected border (the brand colour, as the table's checked box), whichever
 // of them the pointer is over or the keys stand on. Hover and focus come on
-// top of it and never take it away (Misaka: of five picked cards the one
+// top of it and never take it away (of five picked cards the one
 // last clicked showed a tinted fill and no border). Measured in Chromium
 // with the kit's and the app's styles, on a desktop and on a 390px phone.
 import '@inator/ui-kit/style/core.css'

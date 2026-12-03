@@ -1,7 +1,7 @@
 // A Photo tiles card shows as many tiles as its How many: the server sends
 // that many and every one of them shows. Once the card hid what did not make
 // whole rows of the built-in Recently added's ten, so a card of 15 showed 8
-// in the wide column at 1280 (Misaka). In the wide and the narrow column and
+// in the wide column at 1280. In the wide and the narrow column and
 // across the row at 1280, and on a phone (390), the tiles lie in a grid of
 // equal columns inside the card, none on another, the last row short.
 // Measured in Chromium with the kit's stylesheet and the page's own.

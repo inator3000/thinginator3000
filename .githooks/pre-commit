@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Format staged files with the fleet formatters, then hand over to the global
+# Format staged files with the shared ci-kit formatters, then hand over to the global
 # pre-commit hook.
 #
 # Consumers copy this file to .githooks/pre-commit and enable it once per clone:

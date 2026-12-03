@@ -1,4 +1,4 @@
-// Entering Customize moves no button from under the pointer (Misaka): Done
+// Entering Customize moves no button from under the pointer: Done
 // stands where the Customize button stood, Add card where Add thing stood.
 // There is no Cancel: everything in Customize saves at once, so Done is
 // the only way out. A press on Customize and then where it was is Done, not
@@ -67,12 +67,12 @@ const settle = () =>
 async function open(role: 'owner' | 'viewer') {
   const pinia = createPinia()
   setActivePinia(pinia)
-  // The greeting at its real length: "Good morning, misaka" leaves the header's
+  // The greeting at its real length: "Good morning, jordan" leaves the header's
   // buttons no room beside it at 390.
   useAuthStore().applyUser({
     id: '019f71aa-0000-7000-8000-000000000001',
-    username: 'misaka',
-    email: 'misaka@example.test',
+    username: 'jordan',
+    email: 'jordan@example.test',
     avatar_url: null,
     locale: 'en',
     is_admin: false,

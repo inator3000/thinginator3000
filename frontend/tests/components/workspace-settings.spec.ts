@@ -50,7 +50,7 @@ const garage = {
 function user(workspaces: object[]): User {
   return {
     id: '019f71aa-0000-7000-8000-000000000001',
-    username: 'misaka',
+    username: 'jordan',
     email: null,
     avatar_url: null,
     locale: 'en',
@@ -76,7 +76,7 @@ function detail(over: Partial<WorkspaceDetail> = {}): WorkspaceDetail {
     members: [
       {
         user_id: '019f71aa-0000-7000-8000-000000000001',
-        username: 'misaka',
+        username: 'jordan',
         role: 'owner',
         joined_at: '2026-10-01T10:00:00Z',
         last_seen: '2026-11-14T10:00:00Z',
@@ -88,7 +88,7 @@ function detail(over: Partial<WorkspaceDetail> = {}): WorkspaceDetail {
       },
       {
         user_id: '019f71aa-0000-7000-8000-000000000002',
-        username: 'asuka',
+        username: 'casey',
         role: 'editor',
         joined_at: '2026-10-02T10:00:00Z',
         last_seen: null,
@@ -801,10 +801,10 @@ describe('a workspace’s member invites', () => {
   const pending = {
     id: '019f71aa-0000-7000-8000-0000000000c1',
     role: 'viewer',
-    note: 'for rei',
+    note: 'for sam',
     created_at: '2026-11-13T10:00:00Z',
     expires_at: '2026-11-20T10:00:00Z',
-    created_by: 'misaka',
+    created_by: 'jordan',
   }
 
   async function open(more: Record<string, (r: Request) => Response> = {}) {
@@ -849,7 +849,7 @@ describe('a workspace’s member invites', () => {
 
   it('shows each pending invite as an invite: an envelope, no letter, no avatar, and Pending said once by the group', async () => {
     await open()
-    const invite = row('for rei')
+    const invite = row('for sam')
     expect(invite.querySelector('.ik-avatar')).toBeNull()
     const mark = invite.querySelector('.ik-account-identity')?.firstElementChild
     expect(mark?.getAttribute('aria-hidden')).toBe('true')
@@ -858,7 +858,7 @@ describe('a workspace’s member invites', () => {
     expect(mark?.textContent?.trim()).toBe('')
     // The group is titled Pending; each row saying it again was noise.
     expect(invite.textContent).not.toContain('Pending')
-    expect(spoken(invite.querySelector('.ik-settings-row__label'))).toBe('for rei')
+    expect(spoken(invite.querySelector('.ik-settings-row__label'))).toBe('for sam')
     const group = invite.closest('.ik-settings-group')
     expect(group?.textContent).toContain('Pending')
   })
@@ -868,8 +868,8 @@ describe('a workspace’s member invites', () => {
       [`DELETE /api/workspaces/${office.id}/invites/${pending.id}`]: () =>
         Response.json({ ok: true }),
     })
-    expect(row('for rei').textContent).toContain('viewer')
-    const revoke = button('Revoke', row('for rei'))
+    expect(row('for sam').textContent).toContain('viewer')
+    const revoke = button('Revoke', row('for sam'))
     expect(look(revoke)).toBe('quiet danger')
     const deletes = () =>
       sent()
@@ -884,7 +884,7 @@ describe('a workspace’s member invites', () => {
     await flushPromises()
     expect(deletes()).toEqual([])
 
-    button('Revoke', row('for rei')).click()
+    button('Revoke', row('for sam')).click()
     await vi.waitFor(() => dialog())
     button('Revoke invite', dialog()).click()
     await flushPromises()

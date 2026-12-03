@@ -693,7 +693,7 @@ async def test_an_existing_field_follows_where_it_is_empty_or_holds_the_old_valu
     assert await write(same, "99") == ("99", "80")
 
 
-# Misaka, 2026-11-29: Copy or follow offers the fields of every class. A copy
+# Copy or follow offers the fields of every class. A copy
 # from another class's field fills only the Things that have that class too;
 # the save used to refuse it ("a field of another class").
 async def test_an_existing_field_copies_values_from_a_field_of_another_class(
@@ -787,7 +787,7 @@ async def test_an_existing_field_takes_only_a_source_it_can(api_database) -> Non
     assert [field.get("follows") for field in unchanged["fields"]] == [None, None, None]
 
 
-# Misaka, 2026-11-29: "a field of any class" includes the built-in classes'
+# "A field of any class" includes the built-in classes'
 # custom fields. A class's field copies and follows Details' Firmware, and
 # Details' own custom field copies and follows a class's field: one is a
 # ClassField like the other.

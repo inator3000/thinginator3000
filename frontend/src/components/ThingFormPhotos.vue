@@ -27,7 +27,7 @@ import {
 } from '../lib/photoList'
 import { photoLabel, photoViewerItems } from '../lib/photos'
 
-// The Thing form's photos as one list (Misaka 2026-11-26): the Thing's saved
+// The Thing form's photos as one list: the Thing's saved
 // photos (an edited Thing) and those picked in the form are the same row, a
 // picture of the photo, its name over its type and size (or how its upload
 // goes while Save sends it), and at its end Cover (★, filled on the cover:

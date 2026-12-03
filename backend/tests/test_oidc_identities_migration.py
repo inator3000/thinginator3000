@@ -43,10 +43,10 @@ async def test_accounts_keep_their_password_and_gain_linkable_identities(
     migrated_url = url.render_as_string(hide_password=False)
     _alembic(migrated_url, BEFORE)
     engine = create_async_engine(migrated_url)
-    misaka, asuka = uuid4(), uuid4()
+    jordan, casey = uuid4(), uuid4()
     try:
         async with engine.begin() as connection:
-            for user, name in ((misaka, "misaka"), (asuka, "asuka")):
+            for user, name in ((jordan, "jordan"), (casey, "casey")):
                 await connection.execute(
                     sa.text(
                         "INSERT INTO users (id, username, password_hash, locale, is_admin)"
@@ -62,34 +62,34 @@ async def test_accounts_keep_their_password_and_gain_linkable_identities(
             kept = await connection.execute(
                 sa.text("SELECT username, password_hash FROM users ORDER BY username")
             )
-            assert kept.all() == [("asuka", "hash"), ("misaka", "hash")]
+            assert kept.all() == [("casey", "hash"), ("jordan", "hash")]
             await connection.execute(
                 sa.text(IDENTITY),
-                {"id": uuid4(), "user": misaka, "issuer": ISSUER, "subject": "m"},
+                {"id": uuid4(), "user": jordan, "issuer": ISSUER, "subject": "m"},
             )
         # One provider account belongs to one user...
         with pytest.raises(IntegrityError):
             async with engine.begin() as connection:
                 await connection.execute(
                     sa.text(IDENTITY),
-                    {"id": uuid4(), "user": asuka, "issuer": ISSUER, "subject": "m"},
+                    {"id": uuid4(), "user": casey, "issuer": ISSUER, "subject": "m"},
                 )
         # ...and a user links one account per provider.
         with pytest.raises(IntegrityError):
             async with engine.begin() as connection:
                 await connection.execute(
                     sa.text(IDENTITY),
-                    {"id": uuid4(), "user": misaka, "issuer": ISSUER, "subject": "other"},
+                    {"id": uuid4(), "user": jordan, "issuer": ISSUER, "subject": "other"},
                 )
         async with engine.begin() as connection:
-            await connection.execute(sa.text("DELETE FROM users WHERE id = :id"), {"id": misaka})
+            await connection.execute(sa.text("DELETE FROM users WHERE id = :id"), {"id": jordan})
             left = await connection.execute(sa.text("SELECT count(*) FROM oidc_identities"))
             assert left.scalar_one() == 0
 
         _downgrade(migrated_url, BEFORE)
         async with engine.begin() as connection:
             assert (await connection.execute(sa.text("SELECT username FROM users"))).all() == [
-                ("asuka",)
+                ("casey",)
             ]
             gone = await connection.execute(
                 sa.text(

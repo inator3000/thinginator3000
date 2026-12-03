@@ -7,7 +7,7 @@ import { usePhotoStrip } from '../lib/photoStrip'
 import { photoLabel } from '../lib/photos'
 
 // The photos are one framed square that scrolls sideways, a photo per view,
-// the cover first (Misaka 18160): swipe on a phone, the arrows at the edges
+// the cover first: swipe on a phone, the arrows at the edges
 // or a trackpad with a mouse; a counter says which one this is. Adding is the
 // card header's; an upload under way is said over the photo.
 const props = defineProps<{

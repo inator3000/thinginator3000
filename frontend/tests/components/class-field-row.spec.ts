@@ -79,7 +79,7 @@ describe('a class field row', () => {
     expect(payload.fields[0]).toMatchObject({ min: 0, max: null })
   })
 
-  // Misaka, 2026-11-29: the slot's switch stood shut beside "Required 2",
+  // The slot's switch stood shut beside "Required 2",
   // "Slots are optional" under it. It is the count's now, both ways.
   it("an item slot's Required switch is on while its count asks for any, and sets it", async () => {
     const field = open({ type: 'item', min: 2 })
@@ -115,7 +115,7 @@ describe('a class field row', () => {
     expect(words()).toContain('Needs 3 or more')
   })
 
-  // Rei, #467 r1: with Max at the count, "Needs 2 or more" stood beside
+  // With Max at the count, "Needs 2 or more" stood beside
   // "Max 2". The switch says the Max too, as the save keeps it.
   it("an item slot's Required switch says its Max as well", async () => {
     open({ type: 'item', min: 2, max: 2 })
@@ -139,7 +139,7 @@ describe('a class field row', () => {
     expect(words()).toContain('Needs exactly 4')
   })
 
-  // Rei, #467: the caption and the save each worked out the Max the save
+  // The caption and the save each worked out the Max the save
   // keeps; they must say the same, or the switch promises a Max not saved.
   it("an item slot's caption says the Max its save sends", async () => {
     const field = open({ type: 'item', min: 2, max: 3 })

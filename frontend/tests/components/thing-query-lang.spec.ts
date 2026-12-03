@@ -433,7 +433,7 @@ describe('layout:', () => {
   })
 })
 
-// Rei, #474 r2: taking a term out made every run of spaces one, those in a
+// Taking a term out made every run of spaces one, those in a
 // quoted value too, so a filter picked and the default search's "what it
 // hid" searched for something other than typed. A quoted value is
 // one token: its spaces stay; the ones between terms are still made one.
@@ -443,7 +443,7 @@ describe('spaces in a quoted value', () => {
     expect(withQueryTerm('tag:"x  y"  status:gone', 'status', null)).toBe('tag:"x  y"')
     expect(withQueryAny('name:"a  b"', 'status')).toBe('name:"a  b" status:any')
     expect(withQueryPlaces('-is:place  name:"a  b"', 'only')).toBe('name:"a  b" is:place')
-    // A sort picked, and a range set (Rei, #476 r1: these two had no case).
+    // A sort picked, and a range set (these two had no case).
     expect(withQuerySorts('name:"a  b"  sort:price', [{ key: 'name', direction: 'desc' }])).toBe(
       'name:"a  b" sort:name:desc',
     )

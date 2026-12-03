@@ -1,5 +1,5 @@
 // The Things table's Columns, in Chromium with the kit's and the app's
-// styles (Misaka 2026-11-20): each shown column is dragged by its grip
+// styles: each shown column is dragged by its grip
 // (⋮⋮) to its place, a mouse past the dead zone or a finger at once, the
 // arrows staying the keyboard's way. The table and the remembered columns
 // take the new order; a press on a column's name drags nothing.

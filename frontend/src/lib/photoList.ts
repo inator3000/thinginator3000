@@ -1,6 +1,6 @@
 import type { Photo } from '../api/contracts'
 
-// The Thing form's photos as one list (Misaka 2026-11-26): the Thing's saved
+// The Thing form's photos as one list: the Thing's saved
 // photos and the files picked in the form, in the order the user put them,
 // the first the cover. `order` holds the keys (a saved photo's id, a picked
 // file's `fileKey`) once the user moved one; empty, the order is the

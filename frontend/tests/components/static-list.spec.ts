@@ -156,7 +156,7 @@ describe('a static list', () => {
     expect(document.body.textContent).not.toContain('Loading')
   })
 
-  // Misaka: on a card the note ran into "Top level" above it, both the same
+  // On a card the note ran into "Top level" above it, both the same
   // dim line. A Thing with no place says nothing about it; one with a place
   // shows the path; the note is a line of its own, the whole of it in its title.
   for (const view of ['rows', 'cards'] as const)

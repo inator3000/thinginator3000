@@ -46,7 +46,7 @@ beforeEach(async () => {
     if (new URL(request.url).pathname.endsWith('/auth/me')) {
       return Response.json({
         id: '019f71aa-0000-7000-8000-000000000001',
-        username: 'misaka',
+        username: 'jordan',
         email: null,
         avatar_url: null,
         locale: 'en',

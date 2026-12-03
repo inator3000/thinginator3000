@@ -183,7 +183,7 @@ async def test_the_provider_picture_becomes_the_avatar_of_an_account_made_by_sig
     async with browser("pictured") as http:
         started = await http.get("/api/auth/oidc/sso/start")
         done = await http.get(
-            idp.authorize(started.headers["location"], subject="asuka", preferred_username="asuka")
+            idp.authorize(started.headers["location"], subject="casey", preferred_username="casey")
         )
         assert done.status_code == 303
         refreshed = await http.post("/api/auth/refresh")

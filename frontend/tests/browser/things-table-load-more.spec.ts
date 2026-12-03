@@ -1,4 +1,4 @@
-// The Things table's next pages (Misaka 2026-11-29: "Loading more…" with a
+// The Things table's next pages ("Loading more…" with a
 // spinner under the table's card for ~3s on opening, while it walked every
 // page). The table is its own box fitted to the page, always on screen, so
 // a load-more row under its card was always in reach. Now the next page is
@@ -135,8 +135,8 @@ async function openTable(width = 1200, height = 910) {
   setActivePinia(createPinia())
   useAuthStore().applyUser({
     id: '019f71aa-0000-7000-8000-000000000001',
-    username: 'misaka',
-    email: 'misaka@example.test',
+    username: 'jordan',
+    email: 'jordan@example.test',
     avatar_url: null,
     locale: 'en',
     is_admin: false,

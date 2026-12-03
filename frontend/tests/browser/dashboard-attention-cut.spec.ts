@@ -1,7 +1,7 @@
 // A Needs attention row says "<thing> · <what it misses>". A long name is cut
 // with an ellipsis and what is missing stays whole: the whole line was once
 // cut at its end, so "Motherboard Aorus B550M Elite · BIO…" lost what the row
-// is there to say (Misaka). Nothing is cut while the line fits; when it does
+// is there to say. Nothing is cut while the line fits; when it does
 // not, the name gives way first. What is missing is cut only when it would
 // leave the name less than a few characters, so up to 60% of the row it
 // always shows whole. The whole line stays in the row's title. In the narrow

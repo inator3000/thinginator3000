@@ -5,7 +5,7 @@
 // in Chromium with the kit's stylesheet, to the last fraction of a pixel and
 // also on screens at 1.25 and 1.875 (vitest.browser.config.ts): there the
 // "optional" after "Due on" once made the field 0.2px taller than "Done on",
-// and Windows at 125% showed Cost, Cancel and Save jump a pixel (Misaka).
+// and Windows at 125% showed Cost, Cancel and Save jump a pixel.
 // A new entry's Repeat row stays in both states, so the same holds with
 // Repeat off and with Repeat on.
 import '@inator/ui-kit/style/core.css'

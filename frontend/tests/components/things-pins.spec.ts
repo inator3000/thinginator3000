@@ -1,4 +1,4 @@
-// Columns' pin toggles (Misaka 2026-11-26): a column pinned stands right
+// Columns' pin toggles: a column pinned stands right
 // after Name and stays at the table's left edge with it; two at most. The
 // Things page remembers its pins as it does its columns (and the address
 // says them); a saved search keeps its own beside its columns, saved by its

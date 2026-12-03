@@ -254,7 +254,7 @@ describe('the photos in the Edit form', () => {
   })
 })
 
-// One list for every photo (Misaka 2026-11-26): the saved ones and those
+// One list for every photo: the saved ones and those
 // picked in the form are the same row with a picture of the photo, its name,
 // its type and size (or how its upload goes), Cover and Remove at its end;
 // a handle (or Alt+↑ / Alt+↓) puts them in another order, Cover makes one

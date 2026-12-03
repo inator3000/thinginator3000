@@ -1,5 +1,5 @@
-// The Things page's inline triggers in its head and bars are ghost buttons
-// (Misaka): the saved-search switcher ("Custom search ▾") over the list and
+// The Things page's inline triggers in its head and bars are ghost buttons:
+// the saved-search switcher ("Custom search ▾") over the list and
 // the selection bar's "Select all 312" have no frame and no fill at rest,
 // reading as the line's own text, and fill under the pointer. Actions in a
 // row or a card keep quiet's frame. Measured in Chromium with the kit's and

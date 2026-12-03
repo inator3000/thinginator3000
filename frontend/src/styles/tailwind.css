@@ -19,7 +19,7 @@
 }
 
 /* The app's photos are not drag sources: a slight drag on one is a click that
-   wobbled, never a file to drop somewhere (Misaka 17830). */
+   wobbled, never a file to drop somewhere. */
 img {
   -webkit-user-drag: none;
 }

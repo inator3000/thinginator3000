@@ -1,4 +1,4 @@
-// Rows of Things in one list are all as tall as each other (Misaka, on a
+// Rows of Things in one list are all as tall as each other (on a
 // Thing's Inside card): a Thing directly in the page has no place line under
 // its name, and its row is no shorter than one that has an asset label, ×2
 // or a "wanted" chip on that line. A tile keeps its line's height the same

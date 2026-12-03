@@ -1,6 +1,6 @@
 // A card across the row is dragged into a column like any card there, and a
 // card is dragged out of a column to go across the row: above the first band,
-// or beside a card across the row. Misaka's page: an empty wide column, a list
+// or beside a card across the row. A real page: an empty wide column, a list
 // in the narrow one, then the counts across the row. The counts could not be
 // dropped into either column, nor put above the two; dragging them only showed
 // the slot where they already were. The ↑ button takes them above the band too.
@@ -55,7 +55,7 @@ const board = {
 
 const COUNTS = 'counts-id'
 // Paid alone in the narrow column (the wide one empty), the counts across the row below.
-const misakas = (): DashboardCard[] => [
+const realPage = (): DashboardCard[] => [
   builtin('paid'),
   countsGroup({ things: 9, places: 1, wanted: 2, gone: 0 }),
 ]
@@ -174,7 +174,7 @@ function slot(container: Element) {
 describe('a card across the row, dragged (1280)', () => {
   it('goes into the empty wide column, its slot there at the column width', async () => {
     await page.viewport(1280, 900)
-    await open(misakas())
+    await open(realPage())
     const letGo = await drag(COUNTS, () => middle(column('wide').getBoundingClientRect()))
     const where = slot(column('wide'))
     const wide = column('wide').getBoundingClientRect()
@@ -193,7 +193,7 @@ describe('a card across the row, dragged (1280)', () => {
 
   it('goes into the narrow column above the card there', async () => {
     await page.viewport(1280, 900)
-    await open(misakas())
+    await open(realPage())
     const letGo = await drag(COUNTS, () => {
       const paid = card('paid').getBoundingClientRect()
       return { x: paid.left + paid.width / 2, y: paid.top + 4 }
@@ -211,7 +211,7 @@ describe('a card across the row, dragged (1280)', () => {
 
   it('goes above the two columns, its slot across the row there', async () => {
     await page.viewport(1280, 900)
-    await open(misakas())
+    await open(realPage())
     const top = el('[data-row-drop="top"]')
     const letGo = await drag(COUNTS, () => middle(top.getBoundingClientRect()))
     const where = slot(top)
@@ -234,7 +234,7 @@ describe('a card across the row, dragged (1280)', () => {
 
   it('goes above the two columns by its ↑', async () => {
     await page.viewport(1280, 900)
-    await open(misakas())
+    await open(realPage())
     el(`[data-card="${COUNTS}"] [data-control="up"]`).click()
     await flushPromises()
     await settle()
@@ -249,7 +249,7 @@ describe('a card across the row, dragged (1280)', () => {
 describe('a card dragged below the last band (1280)', () => {
   it('goes across the row below the two columns', async () => {
     await page.viewport(1280, 900)
-    const [paid, counts] = misakas() as [DashboardCard, DashboardCard]
+    const [paid, counts] = realPage() as [DashboardCard, DashboardCard]
     await open([counts, paid])
     const bottom = el('[data-row-drop="bottom"]')
     const letGo = await drag(COUNTS, () => middle(bottom.getBoundingClientRect()))
@@ -265,7 +265,7 @@ describe('a card dragged below the last band (1280)', () => {
 describe('a column card, dragged across the row (1280)', () => {
   it('goes across the row below a card across the row', async () => {
     await page.viewport(1280, 900)
-    await open(misakas())
+    await open(realPage())
     const letGo = await drag('paid', () => {
       const counts = card(COUNTS).getBoundingClientRect()
       return { x: counts.left + counts.width / 2, y: counts.bottom - 4 }
@@ -289,7 +289,7 @@ describe('a column card, dragged across the row (1280)', () => {
 describe('on a phone (390)', () => {
   it('drags a card across the row above the columns', async () => {
     await page.viewport(390, 844)
-    await open(misakas())
+    await open(realPage())
     const top = el('[data-row-drop="top"]')
     const letGo = await drag(COUNTS, () => middle(top.getBoundingClientRect()))
     await letGo()
@@ -302,7 +302,7 @@ describe('on a phone (390)', () => {
 
   it('drags a card across the row into the narrow column', async () => {
     await page.viewport(390, 844)
-    await open(misakas())
+    await open(realPage())
     const letGo = await drag(COUNTS, () => {
       const paid = card('paid').getBoundingClientRect()
       return { x: paid.left + paid.width / 2, y: paid.top + 4 }

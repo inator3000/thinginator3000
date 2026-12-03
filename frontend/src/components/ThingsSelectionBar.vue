@@ -470,7 +470,7 @@ function openMove() {
 
 <template>
   <!-- The kit's bar: its own surface fixed to the window's bottom, inset
-       from the column, whatever the list's length (Misaka 17/19). On a
+       from the column, whatever the list's length. On a
        desktop one row (ui-kit 1.71.0, variant B): the actions quiet, Delete
        red at rest as the kit's `tone="danger"`, ✕ for Done. -->
   <SelectionBar

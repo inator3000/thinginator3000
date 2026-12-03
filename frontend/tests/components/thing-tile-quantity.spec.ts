@@ -1,5 +1,5 @@
 // A tile says how many there are as a "×N" chip on its frame, whatever the
-// list is sorted by and whether or not the Thing has a price (Misaka: the ×2
+// list is sorted by and whether or not the Thing has a price (the ×2
 // used to show only in place of a price, so most sorts hid it). One of a
 // Thing says nothing. The line under the name keeps what the sort shows.
 import { mount } from '@vue/test-utils'

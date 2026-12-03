@@ -3,7 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
-// Misaka 2026-10-25 (19711 «login backgroud», 19726 «Cook і Thing можеш теж робити»): the sign-in
+// The sign-in
 // and create-account pages draw faint boxes, tags, location pins and keys
 // behind the card: everything you own, and where it is.
 // It is decoration, so assistive tech skips it.

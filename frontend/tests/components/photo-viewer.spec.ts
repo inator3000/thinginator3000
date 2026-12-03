@@ -1,5 +1,5 @@
-// A Thing's photos open in the kit's full-screen viewer (Misaka 18703,
-// «Да, давай» 18720). What stays the app's: Set as cover and Delete call the
+// A Thing's photos open in the kit's full-screen viewer.
+// What stays the app's: Set as cover and Delete call the
 // photos API for the photo on screen, Delete only once the centred
 // confirmation says so, and Download saves that photo's original.
 import { flushPromises, mount } from '@vue/test-utils'

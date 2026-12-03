@@ -1,4 +1,4 @@
-// What the query does to the Things table (Misaka 2026-11-20). A search for
+// What the query does to the Things table. A search for
 // one class (`class:server`) brings that class's first four value fields in
 // as columns, after the chosen ones, marked "auto" in Columns; each can be
 // turned off or moved, which that class remembers, and leaving the class

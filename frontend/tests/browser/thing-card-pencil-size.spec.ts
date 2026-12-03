@@ -1,5 +1,5 @@
-// A Thing card's pencil looks like the dashboard's Customize pencil (Misaka:
-// the cards' pencils were bigger than it): its glyph is as big, and its
+// A Thing card's pencil looks like the dashboard's Customize pencil (the
+// cards' pencils were bigger than it): its glyph is as big, and its
 // button as unframed and round. Turning edit mode on shows the pencils and
 // moves nothing: each card's header is as tall in edit mode as in view mode.
 // At 1280 and 390, in Chromium with the kit's stylesheet and the page's own.

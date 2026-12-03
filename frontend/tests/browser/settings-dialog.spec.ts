@@ -50,7 +50,7 @@ const homeDetail = {
   members: [
     {
       user_id: '019f71aa-0000-7000-8000-000000000001',
-      username: 'misaka',
+      username: 'jordan',
       role: 'owner',
       joined_at: '2026-10-01T10:00:00Z',
       last_seen: '2026-11-14T10:00:00Z',
@@ -65,7 +65,7 @@ const homeDetail = {
     },
     {
       user_id: '019f71aa-0000-7000-8000-000000000002',
-      username: 'asuka',
+      username: 'casey',
       role: 'editor',
       joined_at: '2026-10-02T10:00:00Z',
       last_seen: null,
@@ -130,8 +130,8 @@ async function openAt(path: string) {
   setActivePinia(createPinia())
   useAuthStore().applyUser({
     id: '019f71aa-0000-7000-8000-000000000001',
-    username: 'misaka',
-    email: 'misaka@example.test',
+    username: 'jordan',
+    email: 'jordan@example.test',
     avatar_url: null,
     locale: 'en',
     is_admin: false,
@@ -302,14 +302,14 @@ describe('Settings on a desktop', () => {
       return menu?.querySelector<HTMLButtonElement>('[role="menuitem"][data-row="remove"]')
     }
 
-    const own = await removeFor('misaka')
+    const own = await removeFor('jordan')
     expect(own?.disabled).toBe(true)
     expect(own?.textContent).toContain('That’s you: leave from General')
-    actionsFor('misaka')?.click()
+    actionsFor('jordan')?.click()
     await settle()
     expect(settings(), 'closing the menu leaves Settings open').not.toBeNull()
 
-    const other = await removeFor('asuka')
+    const other = await removeFor('casey')
     expect(other?.disabled).toBe(false)
   })
 

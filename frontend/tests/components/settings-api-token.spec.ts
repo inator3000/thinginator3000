@@ -19,10 +19,10 @@ import { setTokensFromResponse, type User } from '../../src/api/client'
 import { useAuthStore } from '../../src/stores/auth'
 import { openSettings, topDialog } from './settings-support'
 
-const misaka: User = {
+const jordan: User = {
   id: '019f71aa-0000-7000-8000-000000000001',
-  username: 'misaka',
-  email: 'misaka@example.test',
+  username: 'jordan',
+  email: 'jordan@example.test',
   avatar_url: null,
   locale: 'en',
   is_admin: false,
@@ -98,7 +98,7 @@ describe('Settings API token creation', () => {
       return Response.json([])
     })
     setActivePinia(createPinia())
-    useAuthStore().applyUser(misaka)
+    useAuthStore().applyUser(jordan)
     setTokensFromResponse({ access_token: 'this-tab-access-token' })
   })
 
@@ -162,7 +162,7 @@ describe('Settings API token creation', () => {
       return Response.json([])
     })
     useAuthStore().applyUser({
-      ...misaka,
+      ...jordan,
       workspaces: [
         { id: home, name: 'Home', kind: 'personal', role: 'owner' },
         { id: lab, name: 'Lab', kind: 'shared', role: 'editor' },

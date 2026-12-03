@@ -1,10 +1,10 @@
 // A band with cards only in the narrow column shows them where Customize put
 // them: in the right-hand column at its width on a desktop (1280), the left
 // one left empty. The empty wide column once dropped out of the grid and the
-// narrow card took its place at the wide width (Misaka). On a phone (390) the
+// narrow card took its place at the wide width. On a phone (390) the
 // columns stack and the empty one leaves no gap above the card. A band with
 // only wide cards keeps them at the wide column's width on the left, as
-// Customize shows it (it once took the whole row after Done: Misaka); a card
+// Customize shows it (it once took the whole row after Done); a card
 // meant to take the whole row says so with its span. A mixed band keeps both.
 // Measured in Chromium with the kit's stylesheet and the page's own.
 import '@inator/ui-kit/style/core.css'

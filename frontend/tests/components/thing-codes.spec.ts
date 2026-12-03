@@ -64,10 +64,10 @@ describe('the link in a QR code', () => {
     })
   })
 
-  // The production host: 29 modules without the workspace, 33 with it, where
+  // A host as long as a real one: 29 modules without the workspace, 33 with it, where
   // the old link was 41; the code prints at 12 mm on a label maker's tape.
   it('is a small code: version 3 without the workspace, 4 with it', () => {
-    const host = 'https://thinginator3000.misaka.ai'
+    const host = 'https://thinginator3000.home.arpa'
     const label = { id: ID, asset_label: '000-042' }
     expect(version(thingCodeUrl(label, null, host))).toBeLessThanOrEqual(3)
     expect(version(thingCodeUrl(label, WS, host))).toBeLessThanOrEqual(4)

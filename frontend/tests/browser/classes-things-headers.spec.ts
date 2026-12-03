@@ -1,5 +1,5 @@
 // The Classes and Things headers, in Chromium with the kit's and the app's
-// styles at 1280 and 390 (Misaka): Classes has no Examples group any more
+// styles at 1280 and 390: Classes has no Examples group any more
 // (it confused people), and its Import and Export are one ⋮ beside New
 // class, not two buttons on the other side; Things' Scan is its icon alone
 // beside Add thing. Each icon button is named for a screen reader and has a

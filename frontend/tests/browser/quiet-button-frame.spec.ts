@@ -1,5 +1,5 @@
 // A quiet button with a label (Unlink, Remove beside a row's main action)
-// reads as a button at rest (Misaka): a thin frame that stands out from the
+// reads as a button at rest: a thin frame that stands out from the
 // card, not bold text on it. The frame stays under the pointer, so the
 // button keeps its size, and an icon-only one (a row's ⋮) has none.
 // Measured in Chromium with the kit's stylesheet and the app's, where

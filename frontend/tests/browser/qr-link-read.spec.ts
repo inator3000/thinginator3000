@@ -7,7 +7,7 @@ import { createCodeDetector, qrPng } from '@inator/ui-kit/codes'
 import { expect, it } from 'vitest'
 import { readScannedCode } from '../../src/lib/thingCodes'
 
-const HOST = 'https://thinginator3000.misaka.ai'
+const HOST = 'https://thinginator3000.home.arpa'
 const WS = '019a8c3e-5b7d-7c21-9f4e-2d6b8a1c0e53'
 
 // The code drawn at 2px a module, blurred and set in a larger grey frame,

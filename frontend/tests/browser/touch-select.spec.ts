@@ -2,7 +2,7 @@
 // alike (the `chromium-touch` project: a touch screen at 390px, touches sent
 // as the screen sends them). A long press picks a Thing and opens nothing;
 // a phone sends no click as it lifts, and the next Thing then takes one tap,
-// not two (Misaka: the second card wanted two). Two fingers tapping at once,
+// not two (the second card wanted two). Two fingers tapping at once,
 // one down before the other is up, pick a Thing each, once; down together
 // they are no long press; a finger that scrolls picks nothing.
 import '@inator/ui-kit/style/core.css'

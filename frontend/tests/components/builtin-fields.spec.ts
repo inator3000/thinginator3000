@@ -463,7 +463,7 @@ describe('the built-in class page', () => {
     expect(button('Save changes')?.hasAttribute('disabled')).toBe(true)
     expect(document.body.textContent).not.toContain('Hidden · values kept')
   })
-  // Misaka, 2026-11-29: Copy or follow takes "a field of any class": on a
+  // Copy or follow takes "a field of any class": on a
   // built-in class's page, a custom class's fields are sources too.
   it('copies and follows a field of a custom class', async () => {
     api.classes.mockResolvedValue({

@@ -381,7 +381,7 @@ async def test_a_dashboard_write_answers_as_of_the_reader_s_day(api_database) ->
 
 async def test_every_format_shows_as_many_as_its_card_says(api_database) -> None:
     """A card shows its N, however many more its search finds: once a card of
-    Photo tiles set to 15 showed 8 (Misaka)."""
+    Photo tiles set to 15 showed 8."""
 
     alice = await member(api_database, "formats-how-many")
     server = await alice.ok(

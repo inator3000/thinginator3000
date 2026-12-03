@@ -1,11 +1,11 @@
 // A Thing's tile in the Things card view puts its cover photo in the same
-// inset frame a tile without a photo shows (Misaka: the photo tiles should
+// inset frame a tile without a photo shows (the photo tiles should
 // look like the others): the frame keeps its size, its corners and its
 // darker colour, the "N inside" badge and the code chip stay where they are,
 // and the photo is shown whole (never cropped) inside it, a little way off
 // the frame's edge, so a white product photo does not run into the tile and
 // a cut-out (a transparent PNG) sits on the frame's colour. A square photo
-// has the frame's shape and fills it edge to edge (Misaka: no frame inside
+// has the frame's shape and fills it edge to edge (no frame inside
 // the frame). Read off the pixels Chromium paints.
 import '@inator/ui-kit/style/core.css'
 import { Card, CardContent } from '@inator/ui-kit/v2'
@@ -304,7 +304,7 @@ describe("a Thing's tile in the card view", () => {
     expect(red!.left).toBeLessThan(green!.left)
   })
 
-  // The chips on the frame (Misaka: "Wanted" and the asset ID were
+  // The chips on the frame ("Wanted" and the asset ID were
   // translucent and read poorly over a white product photo) stand on a
   // near-black ground of their own, so the word on each reads at 4.5:1 or
   // better however white the photo under it is.

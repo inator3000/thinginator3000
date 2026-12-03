@@ -1,5 +1,5 @@
 // The line under a Thing's name on a card or a row says where it lives, and
-// only that (Misaka: on the dashboard's Recently added one card read "Aqara",
+// only that (on the dashboard's Recently added one card read "Aqara",
 // its maker, and the next "Kitchen", its place). A Thing with no place has
 // nothing there: never its maker, its model or anything else in place of it.
 // A tile keeps the line's height, empty, so a grid of them stays even.

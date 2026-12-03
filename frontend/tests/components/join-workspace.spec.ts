@@ -40,7 +40,7 @@ const office = {
 function user(workspaces: object[]): User {
   return {
     id: '019f71aa-0000-7000-8000-000000000001',
-    username: 'misaka',
+    username: 'jordan',
     email: null,
     avatar_url: null,
     locale: 'en',
@@ -53,7 +53,7 @@ function user(workspaces: object[]): User {
 const preview = {
   workspace_name: 'Office',
   role: 'editor',
-  invited_by: 'rei',
+  invited_by: 'sam',
   expires_at: '2026-11-30T00:00:00Z',
   already_member: false,
 }
@@ -126,7 +126,7 @@ describe('an invite link', () => {
     })
     const router = await openAt('abc')
     expect(dialog()?.textContent).toContain('Join Office as editor?')
-    expect(dialog()?.textContent).toContain('rei invited you to Office.')
+    expect(dialog()?.textContent).toContain('sam invited you to Office.')
     expect(buttons()).toEqual(['Decline', 'Accept'])
 
     press('Accept')

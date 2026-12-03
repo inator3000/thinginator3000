@@ -1,5 +1,5 @@
 // On a phone a Thing pressed, held about a second and dragged into a scroll
-// stayed lit afterwards (Misaka: the dashboard's first warranty row): a touch
+// stayed lit afterwards (the dashboard's first warranty row): a touch
 // screen keeps `:hover` on the element a finger last pressed, so a highlight
 // drawn on bare `:hover` sticks. With no pointer that hovers (the
 // `chromium-touch` project, a phone's context at 390px) a tile's frame stays

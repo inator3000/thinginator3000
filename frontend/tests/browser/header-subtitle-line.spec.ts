@@ -1,8 +1,8 @@
 // A page's subtitle line under its title keeps its height whether it has
 // words or not, so what stands under the header never moves. On
 // /maintenance, History says "₴2,454 spent" and Upcoming said nothing:
-// switching between them made the search and its toolbar jump by that line
-// (Misaka). Held blank, it looked odd: Upcoming now says what it lists,
+// switching between them made the search and its toolbar jump by that line.
+// Held blank, it looked odd: Upcoming now says what it lists,
 // "3 scheduled · 1 overdue". The same line held while it was loading, failed,
 // had no spend or was filtered to nothing; and on Lists and Classes, whose line
 // is a count ("1 place", not "1 places"), before the count arrived and
@@ -197,7 +197,7 @@ for (const [width, height] of [
         expect(seen.spoken, `${state}: read aloud`).toBe(said[state as keyof typeof states])
       }
 
-      // Switched in place, as Misaka did: Upcoming, then History; both say something.
+      // Switched in place, as a user does: Upcoming, then History; both say something.
       api.workspaceMaintenance.mockImplementation(async (query: { view: string }) =>
         query.view === 'history'
           ? { items: [ENTRY], next_cursor: null, has_more: false, spent: SPENT, scheduled: null }

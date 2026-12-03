@@ -47,8 +47,8 @@ async function openAt(path: string, selecting = false): Promise<Router> {
   setActivePinia(createPinia())
   useAuthStore().applyUser({
     id: '019f71aa-0000-7000-8000-000000000001',
-    username: 'misaka',
-    email: 'misaka@example.test',
+    username: 'jordan',
+    email: 'jordan@example.test',
     avatar_url: null,
     locale: 'en',
     is_admin: false,

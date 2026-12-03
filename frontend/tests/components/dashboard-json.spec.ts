@@ -691,7 +691,7 @@ describe('All pages as text', () => {
     api.dashboardsDefinition.mockResolvedValue({ pages: [ALL.pages[0]] })
     await pick('Home: page actions', 'Edit all pages as text')
     api.saveDashboardsDefinition.mockRejectedValue(unknown('version'))
-    // Misaka's export as it was: "version" on its second line.
+    // A real export as it was: "version" on its second line.
     const older = `{\n  "version": 2,\n${JSON.stringify(EXPORTED, null, 2).slice(2)}`
     await write(older)
     primary('Save').click()
