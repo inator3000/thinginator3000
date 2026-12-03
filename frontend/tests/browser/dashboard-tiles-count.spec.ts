@@ -134,7 +134,7 @@ const views = [
 
 describe('a Photo tiles card', () => {
   for (const view of views) {
-    for (const n of [3, 15]) {
+    for (const n of [3, 8, 15]) {
       it(`shows its ${n} tiles in a clean grid in ${view.label}`, async () => {
         await page.viewport(view.width, 900)
         await open([recent(n, view.place as Partial<DashboardCard>)])

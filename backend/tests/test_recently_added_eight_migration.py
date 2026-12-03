@@ -1,6 +1,7 @@
-"""0066: a Recently added card that still shows the old default 10 shows 8
-(two rows of four tiles); one set to another number keeps it, as does any
-other card showing 10. The downgrade puts the 8s back to 10.
+"""0066: a Recently added card in a column that still shows the old default
+10 shows 8 (two rows of four tiles); one set to another number keeps it, as
+do one across the row (five a row: 10 is two whole rows) and any other card
+showing 10. The downgrade puts the 8s back to 10.
 
 Runs the real migrations on PostgreSQL (with ``INATOR_TEST_POSTGRES_URL``).
 """
@@ -24,7 +25,7 @@ REVISION = "0066_recently_added_eight"
 RECENT = "-is:place sort:added:desc"
 
 
-def _card(workspace, dashboard, position, query, aggregate, top_n, title=None) -> dict:
+def _card(workspace, dashboard, position, query, aggregate, top_n, title=None, span="column"):
     return {
         "id": uuid4(),
         "workspace": workspace,
@@ -34,6 +35,7 @@ def _card(workspace, dashboard, position, query, aggregate, top_n, title=None) -
         "top_n": top_n,
         "title": title,
         "position": position,
+        "span": span,
     }
 
 
@@ -54,12 +56,14 @@ async def test_recently_added_at_ten_shows_eight_and_comes_back(postgres_databas
     renamed = _card(workspace, garage, 1, RECENT, "tiles", 10, "New in the garage")
     fewer = _card(workspace, garage, 2, RECENT, "tiles", 6, "Recently added")
     more = _card(workspace, garage, 3, RECENT, "tiles", 12, "Recently added")
+    # Across the row: five a row, so its 10 are two whole rows.
+    across = _card(workspace, garage, 7, RECENT, "tiles", 10, "Recently added", span="row")
     # Ten of something else: as rows, tiles of another search, a top.
     as_rows = _card(workspace, garage, 4, RECENT, "rows", 10)
     other_tiles = _card(workspace, garage, 5, "tag:tools sort:added:desc", "tiles", 10)
     top = _card(workspace, garage, 6, RECENT, "top", 10)
     top["field"] = "price"
-    cards = [default, renamed, fewer, more, as_rows, other_tiles, top]
+    cards = [default, renamed, fewer, more, across, as_rows, other_tiles, top]
     try:
         async with engine.begin() as connection:
             await connection.execute(
@@ -87,7 +91,7 @@ async def test_recently_added_at_ten_shows_eight_and_comes_back(postgres_databas
                         ' query, aggregate, field, top_n, title, position, "column", span,'
                         " click_through, hidden) VALUES (:id, :workspace, :dashboard, 'query',"
                         " :query, :aggregate, :field, :top_n, :title, :position, 'wide',"
-                        " 'column', true, false)"
+                        " :span, true, false)"
                     ),
                     card,
                 )
