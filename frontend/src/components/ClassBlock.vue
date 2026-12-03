@@ -31,8 +31,8 @@ type SlotField = ThingField & { slot: SlotState }
 
 // A field the class has from the class it extends is named alone on its tile:
 // "from Zigbee device" beside every one only repeated the class and cut the
-// names short. Where it comes from is said once for the card, in a tip before
-// the class's name (hover, a tap, the keyboard), and on each tile: its tooltip for
+// names short. Where it comes from is said once for the card, in a tip on the
+// class's name's line (hover, a tap, the keyboard), and on each tile: its tooltip for
 // a mouse, and a line only a screen reader reads (inside a tile; for a button
 // tile, whose label is its own, its description).
 const uid = useId()
@@ -202,9 +202,11 @@ function freeText(field: SlotField): string {
 <template>
   <Card class="c-block">
     <CardHeader :title="block.name" :badge="badge">
-      <!-- Before the name, where a cut name never takes it along: the tip of
-           which fields come from which class. -->
-      <template v-if="origins.length" #icon
+      <!-- The tip of which fields come from which class: at the right end of
+           the name's line (the header's aside), under the name when the line
+           has no room for both, never cut with a long name; read by a screen
+           reader, as the header's icon is not. -->
+      <template v-if="origins.length" #aside
         ><InfoTip
           class="c-block__origins"
           :aria-label="`Fields from ${orList(
@@ -522,9 +524,12 @@ function freeText(field: SlotField): string {
   border-top: 1px solid var(--color-border);
   padding-top: var(--ik-card-step);
 }
-/* The header's tip: which fields come from which class. */
+/* The header's tip: which fields come from which class. In the header's
+   aside, whose mono face the tip would otherwise take for its prose: the
+   page's face (the kit's body). */
 .c-block__origins {
   color: var(--color-text-dim);
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 .c-block__origin {
   display: block;

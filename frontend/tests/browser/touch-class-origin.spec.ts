@@ -1,7 +1,7 @@
 // A class card on a Thing's page whose class extends another (Light extends
 // Zigbee device): each tile names its own field only, whole, with nothing
 // drawn beside it about where it comes from, and the card says it once in a
-// tip by the class's name. A mouse opens the tip by hovering it, a phone by a
+// tip on the class name's line. A mouse opens the tip by hovering it, a phone by a
 // tap (the `chromium-touch` project: a touch screen, nothing that hovers), so
 // the information is there on either.
 import '@inator/ui-kit/style/core.css'
@@ -138,28 +138,6 @@ it.each([390, 1280])('at %i a tile names its own field, whole, and nothing more'
   expect(drawn(card)).not.toMatch(/Zigbee/)
 })
 
-it('says once, in a tip before the class name, which fields come from where', async () => {
-  await open(390)
-  const trigger = document.querySelector<HTMLElement>('[aria-label="Fields from Zigbee device"]')!
-  expect(trigger).not.toBeNull()
-  // By the class's name, on its line, before it.
-  const title = document.querySelector('.c-block .ik-card__title')!
-  const [t, n] = [trigger.getBoundingClientRect(), title.getBoundingClientRect()]
-  expect(t.right).toBeLessThanOrEqual(n.left)
-  expect(Math.abs(t.top + t.height / 2 - (n.top + n.height / 2))).toBeLessThanOrEqual(2)
-  if (touchScreen) await tap(trigger)
-  else {
-    await userEvent.hover(trigger)
-    await settle()
-  }
-  const tip = [...document.querySelectorAll<HTMLElement>('[role="tooltip"]')].find(
-    (one) => one.offsetWidth > 0,
-  )
-  expect(tip?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-    `From Zigbee device: ${INHERITED.join(', ')}`,
-  )
-})
-
 /** Whether a finger (or the pointer) at the element's middle lands on it. */
 function reachable(element: HTMLElement): boolean {
   const box = element.getBoundingClientRect()
@@ -167,42 +145,68 @@ function reachable(element: HTMLElement): boolean {
   return !!hit && element.contains(hit)
 }
 
-it('keeps the tip on screen by a long class name, before it, where the cut never reaches', async () => {
-  await open(390, 'Smart plug with energy meter and a remote', true)
-  const trigger = document.querySelector<HTMLElement>('[aria-label="Fields from Zigbee device"]')!
-  expect(reachable(trigger)).toBe(true)
-  const title = document.querySelector<HTMLElement>('.c-block .ik-card__title')!
-  expect(trigger.getBoundingClientRect().right).toBeLessThanOrEqual(
-    title.getBoundingClientRect().left,
-  )
+const overlap = (a: DOMRect, b: DOMRect) =>
+  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
+async function openTip(trigger: HTMLElement): Promise<HTMLElement | undefined> {
   if (touchScreen) await tap(trigger)
   else {
     await userEvent.hover(trigger)
     await settle()
   }
-  const tip = [...document.querySelectorAll<HTMLElement>('[role="tooltip"]')].find(
+  return [...document.querySelectorAll<HTMLElement>('[role="tooltip"]')].find(
     (one) => one.offsetWidth > 0,
   )
-  expect(tip?.textContent).toContain('From Zigbee device:')
+}
+
+it("says once, in a tip on the class name's line, which fields come from where", async () => {
+  await open(390)
+  const trigger = document.querySelector<HTMLElement>('[aria-label="Fields from Zigbee device"]')!
+  expect(trigger).not.toBeNull()
+  // A screen reader reaches it: nothing around it is hidden from one.
+  expect(trigger.tagName).toBe('BUTTON')
+  expect(trigger.closest('[aria-hidden="true"]')).toBeNull()
+  // On the name's line, after it.
+  const title = document.querySelector('.c-block .ik-card__title')!
+  const [t, n] = [trigger.getBoundingClientRect(), title.getBoundingClientRect()]
+  expect(t.left).toBeGreaterThanOrEqual(n.right)
+  expect(Math.abs(t.top + t.height / 2 - (n.top + n.height / 2))).toBeLessThanOrEqual(4)
+  const tip = await openTip(trigger)
+  expect(tip?.closest('[aria-hidden="true"]')).toBeNull()
+  expect(tip?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+    `From Zigbee device: ${INHERITED.join(', ')}`,
+  )
 })
 
-// The header keeps the view switch and the sort beside the name only while the
-// name stays whole there, the tip's icon counted: a name a word longer at a
-// time, at a phone's width, is never cut with the controls beside it.
-it('at 390 never cuts the name to keep the controls beside it, the icon counted', async () => {
+it('keeps the tip within reach by a long class name, and opens it', async () => {
+  await open(390, 'Smart plug with energy meter and a remote', true)
+  const trigger = document.querySelector<HTMLElement>('[aria-label="Fields from Zigbee device"]')!
+  expect(reachable(trigger)).toBe(true)
+  expect((await openTip(trigger))?.textContent).toContain('From Zigbee device:')
+})
+
+// A name a word longer at a time, at a phone's width, with the sort and the
+// view switch: the name is never cut to keep the controls beside it, and the
+// tip's icon stays within reach, clear of the name (beside it, or under it
+// when the line has no room).
+it('at 390 never cuts the name or covers the tip, however long the name', async () => {
   const words = 'Smart plug with an energy meter and a remote'.split(' ')
-  const cut: string[] = []
+  const wrong: string[] = []
   for (let n = 1; n <= words.length; n++) {
     const name = words.slice(0, n).join(' ')
     await open(390, name, true)
     const title = document.querySelector<HTMLElement>('.c-block .ik-card__title')!
+    const trigger = document.querySelector<HTMLElement>('[aria-label="Fields from Zigbee device"]')!
     const inHeader = !!title
       .closest('.ik-card__header')
       ?.querySelector('[aria-label="Rows or cards"]')
-    if (inHeader && title.scrollWidth > title.clientWidth + 1) cut.push(name)
+    if (inHeader && title.scrollWidth > title.clientWidth + 1) wrong.push(`${name}: cut`)
+    if (!reachable(trigger)) wrong.push(`${name}: tip out of reach`)
+    if (overlap(trigger.getBoundingClientRect(), title.getBoundingClientRect()))
+      wrong.push(`${name}: tip on the name`)
     wrapper?.unmount()
     wrapper = undefined
     document.body.innerHTML = ''
   }
-  expect(cut).toEqual([])
+  expect(wrong).toEqual([])
 })

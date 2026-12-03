@@ -326,6 +326,8 @@ describe("a Thing's class block", () => {
       (button) => button.getAttribute('aria-label') === 'Fields from Storage',
     )
     expect(tip).toBeDefined()
+    // Not hidden from a screen reader, as a header's icon is.
+    expect(tip?.closest('[aria-hidden="true"]')).toBeNull()
     // It names every inherited field the card shows: values, the slot with a
     // Thing in it, and in edit mode the empty slot's tile.
     expect(
