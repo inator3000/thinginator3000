@@ -286,6 +286,23 @@ describe('reserving on a public list', () => {
   })
 })
 
+describe('a link that no longer works', () => {
+  it('says so under the product name, and leads on to Thinginator3000', async () => {
+    api.publicList.mockRejectedValue(failure(404, 'list.share_not_found'))
+    await open()
+
+    const heading = document.querySelector('h1')
+    expect(heading?.textContent?.trim()).toBe("This link doesn't work anymore")
+    // Whose link it was: the product's name over it, as on the sign-in page.
+    expect(document.body.textContent).toContain('Thinginator')
+    expect(document.body.textContent).toContain('Ask whoever sent it for a new link.')
+    const onward = [...document.querySelectorAll('a')].find(
+      (link) => link.textContent?.trim() === 'Go to Thinginator3000',
+    )
+    expect(onward?.getAttribute('href')).toBe('/')
+  })
+})
+
 describe('the reserve hint', () => {
   // The hint and its button head the card the things are in, in cards as in rows.
   const hintRow = () =>

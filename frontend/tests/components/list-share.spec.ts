@@ -289,7 +289,7 @@ describe('the link page', () => {
   it('says plainly when the link no longer opens a list', async () => {
     api.publicList.mockRejectedValue(missing('list_share.not_found'))
     await open(`/l/${TOKEN}`)
-    expect(document.body.textContent).toContain("This link doesn't work any more")
+    expect(document.body.textContent).toContain("This link doesn't work anymore")
     expect(document.body.textContent).not.toContain('Birthday')
   })
 })

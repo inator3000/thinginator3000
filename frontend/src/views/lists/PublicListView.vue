@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import {
+  AuthPageTemplate,
   Button,
   Card,
   CardContent,
@@ -50,6 +51,7 @@ const route = useRoute()
 const list = ref<PublicList | null>(null)
 const loading = ref(true)
 const gone = ref(false)
+const DEAD_LINK = "This link doesn't work anymore"
 const failure = ref('')
 // The tab names the list, never more of it; "Shared list" until it is read.
 useNamedTitle(() => (gone.value ? null : list.value?.name))
@@ -201,10 +203,10 @@ function reserveMessage(error: unknown): string {
   if (code === 'reservation.full') return 'Someone else reserved this meanwhile.'
   if (code === 'reservation.limit')
     return "That's as many things on this list as one person can reserve."
-  if (code === 'reservation.not_reservable') return "This can't be reserved any more."
+  if (code === 'reservation.not_reservable') return "This can't be reserved anymore."
   if (isApiError(error) && error.status === 429)
     return 'Too many tries from here. Try again in a minute.'
-  if (isApiError(error) && error.status === 404) return "This link doesn't work any more."
+  if (isApiError(error) && error.status === 404) return "This link doesn't work anymore."
   return 'That did not work. Try again in a moment.'
 }
 
@@ -307,19 +309,24 @@ async function restore(code: string, fromLink: boolean) {
 </script>
 
 <template>
-  <div class="p-public">
+  <!-- A list it cannot show: what a stranger sees, so it says whose link it
+       was (the product's name, as on the sign-in page), in the middle of the
+       screen, with the way on to the product. -->
+  <AuthPageTemplate
+    v-if="!loading && !list"
+    logo-name="Thing"
+    eyebrow="shared list"
+    :title="gone ? DEAD_LINK : 'Something went wrong'"
+    :description="gone ? 'It was turned off or replaced by a new one. Ask whoever sent it for a new link.' : failure"
+  >
+    <template #footer>
+      <RouterLink to="/">Go to Thinginator3000</RouterLink>
+    </template>
+  </AuthPageTemplate>
+  <div v-else class="p-public">
     <PageShell>
       <Loading v-if="loading" label="Loading the list…" />
-      <Card v-else-if="gone">
-        <EmptyState
-          title="This link doesn't work any more"
-          description="It was turned off or replaced by a new one. Ask whoever sent it for a new link."
-        />
-      </Card>
-      <Card v-else-if="!list">
-        <EmptyState title="Something went wrong" :description="failure" />
-      </Card>
-      <template v-else>
+      <template v-else-if="list">
         <PageHeader eyebrow="Shared list" :title="list.name" :description="description" />
         <ListDescription :text="list.description" :storage-key="`public.${token}`" />
         <InlineNotice v-if="notice" :tone="notice.tone">{{ notice.text }}</InlineNotice>
