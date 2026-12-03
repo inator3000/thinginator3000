@@ -23,13 +23,17 @@ function headingWidth(header: HTMLElement): number {
  * `extra` is measured wherever it is, in the header or under it; `changes`
  * is what else changes the widths (the pill's label, the hint). It fits by
  * what it shows, so a longer label can move it under the header.
+ * `extra` may be several controls that move together (a class card's sort
+ * and switch): they take their widths and the span's gap between them, so a
+ * row under the header that spreads them apart measures as the header would.
+ * With nothing else in `controls` they need no gap before them.
  * Re-measured when the header or a part of its title row changes size (a
  * longer count, a font that loads late), unless `held`: then it stays put
  * (a drag's long hint is no reason to move the pill under the pointer).
  */
 export function useHeaderFit(
   controls: Readonly<Ref<HTMLElement | null | undefined>>,
-  extra: () => HTMLElement | null | undefined,
+  extra: () => HTMLElement | readonly (HTMLElement | null | undefined)[] | null | undefined,
   changes: () => unknown,
   held: () => boolean = () => false,
 ): Readonly<Ref<boolean>> {
@@ -41,8 +45,13 @@ export function useHeaderFit(
     const header = span?.closest<HTMLElement>('.ik-card__header')
     const actions = span?.closest<HTMLElement>('.ik-card__actions')
     if (!span || !header || !actions) return
-    const pill = extra()
-    if (pill) extraWidth = pill.getBoundingClientRect().width
+    const found = extra()
+    const pills = (Array.isArray(found) ? found : [found]).filter((one) => !!one) as HTMLElement[]
+    const gap = px(getComputedStyle(span).columnGap)
+    if (pills.length)
+      extraWidth =
+        pills.reduce((sum, one) => sum + one.getBoundingClientRect().width, 0) +
+        gap * (pills.length - 1)
     const style = getComputedStyle(header)
     // The actions reach into the header's padding by their overhang (a negative margin).
     const room =
@@ -50,10 +59,10 @@ export function useHeaderFit(
       px(style.paddingLeft) -
       px(style.paddingRight) -
       px(getComputedStyle(actions).marginRight)
-    const inHeader = !!pill && span.contains(pill)
+    const inHeader = pills.length > 0 && span.contains(pills[0])
     const own = span.getBoundingClientRect().width
-    const wanted =
-      inHeader || !extraWidth ? own : own + px(getComputedStyle(span).columnGap) + extraWidth
+    const before = span.childElementCount ? gap : 0
+    const wanted = inHeader || !extraWidth ? own : own + before + extraWidth
     fits.value = Math.ceil(headingWidth(header) + px(style.columnGap) + wanted) <= Math.floor(room)
   }
   const observer =

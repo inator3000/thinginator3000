@@ -305,8 +305,10 @@ button.t-spec {
 
 /* A Thing page's one view and sort control, in the header of the card that
    lists its first Things (a class's slots, or Inside): the sort beside the
-   toggle on a desktop; too narrow for the heading's row, it gets one of its
-   own under it. */
+   switch while the header holds both with its title whole; when it cannot,
+   the sort (a class's card: the sort and the switch) gets a row of its own
+   under it. The card measures its header (lib/headerFit.ts): a control is in
+   one place or the other, never both. */
 .t-list-controls {
   display: flex;
   flex-wrap: wrap;
@@ -314,25 +316,9 @@ button.t-spec {
   justify-content: flex-end;
   gap: 8px;
 }
-.t-list-sort--below {
-  display: none;
-  padding: 10px var(--ik-card-inset, 20px) 0;
-}
-/* The Inside card's sort when its header cannot hold it (ThingInsideCard
-   measures the header; the pill is in one place or the other, never both). */
 .t-list-sort--row {
   display: flex;
   padding: 10px var(--ik-card-inset, 20px) 0;
-}
-@media (max-width: 1023px) {
-  /* A class's card: in its context the rule outranks the kit's, whichever
-     stylesheet the built app links first. */
-  .t-list-controls.t-list-sort--inline {
-    display: none;
-  }
-  .t-list-sort--below {
-    display: flex;
-  }
 }
 /* A total leaves the name its room; the whole of it is in the title and on the Thing's page. */
 @media (max-width: 767px) {

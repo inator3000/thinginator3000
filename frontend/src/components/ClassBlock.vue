@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import {
   Card,
   CardAction,
@@ -14,6 +14,7 @@ import {
 import type { AppliedClass, SlotState, ThingField } from '../api/contracts'
 import { orList, slotCount, slotGroups, valueText } from '../lib/classes'
 import { useEditMode } from '../lib/editMode'
+import { useHeaderFit } from '../lib/headerFit'
 import { type DraggedThing, dropZone, useThingDrag } from '../lib/thingDrag'
 import type { ThingFormFocus } from '../lib/thingForm'
 import { type StoredSort, sortFigure, sortThings, type ThingView } from '../lib/view'
@@ -113,6 +114,33 @@ const groups = computed(() => slotGroups(props.block.fields))
 // recorded the block itself shows.
 const missingCount = computed(() => props.block.fields.filter((field) => field.missing).length)
 const blockFocus = computed<ThingFormFocus>(() => `class:${props.block.id}`)
+const badge = computed(() => (missingCount.value ? `${missingCount.value} required missing` : ''))
+
+// The page's sort and switch: in the header's row beside the pencil while
+// the header holds them with the class's name whole, together on a row of
+// their own under it when not, by the header's own width (the switch alone
+// fits beside any name but a very long one; with the sort a 390px phone
+// holds a short name, as Inside's header does). Measured wherever they stand.
+const actionsEl = useTemplateRef<HTMLElement>('actionsEl')
+const controlsInHeader = useHeaderFit(
+  actionsEl,
+  () => {
+    const card = actionsEl.value?.closest('.ik-card')
+    return [
+      card?.querySelector<HTMLElement>('.t-sort'),
+      card?.querySelector<HTMLElement>('.t-view-toggle'),
+    ]
+  },
+  () => [
+    props.block.name,
+    badge.value,
+    edit.value,
+    props.controls,
+    props.sortable,
+    props.sort.field.value,
+    props.sort.direction.value,
+  ],
+)
 
 function offClass(field: SlotField, id: string): string {
   if (!field.slot.off_class_ids.includes(id) || !field.slot.accepts_classes.length) return ''
@@ -139,20 +167,23 @@ function freeText(field: SlotField): string {
 
 <template>
   <Card class="c-block">
-    <CardHeader :title="block.name" :badge="missingCount ? `${missingCount} required missing` : ''">
+    <CardHeader :title="block.name" :badge="badge">
       <template v-if="edit || controls" #actions>
-        <span v-if="controls" class="t-list-controls t-list-sort--inline">
-          <SortControls v-if="sortable" :sort="sort" />
-          <ViewToggle v-model="view" icon-only="phone" />
+        <span ref="actionsEl" class="t-list-controls">
+          <template v-if="controls && controlsInHeader">
+            <SortControls v-if="sortable" :sort="sort" />
+            <ViewToggle v-model="view" icon-only="phone" />
+          </template>
+          <CardAction v-if="edit" :label="`Edit ${block.name}`" @click="emit('edit', blockFocus)">
+            <icons.edit />
+          </CardAction>
         </span>
-        <CardAction v-if="edit" :label="`Edit ${block.name}`" @click="emit('edit', blockFocus)">
-          <icons.edit />
-        </CardAction>
       </template>
     </CardHeader>
     <!-- Too narrow for the heading's row, which keeps the class's name whole:
-         the sort and the toggle get one of their own. -->
-    <div v-if="controls" class="t-list-sort--below c-block__controls">
+         the sort and the switch get one of their own, the switch at its right
+         edge as in the header. -->
+    <div v-if="controls && !controlsInHeader" class="t-list-sort--row c-block__controls">
       <SortControls v-if="sortable" :sort="sort" />
       <ViewToggle v-model="view" icon-only="phone" />
     </div>
@@ -323,11 +354,16 @@ function freeText(field: SlotField): string {
 </template>
 
 <style scoped>
+/* The sort on the inset, the switch where the header's row would put it:
+   at the right edge, reaching into the inset by the actions' overhang. */
 .c-block__controls {
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
+  padding-right: calc(var(--ik-card-inset, 20px) - var(--ik-card-action-overhang, 0px));
+}
+.c-block__controls > .t-view-toggle {
+  margin-left: auto;
 }
 /* The slots follow the values, parted from them by a line with the card's
    step on each side of it (the tiles' edge a step above it, the first row's
