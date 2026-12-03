@@ -60,6 +60,8 @@ export const sameInvite: KitInvite = {} as Omit<Component<'HashedInviteOut'>, 'c
 }
 
 export type Thing = Component<'ThingOut'>
+// GET /demo: whether this is a public demo (THING_DEMO=1), its next reset and shared account.
+export type DemoInfo = Component<'DemoOut'>
 export type ThingSummary = Component<'ThingSummaryOut'>
 /** A Thing on a path, with its status (a gone one can still hold others). */
 export type ThingPathStep = Component<'ThingPathStepOut'>

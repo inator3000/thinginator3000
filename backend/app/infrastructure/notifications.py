@@ -30,6 +30,7 @@ from inator_backend_kit.notifications import (
 )
 from inator_backend_kit.push import InstallationPush, push_for_installation
 
+from app import config
 from app.application.maintenance.notices import EVENTS
 from db.models import (
     Notification,
@@ -62,8 +63,9 @@ def installation() -> InstallationNotifications:
         EVENTS,
         TABLES,
         get_session(),
-        push=push(),
-        ntfy=ntfy_sender(),
+        # A public demo delivers to the inbox only: nothing leaves the server.
+        push=None if config.THING_DEMO else push(),
+        ntfy=False if config.THING_DEMO else ntfy_sender(),
         # The dates a notice names, in each recipient's format and zone.
         preferences_model=UserPreferences,
     )

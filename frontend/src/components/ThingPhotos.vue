@@ -26,6 +26,7 @@ import type { Photo } from '../api/contracts'
 import { useCanEdit, useEditMode } from '../lib/editMode'
 import { useSideCard } from '../lib/sideColumn'
 import { images } from '../lib/files'
+import { DEMO_UPLOADS_OFF, isDemo } from '../lib/demo'
 import { photoViewerItems } from '../lib/photos'
 import { uploadEach } from '../lib/uploads'
 import FileDropHint from './FileDropHint.vue'
@@ -93,7 +94,8 @@ useSideCard(
 const strip = useTemplateRef<InstanceType<typeof PhotoStrip>>('strip')
 
 function pick(input: HTMLInputElement | null) {
-  if (!full.value && !uploading.value) input?.click()
+  // A public demo takes no uploads (the server refuses them too).
+  if (!full.value && !uploading.value && !isDemo.value) input?.click()
 }
 
 function onPicked(event: Event) {
@@ -267,19 +269,23 @@ async function download(photo: Photo) {
       <template v-if="edit" #actions>
         <CardAction
           v-if="isMobile"
-          label="Take a photo"
-          :disabled="full || !!uploading"
+          :label="isDemo ? `Take a photo — ${DEMO_UPLOADS_OFF}` : 'Take a photo'"
+          :disabled="full || !!uploading || isDemo"
           @click="pick(camera)"
         >
           <icons.camera />
         </CardAction>
-        <CardAction label="Add photos" :disabled="full || !!uploading" @click="pick(picker)">
+        <CardAction
+          :label="isDemo ? `Add photos — ${DEMO_UPLOADS_OFF}` : 'Add photos'"
+          :disabled="full || !!uploading || isDemo"
+          @click="pick(picker)"
+        >
           <icons.add />
         </CardAction>
       </template>
     </CardHeader>
-    <CardEmpty v-if="none" :disabled="!!uploading || full" @click="pick(picker)">
-      {{ uploading || 'No photos yet · add one' }}
+    <CardEmpty v-if="none" :disabled="!!uploading || full || isDemo" @click="pick(picker)">
+      {{ uploading || (isDemo ? `No photos · ${DEMO_UPLOADS_OFF}` : 'No photos yet · add one') }}
     </CardEmpty>
     <CardContent v-else>
       <Loading v-if="loader.loading.value && !photos.length" compact />

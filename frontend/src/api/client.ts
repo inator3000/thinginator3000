@@ -6,6 +6,7 @@ import type {
   LabelTemplates,
   ApiToken,
   AuthTokens,
+  DemoInfo,
   BuiltinBlock,
   BuiltinClass,
   BuiltinClassInput,
@@ -240,6 +241,8 @@ export const kit = createKitRoutes<User, ApiToken>(transport)
 export const sso = createSsoRoutes(transport)
 
 export const api = {
+  // Public, before sign-in: the demo's banner and its "Try the demo" button.
+  demo: () => request<DemoInfo>('/demo', { auth: false, workspace: false }),
   register: (data: RegisterInput) =>
     request<AuthTokens>('/auth/register', {
       method: 'POST',

@@ -31,6 +31,7 @@ import ThingFormDetails from './ThingFormDetails.vue'
 import ThingFormNotes from './ThingFormNotes.vue'
 import ThingFormPhotos from './ThingFormPhotos.vue'
 import ThingFormPurchase from './ThingFormPurchase.vue'
+import { DEMO_UPLOADS_OFF, isDemo } from '../lib/demo'
 
 const props = withDefaults(
   defineProps<{
@@ -378,7 +379,11 @@ const saveKeys = useSaveShortcut(
             <!-- One list for every photo, the saved ones and those picked here,
                  the first the cover: they go in (and in that order) once the
                  Thing is added or saved. -->
-            <Field label="Photos" optional group>
+            <!-- A public demo takes no uploads: the field says so instead. -->
+            <Field v-if="isDemo" label="Photos" optional>
+              <p class="t-form__progress" data-testid="demo-uploads-off">{{ DEMO_UPLOADS_OFF }}</p>
+            </Field>
+            <Field v-else label="Photos" optional group>
               <ThingFormPhotos
                 v-model:files="photos"
                 v-model:removed="removedPhotos"
@@ -390,7 +395,7 @@ const saveKeys = useSaveShortcut(
               <p v-if="photoProgress" class="t-form__progress" role="status">{{ photoProgress }}</p>
             </Field>
             <!-- Documents go in after the photos, the same way. -->
-            <template v-if="!editing">
+            <template v-if="!editing && !isDemo">
               <div v-if="documentsOpen" ref="documentsField">
                 <Field label="Documents" optional group>
                   <FileDropzone

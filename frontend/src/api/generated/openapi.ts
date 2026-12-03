@@ -1205,6 +1205,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/demo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Demo
+         * @description Public: the sign-in page reads it before anyone signs in.
+         */
+        get: operations["demo_api_demo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/export": {
         parameters: {
             query?: never;
@@ -5714,6 +5734,23 @@ export interface components {
         DefaultSearchOut: {
             /** Default Search */
             default_search: string;
+        };
+        /**
+         * DemoOut
+         * @description Whether this instance is a public demo (``THING_DEMO=1``), and then
+         *     when its data is next reset and the shared account to sign in with.
+         */
+        DemoOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** Next Reset At */
+            next_reset_at?: string | null;
+            /** Password */
+            password?: string | null;
+            /** Reset Minutes */
+            reset_minutes?: number | null;
+            /** Username */
+            username?: string | null;
         };
         /**
          * DocumentKind
@@ -18505,6 +18542,26 @@ export interface operations {
                             };
                         };
                     };
+                };
+            };
+        };
+    };
+    demo_api_demo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoOut"];
                 };
             };
         };

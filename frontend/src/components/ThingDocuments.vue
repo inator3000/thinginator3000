@@ -28,6 +28,7 @@ import type { ThingDocument } from '../api/contracts'
 import { useCanEdit, useEditMode } from '../lib/editMode'
 import { useSideCard } from '../lib/sideColumn'
 import { documentImages, viewerShows } from '../lib/documentImages'
+import { DEMO_UPLOADS_OFF, isDemo } from '../lib/demo'
 import { documentIcon, sizeText } from '../lib/files'
 import { DOCUMENT_KIND_LABELS, formatDate } from '../lib/things'
 import { uploadEach } from '../lib/uploads'
@@ -74,6 +75,8 @@ const loader = useScopedLoader({
 const kindIcons = { pdf: icons.document, image: icons.photo, text: icons.note }
 
 function add() {
+  // A public demo takes no uploads (the server refuses them too).
+  if (isDemo.value) return
   editingDocument.value = null
   documentOpen.value = true
 }
@@ -272,7 +275,12 @@ useSideCard(() => answered.value)
   <Card v-show="answered || loader.loading.value" class="t-drop-zone" data-drop="documents">
     <CardHeader title="Documents" :hint="documents.length ? String(documents.length) : ''">
       <template v-if="edit" #actions>
-        <CardAction label="Add a document" :disabled="full" @click="add"><icons.add /></CardAction>
+        <CardAction
+          :label="isDemo ? `Add a document — ${DEMO_UPLOADS_OFF}` : 'Add a document'"
+          :disabled="full || isDemo"
+          @click="add"
+          ><icons.add /></CardAction
+        >
       </template>
     </CardHeader>
     <CardContent v-if="loader.loading.value && !documents.length">
@@ -281,8 +289,8 @@ useSideCard(() => answered.value)
     <CardContent v-else-if="loader.error.value">
       <InlineNotice tone="error">{{ loader.error.value }}</InlineNotice>
     </CardContent>
-    <CardEmpty v-else-if="!documents.length" @click="add">
-      Add a manual, receipt or warranty card
+    <CardEmpty v-else-if="!documents.length" :disabled="isDemo" @click="add">
+      {{ isDemo ? `No documents · ${DEMO_UPLOADS_OFF}` : 'Add a manual, receipt or warranty card' }}
     </CardEmpty>
     <CardRows v-else>
       <Row

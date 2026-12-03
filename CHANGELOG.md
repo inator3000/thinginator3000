@@ -1462,6 +1462,14 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
 
 ### Running it yourself
 
+- **A public demo**: `THING_DEMO=1` (off by default) opens the instance to
+  anyone through one shared account, with a "Try the demo" button on the
+  sign-in page and a banner on every page saying when the data is next reset
+  (`THING_DEMO_RESET_MINUTES`, 60). Uploads, changes to the account, invites
+  and members, API tokens, deleting a workspace and the instance's
+  administration are refused with 403 `demo.disabled`; notifications reach
+  the bell only. `GET /api/demo` says whether it is on (README "Demo
+  instance").
 - **Single sign-on** with an OpenID Connect provider such as Authentik, off
   until `OIDC_ISSUER` and `OIDC_CLIENT_ID` are set (README "Single sign-on").
   It is configured only from the environment, and the admin page shows it

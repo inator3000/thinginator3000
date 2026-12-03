@@ -32,6 +32,7 @@ import {
 import { contentsSummary, switchWorkspace } from '../../lib/workspaces'
 import { useAuthStore } from '../../stores/auth'
 import { useSettingsStore } from '../../stores/settings'
+import { DEMO_UPLOADS_OFF, isDemo } from '../../lib/demo'
 
 // Import opens from Settings, which the first page holds: the dialog, its
 // flow and what it reads load with its first use, not with the app.
@@ -70,8 +71,9 @@ const workspace = computed(() => ({ id: props.id, name: detail.value?.name ?? ''
 // Its picture (backend-kit workspace avatars): owners and editors set and
 // remove it, the server crops and re-encodes it; the switcher, the account
 // block and this row read it from /auth/me again. A viewer sees it.
+// A public demo takes no pictures (the server refuses the upload too).
 const canChangePicture = computed(
-  () => detail.value?.role === 'owner' || detail.value?.role === 'editor',
+  () => !isDemo.value && (detail.value?.role === 'owner' || detail.value?.role === 'editor'),
 )
 const pictureUrl = computed(
   () => auth.user?.workspaces.find((one) => String(one.id) === props.id)?.avatar ?? null,
@@ -310,6 +312,7 @@ const leaveReason = computed(() =>
     : 'You are the only owner. Make another member an owner first.',
 )
 const deleteReason = computed(() => {
+  if (isDemo.value) return "Workspaces can't be deleted in the demo."
   switch (detail.value?.delete_blocked) {
     case 'personal':
       return 'Your personal workspace cannot be deleted.'
@@ -386,7 +389,7 @@ function openDelete() {
       :reasons="{
         rename: 'The workspace’s owners rename it.',
         leave: leaveReason,
-        avatar: 'The workspace’s owners and editors change it.',
+        avatar: isDemo ? DEMO_UPLOADS_OFF : 'The workspace’s owners and editors change it.',
       }"
       :leave-consequences="leaveConsequences"
       :avatar="picture"
@@ -569,7 +572,14 @@ function openDelete() {
         <SettingsGroup title="Contents">
           <SettingsRow anchor="contents" label="In this workspace">
             <template #meta>{{ summary }}</template>
-            <Button v-if="owner" size="small" @click="importing = true">Import</Button>
+            <Button
+              v-if="owner"
+              size="small"
+              :disabled="isDemo"
+              :title="isDemo ? DEMO_UPLOADS_OFF : undefined"
+              @click="importing = true"
+              >Import</Button
+            >
             <!-- One soft action in the row: Import when it is offered, else Export (quiet beside it). -->
             <Button
               v-if="canExport"
@@ -587,7 +597,7 @@ function openDelete() {
             size="small"
             variant="quiet"
             tone="danger"
-            :disabled="!!detail.delete_blocked"
+            :disabled="!!detail.delete_blocked || isDemo"
             @click="openDelete"
           >
             Delete workspace

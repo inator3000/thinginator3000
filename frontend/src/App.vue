@@ -12,6 +12,7 @@ import {
 } from '@inator/ui-kit/v2'
 import '@inator/ui-kit/style/core.css'
 import AppBell from './components/AppBell.vue'
+import DemoBanner from './components/demo/DemoBanner.vue'
 import JoinWorkspace from './components/JoinWorkspace.vue'
 import { searchSources } from './lib/globalSearch'
 import NewWorkspaceModal from './components/NewWorkspaceModal.vue'
@@ -111,8 +112,10 @@ const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPresse
     phone-tabs-more="always"
     phone-tabs-style="floating"
   >
-    <template #public><router-view /></template>
+    <template #public><DemoBanner /><router-view /></template>
     <template #actions><AppBell /></template>
+    <!-- A public demo's notice (THING_DEMO=1), on every page; nothing otherwise. -->
+    <DemoBanner />
     <InlineNotice v-if="auth.sessionError" class="app-session-notice" tone="warning">
       {{ auth.sessionError }}
     </InlineNotice>

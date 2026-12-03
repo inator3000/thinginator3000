@@ -40,6 +40,7 @@ from app.transport.dependencies import (
     workspace_me_extra,
 )
 from app.transport.http import public_list_page
+from app.transport.http.demo import DemoGuard
 from app.transport.http.public_lists import PublicListHeaders
 from app.transport.http.router import router as api_router
 from app.transport.http.search_day import SearchDayScope
@@ -187,6 +188,9 @@ auth = create_auth_bundle(
     ),
     oidc=sso,
 )
+# A public demo's refusals (THING_DEMO=1; app/transport/http/demo.py), added
+# before the kit's middleware so its answers carry the kit's headers too.
+app.add_middleware(DemoGuard)
 setup_inator_app(
     app,
     auth=auth,

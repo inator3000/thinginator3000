@@ -5615,6 +5615,65 @@
         "title": "DefaultSearchOut",
         "type": "object"
       },
+      "DemoOut": {
+        "description": "Whether this instance is a public demo (``THING_DEMO=1``), and then\nwhen its data is next reset and the shared account to sign in with.",
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "next_reset_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Reset At"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password"
+          },
+          "reset_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reset Minutes"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "DemoOut",
+        "type": "object"
+      },
       "DocumentKind": {
         "enum": [
           "manual",
@@ -42075,6 +42134,25 @@
         "tags": [
           "things"
         ]
+      }
+    },
+    "/api/demo": {
+      "get": {
+        "description": "Public: the sign-in page reads it before anyone signs in.",
+        "operationId": "demo_api_demo_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Demo"
       }
     },
     "/api/export": {

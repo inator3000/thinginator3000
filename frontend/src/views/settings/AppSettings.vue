@@ -6,6 +6,7 @@ import {
   SettingsDialog,
   SettingsInvitesPage,
   SettingsRegistrationPage,
+  SettingsRow,
   SettingsSessionsPage,
   SettingsTokensPage,
   SettingsUsersPage,
@@ -20,6 +21,8 @@ import {
   type SettingsDialogSection,
 } from '@inator/ui-kit/v2'
 import { kit, sso, transport } from '../../api/client'
+import DemoOff from '../../components/demo/DemoOff.vue'
+import { DEMO_ACCOUNT_OFF, isDemo } from '../../lib/demo'
 import { newWorkspaceOpen, switchWorkspace } from '../../lib/workspaces'
 import { useAuthStore } from '../../stores/auth'
 import MemberInvites from './MemberInvites.vue'
@@ -126,6 +129,15 @@ const workspaceActions = [
   },
 ]
 
+// A public demo (THING_DEMO=1): the shared account's own settings are off,
+// each page saying so instead; the server refuses their routes too.
+const DEMO_OFF: Record<string, string> = {
+  tokens: 'API tokens are off in the demo.',
+  invites: 'Invites are off in the demo: it has one shared account.',
+  sessions: 'The demo account is shared, so its sign-ins are not listed here.',
+  'member-invites': 'Invites are off in the demo: it has one shared account.',
+}
+
 // ── Account ────────────────────────────────────────────────────────────
 // The kit owns POST /auth/password: it signs out every other browser session.
 // API tokens survive unless the user ticks "Also revoke all API tokens".
@@ -207,16 +219,21 @@ const inviteSettings = () => kit.inviteSettings()
       <SettingsAccountPage
         v-if="section === 'account'"
         :user="{ name: auth.user?.username ?? '', email: auth.user?.email ?? undefined }"
-        :password="passwordChange"
-        :sso="sso"
-        :avatar="avatar"
+        :password="isDemo ? undefined : passwordChange"
+        :sso="isDemo ? undefined : sso"
+        :avatar="isDemo ? undefined : avatar"
         :avatar-url="auth.user?.avatar ?? null"
         :avatar-source="auth.user?.avatar_source ?? null"
         :avatar-sso-label="auth.user?.avatar_sso_label ?? null"
         :preferences="false"
         @password-changed="passwordChanged"
         @avatar-changed="avatarChanged"
-      />
+      >
+        <template v-if="isDemo" #rows>
+          <SettingsRow label="Shared demo account" :description="DEMO_ACCOUNT_OFF" />
+        </template>
+      </SettingsAccountPage>
+      <DemoOff v-else-if="isDemo && DEMO_OFF[section]" :text="DEMO_OFF[section]!" />
       <PreferencesSettings v-else-if="section === 'preferences'" />
       <NotificationSettings v-else-if="section === 'notifications'" />
       <SettingsTokensPage

@@ -4,6 +4,7 @@ from app.transport.http import (
     avatars,
     classes,
     dashboard,
+    demo,
     exports,
     file_uploads,
     files,
@@ -58,3 +59,4 @@ router.include_router(lists.router, prefix="/api")
 router.include_router(label_templates.router, prefix="/api")
 router.include_router(search.router, prefix="/api")
 router.include_router(public_lists.router, prefix="/api")
+router.include_router(demo.router, prefix="/api")

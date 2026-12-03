@@ -84,3 +84,23 @@ THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE = int(
 THING_PUBLIC_RESERVE_FAILED_CODES_PER_LIST_PER_MINUTE = int(
     os.getenv("THING_PUBLIC_RESERVE_FAILED_CODES_PER_LIST_PER_MINUTE", "100")
 )
+
+# A public demo (README "Demo instance"): off unless THING_DEMO=1. On, the
+# server refuses uploads and the shared account's own settings (password,
+# email, invites, API tokens, deleting a workspace), delivers notifications
+# to the inbox only, and every page says the data is reset every
+# THING_DEMO_RESET_MINUTES (60), counted from midnight UTC, which is when the
+# operator's scheduler runs ``scripts.demo_reset``.
+_DEMO = os.getenv("THING_DEMO", "")
+if _DEMO not in ("", "0", "1"):
+    raise RuntimeError(f"THING_DEMO must be 1 (a public demo) or 0, not {_DEMO!r}")
+THING_DEMO = _DEMO == "1"
+THING_DEMO_RESET_MINUTES = int(os.getenv("THING_DEMO_RESET_MINUTES", "60"))
+if not 0 < THING_DEMO_RESET_MINUTES <= 1440 or 1440 % THING_DEMO_RESET_MINUTES:
+    raise RuntimeError(
+        "THING_DEMO_RESET_MINUTES must divide a day (60, 30, 120, …): "
+        f"{THING_DEMO_RESET_MINUTES} does not"
+    )
+# The shared account the demo's sign-in page offers. Public on purpose.
+THING_DEMO_USERNAME = "demo"
+THING_DEMO_PASSWORD = "thinginator3000"
