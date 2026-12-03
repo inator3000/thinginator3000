@@ -139,7 +139,7 @@ and as the API takes it, in JSON:
   `missing` (those missing what their classes require, as Needs attention)
   and `classes` (the classes, most of its Things first, as Classes).
   A `warranty` card whose search has no `warranty:` term lists the
-  workspace's own windows (Settings → Warranty ends soon).
+  workspace's own windows (**Settings → General → Warranty ends soon**).
 - A key the format does not have is refused, at its place
   (`loc: ["body", "definition", "version"]`); the editor names it at its
   line ("Line 2: Unknown field "version""). `version` is such a key: a file
