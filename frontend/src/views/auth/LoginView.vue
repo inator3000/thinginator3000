@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Button, SignInPage, requestFailureMessage, safeNextPath } from '@inator/ui-kit/v2'
+import {
+  Button,
+  InlineNotice,
+  SignInPage,
+  requestFailureMessage,
+  safeNextPath,
+} from '@inator/ui-kit/v2'
 import ThingBackdrop from '../../components/auth/ThingBackdrop.vue'
 import { hasCredentials, sso } from '../../api/client'
 import { demo, isDemo, loadDemo } from '../../lib/demo'
@@ -50,7 +56,7 @@ async function tryDemo() {
           or sign in as <b>{{ demo?.username }}</b> with the password
           <b>{{ demo?.password }}</b>
         </span>
-        <span v-if="tryError" class="demo-sign-in-error" role="alert">{{ tryError }}</span>
+        <InlineNotice v-if="tryError" tone="error">{{ tryError }}</InlineNotice>
       </div>
     </template>
   </SignInPage>
@@ -63,8 +69,5 @@ async function tryDemo() {
   align-items: center;
   gap: 8px;
   text-align: center;
-}
-.demo-sign-in-error {
-  color: var(--color-danger, #ef4444);
 }
 </style>

@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel
+from inator_backend_kit import StrictResponseModel
 
 
-class DemoOut(BaseModel):
+class DemoOut(StrictResponseModel):
     """Whether this instance is a public demo (``THING_DEMO=1``), and then
     when its data is next reset and the shared account to sign in with."""
 

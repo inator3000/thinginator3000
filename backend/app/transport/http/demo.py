@@ -28,7 +28,7 @@ router = APIRouter()
 DEMO_DISABLED = "demo.disabled"
 
 _MESSAGES = {
-    "uploads": "Uploads are off in this demo: photos, documents, imports and pictures can't be added.",
+    "uploads": "Uploads are off in this demo: no photos, documents, imports or pictures.",
     "account": "The demo's shared account can't be changed: no new accounts, passwords, emails, "
     "pictures or sign-in settings.",
     "sharing": "Invites and members are off in this demo.",
@@ -46,7 +46,7 @@ _RULES: tuple[tuple[frozenset[str], re.Pattern[str], str], ...] = tuple(
         ("POST", rf"/api/things/{_ID}/(photos|documents)", "uploads"),
         ("POST", r"/api/imports/(homebox|thinginator)", "uploads"),
         ("PUT", r"/api/auth/avatar", "uploads"),
-        ("PUT", rf"/api/workspaces/{_ID}/avatar", "uploads"),
+        ("PUT DELETE", rf"/api/workspaces/{_ID}/avatar", "uploads"),
         ("DELETE", r"/api/auth/avatar", "account"),
         ("POST", r"/api/auth/register", "account"),
         ("POST", r"/api/auth/password(/remove)?", "account"),

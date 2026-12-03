@@ -24,15 +24,42 @@ from tests.invites_support import admins_invite
 PASSWORD = "demo-visitor-password"
 BACKEND = Path(__file__).resolve().parents[1]
 
-# A request of each kind the demo refuses: (method, path, payload).
+# One request for each rule the demo refuses with: (method, path, payload).
+# The guard answers before routing, so a made-up id is enough. The password
+# change and revoke-all end the session they are sent with: they go last.
+ID = "019f0000-0000-7000-8000-000000000001"
 REFUSED = [
-    ("POST", "/api/auth/register", {"username": "someone", "password": "secret-123"}),
-    ("PATCH", "/api/auth/me", {"email": "someone@example.com"}),
-    ("GET", "/api/auth/sessions", None),
-    ("POST", "/api/tokens", {"name": "script", "expiresIn": "90d"}),
-    ("POST", "/api/invites", {}),
+    ("POST", f"/api/things/{ID}/documents", {}),
     ("POST", "/api/imports/homebox", {}),
+    ("POST", "/api/imports/thinginator", {}),
+    ("PUT", "/api/auth/avatar", {}),
+    ("PUT", f"/api/workspaces/{ID}/avatar", {}),
+    ("DELETE", f"/api/workspaces/{ID}/avatar", None),
+    ("DELETE", "/api/auth/avatar", None),
+    ("POST", "/api/auth/register", {"username": "someone", "password": "secret-123"}),
+    ("POST", "/api/auth/password/remove", {}),
+    ("POST", "/api/auth/password-reset", {"code": "x", "new_password": "other-pass-1"}),
+    ("PATCH", "/api/auth/me", {"email": "someone@example.com"}),
+    ("POST", f"/api/auth/identities/{ID}/unlink", {}),
+    ("POST", "/api/auth/oidc/authentik/link", {}),
+    ("GET", "/api/auth/sessions", None),
+    ("POST", "/api/auth/sessions/revoke-others", {}),
+    ("DELETE", f"/api/auth/sessions/{ID}", None),
+    ("POST", "/api/invites", {}),
+    ("DELETE", f"/api/invites/by-id/{ID}", None),
+    ("POST", f"/api/workspaces/{ID}/invites", {}),
+    ("DELETE", f"/api/workspaces/{ID}/invites/{ID}", None),
+    ("POST", "/api/workspace-invites/THING-AAAA-BBBB-CCCC/accept", {}),
+    ("PATCH", f"/api/workspaces/{ID}/members/{ID}", {"role": "viewer"}),
+    ("DELETE", f"/api/workspaces/{ID}/members/{ID}", None),
+    ("POST", "/api/tokens", {"name": "script", "expiresIn": "90d"}),
+    ("DELETE", f"/api/workspaces/{ID}", None),
+    ("GET", "/api/admin/users", None),
+    ("PATCH", "/api/admin/settings", {}),
+    ("POST", "/api/push/subscribe", {}),
     ("POST", "/api/push/test", {}),
+    ("POST", f"/api/push/devices/{ID}/test", {}),
+    ("POST", "/api/notifications/ntfy/test", {}),
     ("POST", "/api/auth/password", {"current_password": PASSWORD, "new_password": "other-pass-1"}),
     ("POST", "/api/auth/revoke-all", {}),
 ]
