@@ -73,7 +73,7 @@ const fixText = computed(() => {
 
 <template>
   <!-- No thumbnail here: the Photos card right below shows the photo. -->
-  <PageHeader :title="thing.name" class="t-head">
+  <PageHeader :title="thing.name" actions-placement="corner" class="t-head">
     <template #meta>
       <div class="t-head__meta">
         <!-- The path is where it lives; a top-level Thing has none to show. -->
@@ -152,7 +152,9 @@ const fixText = computed(() => {
         </div>
       </div>
     </template>
-    <!-- On the title's line; under the name when they need more than its 45%. -->
+    <!-- In the corner at every width, on the title's first line only: the rest
+         of the name, the path and the chips run under them across the whole
+         width, where a phone's column beside them once squeezed and wrapped both. -->
     <template #actions>
       <div class="t-head__actions">
         <template v-if="canEdit">
