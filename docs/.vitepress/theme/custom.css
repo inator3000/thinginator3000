@@ -141,6 +141,7 @@
   }
 
   .VPNavBarSearch .DocSearch-Button .DocSearch-Search-Icon {
+    top: 0;
     margin-right: 0;
   }
 
