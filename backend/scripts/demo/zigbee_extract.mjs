@@ -1,5 +1,5 @@
-// Extracts the device list the demo's seed is built from (README "Demo
-// instance"): vendor, model, description and what each device exposes, from
+// Extracts the device list the demo's seed is built from (docs/demo.md):
+// vendor, model, description and what each device exposes, from
 // zigbee-herdsman-converters (MIT, Koen Kanters and contributors).
 // Data only: no documentation text or pictures (zigbee2mqtt.io's are GPL-3.0).
 //

@@ -1,8 +1,8 @@
 """``python -m scripts.demo_reset``: a demo's data back to its seed, the same
 every time; and never on an instance that is not a demo.
 
-Misaka 2026-12-03 (release 1.0.0): a public demo reset to a seed dataset about
-hourly, the seed's devices from zigbee-herdsman-converters."""
+A public demo is reset to a seed dataset about hourly; the seed's devices come
+from zigbee-herdsman-converters."""
 
 from __future__ import annotations
 

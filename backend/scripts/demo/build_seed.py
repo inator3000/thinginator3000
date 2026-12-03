@@ -1,4 +1,4 @@
-"""Builds the demo's seed (``seed.json``, README "Demo instance") from the
+"""Builds the demo's seed (``seed.json``, docs/demo.md) from the
 device list ``zigbee_extract.mjs`` writes, the same file every time.
 
 Device data from zigbee-herdsman-converters (MIT, Copyright (c) 2018 Koen
