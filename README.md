@@ -4,6 +4,7 @@ A self-hosted household inventory: the things you own, where they are, what
 they belong to, and what needs doing to them. A FastAPI backend with a Vue 3
 web app, for one household or a few people sharing workspaces.
 
+<!-- TODO(links): the demo and docs sites go live with the release; check both answer before 1.0.0 is tagged. -->
 - **Demo:** <https://demo.thing.inator3000.app> (reset to sample data every hour; uploads are off)
 - **Docs:** <https://thing.inator3000.app>, or [`docs/`](docs/README.md) in this repository
 - **License:** [AGPL-3.0](LICENSE); third-party parts in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)

@@ -28,8 +28,9 @@ pg_dump --format=custom --file=thinginator.dump \
 # 2. Photos and documents (as root: the files belong to uid 10001)
 sudo tar -czf thing-files.tgz thing-files
 
-# 3. The keyring and the Web Push key
-docker run --rm -v "$(docker volume ls -q | grep data-encryption-keys)":/keys:ro \
+# 3. The keyring and the Web Push key: the volume this install's app mounts
+KEYS="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/data-secrets"}}{{.Name}}{{end}}{{end}}' "$(docker compose ps -a -q app)")"
+docker run --rm -v "$KEYS":/keys:ro \
   -v "$PWD":/backup alpine tar -czf /backup/data-encryption-keys.tgz -C /keys .
 
 docker compose start app
@@ -56,9 +57,10 @@ pg_restore --no-owner --role=thinginator --dbname \
 # 2. The files
 sudo rm -rf thing-files && sudo tar -xzf thing-files.tgz
 
-# 3. The keys, into the volume Compose uses
+# 3. The keys, into the volume this install's app mounts
 docker compose create app
-docker run --rm -v "$(docker volume ls -q | grep data-encryption-keys)":/keys \
+KEYS="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/data-secrets"}}{{.Name}}{{end}}{{end}}' "$(docker compose ps -a -q app)")"
+docker run --rm -v "$KEYS":/keys \
   -v "$PWD":/backup alpine tar -xzf /backup/data-encryption-keys.tgz -C /keys
 
 # 4. The same .env (JWT_SECRET above all), then
@@ -92,6 +94,20 @@ image's small launcher as root with only `CHOWN`, `DAC_OVERRIDE`, `SETUID` and
 symlinks, nested mounts, hard links and special files, then drops to
 `10001:10001` with no capabilities and no-new-privileges before it starts the
 API. The migration commands skip the handoff. No `chown` by hand is needed.
+
+### Hard-linked files from an older build
+
+Thinginator itself never puts a hard link in `thing-files`: a split or a
+duplicate copies the bytes of each photo and document. A store that a build
+from before 2026-11-26 left with links (a split made then) stops the start
+with `UnsafeRuntimeStorage: thing-files contains a hard-linked file`. List
+them, and break each link by copying the file over itself:
+
+```bash
+sudo find thing-files -type f -links +1
+sudo find thing-files -type f -links +1 -exec sh -c 'cp -p "$1" "$1.tmp" && mv "$1.tmp" "$1"' _ {} \;
+```
+
 Uploads larger than 1 MiB spool to `thing-files/.multipart-spool` instead of
 the 64 MiB memory-backed `/tmp`.
 

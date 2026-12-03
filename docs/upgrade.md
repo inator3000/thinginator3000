@@ -56,3 +56,7 @@ at the published image (or keep building from source). Nothing in `.env`
 needs to change; the six `THING_PUBLIC_*` limits for public list links are
 new in the reference ([configuration.md](configuration.md#public-list-links))
 and keep their defaults when unset.
+
+If the start stops with `thing-files contains a hard-linked file`, the file
+store has links an older build made; see
+[Hard-linked files from an older build](storage-and-backup.md#hard-linked-files-from-an-older-build).
