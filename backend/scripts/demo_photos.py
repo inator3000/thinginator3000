@@ -12,8 +12,8 @@ Politely: one request at a time, ``DELAY_SECONDS`` apart, under a generic
 User-Agent, and the first answer that is neither a picture nor "not found"
 (a refusal, a rate limit, a server error, a redirect, a page that is no PNG,
 a broken connection) stops the run, keeping what it already has. Only
-pictures an upload would take are cached: a PNG the app's own photo decoder
-refuses is a property of that one picture, remembered like a model without
+pictures an upload would take are cached: a PNG over ``MAX_BYTES`` or one
+the app's own photo decoder refuses is a property of that one picture, remembered like a model without
 a picture (``<name>.refused``, ``<name>.missing``) and skipped from then on.
 
 ``scripts.demo_reset`` never fetches: it only reads this cache, and a device
@@ -126,21 +126,23 @@ def fetch(
                 counts["missing"] += 1
                 continue
             data = response.content
-            if (
-                response.status_code != 200
-                or not data.startswith(PNG_MAGIC)
-                or len(data) > MAX_BYTES
-            ):
+            if response.status_code != 200 or not data.startswith(PNG_MAGIC):
                 raise FetchStopped(
                     f"{url}: HTTP {response.status_code}, "
                     f"{response.headers.get('content-type', '?')}, {len(data)} bytes"
                 )
-            try:
-                media.photo(data)
-            except InvalidInputError as refused:
+            # The source answered with a PNG; one the demo won't keep is that
+            # picture's, not the source's: remembered and skipped.
+            refusal = f"over {MAX_BYTES} bytes" if len(data) > MAX_BYTES else None
+            if refusal is None:
+                try:
+                    media.photo(data)
+                except InvalidInputError as refused:
+                    refusal = str(refused)
+            if refusal is not None:
                 (cache / f"{name}.refused").touch()
                 counts["refused"] += 1
-                log(f"demo photos: {name} is a PNG the app refuses, skipped: {refused}")
+                log(f"demo photos: {name} is a PNG the app refuses, skipped: {refusal}")
                 continue
             _write_atomic(cache / name, data)
             counts["fetched"] += 1

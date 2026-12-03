@@ -161,10 +161,16 @@ def test_a_body_that_is_no_png_stops_the_fetch_and_is_not_cached(
     assert not (tmp_path / "A.png").exists()
 
 
+@pytest.mark.parametrize("refused", ["damaged", "too large"])
 def test_a_png_the_app_would_refuse_is_remembered_skipped_and_never_cached(
-    tmp_path: Path, source: _Source
+    tmp_path: Path, source: _Source, refused: str
 ) -> None:
-    source.pictures = {"A.png": demo_photos.PNG_MAGIC + b"truncated", "B.png": _png("red")}
+    body = (
+        demo_photos.PNG_MAGIC + b"truncated"
+        if refused == "damaged"
+        else _png("blue") + b"\0" * demo_photos.MAX_BYTES
+    )
+    source.pictures = {"A.png": body, "B.png": _png("red")}
     lines: list[str] = []
 
     counts = demo_photos.fetch(

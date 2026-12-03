@@ -790,8 +790,8 @@ answer that is neither a picture nor "not found" (a refusal, a rate limit, a
 server error, a redirect, a page that is no PNG, a broken connection),
 exiting 1 and keeping what it has. Run again, it asks only for what is not
 cached yet. A "not found" is remembered (`<model>.missing`) and not asked
-again, and so is a PNG the app's photo decoder would refuse
-(`<model>.refused`): only pictures an upload would take are cached.
+again, and so is a PNG over 2 MiB or one the app's photo decoder would
+refuse (`<model>.refused`): only pictures an upload would take are cached.
 Without `THING_DEMO_PHOTOS_DIR` it
 exits 2 and the resets load the seed without pictures. To fetch afresh
 (a new seed with new models, say), run it again; to drop a picture, delete
