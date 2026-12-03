@@ -180,7 +180,7 @@ def test_a_png_the_app_would_refuse_is_remembered_skipped_and_never_cached(
     assert counts == {"fetched": 1, "missing": 0, "refused": 1, "cached": 0}
     assert demo_photos.cached(tmp_path, "A") is None, "only what an upload would take is cached"
     assert demo_photos.cached(tmp_path, "B") == source.pictures["B.png"], "the run goes on"
-    assert any("A.png" in line and "refuses" in line for line in lines)
+    assert any("A.png" in line and "won't keep" in line for line in lines)
 
     source.requests.clear()
     again = demo_photos.fetch(tmp_path, ["A", "B"], source=source.url, sleep=lambda _s: None)

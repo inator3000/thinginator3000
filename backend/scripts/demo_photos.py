@@ -143,7 +143,7 @@ def fetch(
             if refusal is not None:
                 (cache / f"{name}.refused").touch()
                 counts["refused"] += 1
-                log(f"demo photos: {name} is a PNG the app refuses, skipped: {refusal}")
+                log(f"demo photos: {name} is a PNG the demo won't keep, skipped: {refusal}")
                 continue
             _write_atomic(cache / name, data)
             counts["fetched"] += 1
