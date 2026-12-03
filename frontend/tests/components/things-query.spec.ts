@@ -473,6 +473,36 @@ describe('the query in the address', () => {
     expect(document.body.textContent).not.toContain('Nothing matches')
   })
 
+  it('says in the results what it cannot read, and clearing the search lists the Things again', async () => {
+    api.listThings.mockRejectedValueOnce(
+      rejected({
+        detail: {
+          code: 'thing.query_invalid',
+          message: 'Expected a value after ">"',
+          params: { start: 6, end: 7 },
+        },
+      }),
+    )
+    await openThings('/things?q=price%3E%3Eabc%20(')
+    await flushPromises()
+
+    // The list is not blank: its card says the search cannot be read, and why.
+    const results = () => document.body.querySelector('.t-results')?.textContent ?? ''
+    expect(results()).toContain("This search can't be read")
+    expect(results()).toContain('Expected a value after ">"')
+    expect(results()).not.toContain('Nothing matches')
+
+    const clear = [...document.body.querySelectorAll<HTMLButtonElement>('.t-results button')].find(
+      (button) => button.textContent?.trim() === 'Clear search',
+    )
+    clear?.click()
+    await debounce()
+    await flushPromises()
+    expect((field() as HTMLInputElement).value).toBe('')
+    expect(results()).not.toContain("This search can't be read")
+    expect(results()).toContain('eva-01')
+  })
+
   it('follows the browser back to an earlier query', async () => {
     const router = await openThings('/things?q=tag%3Alab')
     await router.push('/things?q=class%3Aserver')

@@ -836,7 +836,7 @@ const { items, loading, loadError, total, loaded, hasMore } = pager
 const allIn = computed(() => loaded.value && !loading.value && !loadError.value && !hasMore.value)
 // A query the server refused has no results: until one it reads is answered,
 // the page shows neither the Things of an earlier search nor "Nothing
-// matches", only the complaint under the field.
+// matches", but the complaint, under the field and in the list's place.
 const refused = computed(() => !!sentProblem.value)
 
 // Selection, as in the kit's settings lists: Select (or a shift-click, or a
@@ -1521,7 +1521,17 @@ onMounted(() => {
           </Button>
         </div>
         <Loading v-if="(holding || loading) && !found.length" label="Loading things…" />
-        <template v-else-if="refused" />
+        <EmptyState
+          v-else-if="refused"
+          class="t-refused"
+          title="This search can't be read"
+          :description="sentProblem?.message"
+          compact
+        >
+          <template #actions>
+            <Button size="small" @click="query = ''">Clear search</Button>
+          </template>
+        </EmptyState>
         <template v-else-if="!found.length && !loadError">
           <EmptyState
             v-if="filtered && !workspaceEmpty"
