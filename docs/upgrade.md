@@ -1,0 +1,58 @@
+# Upgrading
+
+Releases are tagged `X.Y.Z`; each has a section in
+[CHANGELOG.md](../CHANGELOG.md). Read the sections between your version and
+the new one before you upgrade. `/api/version` says
+which version runs.
+
+## With the published image
+
+<!-- TODO(image): replace ghcr.io/<owner>/thinginator3000 with the final public image path. -->
+
+1. **Back up** the database, `thing-files` and the keys
+   ([storage-and-backup.md](storage-and-backup.md#backup)).
+2. Set the new tag in `.env`:
+   `APP_IMAGE=ghcr.io/<owner>/thinginator3000:1.0.1`. Compare
+   `docker-compose.yml` and `.env.example` with those of the new tag and take
+   over what changed.
+3. Pull and restart:
+
+   ```bash
+   docker compose pull
+   docker compose up -d
+   docker compose logs -f app
+   ```
+
+With `AUTO_MIGRATE=1` (the default) the new version migrates the database
+on start, under an advisory lock, and starts the API only when the schema is
+right. A failed migration rolls back, keeps the API down, and is retried on
+each restart; `docker compose logs app` says why.
+
+To migrate as a separate step instead, set `AUTO_MIGRATE=0` and run
+`docker compose --profile migration run --rm migrate` before `up -d`.
+
+## From source
+
+```bash
+git fetch --tags && git checkout 1.0.1
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
+## Rolling back
+
+Migrations only go forward. To go back to an earlier version, stop the app,
+[restore](storage-and-backup.md#restore) the backup taken before the
+upgrade, and start the earlier image. Do not run `alembic downgrade` on a
+database with data: some downgrades drop data (below migration `0030` every
+dashboard but each workspace's first shared one), and the app refuses those
+on a database with workspaces unless `THING_DOWNGRADE_DELETES_DASHBOARDS=1`.
+
+## Upgrading an install from before 1.0.0
+
+An install built from source before 1.0.0 upgrades like any other: back up,
+then start 1.0.0 on the same database, `thing-files` and
+`data-encryption-keys` volume, and it migrates on start. Point `APP_IMAGE`
+at the published image (or keep building from source). Nothing in `.env`
+needs to change; the six `THING_PUBLIC_*` limits for public list links are
+new in the reference ([configuration.md](configuration.md#public-list-links))
+and keep their defaults when unset.
