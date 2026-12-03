@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   AppScaffold,
@@ -12,7 +12,8 @@ import {
 } from '@inator/ui-kit/v2'
 import '@inator/ui-kit/style/core.css'
 import AppBell from './components/AppBell.vue'
-import DemoBanner from './components/demo/DemoBanner.vue'
+import DemoNotice from './components/demo/DemoNotice.vue'
+import { isDemo, loadDemo } from './lib/demo'
 import JoinWorkspace from './components/JoinWorkspace.vue'
 import { searchSources } from './lib/globalSearch'
 import NewWorkspaceModal from './components/NewWorkspaceModal.vue'
@@ -29,6 +30,8 @@ import AppSettings from './views/settings/AppSettings.vue'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+// A public demo (THING_DEMO=1) says so above the account; GET /demo tells.
+onMounted(() => void loadDemo())
 // Every avatar loads its picture with the API's credentials, as photos do.
 provideAccountAvatars(images)
 
@@ -112,10 +115,11 @@ const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPresse
     phone-tabs-more="always"
     phone-tabs-style="floating"
   >
-    <template #public><DemoBanner /><router-view /></template>
+    <template #public><router-view /></template>
     <template #actions><AppBell /></template>
-    <!-- A public demo's notice (THING_DEMO=1), on every page; nothing otherwise. -->
-    <DemoBanner />
+    <!-- A public demo's line (THING_DEMO=1) above the account: in the sidebar,
+         on a phone at the top of More; nothing otherwise. -->
+    <template v-if="isDemo" #notice="{ collapsed }"><DemoNotice :collapsed="collapsed" /></template>
     <InlineNotice v-if="auth.sessionError" class="app-session-notice" tone="warning">
       {{ auth.sessionError }}
     </InlineNotice>

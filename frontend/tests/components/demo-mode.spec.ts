@@ -32,6 +32,18 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     }
     return Response.json({ access_token: 'token', token_type: 'bearer' })
   }
+  if (url.pathname === '/api/auth/me') {
+    return Response.json({
+      id: '019f0000-0000-7000-8000-00000000000d',
+      username: 'demo',
+      email: null,
+      avatar_url: null,
+      locale: 'en',
+      is_admin: false,
+      workspaces: [{ id: 'w1', name: 'Home', role: 'owner' }],
+      default_workspace_id: 'w1',
+    })
+  }
   if (url.pathname.endsWith('/documents')) return Response.json({ items: [], limit: 50 })
   return new Response('{}', { status: 404 })
 }
@@ -60,7 +72,6 @@ afterEach(() => {
 
 async function openLogin() {
   const LoginView = (await import('../../src/views/auth/LoginView.vue')).default
-  const DemoBanner = (await import('../../src/components/demo/DemoBanner.vue')).default
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -71,32 +82,53 @@ async function openLogin() {
   })
   await router.push('/login')
   wrapper = mount(
-    { components: { DemoBanner, RouterView }, template: '<DemoBanner /><RouterView />' },
+    { components: { RouterView }, template: '<RouterView />' },
     { attachTo: document.body, global: { plugins: [router] } },
   )
   await flushPromises()
   return router
 }
 
-describe('demo sign-in and banner', () => {
-  it('shows nothing of a demo while the server says it is off', async () => {
+const input = (name: string) =>
+  [...document.body.querySelectorAll<HTMLInputElement>('input')].find((one) =>
+    one.closest('label, .ik-field')?.textContent?.includes(name),
+  )
+async function pressSignIn() {
+  document.body
+    .querySelector('form')
+    ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  await flushPromises()
+}
+const signInText = () =>
+  document.body.querySelector('form')?.closest('main, body')?.textContent ?? ''
+
+describe('demo sign-in', () => {
+  it('fills in nothing and says nothing of a demo while the server says it is off', async () => {
     server.demo = { enabled: false }
     await openLogin()
-    expect(document.body.querySelector('[data-testid="demo-banner"]')).toBeNull()
+    expect(input('Username')?.value).toBe('')
+    expect(input('Password')?.value).toBe('')
     expect(document.body.querySelector('[data-testid="demo-sign-in"]')).toBeNull()
     expect(document.body.textContent).toContain('use an invite')
+    expect(document.body.textContent).not.toContain('thinginator3000')
     expect(document.body.querySelector('a[href*="zigbee2mqtt.io"]')).toBeNull()
   })
 
-  it('says the data resets, when, and signs in to the shared account with one button', async () => {
+  it('comes filled in with the shared account, says so, and Sign in alone signs in', async () => {
     server.demo = ON
     const router = await openLogin()
-    const banner = document.body.querySelector('[data-testid="demo-banner"]')
-    expect(banner?.textContent).toContain(
+    expect(input('Username')?.value).toBe('demo')
+    expect(input('Password')?.value).toBe('thinginator3000')
+    const offer = document.body.querySelector('[data-testid="demo-sign-in"]')
+    expect(offer?.textContent).toContain('demo')
+    expect(offer?.textContent).toContain('thinginator3000')
+    expect(offer?.textContent).toContain(
       "Demo — data resets every hour; don't enter anything private. Next reset at",
     )
+    expect(document.body.textContent).not.toContain('Try the demo')
+    expect(document.body.textContent).not.toContain('use an invite')
     // Credits for the seed's device data and pictures, each with its link.
-    const links = [...(banner?.querySelectorAll('a') ?? [])].map((one) => [
+    const links = [...(offer?.querySelectorAll('a') ?? [])].map((one) => [
       one.textContent,
       one.getAttribute('href'),
     ])
@@ -104,23 +136,7 @@ describe('demo sign-in and banner', () => {
       ['zigbee-herdsman-converters (MIT)', 'https://github.com/Koenkk/zigbee-herdsman-converters'],
       ['zigbee2mqtt.io (GPL-3.0)', 'https://www.zigbee2mqtt.io/supported-devices/'],
     ])
-    // The separators are text, not decoration: copied and read out with the rest.
-    const credits = document.body.querySelector('[data-testid="demo-credits"]')
-    expect(credits?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Device data: zigbee-herdsman-converters (MIT); device pictures: zigbee2mqtt.io (GPL-3.0).',
-    )
-    for (const link of banner?.querySelectorAll('a') ?? []) {
-      expect(link.classList.contains('ik-quiet-link')).toBe(true)
-    }
-    expect(document.body.textContent).not.toContain('use an invite')
-    const offer = document.body.querySelector('[data-testid="demo-sign-in"]')
-    expect(offer?.textContent).toContain('demo')
-    expect(offer?.textContent).toContain('thinginator3000')
-    const button = [...(offer?.querySelectorAll('button') ?? [])].find((one) =>
-      one.textContent?.includes('Try the demo'),
-    )
-    button?.click()
-    await flushPromises()
+    await pressSignIn()
     const login = server.sent.find((one) => one.path === '/api/auth/login')
     expect(login?.body).toEqual({ username: 'demo', password: 'thinginator3000' })
     expect(router.currentRoute.value.path).toBe('/')
@@ -132,15 +148,23 @@ describe('demo reset time', () => {
     server.demo = ON
     server.loginStatus = 401
     const router = await openLogin()
-    const offer = document.body.querySelector('[data-testid="demo-sign-in"]')
-    const button = [...(offer?.querySelectorAll('button') ?? [])].find((one) =>
-      one.textContent?.includes('Try the demo'),
-    )
-    button?.click()
-    await flushPromises()
-    expect(offer?.textContent).toContain('The demo is being reset; try again in a minute.')
-    expect(offer?.textContent).not.toContain("Couldn't sign in")
+    await pressSignIn()
+    expect(signInText()).toContain('The demo is being reset; try again in a minute.')
+    expect(signInText()).not.toContain('Wrong password')
     expect(router.currentRoute.value.path).toBe('/login')
+  })
+
+  it('keeps the wrong-password line for an account typed over the shared one', async () => {
+    server.demo = ON
+    server.loginStatus = 401
+    await openLogin()
+    const password = input('Password')!
+    password.value = 'something-else'
+    password.dispatchEvent(new Event('input', { bubbles: true }))
+    await flushPromises()
+    await pressSignIn()
+    expect(signInText()).not.toContain('The demo is being reset')
+    expect(signInText()).toContain('Invalid username or password')
   })
 
   // Any other failure keeps the plain message: only the refused password means a reset.
@@ -152,14 +176,9 @@ describe('demo reset time', () => {
     server.demo = ON
     server.loginStatus = status
     await openLogin()
-    const offer = document.body.querySelector('[data-testid="demo-sign-in"]')
-    const button = [...(offer?.querySelectorAll('button') ?? [])].find((one) =>
-      one.textContent?.includes('Try the demo'),
-    )
-    button?.click()
-    await flushPromises()
-    expect(offer?.textContent).toContain(shown)
-    expect(offer?.textContent).not.toContain('The demo is being reset')
+    await pressSignIn()
+    expect(signInText()).toContain(shown)
+    expect(signInText()).not.toContain('The demo is being reset')
   })
 
   it('counts resets from midnight UTC and names the next one', async () => {
@@ -181,6 +200,66 @@ describe('demo reset time', () => {
     expect(text).toBe(
       "Demo — data resets every 2 hours; don't enter anything private. Next reset at 14:00.",
     )
+  })
+})
+
+async function openApp() {
+  const App = (await import('../../src/App.vue')).default
+  const { useAuthStore } = await import('../../src/stores/auth')
+  useAuthStore().applyUser({
+    id: '019f0000-0000-7000-8000-00000000000d',
+    username: 'demo',
+    email: null,
+    avatar_url: null,
+    locale: 'en',
+    is_admin: false,
+    workspaces: [{ id: 'w1', name: 'Home', role: 'owner' }],
+    default_workspace_id: 'w1',
+  } as never)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/:rest(.*)*', component: { template: '<p class="the-page">page</p>' } }],
+  })
+  await router.push('/')
+  wrapper = mount(App, { attachTo: document.body, global: { plugins: [router] } })
+  await flushPromises()
+}
+
+describe('demo notice in the frame', () => {
+  it('is a line in the sidebar above the account, with its credits, and nothing over the page', async () => {
+    server.demo = ON
+    await openApp()
+    const sidebar = document.body.querySelector('aside')
+    const notice = sidebar?.querySelector('[data-testid="demo-notice"]')
+    expect(notice?.textContent).toMatch(/Demo · resets hourly · next at /)
+    expect(notice?.getAttribute('title')).toContain("don't enter anything private")
+    expect(
+      [...(notice?.querySelectorAll('a') ?? [])].map((one) => one.getAttribute('href')),
+    ).toEqual([
+      'https://github.com/Koenkk/zigbee-herdsman-converters',
+      'https://www.zigbee2mqtt.io/supported-devices/',
+    ])
+    const account = [...(sidebar?.querySelectorAll('button') ?? [])].find((one) =>
+      one.textContent?.includes('demo'),
+    )
+    expect(account).toBeTruthy()
+    expect(
+      notice!.compareDocumentPosition(account!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    const page = document.body.querySelector('.the-page')
+    expect(page).toBeTruthy()
+    expect(document.body.querySelectorAll('[data-testid="demo-notice"]')).toHaveLength(1)
+    expect(document.body.querySelector('[data-testid="demo-banner"]')).toBeNull()
+  })
+
+  it('is not there when the server says the demo is off', async () => {
+    server.demo = { enabled: false }
+    await openApp()
+    expect(document.body.querySelector('[data-testid="demo-notice"]')).toBeNull()
+    expect(
+      document.body.querySelector('.ik-app__notice'),
+      'no empty line in the sidebar',
+    ).toBeNull()
   })
 })
 

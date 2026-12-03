@@ -55,12 +55,29 @@ export function nextReset(now: Date, minutes: number): Date {
   return new Date(midnight + (Math.floor((now.getTime() - midnight) / step) + 1) * step)
 }
 
+const clock = (at: Date) => at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+
+/** "Demo · resets hourly · next at 15:00": the line above the account (AppScaffold `#notice`). */
+export function demoNoticeText(
+  info: DemoInfo,
+  now: Date,
+  timeOf: (at: Date) => string = clock,
+): string {
+  const minutes = info.reset_minutes ?? 60
+  const every =
+    minutes === 60
+      ? 'hourly'
+      : minutes % 60 === 0
+        ? `every ${minutes / 60} hours`
+        : `every ${minutes} minutes`
+  return `Demo · resets ${every} · next at ${timeOf(nextReset(now, minutes))}`
+}
+
 /** "Demo — data resets every hour; don't enter anything private. Next reset at 15:00." */
 export function demoBannerText(
   info: DemoInfo,
   now: Date,
-  timeOf: (at: Date) => string = (at) =>
-    at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+  timeOf: (at: Date) => string = clock,
 ): string {
   const minutes = info.reset_minutes ?? 60
   const every =

@@ -23,10 +23,16 @@ or sign in as `demo` with the password `thinginator3000`.
 shared account; it is off by default, and a value other than `0` or `1` stops
 the app at startup. With it on:
 
-- every page, the sign-in page too, says "Demo — data resets every hour;
-  don't enter anything private" and the time of the next reset;
-- the sign-in page has a **Try the demo** button and names the shared account
-  (`demo`, password `thinginator3000`); there is no sign-up;
+- the sign-in page comes filled in with the shared account (`demo`, password
+  `thinginator3000`, named under the form too), so a visitor only presses
+  **Sign in**; it says "Demo — data resets every hour; don't enter anything
+  private" with the time of the next reset; there is no sign-up. The
+  account's name and password come from `GET /api/demo`, which names them
+  only on a demo, so no other instance's page holds them;
+- signed in, a short line above the account says "Demo · resets hourly ·
+  next at …" with the credits: in the sidebar (a collapsed one keeps "Demo",
+  the whole sentence as its title), and on a phone at the top of **More**,
+  so no page loses its top to it;
 - the server refuses uploads (photos, documents, Homebox and Thinginator
   imports, account and workspace pictures), changes to the account (sign-up,
   password, email, picture, linked sign-ins, its sessions list, signing out
@@ -57,8 +63,8 @@ workspace, and loads the seed, `backend/scripts/demo/seed.json`, through the
 app's own API, so the seed obeys every rule the app checks. It takes about
 half a minute, during which the account takes no sign-in (it gets its public
 password once the seed is in; a load that fails leaves it closed, and the
-command exits non-zero); meanwhile **Try the demo** says "The demo is being
-reset; try again in a minute". It refuses (exit code 2, nothing changed) unless
+command exits non-zero); meanwhile **Sign in** with the shared account says
+"The demo is being reset; try again in a minute". It refuses (exit code 2, nothing changed) unless
 `THING_DEMO=1`, and refuses a database holding any account besides `demo`, so
 it never wipes a real instance. Run on the same day it gives the same data;
 its dates are counted back from the day it runs, so what is overdue stays
@@ -86,7 +92,7 @@ into the seed with a fixed random seed, so the same release gives the same
 file (both scripts say how to run them).
 
 Schedule the reset at the interval `THING_DEMO_RESET_MINUTES` names, counted
-from midnight UTC (the banner's next reset). Hourly, with cron on the host:
+from midnight UTC (the next reset the demo names). Hourly, with cron on the host:
 
 ```text
 0 * * * * cd /srv/thing-demo && docker compose exec -T -u 10001:10001 app /app/backend/.venv/bin/python -m scripts.demo_reset
@@ -130,8 +136,8 @@ the app's own photo command (decoded and thumbnailed as an upload is; uploads
 themselves stay off); a cached file the decoder refuses is skipped with a
 line on stderr, and with the file store below its disk reserve the seed loads
 without pictures. zigbee2mqtt.io publishes its site and pictures under
-GPL-3.0: the demo's banner credits it with the license and a link on every
-page, and `backend/scripts/demo/NOTICE` says where they come from.
+GPL-3.0: the demo credits it with the license and a link on the sign-in page
+and in the line above the account, and `backend/scripts/demo/NOTICE` says where they come from.
 
 The cache is a persistent directory of the host, mounted into the container
 (whose own file system is read-only) and named by `THING_DEMO_PHOTOS_DIR`,

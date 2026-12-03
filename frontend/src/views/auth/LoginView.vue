@@ -1,44 +1,49 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import {
-  Button,
-  InlineNotice,
-  SignInPage,
-  requestFailureMessage,
-  safeNextPath,
-} from '@inator/ui-kit/v2'
-import ThingBackdrop from '../../components/auth/ThingBackdrop.vue'
-import { hasCredentials, sso } from '../../api/client'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { SignInPage } from '@inator/ui-kit/v2'
 import { isApiError } from '@inator/ui-kit/api'
-import { DEMO_RESETTING, demo, isDemo, loadDemo } from '../../lib/demo'
+import ThingBackdrop from '../../components/auth/ThingBackdrop.vue'
+import DemoCredits from '../../components/demo/DemoCredits.vue'
+import { hasCredentials, sso } from '../../api/client'
+import { DEMO_RESETTING, demo, demoBannerText, isDemo, loadDemo } from '../../lib/demo'
 import { useAuthStore } from '../../stores/auth'
 
 const auth = useAuthStore()
-const route = useRoute()
-const router = useRouter()
 
-// A public demo (THING_DEMO=1): one button signs in to the shared account,
-// whose name and password are shown too; there is no account to make.
-onMounted(() => void loadDemo())
-const trying = ref(false)
-const tryError = ref('')
-async function tryDemo() {
-  if (!demo.value?.username || !demo.value.password) return
-  trying.value = true
-  tryError.value = ''
-  try {
-    await auth.login(demo.value.username, demo.value.password)
-    await router.push(safeNextPath(route.query.next, { fallback: '/' }))
-  } catch (error) {
-    // The published password refused: the reset is loading the seed.
-    tryError.value =
-      isApiError(error) && error.status === 401
-        ? DEMO_RESETTING
-        : requestFailureMessage(error, "Couldn't sign in to the demo")
-  } finally {
-    trying.value = false
-  }
+// A public demo (THING_DEMO=1): the form comes filled in with the shared
+// account, named under it too, so a visitor only presses Sign in; there is
+// no account to make. The account's name and password come from GET /demo,
+// which names them only on a demo: nothing of them is in any other page.
+const now = ref(new Date())
+let timer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  void loadDemo()
+  timer = setInterval(() => {
+    now.value = new Date()
+  }, 30_000)
+})
+onBeforeUnmount(() => clearInterval(timer))
+
+const shared = computed(() =>
+  isDemo.value && demo.value?.username && demo.value.password
+    ? { username: demo.value.username, password: demo.value.password }
+    : null,
+)
+const notice = computed(() =>
+  demo.value && isDemo.value ? demoBannerText(demo.value, now.value) : '',
+)
+
+let tried: { username: string; password: string } | null = null
+function login(credentials: { username: string; password: string }) {
+  tried = credentials
+  return auth.login(credentials.username, credentials.password)
+}
+// The shared password refused: the reset is loading the seed (about half a
+// minute). Any other failure, or another account's, keeps the kit's words.
+function errorMessage(failure: unknown): string | undefined {
+  const own = shared.value
+  const isShared = !!own && tried?.username === own.username && tried?.password === own.password
+  return isShared && isApiError(failure) && failure.status === 401 ? DEMO_RESETTING : undefined
 }
 </script>
 
@@ -46,22 +51,24 @@ async function tryDemo() {
   <SignInPage
     logo-name="Thing"
     description="Your things are waiting."
-    :login="(credentials) => auth.login(credentials.username, credentials.password)"
+    :login="login"
     :retry-session="auth.retrySession"
     :session-error="auth.sessionError"
     :has-credentials="hasCredentials"
     :register-path="isDemo ? undefined : '/register'"
     :sso="sso"
+    :initial-credentials="shared"
+    :error-message="errorMessage"
   >
     <template #background><ThingBackdrop /></template>
     <template v-if="isDemo" #footer>
       <div class="demo-sign-in" data-testid="demo-sign-in">
-        <Button variant="primary" :loading="trying" @click="tryDemo">Try the demo</Button>
         <span>
-          or sign in as <b>{{ demo?.username }}</b> with the password
-          <b>{{ demo?.password }}</b>
+          The shared account <b>{{ shared?.username }}</b> · <b>{{ shared?.password }}</b> is filled
+          in: press Sign in.
         </span>
-        <InlineNotice v-if="tryError" tone="error">{{ tryError }}</InlineNotice>
+        <small>{{ notice }}</small>
+        <small><DemoCredits /></small>
       </div>
     </template>
   </SignInPage>
@@ -72,7 +79,7 @@ async function tryDemo() {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   text-align: center;
 }
 </style>
