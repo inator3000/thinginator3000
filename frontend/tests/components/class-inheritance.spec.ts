@@ -2,7 +2,7 @@
 // it extends; the class editor picks what it extends (never itself nor a class
 // extending it), names the fields its things get from there, and asks before
 // a change that moves its things, with how many; a Thing's page says which
-// fields come from the class extended ("from Storage").
+// fields come from the class extended (in its tooltip: "From Storage").
 import { ConfirmHost } from '@inator/ui-kit/v2'
 import { ApiError } from '@inator/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -212,8 +212,11 @@ describe('extending nothing again', () => {
 })
 
 describe("a Thing's class block", () => {
-  it('says which fields come from the class it extends', async () => {
-    const value = (n: number, name: string, from: typeof ref | null) => ({
+  // A tile names only its own field; where it comes from is in its tooltip and
+  // its accessible description ("From Storage"), not beside the label, where it
+  // only repeated the class and cut the label short.
+  it('names each field alone and tells where an inherited one comes from on hover', async () => {
+    const value = (n: number, name: string, from: typeof ref | null, more: object = {}) => ({
       id: id(200 + n),
       name,
       type: 'number',
@@ -223,12 +226,50 @@ describe("a Thing's class block", () => {
       missing: false,
       slot: null,
       from_class: from,
+      ...more,
     })
+    const slot = (count: number, children: unknown[] = []) => ({
+      min: 0,
+      max: null,
+      class_min: 0,
+      class_max: null,
+      overridden: false,
+      count,
+      missing: 0,
+      free: null,
+      accepts_classes: [],
+      children,
+      off_class_ids: [],
+    })
+    const child = {
+      id: id(300),
+      parent_id: ssd.id,
+      name: 'Heatsink',
+      asset_id: null,
+      asset_label: null,
+      is_place: false,
+      status: 'owned',
+      quantity: 1,
+      children_count: 0,
+      slot_field_id: id(204),
+      path: [],
+      tags: [],
+      classes: [],
+      missing_required: [],
+      hidden_fields: [],
+      cover: null,
+    }
     const block = {
       id: ssd.id,
       name: 'SSD',
       description: null,
-      fields: [value(1, 'Capacity', ref), value(2, 'TBW', null)],
+      fields: [
+        value(1, 'Capacity', ref),
+        value(2, 'TBW', null),
+        value(3, 'Serial', ref, { value: null }),
+        value(4, 'Cooler', ref, { type: 'item', value: null, slot: slot(1, [child]) }),
+        value(5, 'Spare', ref, { type: 'item', value: null, slot: slot(0) }),
+      ],
     } as unknown as AppliedClass
     const router = createRouter({
       history: createMemoryHistory(),
@@ -238,8 +279,43 @@ describe("a Thing's class block", () => {
     wrapper = mount(ClassBlock, {
       props: { block, view: 'list', sort: useStoredSort('test.sort') },
       global: { plugins: [router] },
+      attachTo: document.body,
     })
-    const labels = wrapper.findAll('.t-spec__label').map((label) => label.text())
-    expect(labels).toEqual(['Capacity from Storage', 'TBW'])
+    const described = (node: Element) =>
+      (node.getAttribute('aria-describedby') ?? '')
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((ref) => document.getElementById(ref)?.textContent?.trim())
+        .join(' ')
+    // What is drawn: the text of a node without its hidden lines.
+    const seen = (node: Element) => {
+      const copy = node.cloneNode(true) as Element
+      for (const hidden of copy.querySelectorAll('[hidden]')) hidden.remove()
+      return copy.textContent?.replace(/\s+/g, ' ').trim()
+    }
+    // The value tiles, the empty one (edit mode) and the empty slot's tile.
+    const tiles = [...document.body.querySelectorAll('.t-spec')]
+    expect(tiles.map((tile) => tile.querySelector('.t-spec__label')?.textContent?.trim())).toEqual([
+      'Capacity',
+      'TBW',
+      'Serial',
+      'Spare',
+    ])
+    expect(tiles.map((tile) => tile.getAttribute('title'))).toEqual([
+      'From Storage',
+      null,
+      'From Storage',
+      'From Storage',
+    ])
+    expect(tiles.map(described)).toEqual(['From Storage', '', 'From Storage', 'From Storage'])
+    // The slot's row: its name and count, the class it comes from on hover.
+    const row = document.body.querySelector('.c-slot__line')!
+    expect(row.querySelector('.t-strong')?.textContent).toBe('Cooler')
+    expect(seen(row)).not.toMatch(/Storage/)
+    expect(row.getAttribute('title')).toBe('From Storage')
+    expect(described(row)).toBe('From Storage')
+    // Nowhere on the card does "from Storage" show beside a name.
+    expect(seen(document.body.querySelector('.c-block')!)).not.toMatch(/from Storage/i)
+    expect(tiles.map(seen).join(' ')).toContain('Capacity')
   })
 })
