@@ -338,10 +338,10 @@ def build(extract: dict) -> dict:
         if key in ("sensor", "remote", "lock", "valve"):
             values["Battery type"] = "AA" if key in ("lock", "valve") else rng.choice(BATTERIES)
             values["Batteries"] = str(2 if values["Battery type"] in ("AA", "AAA") else 1)
-            # Some changed long ago: the battery rules find them.
-            values["Battery changed"] = (
-                f"-{rng.choice([45, 90, 150, 200, 260, 320, 400, 480, 600, 760])}"
-            )
+            # Some changed long ago (the battery rules find them), never
+            # before the device was bought.
+            changed = rng.choice([45, 90, 150, 200, 260, 320, 400, 480, 600, 760])
+            values["Battery changed"] = f"-{min(changed, bought - 5)}"
         if key == "sensor":
             kind = sensor_kind(device) or "Other"
             values["Kind"] = kind
@@ -403,6 +403,10 @@ def build(extract: dict) -> dict:
             )
             place, noun = rng.choice(WHERE["thermostat"]), "thermostat"
 
+        if status == "wanted":
+            # Not here yet: no address, firmware, pairing or battery change.
+            for name in ("IEEE address", "Firmware", "Paired", "Battery changed"):
+                values.pop(name, None)
         parent = place
         if index in spare:
             parent = "spares"
@@ -446,11 +450,16 @@ def build(extract: dict) -> dict:
             thing["status_note"] = gone_notes[order.index(index) - 7]
         if key in ("sensor", "remote", "lock", "valve") and status == "owned":
             plan = rng.random()
-            if plan < 0.55:
-                every = rng.choice([6, 12, 12, 18, 24])
-                changes = rng.randint(1, 3)
-                # Where the next change falls: overdue, due soon, or later.
-                due = rng.choice([-40, -12, 9, 21, 60, 120, 200, 300])
+            every = rng.choice([6, 12, 12, 18, 24])
+            # Where the next change falls: overdue, due soon, or later, but
+            # within one period of the last change, which has happened.
+            due = rng.choice(
+                [days for days in (-40, -12, 9, 21, 60, 120, 200, 300) if days < every * 30 - 10]
+            )
+            # The changes made so far all fall after the device was bought.
+            fits = (bought - 14 + due) // (every * 31)
+            if plan < 0.55 and fits >= 1:
+                changes = rng.randint(1, min(3, fits))
                 thing["battery_series"] = {
                     "every_months": every,
                     "changes": changes,

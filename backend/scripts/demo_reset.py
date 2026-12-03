@@ -5,12 +5,14 @@
 Refuses unless ``THING_DEMO=1``, and refuses a database with any account but
 the demo's, so it can never wipe a real instance. Then, in this order: every
 row of the app's tables is deleted (the demo's sessions too: visitors sign in
-again), the shared account (``demo``) is made with its personal workspace,
-and ``scripts/demo/seed.json`` is loaded through the app's own API, in
-process, as a visitor's browser would send it, so every rule the app checks
-holds for the seed too. Last, the history is spread back over the months the
-seed says the Things were bought in. Running it again gives the same data,
-dated from the day it runs.
+again), the shared account (``demo``) is made with its personal workspace and
+a one-time password, and ``scripts/demo/seed.json`` is loaded through the
+app's own API, in process, as a visitor's browser would send it, so every
+rule the app checks holds for the seed too. The history is spread back over
+the months the seed says the Things were bought in, and only then does the
+account take its public password: nobody signs in to a half-loaded demo, and
+one whose load failed stays closed until the next reset. Running it again
+gives the same data, dated from the day it runs.
 
 Device data from zigbee-herdsman-converters (MIT, Copyright (c) 2018 Koen
 Kanters), see ``scripts/demo/NOTICE``.
@@ -20,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 import sys
 from calendar import monthrange
 from dataclasses import dataclass, field
@@ -271,12 +274,15 @@ class _Loader:
             await self.send("POST", "/api/label-templates", {"definition": template})
 
 
-async def _wipe_and_make_account(sessions) -> None:
+async def _wipe_and_make_account(sessions, password: str) -> None:
+    """Every row deleted, and the demo's account made with ``password``, a
+    one-time one: nobody signs in to it while the seed is still loading."""
+
     from inator_backend_kit.security import hash_password
 
     import db.models  # every table on Base.metadata
     from app import config
-    from app.transport.dependencies import _provision_personal_workspace
+    from app.transport.dependencies import provision_personal_workspace
     from db.base import Base
     from db.models import User
 
@@ -287,11 +293,31 @@ async def _wipe_and_make_account(sessions) -> None:
                 await db.execute(table.delete())
         user = User(
             username=config.THING_DEMO_USERNAME,
-            password_hash=hash_password(config.THING_DEMO_PASSWORD),
+            password_hash=hash_password(password),
         )
         db.add(user)
         await db.flush()
-        await _provision_personal_workspace(user, db)
+        await provision_personal_workspace(user, db, starter_classes=False)
+        await db.commit()
+
+
+async def _open_to_visitors(sessions) -> None:
+    """The public password on the demo's account, once the seed is in; the
+    loader's own sign-in ends."""
+
+    from inator_backend_kit.security import hash_password
+    from sqlalchemy import delete, update
+
+    from app import config
+    from db.models import BrowserSession, User
+
+    async with sessions() as db:
+        await db.execute(delete(BrowserSession))
+        await db.execute(
+            update(User)
+            .where(User.username == config.THING_DEMO_USERNAME)
+            .values(password_hash=hash_password(config.THING_DEMO_PASSWORD))
+        )
         await db.commit()
 
 
@@ -345,7 +371,11 @@ async def reset(seed_path: Path = SEED_PATH, *, now: datetime | None = None) -> 
     sessions = get_session()
     now = now or datetime.now(UTC)
     seed = json.loads(seed_path.read_text(encoding="utf-8"))
-    await _wipe_and_make_account(sessions)
+    # Until the seed is in, the account answers to a password nobody knows:
+    # a visitor can neither sign in nor write into a half-loaded workspace,
+    # and a load that fails leaves it closed until the next reset.
+    loading_password = secrets.token_urlsafe(24)
+    await _wipe_and_make_account(sessions, loading_password)
 
     origin = config_origin()
     transport = httpx.ASGITransport(app=app)
@@ -354,13 +384,14 @@ async def reset(seed_path: Path = SEED_PATH, *, now: datetime | None = None) -> 
     ) as client:
         signed_in = await client.post(
             "/api/auth/login",
-            json={"username": config.THING_DEMO_USERNAME, "password": config.THING_DEMO_PASSWORD},
+            json={"username": config.THING_DEMO_USERNAME, "password": loading_password},
         )
         signed_in.raise_for_status()
         client.headers["authorization"] = f"Bearer {signed_in.json()['access_token']}"
         loader = _Loader(client, now.date())
         await loader.load(seed)
     await _date_history(sessions, loader, now)
+    await _open_to_visitors(sessions)
     things = seed["things"]
     return {
         "things": len(things),

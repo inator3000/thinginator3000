@@ -62,13 +62,17 @@ get_current_workspace = _workspace_dependencies.get_current_workspace
 _provision_personal_workspace = _workspace_dependencies.provision_personal_workspace
 
 
-async def provision_personal_workspace(user, db: AsyncSession):
+async def provision_personal_workspace(
+    user, db: AsyncSession, *, starter_classes: bool | None = None
+):
     """The kit's personal workspace of a user who registers, with the starter
     classes while it has none (``starter.seed``), in the registration's
-    transaction."""
+    transaction. ``starter_classes`` overrides ``THING_STARTER_CLASSES`` (a
+    demo's reset makes its own classes)."""
 
     workspace = await _provision_personal_workspace(user, db)
-    await starter.seed(db, workspace.id, enabled=config.THING_STARTER_CLASSES)
+    enabled = config.THING_STARTER_CLASSES if starter_classes is None else starter_classes
+    await starter.seed(db, workspace.id, enabled=enabled)
     return workspace
 
 

@@ -687,7 +687,9 @@ deletes every row of the app's tables (accounts, sessions and Things alike:
 visitors are signed out and sign in again), makes the shared account with its
 workspace, and loads the seed, `backend/scripts/demo/seed.json`, through the
 app's own API, so the seed obeys every rule the app checks. It takes about
-half a minute. It refuses (exit code 2, nothing changed) unless
+half a minute, during which the account takes no sign-in (it gets its public
+password once the seed is in; a load that fails leaves it closed, and the
+command exits non-zero). It refuses (exit code 2, nothing changed) unless
 `THING_DEMO=1`, and refuses a database holding any account besides `demo`, so
 it never wipes a real instance. Run on the same day it gives the same data;
 its dates are counted back from the day it runs, so what is overdue stays

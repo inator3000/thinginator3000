@@ -6,10 +6,12 @@ hourly, the seed's devices from zigbee-herdsman-converters."""
 
 from __future__ import annotations
 
+import json
 import re
 from collections import Counter
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -159,6 +161,20 @@ async def test_the_seed_loads_signs_in_and_resets_to_the_same_data(
     assert await _count(ThingMaintenance, ThingMaintenance.done_on.is_not(None)) > 100
     assert await _count(ThingMaintenance, ThingMaintenance.scheduled_on < NOW.date()) > 0
     async with get_session()() as db:
+        done = (
+            await db.execute(
+                select(ThingMaintenance.done_on, Thing.purchased_at, Thing.name)
+                .join(Thing, Thing.id == ThingMaintenance.thing_id)
+                .where(ThingMaintenance.done_on.is_not(None))
+            )
+        ).all()
+    misdated = [
+        row
+        for row in done
+        if row.done_on > NOW.date() or row.done_on < (row.purchased_at or row.done_on)
+    ]
+    assert not misdated, "every change done after the Thing was bought and by today"
+    async with get_session()() as db:
         assert list(await db.scalars(select(User.username))) == ["demo"]
         makers = Counter(await db.scalars(select(Thing.manufacturer)))
     assert len(makers) > 50, "many vendors"
@@ -176,3 +192,25 @@ async def test_the_seed_loads_signs_in_and_resets_to_the_same_data(
 
     assert await demo_reset.reset(now=NOW) == counts
     assert await _snapshot() == first, "a second reset gives the very same data"
+
+
+@pytest.mark.asyncio
+async def test_a_load_that_fails_leaves_the_account_closed(
+    database: None, demo_on: None, tmp_path: Path
+) -> None:
+    seed = json.loads(demo_reset.SEED_PATH.read_text(encoding="utf-8"))
+    sensor = next(thing for thing in seed["things"] if thing.get("class") == "sensor")
+    broken = {**sensor, "key": "broken", "fields": {"Batteries": "a handful"}}
+    seed["things"] = [thing for thing in seed["things"] if thing.get("is_place")] + [broken]
+    path = tmp_path / "seed.json"
+    path.write_text(json.dumps(seed), encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="POST /api/things: 422"):
+        await demo_reset.reset(path, now=NOW)
+    status, body, _cookies = await app_request(
+        "POST",
+        "/api/auth/login",
+        payload={"username": "demo", "password": "thinginator3000"},
+        client_host=f"reset-{uuid4().hex[:8]}",
+    )
+    assert status == 401, body

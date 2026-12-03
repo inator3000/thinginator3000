@@ -9,7 +9,8 @@
 //   mkdir /tmp/zhc && cd /tmp/zhc && echo '{"private":true}' > package.json
 //   npm install --ignore-scripts zigbee-herdsman-converters@26.139.0
 //   node backend/scripts/demo/zigbee_extract.mjs /tmp/zhc/node_modules/zigbee-herdsman-converters \
-//     > backend/scripts/demo/zigbee_devices.json
+//     > /tmp/zhc-devices.json
+//   python -I backend/scripts/demo/build_seed.py /tmp/zhc-devices.json backend/scripts/demo/seed.json
 import { readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
