@@ -167,6 +167,27 @@ def test_a_body_that_is_no_png_stops_the_fetch_and_is_not_cached(
     assert not (tmp_path / "A.png").exists()
 
 
+@pytest.mark.parametrize(
+    ("head", "picture"),
+    [
+        (demo_photos.PNG_MAGIC + b"\0" * 8, True),
+        (b"\xff\xd8\xff\xe0\0\x10JFIF\0", True),
+        (b"RIFF\x10\0\0\0WEBPVP8 ", True),
+        (b"GIF89a\x04\0\x04\0", True),
+        (b"\0\0\0\x1cftypavif\0\0\0\0", True),
+        (b"\0\0\0\x18ftypheic\0\0\0\0", True),
+        (b"RIFF\x10\0\0\0WAVEfmt ", False),
+        (b"\0\0\0\x18ftypisom\0\0\0\0", False),
+        (b"<!doctype html><title>Too many requests</title>", False),
+        (b"", False),
+    ],
+)
+def test_an_answer_is_a_picture_by_its_image_signature(head: bytes, picture: bool) -> None:
+    # A picture the decoder then refuses is that picture's (skipped); no
+    # picture at all (a page, a sound, a video) is the source's and stops.
+    assert demo_photos.is_picture(head) is picture
+
+
 def test_a_webp_served_for_a_png_name_is_kept_and_the_fetch_goes_on(
     tmp_path: Path, source: _Source
 ) -> None:
