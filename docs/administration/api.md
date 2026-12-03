@@ -1,31 +1,41 @@
 # API and tokens
 
 Everything the web app does goes through the same HTTP API, under `/api`.
-Scripts reach it with an API token.
+Your own scripts can use it too, with an API token that acts in one
+workspace.
 
-## Reference
+## API reference
 
-- Swagger UI at `/docs` and ReDoc at `/redoc` on your install (on unless
-  `ENABLE_API_DOCS=0`).
-- `/openapi.json`, always served; the same schema is in the repository as
-  `docs/openapi.json`.
+- **Swagger UI** at `/docs` and **ReDoc** at `/redoc` on your install. Both
+  are on unless the server sets `ENABLE_API_DOCS=0`.
+- **`/openapi.json`** is always served. The same schema is in the repository
+  as `docs/openapi.json`.
 
-## Tokens
+## Create a token
 
-Create one in **Settings → API tokens**: a name, when it expires (90 days by
-default, or a number of days or years, or never) and the workspace it acts
-in (the open one preselected). A token acts as its account with that
-account's role in that one workspace, so a viewer's token can only read. The
-token is shown once; copy it then.
+1. Open **Settings → API tokens** and create a token.
+2. Give it a name, and choose when it expires: 90 days by default, a number
+   of days or years, or never.
+3. Choose the workspace it acts in (the open one is preselected).
+4. Copy the token: it is shown only once.
 
-The list shows the account's tokens of every workspace it is in, when each
-expires and when it was last used. Revoke one there. Leaving a workspace
-stops the tokens that act in it, and a password change can revoke all of
-them ("Also revoke all API tokens").
+A token acts as your account, with your role in that one workspace. A
+viewer's token can only read.
 
-## Calling the API
+## Manage tokens
 
-Send the token in `X-API-Token`:
+The list in **Settings → API tokens** shows your tokens for every workspace
+you are in, when each expires and when it was last used. Revoke a token
+there.
+
+Tokens also stop working when:
+
+- you leave the workspace they act in;
+- you change your password and tick **Also revoke all API tokens**.
+
+## Call the API
+
+Send the token in the `X-API-Token` header:
 
 ```bash
 TOKEN=thing_...
@@ -48,20 +58,33 @@ curl -H "X-API-Token: $TOKEN" https://things.example.com/api/things/by-asset/000
 curl -H "X-API-Token: $TOKEN" -o export.zip https://things.example.com/api/export
 ```
 
-A signed-in browser session picks its workspace with the `X-Workspace-ID`
-header; a token needs none, since it belongs to one workspace.
+The `q` parameter takes the [query language](../reference/query-language.md).
 
-Tokens are managed with a signed-in session only (`POST /api/tokens` takes
-`name`, `expiresIn` as `"<n>d"`, `"<n>y"` or `"never"`, and an optional
-`workspaceId`; `GET /api/tokens` lists, `DELETE /api/tokens/{id}` revokes).
-Account routes (password, notifications, sessions, the account's picture)
-refuse workspace tokens.
+::: details Sessions, token routes and account routes
+- A signed-in browser session picks its workspace with the `X-Workspace-ID`
+  header. A token needs none, since it belongs to one workspace.
+- Tokens are managed with a signed-in session only: `POST /api/tokens` takes
+  `name`, `expiresIn` (`"<n>d"`, `"<n>y"` or `"never"`) and an optional
+  `workspaceId`; `GET /api/tokens` lists them; `DELETE /api/tokens/{id}`
+  revokes one.
+- Account routes (password, notifications, sessions, the account's picture)
+  refuse workspace tokens.
+:::
 
 ## Errors and limits
 
-An error answers JSON whose `detail` holds a stable `code`
-(`thing.not_found`, `import.busy`, …), a `message` and, where it helps,
-`params`: `{"detail": {"code": "thing.has_children", "params": {"children_count": 2}, …}}`. Busy or limited
-routes answer 429 or 503 with `Retry-After`: exports (6 a minute per
-client), the `/` search (120 a minute per member), uploads and imports
-under load, and the public list routes (see [Configuration](../install/configuration.md#public-list-links)).
+An error answers JSON whose `detail` holds a stable `code` (`thing.not_found`,
+`import.busy`, …), a `message` and, where it helps, `params`:
+
+```json
+{"detail": {"code": "thing.has_children", "params": {"children_count": 2}, "message": "…"}}
+```
+
+Busy or rate-limited routes answer 429 or 503 with `Retry-After`:
+
+| Route | Limit |
+| --- | --- |
+| Exports | 6 a minute per client |
+| The `/` search | 120 a minute per member |
+| Uploads and imports | When the server is under load |
+| Public list routes | See [Configuration](../install/configuration.md#public-list-links) |

@@ -1,65 +1,99 @@
 # Accounts and workspaces
 
+One Thinginator server can hold many accounts, and each account can be in
+several workspaces. A **workspace** is a separate inventory with its own
+Things, places, classes, tags, lists, dashboards and label templates. You
+share a workspace by inviting other accounts into it, each with a role.
+
 ## Accounts
 
-The first account registers with the server's `BOOTSTRAP_CODE` and is the
-**admin** ([first start](../install/docker-compose.md#_4-create-the-first-account)).
+The first account is created with the server's `BOOTSTRAP_CODE` and becomes
+the **admin** (see [first start](../install/docker-compose.md#_4-create-the-first-account)).
 Everyone else joins with an invite code, unless an admin opens registration.
 
-**Settings → Invites** makes an invite code, `THING-XXXX-XXXX-XXXX`, for
-someone to create an account here. It lasts `INVITE_TTL_DAYS` days (7 by
-default) and is shown once: only its hash is stored.
+### Invite someone to the server
 
-### For admins
+1. Open **Settings → Invites** and create an invite code. It looks like
+   `THING-XXXX-XXXX-XXXX`.
+2. Copy it and send it: it is shown only once.
+3. They use it to create an account on this server.
 
-Admins see two more sections in Settings:
-
-- **Users:** every account with when it joined and was last seen. Each row's
-  ⋮ makes or removes an admin (the last admin stays), resets a password with
-  a one-time link valid for 24 hours, or disables an account (signed out
-  everywhere, its API tokens deleted, no sign-in) and enables it again. An
-  admin cannot do these to their own account.
-- **Registration:** the registration mode (invite only, open, closed), who
-  may create invites (admins only, or everyone), and the
-  [single sign-on](./sso.md) settings with a **Test** button.
+An invite code works for 7 days by default (`INVITE_TTL_DAYS`). The server
+keeps only its hash.
 
 ### Your own account
 
-**Settings → Account** has your profile, picture and password, and links a
-single sign-on identity. **Settings → Sessions** lists every device you are
-signed in on, and signs one out. **Settings → Preferences** sets your time
-zone and date format.
+| Page | What you can do |
+| --- | --- |
+| **Settings → Account** | Your profile, picture and password; link a [single sign-on](./sso.md) identity |
+| **Settings → Sessions** | Every device you are signed in on; sign one out |
+| **Settings → Preferences** | Your time zone and date format |
+
+### For admins
+
+Admins see two more sections in Settings.
+
+**Users** lists every account, with when it joined and was last seen. A
+row's **⋮** menu can:
+
+- make an account an admin, or remove that (the last admin always stays);
+- reset a password, with a one-time link valid for 24 hours;
+- disable an account (signed out everywhere, its API tokens deleted, no
+  sign-in) and enable it again.
+
+You can't do these to your own account.
+
+**Registration** sets:
+
+- the registration mode: invite only, open or closed;
+- who may create invites: admins only, or everyone;
+- the [single sign-on](./sso.md) settings, with a **Test** button.
 
 ## Workspaces
 
-Everything (Things, places, classes, tags, lists, dashboards, label
-templates) belongs to a **workspace**. Each account has its own; the account
-menu switches between the workspaces it is in, and **New workspace** makes
-another one.
+Each account has its own personal workspace. Switch between your workspaces
+in the account menu at the bottom of the sidebar, and press **New workspace**
+there to make another one.
 
 ### Roles
 
 | Role | Can |
 | --- | --- |
-| **Owner** | everything an editor can, plus members, invites, import, renaming and deleting the workspace |
-| **Editor** | add, change and delete Things, classes, tags, lists, label templates and shared dashboard pages; export |
-| **Viewer** | look at everything, print labels, keep dashboard pages of their own |
+| **Owner** | Everything an editor can, plus manage members and invites, import, and rename or delete the workspace |
+| **Editor** | Add, change and delete Things, classes, tags, lists, label templates and shared dashboard pages; export |
+| **Viewer** | Look at everything, print labels, and keep dashboard pages of their own |
 
-### Sharing a workspace
+### Share a workspace
 
-Owners invite in **Settings → Member invites**: a link for someone with an
-account on this server, as an editor or a viewer, valid 1 to 30 days and
-shown once. They open it signed in. **Settings → Members** lists who is in
-the workspace; owners change roles and remove members there.
+Owners invite people who already have an account on this server:
 
-Any member can leave a workspace, except its last owner; the API tokens that
-act in it stop working. A workspace is deleted by an owner after typing its
-name, with all its Things, photos and documents. Your own personal workspace
-cannot be deleted or left.
+1. Open **Settings → Member invites** and create an invite link.
+2. Choose the role (**editor** or **viewer**) and how long it works (1 to 30
+   days).
+3. Copy the link and send it: it is shown only once. They open it while
+   signed in.
+
+**Settings → Members** lists who is in the workspace. Owners change roles and
+remove members there.
+
+### Leave or delete a workspace
+
+- **Leave**: any member can leave a workspace, except its last owner. Their
+  API tokens stop working in it.
+- **Delete**: an owner can delete a workspace after typing its name. All its
+  Things, photos and documents are deleted with it.
+
+::: info
+Your own personal workspace can't be deleted or left.
+:::
 
 ### Workspace settings
 
-**Settings → General** holds the workspace's name and picture, its default
-currency, the warranty windows ("Warranty ends soon", 30 days; ended
-warranties kept on the dashboard, 7 days), the default search, the default
-classes for new things, and its contents: Import and Export.
+**Settings → General** holds the workspace's:
+
+- name and picture;
+- default currency;
+- warranty windows: **Warranty ends soon** (30 days) and **Keep ended
+  warranties on the dashboard** (7 days);
+- default search and default classes for new Things;
+- **Contents**: Import and Export.
