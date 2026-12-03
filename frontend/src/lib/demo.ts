@@ -17,8 +17,9 @@ export const DEMO_ACCOUNT_OFF =
 // half a minute each time; until the next reset after a load that failed).
 export const DEMO_RESETTING = 'The demo is being reset; try again in a minute.'
 
-// Credited wherever the demo shows its seed (README "Demo instance"): the
-// devices' data, and their pictures, fetched on the demo's host.
+// Credited wherever the demo shows its seed (README "Demo instance"), with
+// the terms each is used under: the devices' data, and their pictures,
+// fetched on the demo's host (backend/scripts/demo/NOTICE).
 export const DEMO_CREDITS = [
   {
     what: 'Device data',
@@ -27,7 +28,7 @@ export const DEMO_CREDITS = [
   },
   {
     what: 'device pictures',
-    label: 'zigbee2mqtt.io',
+    label: 'zigbee2mqtt.io (GPL-3.0)',
     url: 'https://www.zigbee2mqtt.io/supported-devices/',
   },
 ] as const

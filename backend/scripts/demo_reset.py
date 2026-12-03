@@ -15,10 +15,13 @@ one whose load failed stays closed until the next reset. Running it again
 gives the same data, dated from the day it runs.
 
 Each device gets its picture from the cache ``scripts.demo_photos`` filled
-once (``THING_DEMO_PHOTOS_DIR``), added on the server's side as the app adds
-an uploaded one (uploads themselves stay off in a demo); the reset itself
-never fetches, and a device whose picture is not cached has none. The
-previous reset's stored pictures are removed with their rows.
+once (``THING_DEMO_PHOTOS_DIR``), added on the server's side through the
+app's ``add_photo`` (decoded, thumbnailed and recorded as an upload's is;
+uploads themselves stay off in a demo); the reset itself never fetches, a
+device whose picture is not cached has none, and a cached file the decoder
+refuses is skipped with a line on stderr. With the file store below its
+disk reserve the seed loads without pictures. The previous reset's stored
+pictures are removed with their rows.
 
 Device data from zigbee-herdsman-converters (MIT, Copyright (c) 2018 Koen
 Kanters); device pictures from zigbee2mqtt.io; see ``scripts/demo/NOTICE``.
@@ -340,6 +343,7 @@ class _Photos:
     async def __call__(self, model: str, thing_id: str) -> None:
         from inator_backend_kit.context import OperationContext
 
+        from app.application.errors import InvalidInputError
         from app.application.files import commands
         from app.transport.dependencies import get_file_limits, mutation_uow_factory
         from scripts.demo_photos import cached, image_name
@@ -348,15 +352,23 @@ class _Photos:
         if data is None:
             return
         async with self.sessions() as db:
-            await commands.add_photo(
-                UUID(thing_id),
-                commands.Upload(file_name=image_name(model), data=data),
-                OperationContext(actor_id=self.account[0], workspace_id=self.account[1]),
-                db,
-                mutation_uow_factory(db),
-                self.store,
-                get_file_limits(),
-            )
+            try:
+                await commands.add_photo(
+                    UUID(thing_id),
+                    commands.Upload(file_name=image_name(model), data=data),
+                    OperationContext(actor_id=self.account[0], workspace_id=self.account[1]),
+                    db,
+                    mutation_uow_factory(db),
+                    self.store,
+                    get_file_limits(),
+                )
+            except InvalidInputError as refused:
+                # One bad file in the cache must not keep the demo closed.
+                print(
+                    f"demo reset: skipped the cached picture {image_name(model)}: {refused}",
+                    file=sys.stderr,
+                )
+                return
         self.count += 1
 
 
@@ -462,7 +474,7 @@ async def reset(
         loader = _Loader(
             client,
             now.date(),
-            photo=_Photos(sessions, store, photos, account) if photos else None,
+            photo=_Photos(sessions, store, photos, account) if _room_for(photos, store) else None,
         )
         await loader.load(seed)
     await _date_history(sessions, loader, now)
@@ -476,6 +488,22 @@ async def reset(
         "lists": len(seed["lists"]),
         "photos": loader.photo.count if isinstance(loader.photo, _Photos) else 0,
     }
+
+
+def _room_for(photos: Path | None, store) -> bool:
+    """Pictures to add and room for them: the store's disk reserve, checked
+    once (an upload checks it before each file); below it, none are added."""
+
+    from inator_backend_kit import InsufficientStorageError
+
+    if not photos:
+        return False
+    try:
+        store.check_free_space()
+    except InsufficientStorageError:
+        print("demo reset: the file store is below its disk reserve; no pictures", file=sys.stderr)
+        return False
+    return True
 
 
 def config_origin() -> str:

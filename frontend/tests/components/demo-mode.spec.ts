@@ -102,9 +102,16 @@ describe('demo sign-in and banner', () => {
     ])
     expect(links).toEqual([
       ['zigbee-herdsman-converters (MIT)', 'https://github.com/Koenkk/zigbee-herdsman-converters'],
-      ['zigbee2mqtt.io', 'https://www.zigbee2mqtt.io/supported-devices/'],
+      ['zigbee2mqtt.io (GPL-3.0)', 'https://www.zigbee2mqtt.io/supported-devices/'],
     ])
-    expect(banner?.textContent).toContain('device pictures: zigbee2mqtt.io')
+    // The separators are text, not decoration: copied and read out with the rest.
+    const credits = document.body.querySelector('[data-testid="demo-credits"]')
+    expect(credits?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Device data: zigbee-herdsman-converters (MIT); device pictures: zigbee2mqtt.io (GPL-3.0).',
+    )
+    for (const link of banner?.querySelectorAll('a') ?? []) {
+      expect(link.classList.contains('ik-quiet-link')).toBe(true)
+    }
     expect(document.body.textContent).not.toContain('use an invite')
     const offer = document.body.querySelector('[data-testid="demo-sign-in"]')
     expect(offer?.textContent).toContain('demo')

@@ -156,6 +156,16 @@ def test_a_body_that_is_no_png_stops_the_fetch_and_is_not_cached(
     assert not (tmp_path / "A.png").exists()
 
 
+def test_a_png_the_app_would_refuse_stops_the_fetch_and_is_not_cached(
+    tmp_path: Path, source: _Source
+) -> None:
+    source.pictures = {"A.png": demo_photos.PNG_MAGIC + b"truncated", "B.png": _png("red")}
+    with pytest.raises(demo_photos.FetchStopped, match="a PNG the app refuses"):
+        _fetch(tmp_path, ["A", "B"], source, [])
+    assert list(tmp_path.iterdir()) == []
+    assert [name for name, _agent in source.requests] == ["A.png"]
+
+
 def test_an_unreachable_source_stops_the_fetch(tmp_path: Path) -> None:
     with socket.socket() as closed:
         closed.bind(("127.0.0.1", 0))
@@ -272,6 +282,63 @@ async def test_a_reset_with_a_warm_cache_makes_no_request_and_adds_the_pictures(
     assert len(files) == 6 and not files & first_files, "the last reset's files are gone"
     async with get_session()() as db:
         assert await db.scalar(select(func.count()).select_from(ThingFile)) == 3
+
+
+@pytest.mark.asyncio
+async def test_a_cached_file_the_decoder_refuses_is_skipped_and_the_demo_opens(
+    database: None,
+    storage: dict,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setattr(config, "THING_DEMO", True)
+    seed_path, devices = _small_seed(tmp_path, 2)
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    bad = demo_photos.image_name(devices[0]["model"])
+    (cache / bad).write_bytes(demo_photos.PNG_MAGIC + b"truncated")
+    (cache / demo_photos.image_name(devices[1]["model"])).write_bytes(_png("red"))
+
+    counts = await demo_reset.reset(seed_path, now=NOW, photos=cache, store=storage["store"])
+
+    assert counts["photos"] == 1
+    assert f"skipped the cached picture {bad}" in capsys.readouterr().err
+    status, body, _cookies = await app_request(
+        "POST", "/api/auth/login", payload={"username": "demo", "password": "thinginator3000"}
+    )
+    assert status == 200, body
+
+
+@pytest.mark.asyncio
+async def test_below_the_disk_reserve_the_seed_loads_without_pictures(
+    database: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from inator_backend_kit import DiskSpaceGuard
+
+    from app.infrastructure.file_store import DiskFileStore
+
+    class Full:
+        f_bavail = 10
+        f_frsize = 1
+
+    monkeypatch.setattr(config, "THING_DEMO", True)
+    seed_path, devices = _small_seed(tmp_path, 1)
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    (cache / demo_photos.image_name(devices[0]["model"])).write_bytes(_png("red"))
+    store = DiskFileStore(
+        tmp_path / "files", DiskSpaceGuard(tmp_path, 1024, statvfs=lambda _p: Full())
+    )
+
+    counts = await demo_reset.reset(seed_path, now=NOW, photos=cache, store=store)
+
+    assert counts["photos"] == 0
+    assert _stored(store) == set()
+    status, body, _cookies = await app_request(
+        "POST", "/api/auth/login", payload={"username": "demo", "password": "thinginator3000"}
+    )
+    assert status == 200, body
 
 
 @pytest.mark.asyncio

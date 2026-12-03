@@ -756,11 +756,13 @@ are never committed: `scripts.demo_photos` fetches them **once, on the demo's
 host**, into a cache directory there, and every reset reads them from that
 cache only. A reset never fetches, so the hourly resets never ask
 zigbee2mqtt.io for anything; a model with no picture there, or none in the
-cache, is loaded without one. The pictures enter on the server's side, as an
-uploaded photo would (uploads themselves stay off). The demo credits
-zigbee2mqtt.io with a link (sign-in page and banner) and
-`backend/scripts/demo/NOTICE` says where they come from; they remain their
-owners'.
+cache, is loaded without one. The pictures enter on the server's side through
+the app's own photo command (decoded and thumbnailed as an upload is; uploads
+themselves stay off); a cached file the decoder refuses is skipped with a
+line on stderr, and with the file store below its disk reserve the seed loads
+without pictures. zigbee2mqtt.io publishes its site and pictures under
+GPL-3.0: the demo's banner credits it with the licence and a link on every
+page, and `backend/scripts/demo/NOTICE` says where they come from.
 
 The cache is a persistent directory of the host, mounted into the container
 (whose own file system is read-only) and named by `THING_DEMO_PHOTOS_DIR`,
@@ -785,7 +787,8 @@ docker compose exec -u 10001:10001 app /app/backend/.venv/bin/python -m scripts.
 It asks for one picture per model the seed names (about 430), one request at
 a time a second apart, under a generic User-Agent, and stops at the first
 answer that is neither a picture nor "not found" (a refusal, a rate limit, a
-server error, a broken connection), exiting 1 and keeping what it has. Run
+server error, a broken connection, a picture the app's photo decoder would
+refuse), exiting 1 and keeping what it has. Run
 again, it asks only for what is not cached yet; a "not found" is remembered
 (`<model>.missing`) and not asked again. Without `THING_DEMO_PHOTOS_DIR` it
 exits 2 and the resets load the seed without pictures. To fetch afresh

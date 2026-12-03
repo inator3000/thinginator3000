@@ -1477,6 +1477,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   lists and label templates, the same on every run. It refuses unless
   `THING_DEMO=1` and on a database with any account besides the demo's.
   Schedule it hourly with cron or a systemd timer (README "Demo instance").
+- **The demo's device pictures**: `python -m scripts.demo_photos`, run once on
+  the demo's host, fetches each seeded model's picture from zigbee2mqtt.io
+  (GPL-3.0, credited with a link in the demo's banner) into
+  `THING_DEMO_PHOTOS_DIR`, politely, stopping at the first error. Each reset
+  then adds the cached pictures to the devices without asking the network
+  again, counts them (`photos`), and removes the previous reset's files.
 - **Single sign-on** with an OpenID Connect provider such as Authentik, off
   until `OIDC_ISSUER` and `OIDC_CLIENT_ID` are set (README "Single sign-on").
   It is configured only from the environment, and the admin page shows it

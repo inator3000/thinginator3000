@@ -10,8 +10,9 @@ persistent directory of the host's (a Compose mount). It runs once, by hand,
 when a demo is set up; a second run asks only for what the first did not get.
 Politely: one request at a time, ``DELAY_SECONDS`` apart, under a generic
 User-Agent, and the first answer that is neither a picture nor "not found"
-(a refusal, a rate limit, a server error, a broken connection) stops the run,
-keeping what it already has. A model without a picture is remembered as such
+(a refusal, a rate limit, a server error, a broken connection, or a body the
+app's own photo decoder refuses) stops the run, keeping what it already has:
+only pictures an upload would take are cached. A model without a picture is remembered as such
 (``<name>.missing``) and skipped from then on.
 
 ``scripts.demo_reset`` never fetches: it only reads this cache, and a device
@@ -92,9 +93,12 @@ def fetch(
 ) -> dict[str, int]:
     """Fetch the picture of each model not yet in ``cache``; counts of what
     was fetched, found missing and already there. ``FetchStopped`` on the
-    first answer that is neither a PNG nor 404."""
+    first answer that is neither a PNG the app takes nor 404."""
 
     import httpx
+
+    from app.application.errors import InvalidInputError
+    from app.application.files import media
 
     cache.mkdir(parents=True, exist_ok=True)
     counts = {"fetched": 0, "missing": 0, "cached": 0}
@@ -129,6 +133,10 @@ def fetch(
                     f"{url}: HTTP {response.status_code}, "
                     f"{response.headers.get('content-type', '?')}, {len(data)} bytes"
                 )
+            try:
+                media.photo(data)
+            except InvalidInputError as refused:
+                raise FetchStopped(f"{url}: a PNG the app refuses: {refused}") from refused
             _write_atomic(cache / name, data)
             counts["fetched"] += 1
             if counts["fetched"] % 50 == 0:

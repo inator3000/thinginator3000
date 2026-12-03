@@ -25,11 +25,14 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Device pictures: zigbee2mqtt.io (https://www.zigbee2mqtt.io/supported-devices/).
+Device pictures: zigbee2mqtt.io (https://www.zigbee2mqtt.io/supported-devices/),
+whose site and its pictures are published under the GNU General Public
+License v3.0 (https://github.com/Koenkk/zigbee2mqtt.io, LICENSE).
 A demo instance shows each device with the picture zigbee2mqtt.io's device
-page shows for it. The pictures are not part of this repository and are not
-distributed with it or its images: scripts/demo_photos.py fetches them once,
-on the demo's own host, into a cache there (THING_DEMO_PHOTOS_DIR), and the
-demo credits zigbee2mqtt.io with a link where it shows them. They remain the
-property of their respective owners. No text from zigbee2mqtt.io's
-documentation (GPL-3.0) is used.
+page shows for it, unmodified (the app adds its own thumbnail). The pictures
+are not part of this repository, its seed or its container images:
+scripts/demo_photos.py fetches them once, on the demo's own host, into a
+cache there (THING_DEMO_PHOTOS_DIR). A demo instance does serve them to its
+visitors, under those terms: its banner names zigbee2mqtt.io, the licence
+and links to the source on every page. No text from zigbee2mqtt.io's
+documentation is used.
