@@ -18,6 +18,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
+import { workspaceStore } from '../../src/api/client'
 import DashboardView from '../../src/views/dashboard/DashboardView.vue'
 
 const board = (things: number, places: number) => ({
@@ -63,7 +64,20 @@ function home(places: ReturnType<typeof place>[]) {
 
 let wrapper: ReturnType<typeof mount> | undefined
 
+// The page's buttons, not those of a dialog it holds closed.
+const buttons = (label: string) =>
+  [...document.body.querySelectorAll('button')].filter(
+    (one) => one.textContent?.trim() === label && !one.closest('dialog'),
+  )
+const openDialog = () => document.body.querySelector<HTMLElement>('dialog[open]')
+async function press(button: HTMLButtonElement | undefined) {
+  if (!button) throw new Error('no such button')
+  button.click()
+  await flushPromises()
+}
+
 afterEach(() => {
+  workspaceStore.clear()
   vi.restoreAllMocks()
   wrapper?.unmount()
   wrapper = undefined
@@ -106,5 +120,37 @@ describe('dashboard with places only', () => {
     home([])
 
     expect(await pageText()).toContain('No things yet')
+  })
+
+  it("welcomes an owner's empty workspace with Add thing and the import, not a row of zeros", async () => {
+    workspaceStore.sync({
+      workspaces: [{ id: 'w1', name: 'Home', kind: 'shared', role: 'owner' }],
+      default_workspace_id: 'w1',
+    })
+    api.dashboard.mockResolvedValue(board(0, 0))
+    home([])
+
+    expect(await pageText()).toContain('No things yet')
+    // Nothing counted yet: no tiles of zeros over the welcome.
+    expect(document.querySelectorAll('[data-card]')).toHaveLength(0)
+    await press(buttons('Import from a file')[0])
+    await vi.waitFor(() => expect(openDialog()?.textContent).toContain('What do you import?'))
+    ;(document.querySelector('dialog[open]') as HTMLDialogElement).close()
+    await flushPromises()
+    await press(buttons('Add thing')[0])
+    await vi.waitFor(() => expect(openDialog()?.textContent).toContain('Import from a file'))
+  })
+
+  it('gives a viewer of an empty workspace neither Add thing nor the import', async () => {
+    workspaceStore.sync({
+      workspaces: [{ id: 'w1', name: 'Home', kind: 'shared', role: 'viewer' }],
+      default_workspace_id: 'w1',
+    })
+    api.dashboard.mockResolvedValue(board(0, 0))
+    home([])
+
+    expect(await pageText()).toContain('No things yet')
+    expect(buttons('Add thing')).toHaveLength(0)
+    expect(buttons('Import from a file')).toHaveLength(0)
   })
 })

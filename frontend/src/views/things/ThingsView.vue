@@ -63,6 +63,7 @@ import { DEFAULT_SEARCH_SETTING } from '../../lib/settingsLinks'
 import ThingsSelectionBar from '../../components/ThingsSelectionBar.vue'
 import ThingsTable from '../../components/ThingsTable.vue'
 import ImportModal from '../../components/ImportModal.vue'
+import NoThingsYet from '../../components/NoThingsYet.vue'
 import SortControls from '../../components/SortControls.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import ThingQueryInput from '../../components/ThingQueryInput.vue'
@@ -1569,18 +1570,13 @@ onMounted(() => {
               </ul>
             </template>
           </EmptyState>
-          <EmptyState
+          <NoThingsYet
             v-else
-            title="No things yet"
-            description="Add the first one: a room, a box, or anything you own."
-          >
-            <template #actions>
-              <Button v-if="canEdit" variant="primary" @click="addThing()">Add thing</Button>
-              <Button v-if="owner" variant="quiet" @click="importing = true">
-                Import from a file
-              </Button>
-            </template>
-          </EmptyState>
+            :can-add="canEdit"
+            :can-import="owner"
+            @add="addThing()"
+            @import="importing = true"
+          />
         </template>
         <ThingsTable
           v-else-if="view === 'table'"

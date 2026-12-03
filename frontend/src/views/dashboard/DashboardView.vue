@@ -32,6 +32,8 @@ import DashboardChartDialog from '../../components/dashboard/DashboardChartDialo
 import DashboardGroupDialog from '../../components/dashboard/DashboardGroupDialog.vue'
 import DashboardPages from '../../components/dashboard/DashboardPages.vue'
 import DashboardSlot from '../../components/dashboard/DashboardSlot.vue'
+import ImportModal from '../../components/ImportModal.vue'
+import NoThingsYet from '../../components/NoThingsYet.vue'
 import ThingFormModal from '../../components/ThingFormModal.vue'
 import { refreshMaintenanceSummary } from '../../lib/maintenanceSummary'
 import { createSerialSaves } from '../../lib/serialSaves'
@@ -176,6 +178,9 @@ onMounted(load)
 const settings = useSettingsStore()
 // A viewer adds no Thing from here; the dashboard says whether its cards may change.
 const canEdit = settings.canEdit()
+// Only an owner imports a file into the workspace.
+const owner = settings.isOwner()
+const importing = ref(false)
 // Customize is every member's: a viewer adds pages of their own there, and
 // edits the cards of those; the cards of a page they may not change stay as they are.
 const canCustomize = computed(() => !fallback.value && dashboardId.value !== null)
@@ -205,9 +210,9 @@ function hasContent(card: DashboardCard): boolean {
 }
 
 const empty = computed(() => !board.value?.things && !board.value?.places)
-/** Whether the page shows the card. An empty workspace sees its groups (the counts) and how to start. */
+/** Whether the page shows the card. An empty workspace sees only how to start: no tiles of zeros. */
 function onPage(card: DashboardCard): boolean {
-  return hasContent(card) && (!empty.value || card.kind === 'group')
+  return hasContent(card) && !empty.value
 }
 // Customize lays out every shown card, empty ones too, as the page will once there is something.
 const items = computed<Placed[]>(() =>
@@ -751,9 +756,11 @@ async function removeCard(card: DashboardCard) {
           />
         </Card>
         <Card v-if="empty && !customizing">
-          <EmptyState
-            title="No things yet"
-            description="Start with a place (Garage, Office) and put things inside it, or add a thing on its own."
+          <NoThingsYet
+            :can-add="canEdit"
+            :can-import="owner"
+            @add="adding = true"
+            @import="importing = true"
           />
         </Card>
         <section v-if="customizing" class="t-dash-hidden" aria-label="Hidden cards">
@@ -779,6 +786,7 @@ async function removeCard(card: DashboardCard) {
       </template>
     </div>
     <ThingFormModal v-model:show="adding" @saved="added" @added-another="load" @imported="load" />
+    <ImportModal v-if="owner" v-model:show="importing" @imported="load" />
     <DashboardCardDialog
       v-model:show="cardDialog"
       :card="editingCard"
