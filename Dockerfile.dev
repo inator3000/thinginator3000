@@ -99,7 +99,7 @@ COPY --link=true \
     backend/scripts/runtime_launcher.py \
     backend/scripts/secret_storage.py \
     scripts/
-# A public demo's seed and its attribution (README "Demo instance"); the
+# A public demo's seed and its attribution (docs/demo.md); the
 # tools that generate the seed stay out of the image, and so do the device
 # pictures (scripts.demo_photos fetches them on the demo's host).
 COPY --link=true backend/scripts/demo/seed.json backend/scripts/demo/NOTICE scripts/demo/
