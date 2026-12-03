@@ -1470,6 +1470,12 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   administration are refused with 403 `demo.disabled`; notifications reach
   the bell only. `GET /api/demo` says whether it is on (README "Demo
   instance").
+- **The demo's data**: `python -m scripts.demo_reset` wipes a demo and loads
+  its seed, a house of 428 Zigbee devices (device data from
+  zigbee-herdsman-converters, MIT) with classes, places, tags, maintenance,
+  lists and label templates, the same on every run. It refuses unless
+  `THING_DEMO=1` and on a database with any account besides the demo's.
+  Schedule it hourly with cron or a systemd timer (README "Demo instance").
 - **Single sign-on** with an OpenID Connect provider such as Authentik, off
   until `OIDC_ISSUER` and `OIDC_CLIENT_ID` are set (README "Single sign-on").
   It is configured only from the environment, and the admin page shows it
