@@ -16,6 +16,7 @@
       "POST /api/auth/register",
       "GET /api/auth/registration",
       "GET /api/auth/sign-in-options",
+      "GET /api/demo",
       "POST /api/auth/password-reset",
       "GET /api/public/lists/{token}",
       "GET /api/public/lists/{token}/photos/{photo_id}",
