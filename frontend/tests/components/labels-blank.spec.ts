@@ -27,6 +27,8 @@ vi.mock('../../src/api/client', async (original) => {
 })
 
 import { workspaceStore } from '../../src/api/client'
+import { assetLabel, MAX_ASSET_ID } from '../../src/lib/assetIds'
+import { MAX_LABELS } from '../../src/lib/labelPicks'
 import LabelsView from '../../src/views/things/LabelsView.vue'
 
 const id = (n: number) => `019f0000-0000-7000-8000-${String(n).padStart(12, '0')}`
@@ -706,4 +708,53 @@ it('disables Add with a hint while How many is empty or 0', async () => {
     expect(addButton().disabled).toBe(true)
     expect(dialog()!.querySelector('[data-testid="labels-blanks-codes"]')).toBeNull()
   }
+})
+
+it('says the most a first code near the end of the codes leaves, and adds no more than that', async () => {
+  await labels({})
+  await openBlanks()
+  const first = MAX_ASSET_ID - 9
+  await type('First code', assetLabel(first))
+  await type('How many', '11')
+  expect(countError()).toBe(`At most 10: no code comes after ${assetLabel(MAX_ASSET_ID)}.`)
+  expect(addButton().disabled).toBe(true)
+  expect(dialog()!.querySelector('[data-testid="labels-blanks-codes"]')).toBeNull()
+  await type('How many', '10')
+  expect(countError()).toBe('')
+  expect(await shown()).toBe(`Codes ${assetLabel(first)} – ${assetLabel(MAX_ASSET_ID)}`)
+  expect(button('Add 10 blank labels', dialog()!)!.disabled).toBe(false)
+})
+
+it('says so and keeps Add disabled when the server finds fewer free codes than asked', async () => {
+  api.freeAssetIds.mockImplementation(async (start: number) => ({
+    items: [0, 1, 2].map((one) => ({ asset_id: start + one, asset_label: code(start + one) })),
+  }))
+  await labels({})
+  await openBlanks()
+  await type('How many', '5')
+  await vi.waitFor(() =>
+    expect(dialog()!.querySelector('[role="alert"]')?.textContent).toContain(
+      'Only 3 free codes from there.',
+    ),
+  )
+  expect(addButton().disabled).toBe(true)
+  addButton().click()
+  await flushPromises()
+  expect(rows()).toHaveLength(0)
+})
+
+it('says the list is full when another tab fills it while the dialog is open', async () => {
+  await labels({})
+  await openBlanks()
+  await type('How many', '2')
+  expect(await shown()).toBe('Codes 000-041, 000-042')
+  const full = Array.from({ length: MAX_LABELS }, (_, at) => `blank:${1001 + at}`)
+  localStorage.setItem(KEY, JSON.stringify(full))
+  window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
+  await flushPromises()
+  await vi.waitFor(() =>
+    expect(countError()).toBe(`The list is full: it holds ${MAX_LABELS} labels.`),
+  )
+  expect(addButton().disabled).toBe(true)
+  expect(dialog()!.querySelector('[data-testid="labels-blanks-codes"]')).toBeNull()
 })
