@@ -2,7 +2,8 @@
 time a Thing a rule newly finds is told of once (one notification per rule),
 not again each day; a Thing that stops matching (snoozed, ignored, its date
 edited) and comes back is told of again. The digest counts the rules'
-overdue and due-today Things with the entries, and says how many are new.
+overdue and due-today Things with the entries, and says how many Things the
+rules match and how many of those are new.
 
 Every test runs on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on
 its own PostgreSQL database.
@@ -195,17 +196,17 @@ async def test_the_digest_counts_the_rules_things_and_the_new_ones(api_database)
 
     await _look(api_database, sender)
     [digest_sent] = [one for one in sender.sent if one["tag"].startswith("maintenance:")]
-    assert digest_sent["body"] == "1 overdue, 1 due today, 3 new by a rule"
+    assert digest_sent["body"] == "1 overdue, 1 due today, 3 matching rules (3 new)"
     url = urlsplit(digest_sent["url"])
     workspace = await personal_id(alice)
     assert (url.path, parse_qs(url.query)) == (
         "/maintenance",
         {"view": ["rules"], "workspace": [workspace]},
     )
-    # The next day: what is overdue and due, nothing new.
+    # The next day: what is overdue, and what the rules still match, nothing new.
     await _look(api_database, sender, days=1)
     last = [one for one in sender.sent if one["tag"].startswith("maintenance:")][-1]
-    assert last["body"] == "2 overdue"
+    assert last["body"] == "2 overdue, 3 matching rules"
 
 
 async def test_a_rule_finding_nothing_sends_no_digest(api_database) -> None:

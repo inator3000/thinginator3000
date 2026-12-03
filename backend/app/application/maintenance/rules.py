@@ -525,13 +525,15 @@ async def tell_rules(
     workspace_id: UUID,
     today: date,
     instant: datetime,
-) -> tuple[int, int, int]:
+) -> tuple[int, int, set[UUID]]:
     """Tells the account of the Things each rule of the workspace newly
     finds, one notification per rule, and forgets the ones it no longer
-    finds. Returns what the rules find overdue, due today, and newly. A
-    muted rule's new Things are kept as told without a word or a count."""
+    finds. Returns how many the rules find overdue and due today, and the
+    Things they newly find. A muted rule's new Things are kept as told
+    without a word or a count."""
 
-    overdue = due_today = new = 0
+    overdue = due_today = 0
+    new: set[UUID] = set()
     rules = (
         await db.execute(
             select(MaintenanceRule)
@@ -583,7 +585,7 @@ async def tell_rules(
             continue
         overdue += sum(1 for _n, day in found.values() if day is not None and day < today)
         due_today += sum(1 for _n, day in found.values() if day == today)
-        new += len(fresh)
+        new.update(fresh)
         if fresh:
             await _tell(db, notifier, user_id, workspace_id, rule, fresh, found, today, instant)
     return overdue, due_today, new

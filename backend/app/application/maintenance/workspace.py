@@ -278,21 +278,33 @@ async def summary(workspace: OperationContext, db: AsyncSession, today: date | N
             )
         )
     ).one()
-    # A Thing with an overdue entry is in the badge already, however many rules find it.
+    # The rules read on the account's day, as the Rules tab and the digest do.
+    found = await rule_badge_things(db, workspace.workspace_id, day, await search_today(db))
+    return {
+        "overdue": overdue,
+        "due_soon": due_soon,
+        "rule_things": len(found),
+        "today": day,
+    }
+
+
+async def rule_badge_things(
+    db: AsyncSession, workspace_id: UUID, day: date, rules_day: date
+) -> set[UUID]:
+    """The Things the Rules badge counts, and the digest with it: what the
+    unmuted rules find on ``rules_day`` (``rules.badge_things``), less the
+    owned Things with an entry overdue on ``day``, which are in the overdue
+    figure already however many rules find them."""
+
     late = set(
         (
             await db.execute(
-                base.with_only_columns(ThingMaintenance.thing_id)
+                _joined(workspace_id)
+                .where(*_OPEN, Thing.status == ThingStatus.OWNED.value)
+                .with_only_columns(ThingMaintenance.thing_id)
                 .where(due_rules.overdue_on(day))
                 .distinct()
             )
         ).scalars()
     )
-    # The rules read on the account's day, as the Rules tab and the digest do.
-    found = await rules.badge_things(db, workspace.workspace_id, await search_today(db))
-    return {
-        "overdue": overdue,
-        "due_soon": due_soon,
-        "rule_things": len(found - late),
-        "today": day,
-    }
+    return await rules.badge_things(db, workspace_id, rules_day) - late

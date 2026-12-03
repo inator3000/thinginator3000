@@ -7,8 +7,13 @@ digest has no zone of its own:
 - ``maintenance.overdue``: one still open after its day (up to a week back);
 - ``maintenance.rule``: the Things a maintenance rule newly finds, once each
   (``rules.tell_rules``);
-- ``maintenance.digest``: per workspace, "3 overdue, 2 due today, 1 new by
-  a rule", the rules' overdue and due-today Things counted in.
+- ``maintenance.digest``: per workspace, "3 overdue, 2 due today, 5
+  matching rules (1 new)", the rules' overdue and due-today Things counted
+  in the first two. "Matching rules" is the Rules badge of the Maintenance
+  view switch (``workspace.rule_badge_things``), so a Thing a rule found on
+  an earlier day is still told each day it matches; "new" is how many of
+  them a rule found since the last digest. A day with nothing to tell sends
+  no digest.
 
 Each goes to the inbox and the account's devices as its notification
 preferences say (backend-kit's notifications); the old digest switch is the
@@ -40,6 +45,7 @@ from app.application.maintenance.notices import (
     MAINTENANCE_DUE,
     MAINTENANCE_OVERDUE,
 )
+from app.application.maintenance.workspace import rule_badge_things
 from app.contracts.maintenance import MaintenanceDigestIn, MaintenanceDigestOut
 from app.contracts.things import ThingStatus
 from app.ports.persistence import UnitOfWorkFactory
@@ -201,14 +207,15 @@ async def due_counts(db: AsyncSession, workspace_id: UUID, today: date) -> tuple
     return overdue, due_today
 
 
-def body_text(overdue: int, due_today: int, new: int = 0) -> str:
+def body_text(overdue: int, due_today: int, matching: int = 0, new: int = 0) -> str:
     parts = []
     if overdue:
         parts.append(f"{overdue} overdue")
     if due_today:
         parts.append(f"{due_today} due today")
-    if new:
-        parts.append(f"{new} new by a rule")
+    if matching:
+        found = f"{matching} matching {'a rule' if matching == 1 else 'rules'}"
+        parts.append(f"{found} ({new} new)" if new else found)
     return ", ".join(parts)
 
 
@@ -311,13 +318,16 @@ async def tell_workspace(
             now=instant,
         )
     overdue, due_today = await due_counts(db, workspace_id, today)
-    by_rules = await rules.tell_rules(
+    rules_overdue, rules_due_today, fresh = await rules.tell_rules(
         db, notifier, user_id=user_id, workspace_id=workspace_id, today=today, instant=instant
     )
+    # The Rules badge: what the rules find now, new or not.
+    matching = await rule_badge_things(db, workspace_id, today, today)
     # The link opens the entries where there are any, else the rules.
     url = link(workspace_id, overdue) if overdue or due_today else rules.rule_link(workspace_id)
-    overdue, due_today = overdue + by_rules[0], due_today + by_rules[1]
-    if not (overdue or due_today or by_rules[2]):
+    overdue, due_today = overdue + rules_overdue, due_today + rules_due_today
+    # A new Thing left out of the badge has an overdue entry: it is in ``overdue``.
+    if not (overdue or due_today or matching):
         return False
     told = await notifier.notify(
         db,
@@ -325,7 +335,7 @@ async def tell_workspace(
         event=MAINTENANCE_DIGEST,
         title="Maintenance · {workspace}",
         texts={"workspace": name},
-        body=body_text(overdue, due_today, by_rules[2]),
+        body=body_text(overdue, due_today, len(matching), len(fresh & matching)),
         url=url,
         dedupe_key=f"digest:{workspace_id}:{day}",
         tag=tag(workspace_id),
