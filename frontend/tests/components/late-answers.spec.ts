@@ -1,12 +1,10 @@
-// Late answers after the user moved on (audit C4, C5, C8): a slot's Fill
-// dialog takes the class of the slot it is open for; a search typed just
+// Late answers after the user moved on (audit C5, C8): a search typed just
 // before leaving the Things list does not follow to the next page; the class
 // editor shows the class in the address, not one that answered late.
 import { flushPromises, mount } from '@vue/test-utils'
 import { clearToasts, ConfirmHost, Toaster } from '@inator/ui-kit/v2'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { answerLeave, stopAnswering } from './leave-question'
 
@@ -19,7 +17,6 @@ const api = vi.hoisted(() => ({
   createClass: vi.fn(),
   updateClass: vi.fn(),
   deleteClass: vi.fn(),
-  slotCandidates: vi.fn(),
   listThings: vi.fn(),
   placeTree: vi.fn(),
   tags: vi.fn(),
@@ -31,7 +28,6 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import FillSlotModal from '../../src/components/FillSlotModal.vue'
 import ClassEditorView from '../../src/views/classes/ClassEditorView.vue'
 import ThingsView from '../../src/views/things/ThingsView.vue'
 import { inWorkspaceAs } from './workspace-role'
@@ -61,18 +57,6 @@ function cls(id: string, name: string, fields: { name: string; type: string }[] 
     things_count: 0,
     created_at: '2026-10-19T10:00:00Z',
     updated_at: '2026-10-19T10:00:00Z',
-  }
-}
-
-function slotField(id: string, name: string, accepts: { id: string; name: string } | null) {
-  return {
-    id,
-    name,
-    type: 'item',
-    unit: null,
-    required: false,
-    value: null,
-    slot: { min: 0, max: 1, count: 0, accepts_classes: accepts ? [accepts] : [], things: [] },
   }
 }
 
@@ -123,49 +107,6 @@ function mountWithRouter(router: ReturnType<typeof createRouter>) {
     { attachTo: document.body, global: { plugins: [router, createPinia()] } },
   )
 }
-
-describe('the Fill dialog', () => {
-  it('takes the class of the slot it is open for, not of the one opened before', async () => {
-    const cpuClass = deferred<ReturnType<typeof cls>>()
-    api.getClass.mockReturnValue(cpuClass.promise)
-    api.slotCandidates.mockResolvedValue({
-      accepts_classes: [],
-      inside: [],
-      accepted: [],
-      others: [],
-    })
-    const show = ref(false)
-    const field = ref(
-      slotField('019f0000-0000-7000-8000-0000000000e1', 'CPU', { id: CPU, name: 'Processor' }),
-    )
-    const host = defineComponent({
-      setup: () => () =>
-        h(FillSlotModal, {
-          show: show.value,
-          'onUpdate:show': (value: boolean) => (show.value = value),
-          thing: { id: 'eva', name: 'eva-02' },
-          field: field.value,
-          className: 'Server',
-        }),
-    })
-    wrapper = mount(host, { attachTo: document.body })
-    show.value = true
-    await flushPromises()
-    show.value = false
-    await nextTick()
-    field.value = slotField('019f0000-0000-7000-8000-0000000000e2', 'PSU', null)
-    show.value = true
-    await flushPromises()
-
-    cpuClass.resolve(cls(CPU, 'Processor', [{ name: 'Cores', type: 'number' }]))
-    await flushPromises()
-    const picker = wrapper.findComponent({ name: 'SegmentedPicker' })
-    picker.vm.$emit('update:modelValue', 'new')
-    await flushPromises()
-
-    expect(document.body.textContent).not.toContain('Cores')
-  })
-})
 
 describe('the Things search', () => {
   it('typed just before opening a Thing stays on the list', async () => {

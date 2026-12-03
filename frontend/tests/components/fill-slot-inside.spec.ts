@@ -139,7 +139,7 @@ describe('what is inside already, in the fill-slot sheet', () => {
     await open()
     const accepted = document.body.querySelector('[data-group="accepted"]')
     const others = document.body.querySelector('[data-group="others"]')
-    expect(accepted?.textContent).toContain('No Memory module yet. Add a new one.')
+    expect(accepted?.textContent?.trim()).toMatch(/No Memory module yet\.$/)
     expect(others?.textContent).toContain('Nothing else matches.')
     expect(accepted?.querySelector('.ik-card__rows')).toBeNull()
     expect(others?.querySelector('.ik-card__rows')).toBeNull()

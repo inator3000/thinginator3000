@@ -36,8 +36,9 @@ The search reads class fields by the class's and the field's names:
 A field can be a **slot** that other Things fill: a server's RAM or PSU, a
 camera's lens. A slot has a required minimum, an optional maximum, and the
 classes it accepts (Storage takes HDD, SSD, NVMe; anything else is flagged).
-Slots are filled from the Thing's page; a Thing put in a slot moves inside
-it.
+Slots are filled from the Thing's page by picking a Thing you have; a Thing
+put in a slot moves inside it. For a part you haven't added yet, add it
+first, then pick it.
 
 ## Classes that extend a class
 
