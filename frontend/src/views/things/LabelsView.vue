@@ -48,7 +48,7 @@ import ThingPath from '../../components/ThingPath.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
 import type { ThingCover, ThingListItem, ThingSearch } from '../../api/contracts'
 import { exceptOf, MAX_LABELS, searchOf, withAdded } from '../../lib/labelPicks'
-import { assetLabel, parseAssetId } from '../../lib/assetIds'
+import { assetLabel, MAX_ASSET_ID, parseAssetId } from '../../lib/assetIds'
 import { blankCode, blankLabel, codesSaid, isBlank } from '../../lib/blankLabels'
 import {
   isQueueKey,
@@ -534,6 +534,31 @@ const countOf = (count: number, one = 'label') => `${count} ${one}${count === 1 
 // `next`: that default, to say when a first code typed below it may repeat a printed one.
 const blanks = ref<{ count: number | null; start: string; next: number } | null>(null)
 const blankRoom = computed(() => MAX_LABELS - items.value.length)
+/** The most the dialog adds: the room left in To print, and no more than the codes from the first one on. */
+const blankMax = computed(() => {
+  const start = blanks.value ? parseAssetId(blanks.value.start) : null
+  const codesLeft = start === null ? Number.POSITIVE_INFINITY : MAX_ASSET_ID - start + 1
+  return Math.max(0, Math.min(blankRoom.value, codesLeft))
+})
+// "How many" as asked: nothing yet (or 0), more than fits, or a count the
+// codes are found for. A count past the most is said in the field and
+// stays as typed: never quietly brought down to what fits.
+const blankCount = computed<'empty' | 'over' | 'ok'>(() => {
+  const count = blanks.value?.count ?? null
+  if (blankMax.value < 1) return 'over'
+  if (count === null || count < 1) return 'empty'
+  return count > blankMax.value ? 'over' : 'ok'
+})
+const blankCountError = computed(() => {
+  if (blankCount.value !== 'over') return ''
+  const most = blankMax.value
+  if (blankRoom.value < 1) return `The list is full: it holds ${MAX_LABELS} labels.`
+  if (most < blankRoom.value)
+    return `At most ${most}: no code comes after ${assetLabel(MAX_ASSET_ID)}.`
+  return items.value.length
+    ? `At most ${most}: the list holds ${MAX_LABELS} labels and has ${items.value.length}.`
+    : `At most ${most}: the list holds ${MAX_LABELS} labels.`
+})
 const blankCodes = ref<number[] | null>(null)
 const blankFailure = ref('')
 const openingBlanks = ref(false)
@@ -572,15 +597,13 @@ watch(
     blankFailure.value = ''
     if (!asked) return
     const start = parseAssetId(asked.start)
-    const count = Math.min(asked.count ?? 0, blankRoom.value)
     if (start === null) {
       blankFailure.value = 'Type a code, like 000-042.'
       return
     }
-    if (count < 1) {
-      blankFailure.value = `Add 1 to ${blankRoom.value}.`
-      return
-    }
+    // "How many" says what is wrong with it itself.
+    if (blankCount.value !== 'ok' || asked.count === null) return
+    const count = asked.count
     // The list's own codes from `start` on are asked for too, then left out.
     const taken = new Set(
       items.value.flatMap((one) => {
@@ -602,6 +625,8 @@ watch(
           .slice(0, count)
         blankCodes.value = codes
         if (!codes.length) blankFailure.value = 'No free code from there.'
+        else if (codes.length < count)
+          blankFailure.value = `Only ${countOf(codes.length, 'free code')} from there.`
       } catch (error) {
         if (check.signal.aborted) return
         blankFailure.value = `Could not find the free codes: ${requestFailureMessage(error, 'they did not load')}`
@@ -626,9 +651,17 @@ const blanksPast = computed(() => {
   return !!asked && start !== null && start > asked.next
 })
 // Added to To print only: nothing is kept on the server until they are printed.
+/** The codes found are the count asked for: Add adds them. */
+const blanksReady = computed(
+  () =>
+    blankCount.value === 'ok' &&
+    !blankFailure.value &&
+    !!blankCodes.value?.length &&
+    blankCodes.value.length === blanks.value?.count,
+)
 function addBlanks() {
   const codes = blankCodes.value
-  if (!blanks.value || !codes?.length) return
+  if (!blanks.value || !codes?.length || !blanksReady.value) return
   blanks.value = null
   setPicked(withAdded(items.value, codes.map(blankLabel)).slice(0, MAX_LABELS))
 }
@@ -1205,18 +1238,35 @@ function answerPrinted(printed: boolean) {
           Each one has a code of its own and a line for the name, to write on. No Thing is made.
         </p>
         <div class="t-labels__pair">
-          <Field label="How many">
-            <NumberInput v-model="blanks.count" :min="1" :max="blankRoom" :step="1" />
+          <Field label="How many" :error="blankCountError">
+            <NumberInput
+              v-model="blanks.count"
+              :min="1"
+              :max="blankMax"
+              :step="1"
+              :precision="0"
+              :clamp="false"
+              data-testid="labels-blanks-count"
+            />
           </Field>
           <Field label="First code">
             <TextInput v-model="blanks.start" mono inputmode="numeric" />
           </Field>
         </div>
         <InlineNotice v-if="blankFailure" tone="warning">{{ blankFailure }}</InlineNotice>
-        <p v-else-if="blankCodes" class="t-labels__ask" data-testid="labels-blanks-codes">
-          {{ blankCodes.length === 1 ? 'Code' : 'Codes' }} {{ codesSaid(blankCodes) }}
+        <p
+          v-else-if="blankCount === 'empty'"
+          class="t-labels__ask"
+          data-testid="labels-blanks-hint"
+        >
+          Type how many, 1 to {{ blankMax }}.
         </p>
-        <p v-else class="t-labels__ask">Finding free codes…</p>
+        <template v-else-if="blankCount === 'ok'">
+          <p v-if="blankCodes" class="t-labels__ask" data-testid="labels-blanks-codes">
+            {{ blankCodes.length === 1 ? 'Code' : 'Codes' }} {{ codesSaid(blankCodes) }}
+          </p>
+          <p v-else class="t-labels__ask">Finding free codes…</p>
+        </template>
         <InlineNotice
           v-if="blanksPast && !blankFailure"
           tone="warning"
@@ -1237,8 +1287,8 @@ function answerPrinted(printed: boolean) {
       <template #footer>
         <ModalFooter>
           <Button @click="blanks = null">Cancel</Button>
-          <Button variant="primary" :disabled="!blankCodes?.length" @click="addBlanks">{{
-            blankCodes?.length ? `Add ${countOf(blankCodes.length, 'blank label')}` : 'Add'
+          <Button variant="primary" :disabled="!blanksReady" @click="addBlanks">{{
+            blanksReady && blankCodes ? `Add ${countOf(blankCodes.length, 'blank label')}` : 'Add'
           }}</Button>
         </ModalFooter>
       </template>

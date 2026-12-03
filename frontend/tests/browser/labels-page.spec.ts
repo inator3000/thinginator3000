@@ -14,7 +14,7 @@ import { clearToasts, ConfirmHost, toasts } from '@inator/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { h } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 
@@ -837,6 +837,43 @@ describe('the Labels page', () => {
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width)
       if (import.meta.env.VITE_SHOT)
         await page.screenshot({ path: `${import.meta.env.VITE_SHOT}/blanks-rows-${width}.png` })
+    })
+
+    it(`says the most under How many on a ${width} screen when more is typed: letters and a fourth digit are not taken, Add waits`, async () => {
+      withThings()
+      await labels({ ids: things[1]!.id, out: 'sheets' }, width)
+      await vi.waitFor(() => expect(button('Add blank')).toBeDefined())
+      button('Add blank')!.click()
+      const dialog = await vi.waitFor(() => {
+        const open = document.querySelector<HTMLElement>(
+          'dialog[open][data-testid="labels-blanks"]',
+        )
+        expect(open).not.toBeNull()
+        return open!
+      })
+      const count = dialog.querySelector<HTMLInputElement>('[data-testid="labels-blanks-count"]')!
+      await userEvent.fill(count, '')
+      // Typed key by key, as Misaka's 324324234: only digits, and no more than 499 has.
+      await userEvent.type(count, '8x4.3-324')
+      expect(count.value).toBe('843')
+      await userEvent.tab()
+      expect(count.value).toBe('843')
+      const error = dialog.querySelector<HTMLElement>('.ik-field__error')!
+      expect(error.textContent?.trim()).toBe('At most 499: the list holds 500 labels and has 1.')
+      expect(count.getAttribute('aria-invalid')).toBe('true')
+      const add = buttonsIn(dialog, 'Add')[0]!
+      expect(add.disabled).toBe(true)
+      expect(dialog.querySelector('[data-testid="labels-blanks-codes"]')).toBeNull()
+      // Measured where the sheet comes to rest, not while it still slides up.
+      await Promise.all(document.getAnimations().map((one) => one.finished))
+      for (const one of [error, count, add]) {
+        const box = one.getBoundingClientRect()
+        expect(box.left).toBeGreaterThanOrEqual(0)
+        expect(box.right).toBeLessThanOrEqual(width)
+        expect(box.bottom).toBeLessThanOrEqual(900)
+      }
+      if (import.meta.env.VITE_SHOT)
+        await page.screenshot({ path: `${import.meta.env.VITE_SHOT}/blanks-over-${width}.png` })
     })
 
     it(`asks, on a ${width} screen, whether Things arriving are added to the ones remembered`, async () => {

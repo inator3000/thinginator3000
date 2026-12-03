@@ -623,3 +623,87 @@ it('shows the codes for the first code typed last, though an answer for one type
   await flushPromises()
   expect(await shown()).toBe('Code 000-039')
 })
+
+// "How many": 1 up to what fits in To print (it holds MAX_LABELS). More is
+// said in the field and stays as typed, never quietly brought down.
+const countError = () =>
+  input('How many').closest('.ik-field')!.querySelector('.ik-field__error')?.textContent?.trim() ??
+  ''
+const addButton = () =>
+  [...dialog()!.querySelectorAll('button')].find((one) =>
+    one.textContent?.trim().startsWith('Add'),
+  )!
+
+it('says the most in the field for a count past it, disables Add and shows no codes', async () => {
+  await labels({})
+  await openBlanks()
+  asked.length = 0
+  await type('How many', '843')
+  expect(input('How many').value).toBe('843')
+  expect(countError()).toBe('At most 500: the list holds 500 labels.')
+  expect(input('How many').getAttribute('aria-invalid')).toBe('true')
+  expect(addButton().textContent!.trim()).toBe('Add')
+  expect(addButton().disabled).toBe(true)
+  expect(dialog()!.querySelector('[data-testid="labels-blanks-codes"]')).toBeNull()
+  await new Promise((done) => setTimeout(done, 300))
+  expect(asked).toEqual([])
+})
+
+it('takes exactly the most: 500 on an empty list, and ArrowUp stays there', async () => {
+  await labels({})
+  await openBlanks()
+  await type('How many', '500')
+  expect(countError()).toBe('')
+  expect(await shown()).toBe('Codes 000-041 – 000-540')
+  input('How many').dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+  )
+  await flushPromises()
+  expect(input('How many').value).toBe('500')
+  expect(countError()).toBe('')
+  button('Add 500 blank labels', dialog()!)!.click()
+  await flushPromises()
+  expect(document.querySelector('[data-testid="labels-print"]')!.textContent).toContain(
+    'Print 500 labels',
+  )
+  expect(button('Add blank')!.disabled).toBe(true)
+})
+
+it('lowers the most by what the list already has', async () => {
+  await labels({ ids: [id(1), id(2), id(3)].join(',') })
+  expect(listed()).toHaveLength(3)
+  await openBlanks()
+  await type('How many', '498')
+  expect(countError()).toBe('At most 497: the list holds 500 labels and has 3.')
+  expect(addButton().disabled).toBe(true)
+  await type('How many', '497')
+  expect(countError()).toBe('')
+  expect(await shown()).toBe('Codes 000-041 – 000-537')
+  expect(button('Add 497 blank labels', dialog()!)!.disabled).toBe(false)
+})
+
+it('does not take a letter, a point, a minus or a fourth digit in How many', async () => {
+  await labels({})
+  await openBlanks()
+  await type('How many', '12')
+  for (const refused of ['12a', 'abc', '1.5', '-3', '1e3', '1200']) {
+    await type('How many', refused)
+    expect(input('How many').value, refused).toBe('12')
+  }
+  expect(await shown()).toBe('Codes 000-041 – 000-052')
+  expect(button('Add 12 blank labels', dialog()!)!.disabled).toBe(false)
+})
+
+it('disables Add with a hint while How many is empty or 0', async () => {
+  await labels({})
+  await openBlanks()
+  for (const nothing of ['', '0']) {
+    await type('How many', nothing)
+    expect(dialog()!.querySelector('[data-testid="labels-blanks-hint"]')!.textContent!.trim()).toBe(
+      'Type how many, 1 to 500.',
+    )
+    expect(countError()).toBe('')
+    expect(addButton().disabled).toBe(true)
+    expect(dialog()!.querySelector('[data-testid="labels-blanks-codes"]')).toBeNull()
+  }
+})
