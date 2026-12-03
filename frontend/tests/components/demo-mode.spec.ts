@@ -27,6 +27,9 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
         { status: 401 },
       )
     }
+    if (server.loginStatus !== 200) {
+      return Response.json({ detail: 'Server error' }, { status: server.loginStatus })
+    }
     return Response.json({ access_token: 'token', token_type: 'bearer' })
   }
   if (url.pathname.endsWith('/documents')) return Response.json({ items: [], limit: 50 })
@@ -120,6 +123,25 @@ describe('demo reset time', () => {
     expect(offer?.textContent).toContain('The demo is being reset; try again in a minute.')
     expect(offer?.textContent).not.toContain("Couldn't sign in")
     expect(router.currentRoute.value.path).toBe('/login')
+  })
+
+  // Any other failure keeps the plain message: only the refused password means a reset.
+  it.each([
+    [500, 'The service is temporarily unavailable.'],
+    [503, 'The service is temporarily unavailable.'],
+    [429, 'Server error'],
+  ])('keeps the plain failure when sign-in fails otherwise (%i)', async (status, shown) => {
+    server.demo = ON
+    server.loginStatus = status
+    await openLogin()
+    const offer = document.body.querySelector('[data-testid="demo-sign-in"]')
+    const button = [...(offer?.querySelectorAll('button') ?? [])].find((one) =>
+      one.textContent?.includes('Try the demo'),
+    )
+    button?.click()
+    await flushPromises()
+    expect(offer?.textContent).toContain(shown)
+    expect(offer?.textContent).not.toContain('The demo is being reset')
   })
 
   it('counts resets from midnight UTC and names the next one', async () => {
