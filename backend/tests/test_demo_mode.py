@@ -82,6 +82,8 @@ async def account() -> AsyncIterator[dict]:
             "password": PASSWORD,
             "invite_code": invite,
         },
+        # A client of its own: the kit limits registrations per client.
+        client_host=f"demo-{uuid4().hex[:8]}",
     )
     assert status == 200, registered
     token = registered["access_token"]
