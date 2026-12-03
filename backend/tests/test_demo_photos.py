@@ -114,7 +114,7 @@ def test_the_fetch_asks_once_per_picture_politely_and_never_again(
 
     counts = _fetch(cache, ["A/1", "B 2", "C3"], source, sleeps)
 
-    assert counts == {"fetched": 2, "missing": 1, "cached": 0}
+    assert counts == {"fetched": 2, "missing": 1, "refused": 0, "cached": 0}
     assert [name for name, _agent in source.requests] == ["A-1.png", "B-2.png", "C3.png"]
     assert {agent for _name, agent in source.requests} == {demo_photos.USER_AGENT}
     assert "@" not in demo_photos.USER_AGENT, "a generic User-Agent, no contact details"
@@ -124,7 +124,7 @@ def test_the_fetch_asks_once_per_picture_politely_and_never_again(
 
     source.requests.clear()
     again = _fetch(cache, ["A/1", "B 2", "C3"], source, sleeps)
-    assert again == {"fetched": 0, "missing": 0, "cached": 3}
+    assert again == {"fetched": 0, "missing": 0, "refused": 0, "cached": 3}
     assert source.requests == [], "a warm cache asks for nothing, not even the missing one"
 
 
@@ -143,7 +143,12 @@ def test_the_fetch_stops_at_the_first_answer_that_is_no_picture(
 
     source.fail.clear()
     source.requests.clear()
-    assert _fetch(cache, ["A", "B", "C"], source, []) == {"fetched": 1, "missing": 1, "cached": 1}
+    assert _fetch(cache, ["A", "B", "C"], source, []) == {
+        "fetched": 1,
+        "missing": 1,
+        "refused": 0,
+        "cached": 1,
+    }
     assert [name for name, _agent in source.requests] == ["B.png", "C.png"]
 
 
@@ -156,14 +161,25 @@ def test_a_body_that_is_no_png_stops_the_fetch_and_is_not_cached(
     assert not (tmp_path / "A.png").exists()
 
 
-def test_a_png_the_app_would_refuse_stops_the_fetch_and_is_not_cached(
+def test_a_png_the_app_would_refuse_is_remembered_skipped_and_never_cached(
     tmp_path: Path, source: _Source
 ) -> None:
     source.pictures = {"A.png": demo_photos.PNG_MAGIC + b"truncated", "B.png": _png("red")}
-    with pytest.raises(demo_photos.FetchStopped, match="a PNG the app refuses"):
-        _fetch(tmp_path, ["A", "B"], source, [])
-    assert list(tmp_path.iterdir()) == []
-    assert [name for name, _agent in source.requests] == ["A.png"]
+    lines: list[str] = []
+
+    counts = demo_photos.fetch(
+        tmp_path, ["A", "B"], source=source.url, sleep=lambda _s: None, log=lines.append
+    )
+
+    assert counts == {"fetched": 1, "missing": 0, "refused": 1, "cached": 0}
+    assert demo_photos.cached(tmp_path, "A") is None, "only what an upload would take is cached"
+    assert demo_photos.cached(tmp_path, "B") == source.pictures["B.png"], "the run goes on"
+    assert any("A.png" in line and "refuses" in line for line in lines)
+
+    source.requests.clear()
+    again = demo_photos.fetch(tmp_path, ["A", "B"], source=source.url, sleep=lambda _s: None)
+    assert again == {"fetched": 0, "missing": 0, "refused": 0, "cached": 2}
+    assert source.requests == [], "a refused picture is not asked for again"
 
 
 def test_an_unreachable_source_stops_the_fetch(tmp_path: Path) -> None:

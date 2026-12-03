@@ -10,15 +10,16 @@ persistent directory of the host's (a Compose mount). It runs once, by hand,
 when a demo is set up; a second run asks only for what the first did not get.
 Politely: one request at a time, ``DELAY_SECONDS`` apart, under a generic
 User-Agent, and the first answer that is neither a picture nor "not found"
-(a refusal, a rate limit, a server error, a broken connection, or a body the
-app's own photo decoder refuses) stops the run, keeping what it already has:
-only pictures an upload would take are cached. A model without a picture is remembered as such
-(``<name>.missing``) and skipped from then on.
+(a refusal, a rate limit, a server error, a redirect, a page that is no PNG,
+a broken connection) stops the run, keeping what it already has. Only
+pictures an upload would take are cached: a PNG the app's own photo decoder
+refuses is a property of that one picture, remembered like a model without
+a picture (``<name>.refused``, ``<name>.missing``) and skipped from then on.
 
 ``scripts.demo_reset`` never fetches: it only reads this cache, and a device
 whose picture is not in it simply has none. The pictures are not part of this
-repository and are never committed; they stay their owners', shown in the
-demo with a credit and a link to zigbee2mqtt.io (``scripts/demo/NOTICE``).
+repository and are never committed; the demo shows them under
+zigbee2mqtt.io's GPL-3.0, with a credit and a link (``scripts/demo/NOTICE``).
 """
 
 from __future__ import annotations
@@ -92,8 +93,9 @@ def fetch(
     log: Callable[[str], None] = print,
 ) -> dict[str, int]:
     """Fetch the picture of each model not yet in ``cache``; counts of what
-    was fetched, found missing and already there. ``FetchStopped`` on the
-    first answer that is neither a PNG the app takes nor 404."""
+    was fetched, found missing, refused by the app's decoder and already
+    there. ``FetchStopped`` on the first answer that is neither a PNG nor
+    404."""
 
     import httpx
 
@@ -101,14 +103,14 @@ def fetch(
     from app.application.files import media
 
     cache.mkdir(parents=True, exist_ok=True)
-    counts = {"fetched": 0, "missing": 0, "cached": 0}
+    counts = {"fetched": 0, "missing": 0, "refused": 0, "cached": 0}
     asked = False
     with httpx.Client(
         headers={"user-agent": USER_AGENT}, timeout=30, follow_redirects=False
     ) as client:
         for model in names:
             name = image_name(model)
-            if (cache / name).exists() or (cache / f"{name}.missing").exists():
+            if any((cache / f"{name}{mark}").exists() for mark in ("", ".missing", ".refused")):
                 counts["cached"] += 1
                 continue
             if asked:
@@ -136,7 +138,10 @@ def fetch(
             try:
                 media.photo(data)
             except InvalidInputError as refused:
-                raise FetchStopped(f"{url}: a PNG the app refuses: {refused}") from refused
+                (cache / f"{name}.refused").touch()
+                counts["refused"] += 1
+                log(f"demo photos: {name} is a PNG the app refuses, skipped: {refused}")
+                continue
             _write_atomic(cache / name, data)
             counts["fetched"] += 1
             if counts["fetched"] % 50 == 0:
