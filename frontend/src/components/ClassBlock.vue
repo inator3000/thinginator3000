@@ -6,7 +6,9 @@ import {
   CardContent,
   CardHeader,
   CardRows,
+  Icon,
   icons,
+  InfoTip,
   Row,
   RowTile,
   ToneChip,
@@ -29,14 +31,18 @@ type SlotField = ThingField & { slot: SlotState }
 
 // A field the class has from the class it extends is named alone on its tile:
 // "from Zigbee device" beside every one only repeated the class and cut the
-// names short. Where it comes from is the tile's tooltip, and its accessible
-// description (a hidden line the tile points to) for a screen reader.
+// names short. Where it comes from is said once for the card, in a tip by the
+// class's name (hover, a tap, the keyboard), and on each tile: its tooltip for
+// a mouse, and a line only a screen reader reads (inside a tile; for a button
+// tile, whose label is its own, its description).
 const uid = useId()
 const originId = (field: ThingField) => `${uid}-from-${field.id}`
-const originText = (field: ThingField) =>
-  field.from_class ? `From ${field.from_class.name}` : undefined
-function origin(field: ThingField) {
-  return field.from_class ? { title: originText(field), 'aria-describedby': originId(field) } : {}
+const fromText = (field: ThingField) => (field.from_class ? `from ${field.from_class.name}` : '')
+/** A tile's tooltip; a button tile's description too. */
+function origin(field: ThingField, button = false) {
+  if (!field.from_class) return {}
+  const title = `From ${field.from_class.name}`
+  return button ? { title, 'aria-describedby': originId(field) } : { title }
 }
 
 // A class the Thing carries: a card like Details, its values as tiles and its
@@ -122,6 +128,22 @@ const shownValues = computed(() =>
   edit.value ? [...filled.value, ...emptyRequired.value, ...emptyOptional.value] : filled.value,
 )
 const groups = computed(() => slotGroups(props.block.fields))
+/** The classes the shown fields come from, each with those fields' names: the header's tip. */
+const origins = computed(() => {
+  const shown = [
+    ...shownValues.value,
+    ...groups.value.shown,
+    ...(edit.value ? groups.value.quiet : []),
+  ]
+  const byClass = new Map<string, { name: string; fields: string[] }>()
+  for (const field of shown) {
+    if (!field.from_class) continue
+    const entry = byClass.get(field.from_class.id) ?? { name: field.from_class.name, fields: [] }
+    entry.fields.push(field.name)
+    byClass.set(field.from_class.id, entry)
+  }
+  return [...byClass.values()]
+})
 // The header says what a required value or slot still lacks; how many are
 // recorded the block itself shows.
 const missingCount = computed(() => props.block.fields.filter((field) => field.missing).length)
@@ -180,6 +202,22 @@ function freeText(field: SlotField): string {
 <template>
   <Card class="c-block">
     <CardHeader :title="block.name" :badge="badge">
+      <template #title
+        >{{ block.name
+        }}<InfoTip
+          v-if="origins.length"
+          class="c-block__origins"
+          :aria-label="`Fields from ${orList(
+            origins.map((one) => one.name),
+            'and',
+          )}`"
+        >
+          <template #trigger><Icon name="info" :size="15" /></template>
+          <span v-for="one in origins" :key="one.name" class="c-block__origin"
+            ><b>From {{ one.name }}:</b> {{ one.fields.join(', ') }}</span
+          >
+        </InfoTip></template
+      >
       <template v-if="edit || controls" #actions>
         <span ref="actionsEl" class="t-list-controls">
           <template v-if="controls && controlsInHeader">
@@ -205,9 +243,7 @@ function freeText(field: SlotField): string {
         <template v-for="field in shownValues" :key="field.id">
           <div v-if="field.value !== null" class="t-spec" v-bind="origin(field)">
             <span class="t-spec__label">{{ field.name }}</span>
-            <span v-if="field.from_class" :id="originId(field)" hidden>{{
-              originText(field)
-            }}</span>
+            <span v-if="field.from_class" class="c-sr">{{ fromText(field) }}</span>
             <SpecValue :text="valueText(field)"
               ><LinkValue v-if="field.type === 'url'" :url="field.value" />
               <template v-else>{{ valueText(field) }}</template></SpecValue
@@ -219,12 +255,12 @@ function freeText(field: SlotField): string {
             class="t-spec t-spec--empty"
             :class="{ 't-spec--required': field.required }"
             :aria-label="`${field.name}: ${field.required ? 'required, ' : ''}tap to set`"
-            v-bind="origin(field)"
+            v-bind="origin(field, true)"
             @click="emit('edit', `field:${field.id}`)"
           >
             <span class="t-spec__label">{{ field.name }}</span>
             <span v-if="field.from_class" :id="originId(field)" hidden>{{
-              originText(field)
+              origin(field).title
             }}</span>
             <span class="t-spec__value t-spec__value--empty"
               ><span v-if="field.required" class="t-set__required">required</span>
@@ -252,9 +288,7 @@ function freeText(field: SlotField): string {
         <Row :interactive="false" class="c-slot__row">
           <span class="c-slot__line" v-bind="origin(field)">
             <span class="t-strong">{{ field.name }}</span>
-            <span v-if="field.from_class" :id="originId(field)" hidden>{{
-              originText(field)
-            }}</span>
+            <span v-if="field.from_class" class="c-sr">{{ fromText(field) }}</span>
             <span class="t-mono t-muted">{{ slotCount(field.slot) }}</span>
             <span v-if="field.slot.missing" class="c-slot__missing"
               >{{ field.slot.missing }}
@@ -342,11 +376,13 @@ function freeText(field: SlotField): string {
           type="button"
           class="t-spec t-spec--empty"
           :class="{ 'c-quiet--target': targeted(field), 'c-quiet--over': over === field.id }"
-          v-bind="{ ...zone(field), ...origin(field) }"
+          v-bind="{ ...zone(field), ...origin(field, true) }"
           @click="emit('fill', field)"
         >
           <span class="t-spec__label">{{ field.name }}</span>
-          <span v-if="field.from_class" :id="originId(field)" hidden>{{ originText(field) }}</span>
+          <span v-if="field.from_class" :id="originId(field)" hidden>{{
+            origin(field).title
+          }}</span>
           <span
             class="t-spec__value t-spec__value--empty"
             :class="dropHint(field) && `c-slot__drop--${dropHint(field)?.tone}`"
@@ -485,5 +521,29 @@ function freeText(field: SlotField): string {
 .ik-card__content.c-block__quiet {
   border-top: 1px solid var(--color-border);
   padding-top: var(--ik-card-step);
+}
+/* The header's tip: which fields come from which class. */
+.c-block__origins {
+  margin-left: 6px;
+  vertical-align: -2px;
+  color: var(--color-text-dim);
+}
+.c-block__origin {
+  display: block;
+}
+.c-block__origin + .c-block__origin {
+  margin-top: 4px;
+}
+/* Read by a screen reader, not drawn: where a tile's field comes from. */
+.c-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 </style>

@@ -215,7 +215,7 @@ describe("a Thing's class block", () => {
   // A tile names only its own field; where it comes from is in its tooltip and
   // its accessible description ("From Storage"), not beside the label, where it
   // only repeated the class and cut the label short.
-  it('names each field alone and tells where an inherited one comes from on hover', async () => {
+  it('names each field alone and says where an inherited one comes from', async () => {
     const value = (n: number, name: string, from: typeof ref | null, more: object = {}) => ({
       id: id(200 + n),
       name,
@@ -287,13 +287,14 @@ describe("a Thing's class block", () => {
         .filter(Boolean)
         .map((ref) => document.getElementById(ref)?.textContent?.trim())
         .join(' ')
-    // What is drawn: the text of a node without its hidden lines.
-    const seen = (node: Element) => {
+    // A node's text as read, without what is hidden from everyone.
+    const read = (node: Element) => {
       const copy = node.cloneNode(true) as Element
       for (const hidden of copy.querySelectorAll('[hidden]')) hidden.remove()
       return copy.textContent?.replace(/\s+/g, ' ').trim()
     }
-    // The value tiles, the empty one (edit mode) and the empty slot's tile.
+    // The value tiles, the empty one (edit mode) and the empty slot's tile:
+    // each names its field alone; an inherited one has "From Storage" as its tooltip.
     const tiles = [...document.body.querySelectorAll('.t-spec')]
     expect(tiles.map((tile) => tile.querySelector('.t-spec__label')?.textContent?.trim())).toEqual([
       'Capacity',
@@ -307,15 +308,23 @@ describe("a Thing's class block", () => {
       'From Storage',
       'From Storage',
     ])
-    expect(tiles.map(described)).toEqual(['From Storage', '', 'From Storage', 'From Storage'])
-    // The slot's row: its name and count, the class it comes from on hover.
+    // A screen reader hears it too: in a value tile's text, as a button tile's description.
+    const [capacity, tbw, serial, spare] = tiles
+    expect(read(capacity)).toMatch(/from Storage/)
+    expect(read(tbw)).not.toMatch(/Storage/)
+    expect(serial.tagName).toBe('BUTTON')
+    expect(described(serial)).toBe('From Storage')
+    expect(spare.tagName).toBe('BUTTON')
+    expect(described(spare)).toBe('From Storage')
+    // The slot's row: its name and count; where it comes from as its tooltip and read.
     const row = document.body.querySelector('.c-slot__line')!
     expect(row.querySelector('.t-strong')?.textContent).toBe('Cooler')
-    expect(seen(row)).not.toMatch(/Storage/)
     expect(row.getAttribute('title')).toBe('From Storage')
-    expect(described(row)).toBe('From Storage')
-    // Nowhere on the card does "from Storage" show beside a name.
-    expect(seen(document.body.querySelector('.c-block')!)).not.toMatch(/from Storage/i)
-    expect(tiles.map(seen).join(' ')).toContain('Capacity')
+    expect(read(row)).toMatch(/from Storage/)
+    // The card says it once by the class's name: a tip naming the class.
+    const tip = [...document.body.querySelectorAll('.c-block button')].find(
+      (button) => button.getAttribute('aria-label') === 'Fields from Storage',
+    )
+    expect(tip).toBeDefined()
   })
 })
