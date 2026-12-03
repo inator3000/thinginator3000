@@ -199,6 +199,11 @@ notifications on again. `WEB_PUSH_VAPID_PRIVATE_KEY` and
 `WEB_PUSH_VAPID_SUBJECT` override it; the subject defaults to
 `BROWSER_SESSION_PUBLIC_ORIGIN`.
 
-`python -m scripts.secret_storage verify` (inside the container) checks every
-stored token against the keyring, read-only; `add-key --offline` and
-`reencrypt --offline` rotate the key with the app stopped.
+To check every stored token against the keyring, read-only:
+
+```bash
+docker compose exec -u 10001:10001 app /app/backend/.venv/bin/python -m scripts.secret_storage verify
+```
+
+The same script's `add-key --offline` and `reencrypt --offline` rotate the
+key with the app stopped.
