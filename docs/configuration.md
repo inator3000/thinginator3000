@@ -116,6 +116,7 @@ See [demo.md](demo.md).
 | --- | --- | --- |
 | `THING_DEMO` | `0` | `1` makes the instance a public demo: one shared account, no uploads, sharing or account changes |
 | `THING_DEMO_RESET_MINUTES` | `60` | How often the demo's data is reset, from midnight UTC; must divide a day and match the reset's schedule |
+| `THING_DEMO_PHOTOS_DIR` | unset | A persistent directory (a mount) that `scripts.demo_photos` fills once with the devices' pictures and every reset reads; unset, the demo has no pictures |
 
 ## Workspaces
 

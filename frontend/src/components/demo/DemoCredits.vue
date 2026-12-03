@@ -2,7 +2,7 @@
 import { DEMO_CREDITS } from '../../lib/demo'
 
 // Where the demo's data and device pictures come from, under which terms
-// (README "Demo instance", backend/scripts/demo/NOTICE), with a link to each.
+// (docs/demo.md, backend/scripts/demo/NOTICE), with a link to each.
 </script>
 
 <template>

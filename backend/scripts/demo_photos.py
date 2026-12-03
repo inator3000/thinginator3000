@@ -1,6 +1,5 @@
 """The demo's device pictures: fetched once from zigbee2mqtt.io into a cache
-on the demo's host, then read from there by every reset (README "Demo
-instance").
+on the demo's host, then read from there by every reset (docs/demo.md).
 
     python -m scripts.demo_photos
 
@@ -156,8 +155,7 @@ def main() -> int:
     cache = photos_dir()
     if cache is None:
         print(
-            "demo photos: set THING_DEMO_PHOTOS_DIR to a persistent directory (README "
-            '"Demo instance")',
+            "demo photos: set THING_DEMO_PHOTOS_DIR to a persistent directory (docs/demo.md)",
             file=sys.stderr,
         )
         return 2

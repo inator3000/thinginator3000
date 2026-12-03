@@ -58,9 +58,9 @@ are kept as they are: the demo also shows how pages hold long strings.
 Device data from [zigbee-herdsman-converters](https://github.com/Koenkk/zigbee-herdsman-converters),
 MIT (Copyright (c) 2018 Koen Kanters; `backend/scripts/demo/NOTICE`,
 also listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)): each
-device's vendor, model, description and what it exposes. Nothing from
-zigbee2mqtt.io's documentation or pictures (GPL-3.0) is used, and the seed has
-no pictures. The seed is generated, and committed so that a reset needs
+device's vendor, model, description and what it exposes. No text from
+zigbee2mqtt.io's documentation (GPL-3.0) is used, and the seed holds no
+pictures (the device pictures are fetched on the demo's host, below). The seed is generated, and committed so that a reset needs
 neither npm nor the network: `backend/scripts/demo/zigbee_extract.mjs` reads
 a pinned converters release (26.139.0) and `build_seed.py` turns its devices
 into the seed with a fixed random seed, so the same release gives the same
@@ -92,6 +92,58 @@ WantedBy=timers.target
 
 A new demo: an empty database, `THING_DEMO=1` and `BOOTSTRAP_CODE` set to
 anything (the app refuses to start on an empty database without it; once the
-reset has made the demo account it is ignored), `docker compose up -d`, then
-the reset once by hand. No file store is needed beyond the empty directory
-Compose mounts: the demo takes no uploads and the seed has no files.
+reset has made the demo account it is ignored), the picture cache below,
+`docker compose up -d`, the pictures fetched once, then the reset once by
+hand. The file store Compose mounts holds only the seeded pictures: the demo
+takes no uploads, and each reset removes the previous one's files.
+
+## The demo's device pictures
+
+Each device in the demo shows the picture
+[zigbee2mqtt.io](https://www.zigbee2mqtt.io/supported-devices/) shows for its
+model. The pictures are not in this repository, its images or its seed, and
+are never committed: `scripts.demo_photos` fetches them **once, on the demo's
+host**, into a cache directory there, and every reset reads them from that
+cache only. A reset never fetches, so the hourly resets never ask
+zigbee2mqtt.io for anything; a model with no picture there, or none in the
+cache, is loaded without one. The pictures enter on the server's side through
+the app's own photo command (decoded and thumbnailed as an upload is; uploads
+themselves stay off); a cached file the decoder refuses is skipped with a
+line on stderr, and with the file store below its disk reserve the seed loads
+without pictures. zigbee2mqtt.io publishes its site and pictures under
+GPL-3.0: the demo's banner credits it with the license and a link on every
+page, and `backend/scripts/demo/NOTICE` says where they come from.
+
+The cache is a persistent directory of the host, mounted into the container
+(whose own file system is read-only) and named by `THING_DEMO_PHOTOS_DIR`,
+for example in a `docker-compose.override.yml` beside the demo's Compose file:
+
+```yaml
+services:
+  app:
+    volumes:
+      - ./demo-photos:/app/demo-photos
+    environment:
+      THING_DEMO_PHOTOS_DIR: /app/demo-photos
+```
+
+(`install -d -o 10001 -g 10001 -m 0700 demo-photos` first: the app runs as
+10001.) Then, once:
+
+```bash
+docker compose exec -u 10001:10001 app /app/backend/.venv/bin/python -m scripts.demo_photos
+```
+
+It asks for one picture per model the seed names (about 430), one request at
+a time a second apart, under a generic User-Agent, and stops at the first
+answer that is neither a picture nor "not found" (a refusal, a rate limit, a
+server error, a redirect, a page that is no PNG, a broken connection),
+exiting 1 and keeping what it has. Run again, it asks only for what is not
+cached yet. A "not found" is remembered (`<model>.missing`) and not asked
+again, and so is a PNG over 2 MiB or one the app's photo decoder would
+refuse (`<model>.refused`): only pictures an upload would take are cached.
+Without `THING_DEMO_PHOTOS_DIR` it
+exits 2 and the resets load the seed without pictures. To fetch afresh
+(a new seed with new models, say), run it again; to drop a picture, delete
+its file. Keep the cache with the host's backups: it is the only copy the
+demo has, and filling it again means asking zigbee2mqtt.io again.

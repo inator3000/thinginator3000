@@ -17,7 +17,7 @@ export const DEMO_ACCOUNT_OFF =
 // half a minute each time; until the next reset after a load that failed).
 export const DEMO_RESETTING = 'The demo is being reset; try again in a minute.'
 
-// Credited wherever the demo shows its seed (README "Demo instance"), with
+// Credited wherever the demo shows its seed (docs/demo.md), with
 // the terms each is used under: the devices' data, and their pictures,
 // fetched on the demo's host (backend/scripts/demo/NOTICE).
 export const DEMO_CREDITS = [
