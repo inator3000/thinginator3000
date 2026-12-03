@@ -346,7 +346,7 @@ class _Photos:
         from app.application.errors import InvalidInputError
         from app.application.files import commands
         from app.transport.dependencies import get_file_limits, mutation_uow_factory
-        from scripts.demo_photos import cached, image_name
+        from scripts.demo_photos import cached, image_name, upload_name
 
         data = cached(self.cache, model)
         if data is None:
@@ -355,7 +355,7 @@ class _Photos:
             try:
                 await commands.add_photo(
                     UUID(thing_id),
-                    commands.Upload(file_name=image_name(model), data=data),
+                    commands.Upload(file_name=upload_name(model, data), data=data),
                     OperationContext(actor_id=self.account[0], workspace_id=self.account[1]),
                     db,
                     mutation_uow_factory(db),

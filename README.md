@@ -8,7 +8,6 @@
   A self-hosted household inventory: the things you own, where they are, and what needs doing to them.
 </p>
 
-<!-- TODO(links): the docs site (thing.inator3000.app, its host not chosen yet) and the demo are not live; check both answer before 1.0.0 is tagged. -->
 <p align="center">
   <a href="https://thing.inator3000.app">Docs</a> ·
   <a href="https://demo.thing.inator3000.app">Demo</a> ·

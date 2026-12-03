@@ -14,7 +14,7 @@ export const DEMO_ACCOUNT_OFF =
   "The demo's account is shared: its password, email, picture and sign-ins can't be changed."
 
 // The shared account takes no sign-in while the reset loads the seed (about
-// half a minute each time; until the next reset after a load that failed).
+// a minute each time; until the next reset after a load that failed).
 export const DEMO_RESETTING = 'The demo is being reset; try again in a minute.'
 
 // Credited wherever the demo shows its seed (docs/demo.md), with

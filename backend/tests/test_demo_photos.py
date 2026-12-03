@@ -42,6 +42,12 @@ def _png(color: str) -> bytes:
     return out.getvalue()
 
 
+def _webp(color: str) -> bytes:
+    out = io.BytesIO()
+    Image.new("RGB", (40, 30), color).save(out, format="WEBP")
+    return out.getvalue()
+
+
 class _Source:
     """A stand-in for zigbee2mqtt.io's pictures on 127.0.0.1: it counts every
     request, and answers each path with ``pictures`` (200), else 404, or
@@ -159,6 +165,22 @@ def test_a_body_that_is_no_png_stops_the_fetch_and_is_not_cached(
     with pytest.raises(demo_photos.FetchStopped, match="HTTP 200"):
         _fetch(tmp_path, ["A"], source, [])
     assert not (tmp_path / "A.png").exists()
+
+
+def test_a_webp_served_for_a_png_name_is_kept_and_the_fetch_goes_on(
+    tmp_path: Path, source: _Source
+) -> None:
+    # zigbee2mqtt.io serves SBTR-001AEU.png as WebP with content-type image/png.
+    source.pictures = {"A.png": _webp("red"), "B.png": _png("blue")}
+
+    counts = _fetch(tmp_path, ["A", "B"], source, [])
+
+    assert counts == {"fetched": 2, "missing": 0, "refused": 0, "cached": 0}
+    assert demo_photos.cached(tmp_path, "A") == source.pictures["A.png"], "kept as served"
+    assert demo_photos.cached(tmp_path, "B") == source.pictures["B.png"], "the run goes on"
+    source.requests.clear()
+    assert _fetch(tmp_path, ["A", "B"], source, [])["cached"] == 2
+    assert source.requests == [], "a second run does not stop at it again"
 
 
 @pytest.mark.parametrize("refused", ["damaged", "too large"])
@@ -330,6 +352,40 @@ async def test_a_cached_file_the_decoder_refuses_is_skipped_and_the_demo_opens(
         "POST", "/api/auth/login", payload={"username": "demo", "password": "thinginator3000"}
     )
     assert status == 200, body
+
+
+@pytest.mark.asyncio
+async def test_a_cached_webp_is_added_as_the_webp_it_is(
+    database: None,
+    storage: dict,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(config, "THING_DEMO", True)
+    seed_path, devices = _small_seed(tmp_path, 1)
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    name = demo_photos.image_name(devices[0]["model"])
+    (cache / name).write_bytes(_webp("green"))
+
+    counts = await demo_reset.reset(seed_path, now=NOW, photos=cache, store=storage["store"])
+
+    assert counts["photos"] == 1
+    status, signed_in, _cookies = await app_request(
+        "POST", "/api/auth/login", payload={"username": "demo", "password": "thinginator3000"}
+    )
+    assert status == 200, signed_in
+    async with get_session()() as db:
+        thing_id = await db.scalar(select(Thing.id).where(Thing.name == devices[0]["name"]))
+    status, photos, _cookies = await app_request(
+        "GET",
+        f"/api/things/{thing_id}/photos",
+        headers={"authorization": f"Bearer {signed_in['access_token']}"},
+    )
+    assert status == 200 and len(photos["items"]) == 1, photos
+    photo = photos["items"][0]
+    assert photo["content_type"] == "image/webp"
+    assert photo["name"] == name.removesuffix(".png") + ".webp", "named for what it is"
 
 
 @pytest.mark.asyncio

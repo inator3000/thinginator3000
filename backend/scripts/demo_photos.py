@@ -9,12 +9,15 @@ persistent directory of the host's (a Compose mount). It runs once, by hand,
 when a demo is set up; a second run asks only for what the first did not get.
 Politely: one request at a time, ``DELAY_SECONDS`` apart, under a generic
 User-Agent, and the first answer that is neither a picture nor "not found"
-(a refusal, a rate limit, a server error, a redirect, a page that is no PNG,
-a broken connection) stops the run, keeping what it already has. Only
-pictures an upload would take are cached: a PNG over ``MAX_BYTES`` or one
-the app's own photo decoder refuses is a property of that one picture,
-remembered like a model without a picture (``<name>.refused``,
-``<name>.missing``) and skipped from then on.
+(a refusal, a rate limit, a server error, a redirect, a page that is no
+picture, a broken connection) stops the run, keeping what it already has.
+A picture is judged by its bytes, as an upload is, never by its file name or
+``Content-Type``: zigbee2mqtt.io serves some ``.png`` pictures as WebP, and
+those are kept as they are (an upload takes WebP too). Only pictures an
+upload would take are cached: one over ``MAX_BYTES``, or a PNG the app's own
+photo decoder refuses, is a property of that one picture, remembered like a
+model without a picture (``<name>.refused``, ``<name>.missing``) and skipped
+from then on.
 
 ``scripts.demo_reset`` never fetches: it only reads this cache, and a device
 whose picture is not in it simply has none. The pictures are not part of this
@@ -60,6 +63,20 @@ def image_name(model: str) -> str:
     return f"{model}.png"
 
 
+def upload_name(model: str, data: bytes) -> str:
+    """The name a model's cached picture is added under: its image name with
+    the extension of what the bytes are (a WebP served as ``.png`` is added
+    as ``.webp``)."""
+
+    from inator_backend_kit.photos import EXTENSIONS
+
+    from app.application.files import media
+
+    name = image_name(model)
+    served = media.DECODER.photo_type(data)
+    return name if served is None else name.removesuffix(".png") + EXTENSIONS[served]
+
+
 def models(seed: dict) -> list[str]:
     """Each device model the seed names, once, in order."""
 
@@ -67,14 +84,16 @@ def models(seed: dict) -> list[str]:
 
 
 def cached(cache: Path, model: str) -> bytes | None:
-    """The cached picture of ``model``, or ``None``: never a request."""
+    """The cached picture of ``model``, or ``None``: never a request. What
+    the file holds is the decoder's to judge when it is added, as for an
+    upload."""
 
     path = cache / image_name(model)
     try:
         data = path.read_bytes()
     except OSError:
         return None
-    return data if data.startswith(PNG_MAGIC) else None
+    return data or None
 
 
 def _write_atomic(path: Path, data: bytes) -> None:
@@ -94,8 +113,8 @@ def fetch(
 ) -> dict[str, int]:
     """Fetch the picture of each model not yet in ``cache``; counts of what
     was fetched, found missing, refused by the app's decoder and already
-    there. ``FetchStopped`` on the first answer that is neither a PNG nor
-    404."""
+    there. ``FetchStopped`` on the first answer that is neither a picture
+    (a photo the decoder opens, or a PNG) nor 404."""
 
     import httpx
 
@@ -126,13 +145,14 @@ def fetch(
                 counts["missing"] += 1
                 continue
             data = response.content
-            if response.status_code != 200 or not data.startswith(PNG_MAGIC):
+            picture = data.startswith(PNG_MAGIC) or media.DECODER.photo_type(data) is not None
+            if response.status_code != 200 or not picture:
                 raise FetchStopped(
                     f"{url}: HTTP {response.status_code}, "
                     f"{response.headers.get('content-type', '?')}, {len(data)} bytes"
                 )
-            # The source answered with a PNG; one the demo won't keep is that
-            # picture's, not the source's: remembered and skipped.
+            # The source answered with a picture; one the demo won't keep is
+            # that picture's, not the source's: remembered and skipped.
             refusal = f"over {MAX_BYTES} bytes" if len(data) > MAX_BYTES else None
             if refusal is None:
                 try:
@@ -142,7 +162,7 @@ def fetch(
             if refusal is not None:
                 (cache / f"{name}.refused").touch()
                 counts["refused"] += 1
-                log(f"demo photos: {name} is a PNG the demo won't keep, skipped: {refusal}")
+                log(f"demo photos: {name} is a picture the demo won't keep, skipped: {refusal}")
                 continue
             _write_atomic(cache / name, data)
             counts["fetched"] += 1

@@ -2,8 +2,6 @@
 
 ## Try it
 
-<!-- TODO(links): the demo goes live with the release; check it answers before 1.0.0 is tagged. -->
-
 **[demo.thing.inator3000.app](https://demo.thing.inator3000.app)** is a
 shared instance anyone can use. Its sign-in page comes filled in with the
 shared account (`demo`, password `thinginator3000`): press **Sign in**.
@@ -61,7 +59,7 @@ deletes every row of the app's tables (accounts, sessions and Things alike:
 visitors are signed out and sign in again), makes the shared account with its
 workspace, and loads the seed, `backend/scripts/demo/seed.json`, through the
 app's own API, so the seed obeys every rule the app checks. It takes about
-half a minute, during which the account takes no sign-in (it gets its public
+a minute (on PostgreSQL, with the picture cache below, on two vCPUs), during which the account takes no sign-in (it gets its public
 password once the seed is in; a load that fails leaves it closed, and the
 command exits non-zero); meanwhile **Sign in** with the shared account says
 "The demo is being reset; try again in a minute". It refuses (exit code 2, nothing changed) unless
@@ -102,18 +100,40 @@ or a systemd timer:
 
 ```ini
 # /etc/systemd/system/thing-demo-reset.service
+[Unit]
+Description=Thinginator 3000 demo: reset the data to the seed
+Requires=docker.service
+After=docker.service
+
 [Service]
 Type=oneshot
 WorkingDirectory=/srv/thing-demo
 ExecStart=/usr/bin/docker compose exec -T -u 10001:10001 app /app/backend/.venv/bin/python -m scripts.demo_reset
+TimeoutStartSec=15min
 
 # /etc/systemd/system/thing-demo-reset.timer
+[Unit]
+Description=Thinginator 3000 demo: hourly reset at :00 UTC
+
 [Timer]
 OnCalendar=*-*-* *:00:00 UTC
+AccuracySec=1s
 Persistent=false
+
 [Install]
 WantedBy=timers.target
 ```
+
+then turn the timer on:
+
+```bash
+systemctl daemon-reload
+systemctl enable --now thing-demo-reset.timer
+```
+
+`TimeoutStartSec` gives a slow reset room (a oneshot has no start timeout
+by default, so a hung one would hold the next run back forever);
+`AccuracySec=1s` keeps it on the hour the demo names.
 
 A new demo: an empty database, `THING_DEMO=1` and `BOOTSTRAP_CODE` set to
 anything (the app refuses to start on an empty database without it; once the
@@ -162,11 +182,13 @@ docker compose exec -u 10001:10001 app /app/backend/.venv/bin/python -m scripts.
 It asks for one picture per model the seed names (about 430), one request at
 a time a second apart, under a generic User-Agent, and stops at the first
 answer that is neither a picture nor "not found" (a refusal, a rate limit, a
-server error, a redirect, a page that is no PNG, a broken connection),
+server error, a redirect, a page that is no picture, a broken connection),
 exiting 1 and keeping what it has. Run again, it asks only for what is not
 cached yet. A "not found" is remembered (`<model>.missing`) and not asked
-again, and so is a PNG over 2 MiB or one the app's photo decoder would
-refuse (`<model>.refused`): only pictures an upload would take are cached.
+again, and so is a picture over 2 MiB or one the app's photo decoder would
+refuse (`<model>.refused`): only pictures an upload would take are cached. A
+picture is judged by its bytes, as an upload is: zigbee2mqtt.io serves a few
+`.png` pictures as WebP, and those are cached and shown as the WebP they are.
 Without `THING_DEMO_PHOTOS_DIR` it
 exits 2 and the resets load the seed without pictures. To fetch afresh
 (a new seed with new models, say), run it again; to drop a picture, delete

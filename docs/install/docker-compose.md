@@ -28,6 +28,8 @@ BROWSER_SESSION_PUBLIC_ORIGIN=https://things.example.com
 ```
 
 - `DATABASE_URL`: `postgresql+asyncpg://<user>:<password>@<host>:5432/<database>`.
+  With no PostgreSQL of your own, a Compose override runs one beside the app
+  ([No PostgreSQL yet](./requirements#no-postgresql-yet)); the host is then `db`.
 - `JWT_SECRET`: at least 32 bytes (`openssl rand -hex 32`), or the app
   refuses to start. It also signs public list links: a new secret ends them
   (see [Lists](../guides/lists)).
