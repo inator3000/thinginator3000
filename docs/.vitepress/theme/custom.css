@@ -101,3 +101,32 @@
   max-height: 220px;
   border-radius: 48px;
 }
+
+/* The landing page's features: the icon and the title on one row, the title
+   centred beside the icon (wrapping there when long), the details below across
+   the card. The selectors outweigh VPFeature's scoped .box/.icon rules. */
+.VPFeatures .VPFeature .box:has(> .icon) {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  column-gap: 14px;
+  align-items: center;
+}
+
+.VPFeatures .VPFeature .box > .icon {
+  margin-bottom: 0;
+}
+
+.VPFeatures .VPFeature .box:has(> .icon) > .title {
+  text-wrap: balance;
+}
+
+.VPFeatures .VPFeature .box:has(> .icon) > .details,
+.VPFeatures .VPFeature .box:has(> .icon) > .link-text {
+  grid-column: 1 / -1;
+  align-self: start;
+}
+
+.VPFeatures .VPFeature .box:has(> .icon) > .details {
+  padding-top: 16px;
+}
