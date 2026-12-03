@@ -18608,7 +18608,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The export, a ZIP (README: Export) */
+            /** @description The export, a ZIP (docs/import-export.md) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -32833,7 +32833,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The export, a ZIP (README: Export) */
+            /** @description The export, a ZIP (docs/import-export.md) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -37682,7 +37682,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The export, a ZIP (README: Export) */
+            /** @description The export, a ZIP (docs/import-export.md) */
             200: {
                 headers: {
                     [name: string]: unknown;

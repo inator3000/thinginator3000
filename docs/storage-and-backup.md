@@ -95,19 +95,6 @@ symlinks, nested mounts, hard links and special files, then drops to
 `10001:10001` with no capabilities and no-new-privileges before it starts the
 API. The migration commands skip the handoff. No `chown` by hand is needed.
 
-### Hard-linked files from an older build
-
-Thinginator itself never puts a hard link in `thing-files`: a split or a
-duplicate copies the bytes of each photo and document. A store that a build
-from before 2026-11-26 left with links (a split made then) stops the start
-with `UnsafeRuntimeStorage: thing-files contains a hard-linked file`. List
-them, and break each link by copying the file over itself:
-
-```bash
-sudo find thing-files -type f -links +1
-sudo find thing-files -type f -links +1 -exec sh -c 'cp -p "$1" "$1.tmp" && mv "$1.tmp" "$1"' _ {} \;
-```
-
 Uploads larger than 1 MiB spool to `thing-files/.multipart-spool` instead of
 the 64 MiB memory-backed `/tmp`.
 
@@ -145,6 +132,19 @@ subtree too, with `children=delete_subtree`) removes the files once the
 database change has committed; an upload whose database write fails removes
 the file it had written, unless the row turns out to have committed after
 all (a lost answer from the database), so a row never loses its file.
+
+### Hard-linked files from an older build
+
+Thinginator itself never puts a hard link in `thing-files`: a split or a
+duplicate copies the bytes of each photo and document. A store that a build
+from before 2026-11-26 left with links (a split made then) stops the start
+with `UnsafeRuntimeStorage: thing-files contains a hard-linked file`. List
+them, and break each link by copying the file over itself:
+
+```bash
+sudo find thing-files -type f -links +1
+sudo find thing-files -type f -links +1 -exec sh -c 'cp -p "$1" "$1.tmp" && mv "$1.tmp" "$1"' _ {} \;
+```
 
 ## Checking the files against the database
 
