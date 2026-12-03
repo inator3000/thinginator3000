@@ -73,11 +73,12 @@ four floors, a home server with its Zigbee coordinator and SSD in slots), 15
 classes (a kind for each device: Sensor, Remote, Lock, Radiator valve, Light,
 Smart plug, Switch, Cover, Thermostat, Zigbee coordinator; beside it Zigbee
 device, and Battery powered on the ones that run on batteries; Home server,
-and SSD extending Storage), 47 nested tags (protocol, vendor, room), battery changes repeating
-with their history (some overdue, some due soon), two battery rules (one
-muted), six lists (a static Wishlist shared by a public link), two label
-templates, wanted and gone Things. Vendors' long model names and descriptions
-are kept as they are: the demo also shows how pages hold long strings.
+and SSD extending Storage), 47 nested tags (protocol, vendor, room), battery
+changes repeating with their history (some overdue, some due soon), two
+battery rules (one muted), six lists (a static Wishlist shared by a public
+link), two label templates, wanted and gone Things. Vendors' long model names
+and descriptions are kept as they are: the demo also shows how pages hold long
+strings.
 
 Device data from [zigbee-herdsman-converters](https://github.com/Koenkk/zigbee-herdsman-converters),
 MIT (Copyright (c) 2018 Koen Kanters; `backend/scripts/demo/NOTICE`,
