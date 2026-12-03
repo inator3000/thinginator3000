@@ -199,7 +199,9 @@ async def create_thing(
             # Its History says the name it was given.
             named[0].payload = {**named[0].payload, "name": thing.name}
             if len(named) > 1:
-                named[1].payload = {**named[1].payload, "child": presenters.ref(thing)}
+                named[1].payload = presenters.json_value(
+                    {**named[1].payload, "child": presenters.ref(thing)}
+                )
         await db.flush()
         # Validated before the commit: a projection that fails rolls the change back.
         result = await reloaded_thing(db, workspace_id, thing.id)

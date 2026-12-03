@@ -145,6 +145,51 @@ async def test_a_thing_left_unnamed_is_named_by_its_template_and_follows_its_val
 
 
 @pytest.mark.asyncio
+async def test_an_unnamed_thing_created_into_a_slot_is_named_in_both_histories(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    hdd = await _hdd(alice)
+    server_class = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Server",
+            "fields": [{"name": "Storage", "type": "item", "accepts_class_ids": [hdd["id"]]}],
+        },
+    )
+    storage = _field_id(server_class, "Storage")
+    server = await alice.thing("eva-02", class_ids=[server_class["id"]])
+
+    status, disk, _ = await alice.call(
+        "POST",
+        "/api/things",
+        {
+            "name": None,
+            "manufacturer": "WD",
+            "model": "Red",
+            "parent_id": server["id"],
+            "slot_field_id": storage,
+            "class_ids": [hdd["id"]],
+            "field_values": [{"field_id": _field_id(hdd, "Capacity"), "value": "4"}],
+        },
+    )
+    assert status == 201
+    assert (disk["name"], disk["name_is_auto"]) == ("HDD WD Red 4 TB", True)
+    assert disk["slot_field_id"] == storage
+
+    created = (await alice.ok("GET", f"/api/things/{disk['id']}/events"))["items"]
+    assert [e["payload"]["name"] for e in created if e["event_type"] == "created"] == [
+        "HDD WD Red 4 TB"
+    ]
+    holder = (await alice.ok("GET", f"/api/things/{server['id']}/events"))["items"]
+    filled = [e["payload"] for e in holder if e["event_type"] == "slot_filled"]
+    assert [(p["field"]["name"], p["child"]["id"], p["child"]["name"]) for p in filled] == [
+        ("Storage", disk["id"], "HDD WD Red 4 TB")
+    ]
+
+
+@pytest.mark.asyncio
 async def test_a_typed_name_is_kept_and_clearing_it_names_the_thing_again(api_database) -> None:
     alice = await member(api_database, "alice")
     hdd = await _hdd(alice)
