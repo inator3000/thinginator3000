@@ -1,13 +1,19 @@
 # Dashboard pages as text: YAML
 
-In Customize, the open page's ⋮ has **Edit as text** and **Export** for
-that page, then **Edit all pages as text** and **Export all pages** for all
-of them; **Add page** has **Import…**, which takes a page's file or a file
-of all pages, as YAML. Export writes YAML only; a JSON file, such as an older
-`.dashboard.json` export, still imports, since YAML reads JSON. A
-page is its name and its cards, and all pages are a list of pages (below,
-[All pages in one file](#all-pages-in-one-file)). The file has no
-`version`.
+Every dashboard page can be written as a YAML file: edit it as text, export
+it, or import it into another workspace. A page is its name and its cards;
+a file of all pages is a list of pages (see
+[All pages in one file](#all-pages-in-one-file)).
+
+Where to find it, in **Customize**:
+
+| Menu | Items |
+| --- | --- |
+| The open page's **⋮** | **Edit as text** and **Export** for that page; **Edit all pages as text** and **Export all pages** for all of them |
+| **Add page** | **Import…**: a page's file or a file of all pages |
+
+Export writes YAML only. A JSON file, such as an older `.dashboard.json`
+export, still imports, since YAML reads JSON. The file has no `version`.
 
 ## YAML
 
@@ -32,12 +38,13 @@ text, so the API, the checks and the problems they name are the same.
   the text does not read, the editor says the line and column ("Not YAML ·
   Line 4, column 3: bad indentation of a mapping entry") and sends nothing.
 
-The editor colours keys, strings, numbers and `true`/`false`/`null` (YAML's
-comments dim), keeps its line numbers, and folds each block from the gutter
-(the chevron beside its first line, by indentation in YAML; Ctrl+Shift+[ at
-the caret). **Format** (or Shift+Alt+F) lays the text out with two spaces:
-it writes the page anew, the caret on its line, and leaves text with a
-comment as it is.
+**The editor** colours keys, strings, numbers and `true`/`false`/`null`, and
+shows line numbers.
+
+- Fold a block with the chevron beside its first line, or **Ctrl+Shift+[** at
+  the caret.
+- **Format** (or **Shift+Alt+F**) lays the text out with two spaces. It
+  leaves text with a comment as it is.
 
 - **Export** downloads `<page name>.dashboard.yaml`. Any member who sees
   the page may export it, viewers too.
@@ -47,13 +54,9 @@ comment as it is.
   removed. If any part of it is wrong, nothing
   is saved. Owners and editors may edit shared pages; any member may edit
   their own pages. If someone else changed the page after the editor opened
-  it, Save refuses to overwrite their change and offers to reload the page
-  (`PUT /dashboards/{id}/definition` takes `{read_digest, definition}`, where
-  `read_digest` is the `Definition-Digest` header of the `GET` that gave the
-  editor the page; a page that is no longer what was read is a `409`
-  `dashboard.definition_stale`). A Save takes a body as long as a page can be
-  at every limit (`Definition-Max-Bytes` of that `GET`, at least 1 MiB);
-  above it the editor says the page is too large to save and sends nothing.
+  it, Save refuses to overwrite their change and offers to reload the page.
+  A page too large to save (beyond every limit) is refused before anything
+  is sent.
 - **Import** comes in two steps. **The file**: drop or choose a
   `.yaml`/`.yml` file, or paste the text; a line under the editor says what
   it reads as ("✓ 2 pages, 6 cards") or where it stops ("Line 9, col 16 ·
@@ -197,20 +200,23 @@ the shared ones in their order and then their own, each with its `scope`
   name)", "Buy it · shared · new", "Garage · shared · deleted"); nothing is
   sent until the member confirms. A Save that does neither is sent at once.
 
-  A page of the file that the member may not change is refused at that page:
-  a viewer's shared page, by its `id` or as a new `"scope": "shared"` page
-  ("Shared pages are read-only for viewers"). Each problem is named with its
-  page and card ("Page 2 “Garage” · Card 3 “Lab” · tile 1 · query: …"); a
-  page whose cards are as they were read is not checked again, so a card
-  that stopped reading since (its list deleted) refuses only a Save that
-  changes its own page. If
-  someone else changed any of the pages after the editor opened them, Save
-  refuses and offers to reload them, as Edit as text does. A Save takes every
-  page and card at the limits, written in ASCII (about 12 MB; the
-  `Definition-Max-Bytes` header of `GET /dashboards/definition?editable=true`);
-  above it the editor says to edit a page at a time and sends nothing. A member's own pages
-  are theirs only: another member's are never in the file, and a Save leaves
-  them as they are.
+  Problems and conflicts:
+  - A page the member may not change is refused at that page: a viewer's
+    shared page, by its `id` or as a new `"scope": "shared"` page ("Shared
+    pages are read-only for viewers").
+  - Each problem is named with its page and card ("Page 2 “Garage” · Card 3
+    “Lab” · tile 1 · query: …"). A page whose cards are as they were read is
+    not checked again, so a card that stopped reading since (its list
+    deleted) refuses only a Save that changes its own page.
+  - If someone else changed any of the pages after the editor opened them,
+    Save refuses and offers to reload them, as Edit as text does.
+  - A Save takes every page and card at the limits, written in ASCII (about
+    12 MB, the `Definition-Max-Bytes` header of
+    `GET /dashboards/definition?editable=true`). Above it the editor says to
+    edit a page at a time and sends nothing.
+
+  A member's own pages are theirs only: another member's are never in the
+  file, and a Save leaves them as they are.
 - **Import…** reads a file of all pages too (it has `pages`); an `id` in
   the file is not read. Review starts each page in the file's `scope`, as
   **Replace** when one page the member may change has its name there (as
@@ -221,7 +227,15 @@ the shared ones in their order and then their own, each with its `scope`
   viewer's pages all come in as their own, and a viewer replaces only their
   own pages, never a shared one.
 
-The API: `GET /dashboards/definition` (`?editable=true` for Edit all
+::: details The API
+**One page.** `PUT /dashboards/{id}/definition` takes
+`{read_digest, definition}`, where `read_digest` is the `Definition-Digest`
+header of the `GET` that gave the editor the page. A page that is no longer
+what was read is a `409` `dashboard.definition_stale`. A Save takes a body as
+long as a page can be at every limit (`Definition-Max-Bytes` of that `GET`,
+at least 1 MiB).
+
+**All pages.** `GET /dashboards/definition` (`?editable=true` for Edit all
 pages), `PUT /dashboards/definition` with `{read, definition, delete}`
 (`read` is what `GET …?editable=true` gave the editor, `delete` the ids of
 the pages of `read` left out of `definition`, each once; anything else there
@@ -236,5 +250,7 @@ page's searches are not checked against the workspace, but its shape is,
 as the whole file is read; the dialog sends only the pages it imports, so a
 page skipped there is not read at all. A problem's `loc` names its page: `["body", "definition", "pages", 1, "cards",
 2, "query"]`; a name that more than one page has, its `name`
-(`["body", "definition", "pages", 1, "name"]`). At most 20
-shared pages and 20 of one's own.
+(`["body", "definition", "pages", 1, "name"]`).
+:::
+
+A workspace has at most 20 shared pages, and each member 20 of their own.

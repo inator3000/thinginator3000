@@ -1,8 +1,12 @@
 # Searching Things: the query language
 
-The search on the Things page, and `GET /api/things?q=`, read a small query
-language. The server parses it (`backend/app/application/thing_query`), so
-every list that takes a query means the same by it.
+The search box on the Things page takes plain words and **terms** such as
+`class:server ram>=64` or `warranty<+30d`. The same language drives saved
+lists, maintenance rules, dashboard cards and the API (`GET /api/things?q=`),
+so a search means the same everywhere.
+
+This page lists every key and operator. For a gentle start, see the
+[Search](../guides/search.md) guide.
 
 ## Words
 
@@ -147,19 +151,23 @@ search undoes the workspace's default search for a key (below).
 
 ## The default search
 
-The Things page lays what is typed in its search box over the workspace's
-**default search** (Settings → General; owners and editors change it), at
-first `status:owned -is:place`: what one owns, without the places. A typed
-term about a key replaces the default's terms about it (`status:wanted`
-replaces `status:owned`, `is:place` replaces `-is:place`, `status:any`
-drops it); the default's other terms stay. An empty default searches
-everything. A typed search the default filters to nothing says what each of
-the default's filters hides of it ("3 Wanted or Gone · Show them", "1 place
-· Show it", and "Search without defaults" when there are several), counted
-without that filter (terms on one key are one filter, as `key:any` drops
-them all); a link puts its `key:any` terms into the box (`-is:place`
-is dropped by `is:any`). A `sort:` or `layout:` term filters nothing and gets no link. Saved searches, dynamic lists and links with a query of their
-own (`?q=`) search by that query alone.
+The Things page lays what you type over the workspace's **default search**
+(**Settings → General**; owners and editors change it). It starts as
+`status:owned -is:place`: what you own, without the places.
+
+- A typed term about a key replaces the default's terms about that key:
+  `status:wanted` replaces `status:owned`, `is:place` replaces `-is:place`,
+  and `status:any` drops it. The default's other terms stay.
+- An empty default searches everything.
+- Saved searches, dynamic lists and links with a query of their own (`?q=`)
+  search by that query alone.
+
+When the default filters a typed search down to nothing, the page says what
+each of the default's filters hides ("3 Wanted or Gone · Show them", "1 place
+· Show it", or "Search without defaults" when there are several). Each link
+puts that filter's `key:any` term into the box (`-is:place` is dropped by
+`is:any`). Terms on one key count as one filter; a `sort:` or `layout:` term
+filters nothing and gets no link.
 
 ## Sorting: `sort:`
 
@@ -186,22 +194,30 @@ Thing itself.
 - `sort:` stands on its own at the top of the query: in `( )` (even around
   the whole query), beside `OR` or after `-` it is refused. `sort:any` lets
   go of the sorts before it.
-- It comes before the list's own sort (`sort=` beside the query). On the
-  Things page the search is the one truth for the sort, as for the filters:
-  the Sort menu and its arrow show the first `sort:` term of what is
-  searched (the default search's while the box says none, Name A to Z
-  without any; a class field's or a column's as *Custom*, its term in a tip beside it) and write it in
-  the box, the other terms kept as tie-breakers. Picking the order the page
-  has with nothing typed takes the typed terms out; the controls never
-  write `sort:any`. A table header writes the same term. An older address's
-  `?sort=price&direction=desc` opens as that term; the sort is not
-  remembered apart from the search. The search alone decides it: a sort by
-  a built-in field the workspace hides (`sort:warranty`) still orders the
-  list, the menu showing it as Custom.
+- It comes before the list's own sort (`sort=` beside the query).
 - In the default search it sorts the page until a typed `sort:` replaces it
-  or `sort:any` drops it. A dynamic list keeps it in its query; one saved
-  sorted by a class field before `sort:` (`sort=field`) opens with that
-  sort in its search. A static list keeps its own order: it has no query.
+  or `sort:any` drops it.
+- A dynamic list keeps its sort in its query. A static list keeps its own
+  order: it has no query.
+
+**On the Things page**, the search is the one truth for the sort:
+
+- The **Sort** menu and its arrow show the first `sort:` term of the search
+  (the default search's while the box has none; Name A to Z without any). A
+  class field's or a column's sort shows as *Custom*, with its term in a tip.
+- Picking a sort, or clicking a table header, writes the term into the box;
+  the other `sort:` terms stay as tie-breakers. Picking the order the page
+  has with nothing typed takes the typed terms out. The controls never write
+  `sort:any`.
+- The sort is not remembered apart from the search. A sort by a built-in
+  field the workspace hides (`sort:warranty`) still orders the list, and the
+  menu shows it as Custom.
+
+::: details Older links and lists
+An older address's `?sort=price&direction=desc` opens as that term. A dynamic
+list saved sorted by a class field before `sort:` existed (`sort=field`)
+opens with that sort in its search.
+:::
 
 ## How the list shows: `layout:`
 
@@ -211,54 +227,64 @@ finds, by the words of its view switcher: `layout:tree`, `layout:cards` or
 link) shows `layout:tree` as rows. It finds every Thing itself.
 
 - It stands on its own at the top of the query, as `sort:` does: in `( )`,
-  beside `OR` or after `-` it is refused, and so is any other value
-  (`layout: takes tree, cards or table, not "grid"`; `layout:rows`, which
-  the term took before it was named as the switcher names the view, too:
-  migration `0038_layout_tree_term` wrote every stored one as
-  `layout:tree`) or operator
-  (`layout=table`, `layout:*`). The last one written counts;
-  `layout:any` lets go of those before it.
-- On the Things page the search is the one truth for the view, as for the
-  sort: the view switcher (Tree, Cards, Table) shows the layout of what is
-  searched (the default search's while what is typed names none) and writes
-  the typed `layout:` term, in place of the one there was. Picking the view
-  the page has with nothing typed takes the typed term out. A typed term,
-  or a pick, changes how the list shows, not what it finds: the page asks
-  the server nothing for it.
-- Where nothing names a layout, the page shows the view last picked there
-  (remembered in the browser, as before): the box emptied, a link or a
-  default search without one. A pick outside a saved search is remembered
-  so; one in a saved search changes that search alone.
+  beside `OR` or after `-` it is refused. So is any other value
+  (`layout: takes tree, cards or table, not "grid"`) or operator
+  (`layout=table`, `layout:*`).
+- The last one written counts; `layout:any` lets go of those before it.
 - The default search may hold one (`status:owned layout:cards`); a typed
   term replaces it, as for any key.
-- A dynamic list keeps its view as the term in its search: one saved before
-  `layout:` (or whose search names none) opens with the view saved beside
-  it written in as the term (`tag:lab layout:table`), and Update saves the
-  view the page shows. A list the page only matches is the same search
-  with the same view shown, whether or not the view is a term. The server
-  keeps a list's `view` to its search's term, whatever `view` is sent or
-  imported beside it, so the Lists page and the public link show the list
-  as the Things page does.
-- An older address's `?view=table` (`?view=tree` or `?view=rows`:
-  `layout:tree`) opens as
-  the term in the search, unless the search names its own; the address
-  then says it in `q`.
-- A list with no table (a Thing's Inside) shows rows for `table`; a Thing's
-  page keeps its own Rows / Cards choice, apart from the Things page's.
-  The table's columns are not in the query (Columns, `?cols=`).
+- A list with no table (a Thing's **Inside**) shows rows for `table`. A
+  Thing's page keeps its own Rows / Cards choice, apart from the Things
+  page's.
+- The table's columns are not in the query (**Columns**, `?cols=`).
+
+**On the Things page**, the search is the one truth for the view, as for the
+sort:
+
+- The view switcher (Tree, Cards, Table) shows the layout of the search (the
+  default search's while what is typed names none), and picking a view writes
+  the `layout:` term into the box. Picking the view the page has with nothing
+  typed takes the typed term out.
+- A layout changes how the list shows, not what it finds: the page asks the
+  server nothing for it.
+- Where nothing names a layout (the box emptied, a link, or a default search
+  without one), the page shows the view last picked there, remembered in the
+  browser. A pick inside a saved search changes that search alone.
+
+**Dynamic lists** keep their view as the term in their search, and
+**Update** saves the view the page shows. The server keeps a list's `view` in
+step with its search's term, so the Lists page and the public link show the
+list as the Things page does.
+
+::: details Older links and lists
+- A list saved before `layout:` existed (or whose search names none) opens
+  with the view saved beside it written in as the term
+  (`tag:lab layout:table`).
+- An older address's `?view=table` (`?view=tree` or `?view=rows` mean
+  `layout:tree`) opens as the term in the search, unless the search names
+  its own; the address then says it in `q`.
+- `layout:rows`, the term's older name, was rewritten as `layout:tree` in
+  every stored search, and is now refused.
+:::
 
 ## Class fields
 
-A class field is `<class>.<field>`, in any case, every run of spaces or
-punctuation in a name written as one `_` (`memory_module.capacity` for the
-class "Memory module", `node_js_box.size_in` for the field "Size (in)" of
-"Node.js box"). Naming a field limits the search to Things of its class. A
-name with no letter in it (a field called "2024") cannot be named; the
-suggestions leave such names out. So that each can be named, two classes, or
-two fields of one class, cannot have names that differ only in case, spaces
-or punctuation ("Node js box" beside "Node.js box"); an import gives such a
-class a number. Where two were saved before that, `class:"Node.js box"` finds
-the class of that very name.
+A class field is written `<class>.<field>`, in any case, with every run of
+spaces or punctuation in a name written as one `_`:
+
+| Class | Field | In a search |
+| --- | --- | --- |
+| Memory module | Capacity | `memory_module.capacity` |
+| Node.js box | Size (in) | `node_js_box.size_in` |
+
+- Naming a field limits the search to Things of its class.
+- A name with no letter in it (a field called "2024") can't be named; the
+  suggestions leave such names out.
+- So that each can be named, two classes, or two fields of one class, can't
+  have names that differ only in case, spaces or punctuation ("Node js box"
+  beside "Node.js box"); an import gives such a class a number. Where two
+  were saved before that rule, `class:"Node.js box"` finds the class of that
+  very name.
 
 | Query | Finds | Field types |
 | --- | --- | --- |
@@ -401,7 +427,7 @@ is a mistake (quote it to search for it).
 
 ## Mistakes and limits
 
-A query the server cannot read answers 422:
+A query the server can't read answers 422:
 
 ```json
 {"detail": {"code": "thing.query_invalid",
@@ -410,38 +436,62 @@ A query the server cannot read answers 422:
 ```
 
 `start` and `end` are the span of the query the message is about, counted in
-Unicode code points, end exclusive. A query is at most 500 characters (a
-NUL in one answers 422, as in a request body), 40 terms and 8 levels of
-parentheses. Class and field names resolve only
-within the workspace asked about, and every value reaches the database as a
-bound parameter.
+Unicode code points, end exclusive. On the Things page, that span is
+underlined in red and the message shows under the search box while it is
+focused or under the pointer; **Escape** or a click elsewhere puts it away.
+The "N things" line keeps the last count meanwhile.
 
-`list:` names a list by its name: once the list is renamed or deleted the
-query names no list and answers `There is no list "…"` (a dashboard card
-shows that and offers to edit its query). A dynamic list's own search cannot
-name a list (saving one answers 422), so a list never reads itself; one saved
-some other way is refused where it is named, as is a list whose search no
-longer reads (`The search of the list "…": …`, at the `list:` term).
+| Limit | Value |
+| --- | --- |
+| Length | 500 characters (a NUL in one answers 422) |
+| Terms | 40 |
+| Levels of parentheses | 8 |
 
-The Things page's Class, Status, Tag and Place filters are the query's own
-terms: each shows the one top-level `class:`, `status:`, `tag:` or `place=`
-term that names one value (not negated, not in a group or an `OR`) and
-writes it into the field (`place=` with the place's whole name; a place
-that shares its name with another is searched by its id instead, as
-`?place=<id>`, so only the path picked comes). A `place:` term finds every
-place whose name holds the value and shows no place picked. An older link's `?status=` and `?tag=` come in as those
-terms; a `?place=<id>` still searches within that place until another is
-picked. The Places filter shows and writes one top-level `-is:place`
-("Without places") or `is:place` ("Only places"). Each filter set shows as
-a chip under the toolbar, and its × takes the term out.
+Class and field names resolve only within the workspace asked about, and
+every value reaches the database as a bound parameter.
 
-The Filters panel has the other keys worth a control the same way, each
-its query's own top-level term, so the panel and the field read the same
-both ways (a change of either shows in the other). On a desktop it is two
-columns, the keyboard down the first, then the second: Class, Status,
-Places, Place, Tag, Incomplete and Photo; then Price, the four dates and
-Maintenance. A phone's sheet is one column in that order. A window too
-short for the panel scrolls it inside.
+**Lists in a query.** `list:` names a list by its name. Once the list is
+renamed or deleted, the query names no list and answers `There is no list "…"`
+(a dashboard card shows that and offers to edit its query).
+
+- A dynamic list's own search can't name a list (saving one answers 422), so
+  a list never reads itself.
+- One saved some other way is refused where it is named, as is a list whose
+  search no longer reads (`The search of the list "…": …`, at the `list:`
+  term).
+
+::: details Accessibility of the error
+The search field is `aria-invalid` and described by the message, and a polite
+live region speaks the message as it comes.
+:::
+
+## The filter bar and the Filters panel
+
+The Things page's filters are the query's own terms: a filter shows the term
+it finds in the search box, and a pick writes the term into it. The panel and
+the box always read the same, both ways.
+
+### Class, Status, Tag and Place
+
+Each shows the one top-level `class:`, `status:`, `tag:` or `place=` term that
+names one value (not negated, not in a group or an `OR`), and writes it into
+the box.
+
+- **Place** writes `place=` with the place's whole name. A place that shares
+  its name with another is searched by its id instead (`?place=<id>`), so only
+  the path you picked comes.
+- A `place:` term finds every place whose name holds the value, and shows no
+  place picked.
+- **Places** shows and writes one top-level `-is:place` ("Without places") or
+  `is:place` ("Only places").
+- Each filter set shows as a chip under the toolbar; its **×** takes the term
+  out.
+
+### The Filters panel
+
+On a desktop the panel has two columns: Class, Status, Places, Place, Tag,
+Incomplete and Photo; then Price, the four dates and Maintenance. A phone
+shows one column in that order. A window too short for the panel scrolls it.
 
 | Control | Shows and writes |
 | --- | --- |
@@ -451,43 +501,55 @@ short for the panel scrolls it inside.
 | Price From/To | `price:100..500`, `price>=100`, `price<=500` (one term) |
 | Bought, Warranty, Added, Changed From/To | `bought:2025-03-01..2025-04-30`, `bought:2025-03-01` (one day), `bought>=2025-03-01`, `bought<=2025-04-30` |
 
-A From/To shows a year or a month as its first and last day
-(`bought:2025` is 2025-01-01 to 2025-12-31), `>` and `<` as the day after
-or before, and several terms on its key together (`added>=… added<=…`).
-A top-level term two fields cannot say leaves them empty: a relative date
-(`added>-7d`), an amount in one currency (`price>100eur`), `price>100`,
-`*`, a quoted value, two terms for one end. A negated term, one in a group
-or an `OR`, and `!=` are not the panel's: they are not shown, and a pick
-keeps them (`bought>=2025-01-01 -bought:2025-06` shows From 2025-01-01; a
-To picked writes `bought:2025-01-01..… -bought:2025-06`). A pick replaces
-the key's top-level terms with its one. Each From bounds its To and the
-other way round (a Price From over its To comes back down to it). `is:` is one key, so
-Incomplete keeps what Places shows: over the default search it writes
-`is:incomplete -is:place`, and off again `is:any` where "With places" was
-picked. Reset takes these out too, and the Filters button counts each.
+How the From/To fields read the search:
 
-The panel has no control for the keys the field's text already finds
-(`name`, `maker`, `model`, `serial`, `shop`, `notes`, `link`, `asset`),
-for `in:` and `parent:` (the Place filter), `list:` (the list switcher
-opens a list), `currency` (`price>100eur`), nor for `sort:` and `layout:`,
-whose Sort menu and view switcher sit beside the panel.
+- A year or a month shows as its first and last day (`bought:2025` is
+  2025-01-01 to 2025-12-31); `>` and `<` show as the day after or before.
+  Several terms on one key show together (`added>=… added<=…`).
+- A term the two fields can't say leaves them empty: a relative date
+  (`added>-7d`), an amount in one currency (`price>100eur`), `price>100`,
+  `*`, a quoted value, or two terms for one end.
+- A negated term, one in a group or an `OR`, and `!=` are not the panel's:
+  they are not shown, and a pick keeps them. For example,
+  `bought>=2025-01-01 -bought:2025-06` shows From 2025-01-01, and a To picked
+  writes `bought:2025-01-01..… -bought:2025-06`.
+- A pick replaces the key's top-level terms with its one. Each From bounds
+  its To and the other way round (a Price From over its To comes back down
+  to it).
 
-The page opens on `status:owned -is:place` (what one owns, not the places
-that hold it) when its address says nothing of what to find: no `q`,
-`status`, `tag`, `place` or `list`. That address leaves the default query
-out (unless a place is picked by its id, `?place=`, which says what to
-find too); any other query is said in it, the empty one too (`?q=`, as All
-things writes it), so a reload or Back keeps it. A dynamic list opened by
-`?list=<id>` is applied before the page asks for any Thing.
+`is:` is one key, so **Incomplete** keeps what **Places** shows: over the
+default search it writes `is:incomplete -is:place`, and when turned off
+again, `is:any` where "With places" was picked. **Reset** takes these out
+too, and the **Filters** button counts each.
 
-The Things page underlines that span in red and says the message in a panel
-over the page under the field (under the suggestions when they are open),
-while the field is focused or under the pointer; Escape or a press elsewhere
-puts it away. The field is `aria-invalid` and described by the message, and
-a polite live region speaks it as it comes. The "N things" line keeps the
-last count meanwhile.
+The panel has no control for:
+
+- the keys the box's plain words already find (`name`, `maker`, `model`,
+  `serial`, `shop`, `notes`, `link`, `asset`);
+- `in:` and `parent:` (the **Place** filter does that), `list:` (the list
+  switcher opens a list) and `currency` (`price>100eur`);
+- `sort:` and `layout:`, whose Sort menu and view switcher sit beside the
+  panel.
+
+### What the address says
+
+The page opens on `status:owned -is:place` when its address says nothing of
+what to find: no `q`, `status`, `tag`, `place` or `list`. That address leaves
+the default query out (unless a place is picked by its id, `?place=`). Any
+other query is written in the address, the empty one too (`?q=`, as **All
+things** writes it), so a reload or **Back** keeps it. A dynamic list opened
+by `?list=<id>` is applied before the page asks for any Thing.
+
+An older link's `?status=` and `?tag=` come in as those terms; a
+`?place=<id>` still searches within that place until another is picked.
 
 ## For other lists (a table view, dynamic lists, dashboard cards)
+
+::: info For developers
+This section is for code that reads queries. The server parses every query in
+`backend/app/application/thing_query`, so every list that takes a query means
+the same by it.
+:::
 
 `app.application.thing_query` is the one reader:
 
@@ -508,20 +570,25 @@ where = await thing_query.condition(db, workspace_id, text)
 names, in order (the columns a table of its results would show first).
 
 The Things table names its class-field columns the same way
-(`thing_query.find_path(catalog, "server.ram")`): `GET /things?fields=server.ram`
-returns each Thing's value of that field, and `sort=field&sort_field=server.ram`
-(or `sort:server.ram` in the query, `thing_query.sort_terms(node, catalog)`)
-sorts by it (a number field as a number, a date as a date, a choice in its
-options' order, a yes/no No before Yes, text in any case, Things without a
-value last in both directions). `fields=sum(price)` (or `sum(qty)`,
-`sum(server.ram)`; `total(...)` alike, each keyed as asked) returns each Thing's sum as text: `1760.00 EUR`, each
-currency apart as `107.00 EUR + 30.00 USD`, a number without trailing
-zeros; `null` with nothing to add up. A list ordered by a query's `sort:`
-terms is read with `query_order(terms, workspace_id, query.totals)` and
-`queries.joined(statement, order)`, so its totals' sums share the walk of
-its filters. A built-in column's path
-(`sort_field=details.manufacturer`) sorts as that column does
-(`thing_query.builtin_sort`), as `sort:details.manufacturer` does; one with
-no sort of its own (`purchase.link`) sorts by name. A dynamic list keeps its query as text, its
-columns and its sort by the same paths; a field renamed or deleted since
-shows as an empty column and sorts by name.
+(`thing_query.find_path(catalog, "server.ram")`):
+
+- `GET /things?fields=server.ram` returns each Thing's value of that field.
+- `sort=field&sort_field=server.ram` (or `sort:server.ram` in the query,
+  `thing_query.sort_terms(node, catalog)`) sorts by it: a number field as a
+  number, a date as a date, a choice in its options' order, a yes/no No
+  before Yes, text in any case, and Things without a value last in both
+  directions.
+- `fields=sum(price)` (or `sum(qty)`, `sum(server.ram)`; `total(...)` alike,
+  each keyed as asked) returns each Thing's sum as text: `1760.00 EUR`, each
+  currency apart as `107.00 EUR + 30.00 USD`, a number without trailing
+  zeros, and `null` with nothing to add up.
+- A list ordered by a query's `sort:` terms is read with
+  `query_order(terms, workspace_id, query.totals)` and
+  `queries.joined(statement, order)`, so its totals' sums share the walk of
+  its filters.
+- A built-in column's path (`sort_field=details.manufacturer`) sorts as that
+  column does (`thing_query.builtin_sort`), as `sort:details.manufacturer`
+  does; one with no sort of its own (`purchase.link`) sorts by name.
+- A dynamic list keeps its query as text, and its columns and sort by the same
+  paths. A field renamed or deleted since shows as an empty column and sorts
+  by name.
