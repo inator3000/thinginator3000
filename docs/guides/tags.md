@@ -1,37 +1,48 @@
 # Tags
 
 Tags group Things across places and classes: `fragile`, `lab`, `gift`, a
-room, a vendor. A Thing has up to 32 tags.
+room, a shop. Use them for anything that cuts across where things are and
+what kind they are. A Thing can have up to 32 tags.
 
 ![The Tags page](/screenshots/desktop-tags.webp){.shot}
 
 ## Nested tags
 
-A tag can sit under another, five levels at most:
-`Electronics › Cables › USB`. Filtering by a tag finds the Things of the tags
-below it too: `tag:electronics` finds the USB cable.
+A tag can sit under another, up to five levels deep:
+`Electronics › Cables › USB`. Filtering by a tag also finds the Things of the
+tags below it, so `tag:electronics` finds the USB cable.
 
-## The Tags page
+## Manage tags
 
 **Tags** in the menu shows the workspace's tags as a tree, with how many
-Things each has. A row opens the Things page filtered by that tag.
+Things each has. Click a row to see its Things on the Things page.
 
-- **New tag** (owners and editors): a name, and optionally the tag it sits
-  under, an icon (from the app's set, or an emoji) and a color.
-- **Edit** in a row's ⋯ moves a tag under another, or changes its icon and
-  color.
-- **Delete** says first how many Things have the tag, then takes it off
-  them (each with a History entry) and deletes it. The tags under it move up
-  a level.
+Owners and editors can:
 
-## Tagging Things
+- **Create a tag**: press **New tag**, give it a name and, optionally, the tag
+  it sits under, an icon (from the app's set, or an emoji) and a color.
+- **Edit a tag**: in the row's **⋯** menu, choose **Edit** to move it under
+  another tag or change its icon and color.
+- **Delete a tag**: **Delete** first tells you how many Things have the tag.
+  It then takes the tag off them (each gets a History entry) and deletes it.
+  Tags under it move up a level.
 
-Add tags in a Thing's form, or to many Things at once from the Things page's
-selection bar (**Edit** adds or removes tags for all of them, with Undo). A
-Thing's tag chips show the tag's icon and color.
+## Tag Things
 
-In searches: `tag:lab`, `-tag:spare`, `tag:lab OR tag:office`. Lists,
-maintenance and dashboard cards filter by tag the same way.
+- On one Thing: add tags in its form.
+- On many Things at once: select them on the Things page and press **Edit** in
+  the selection bar to add or remove tags for all of them. **Undo** puts them
+  back.
 
-A [Homebox import](./import-homebox.md) keeps its tag tree, icons (the
-closest of the app's) and colors (the nearest of the app's).
+A Thing's tag chips show the tag's icon and color.
+
+## Find Things by tag
+
+Search with `tag:lab`, leave a tag out with `-tag:spare`, or combine them:
+`tag:lab OR tag:office`. [Lists](./lists.md), [maintenance rules](./maintenance.md)
+and [dashboard cards](./dashboard.md) filter by tag the same way.
+
+::: tip Coming from Homebox?
+A [Homebox import](./import-homebox.md) keeps Homebox's tag tree, with the
+closest matching icons and the nearest colors.
+:::
