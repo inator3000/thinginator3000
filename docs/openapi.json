@@ -5616,6 +5616,7 @@
         "type": "object"
       },
       "DemoOut": {
+        "additionalProperties": false,
         "description": "Whether this instance is a public demo (``THING_DEMO=1``), and then\nwhen its data is next reset and the shared account to sign in with.",
         "properties": {
           "enabled": {
