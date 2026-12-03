@@ -13,6 +13,7 @@ import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { workspaceStore } from '../../src/api/client'
 import ThingHeader from '../../src/components/ThingHeader.vue'
 import { thing } from '../components/lists-support'
 
@@ -25,11 +26,25 @@ afterEach(() => {
 
 const DEMO_PATH = ['Home', 'First floor', 'Study', 'Network cabinet']
 
-async function open(width: number, places: string[], className = 'Home server') {
+async function open(
+  width: number,
+  places: string[],
+  className = 'Home server',
+  name = 'Home Assistant server',
+  /** The page's content width beside the app's sidebar, when there is one. */
+  content?: number,
+) {
   await page.viewport(width, 800)
+  // An owner: the whole set of actions (Move, Edit, the switch, the ⋮; on a
+  // phone the switch and the ⋮).
+  workspaceStore.sync({
+    workspaces: [{ id: 'w1', name: 'Home', kind: 'personal', role: 'owner' }],
+    default_workspace_id: 'w1',
+  })
   // A page's column: the shell's 16px either side.
   const column = document.createElement('div')
   column.style.cssText = 'padding: 0 16px'
+  if (content) column.style.width = `${content + 32}px`
   document.body.append(column)
   const router = createRouter({
     history: createMemoryHistory(),
@@ -38,7 +53,7 @@ async function open(width: number, places: string[], className = 'Home server') 
   wrapper = mount(ThingHeader, {
     props: {
       thing: {
-        ...thing('Home Assistant server'),
+        ...thing(name),
         status: 'owned',
         asset_label: '000-451',
         classes: [{ id: 'c-1', name: className }],
@@ -101,6 +116,17 @@ describe.each([360, 390])('at %ipx', (width) => {
 it('at 390px the demo path reads on one line', async () => {
   await open(390, DEMO_PATH)
   expect(lineTops(nav())).toHaveLength(1)
+})
+
+it('at 768px a long name wraps beside the actions, which stay on its first line', async () => {
+  // A tablet's full set (Move, Edit, the switch, the ⋮) in the 502px the
+  // sidebar leaves: under `auto` they dropped under a name that needed the width.
+  await open(768, DEMO_PATH, 'Home server', 'Home Assistant server', 502)
+  const actions = box('.ik-page-header__actions')
+  const title = box('h1')
+  expect(actions.top, "on the title's first line").toBeLessThan(title.top + 28)
+  expect(lineTops(header().querySelector('h1') as HTMLElement).length).toBeGreaterThanOrEqual(2)
+  expect(box('nav[aria-label="Where it lives"]').top).toBeGreaterThanOrEqual(actions.bottom)
 })
 
 it("at 1280px the actions stay on the title's line and the title on one line", async () => {
