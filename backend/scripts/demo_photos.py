@@ -11,13 +11,13 @@ Politely: one request at a time, ``DELAY_SECONDS`` apart, under a generic
 User-Agent, and the first answer that is neither a picture nor "not found"
 (a refusal, a rate limit, a server error, a redirect, a page that is no
 picture, a broken connection) stops the run, keeping what it already has.
-A picture is judged by its bytes, as an upload is, never by its file name or
-``Content-Type``: zigbee2mqtt.io serves some ``.png`` pictures as WebP, and
-those are kept as they are (an upload takes WebP too). Only pictures an
-upload would take are cached: one over ``MAX_BYTES``, or a PNG the app's own
-photo decoder refuses, is a property of that one picture, remembered like a
-model without a picture (``<name>.refused``, ``<name>.missing``) and skipped
-from then on.
+An answer is a picture by its bytes' image signature, never by its file
+name or ``Content-Type``: zigbee2mqtt.io serves some ``.png`` pictures as
+WebP, and those are kept as they are (an upload takes WebP too). Only
+pictures an upload would take are cached: a picture over ``MAX_BYTES``, or
+one the app's own photo decoder refuses (damaged, or a format it does not
+take), is a property of that one picture, remembered like a model without a
+picture (``<name>.refused``, ``<name>.missing``) and skipped from then on.
 
 ``scripts.demo_reset`` never fetches: it only reads this cache, and a device
 whose picture is not in it simply has none. The pictures are not part of this
@@ -41,6 +41,8 @@ USER_AGENT = "thinginator3000-demo-seed/1"
 DELAY_SECONDS = 1.0
 MAX_BYTES = 2 * 1024 * 1024
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+# ISO BMFF brands of AVIF and HEIF pictures (``ftyp`` at offset 4).
+_PICTURE_BRANDS = (b"avif", b"avis", b"heic", b"heix", b"mif1", b"msf1")
 
 
 class FetchStopped(RuntimeError):
@@ -61,6 +63,17 @@ def image_name(model: str) -> str:
     for character in "/:' ":
         model = model.replace(character, "-")
     return f"{model}.png"
+
+
+def is_picture(data: bytes) -> bool:
+    """Whether ``data`` starts as an image file does (PNG, JPEG, WebP, GIF,
+    AVIF/HEIF), damaged or not: whether the app keeps it is its decoder's."""
+
+    return (
+        data.startswith((PNG_MAGIC, b"\xff\xd8\xff", b"GIF87a", b"GIF89a"))
+        or (data[:4] == b"RIFF" and data[8:12] == b"WEBP")
+        or (data[4:8] == b"ftyp" and data[8:12] in _PICTURE_BRANDS)
+    )
 
 
 def upload_name(model: str, data: bytes) -> str:
@@ -114,7 +127,7 @@ def fetch(
     """Fetch the picture of each model not yet in ``cache``; counts of what
     was fetched, found missing, refused by the app's decoder and already
     there. ``FetchStopped`` on the first answer that is neither a picture
-    (a photo the decoder opens, or a PNG) nor 404."""
+    (``is_picture``) nor 404."""
 
     import httpx
 
@@ -145,8 +158,7 @@ def fetch(
                 counts["missing"] += 1
                 continue
             data = response.content
-            picture = data.startswith(PNG_MAGIC) or media.DECODER.photo_type(data) is not None
-            if response.status_code != 200 or not picture:
+            if response.status_code != 200 or not is_picture(data):
                 raise FetchStopped(
                     f"{url}: HTTP {response.status_code}, "
                     f"{response.headers.get('content-type', '?')}, {len(data)} bytes"

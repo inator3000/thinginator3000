@@ -59,9 +59,14 @@ services:
     shm_size: 256m
     restart: unless-stopped
   app:
-    depends_on:
+    depends_on: &db
       db:
         condition: service_healthy
+  # The one-off migration steps (AUTO_MIGRATE=0, see Upgrading) need it too.
+  migrate:
+    depends_on: *db
+  migration-preflight:
+    depends_on: *db
 
 volumes:
   pgdata:
@@ -76,11 +81,24 @@ DATABASE_URL=postgresql+asyncpg://thinginator:<the password>@db:5432/thinginator
 
 The image creates the role and the database on its first start, with the
 `en_US.utf8` locale the app needs. The database lives in the `pgdata` Docker
-volume and is reachable only from the Compose network, so its dump for
-[Backup and restore](./backup-and-restore) runs inside the container:
+volume and is reachable only from the Compose network, so the dump and the
+restore of [Backup and restore](./backup-and-restore) run inside its
+container. The backup's database step:
 
 ```bash
 docker compose exec -T db pg_dump -U thinginator --format=custom thinginator > thinginator.dump
+```
+
+and the restore's, in place of its step 1 (the app stopped, the database
+made empty again first, since the image made it and the app migrated it):
+
+```bash
+docker compose up -d db
+docker compose exec -T db psql -U thinginator -d postgres \
+  -c 'DROP DATABASE thinginator' \
+  -c "CREATE DATABASE thinginator OWNER thinginator TEMPLATE template0 ENCODING 'UTF8' LOCALE 'en_US.utf8'"
+docker compose exec -T db pg_restore -U thinginator --no-owner --role=thinginator \
+  -d thinginator < thinginator.dump
 ```
 
 The public demo runs this way.

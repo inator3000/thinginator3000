@@ -183,15 +183,18 @@ def test_a_webp_served_for_a_png_name_is_kept_and_the_fetch_goes_on(
     assert source.requests == [], "a second run does not stop at it again"
 
 
-@pytest.mark.parametrize("refused", ["damaged", "too large"])
-def test_a_png_the_app_would_refuse_is_remembered_skipped_and_never_cached(
+@pytest.mark.parametrize("refused", ["damaged", "too large", "damaged WebP", "GIF"])
+def test_a_picture_the_app_would_refuse_is_remembered_skipped_and_never_cached(
     tmp_path: Path, source: _Source, refused: str
 ) -> None:
-    body = (
-        demo_photos.PNG_MAGIC + b"truncated"
-        if refused == "damaged"
-        else _png("blue") + b"\0" * demo_photos.MAX_BYTES
-    )
+    gif = io.BytesIO()
+    Image.new("RGB", (4, 4), "red").save(gif, format="GIF")
+    body = {
+        "damaged": demo_photos.PNG_MAGIC + b"truncated",
+        "too large": _png("blue") + b"\0" * demo_photos.MAX_BYTES,
+        "damaged WebP": _webp("blue")[:40],
+        "GIF": gif.getvalue(),
+    }[refused]
     source.pictures = {"A.png": body, "B.png": _png("red")}
     lines: list[str] = []
 

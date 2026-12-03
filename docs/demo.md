@@ -131,9 +131,11 @@ systemctl daemon-reload
 systemctl enable --now thing-demo-reset.timer
 ```
 
-`TimeoutStartSec` gives a slow reset room (a oneshot has no start timeout
-by default, so a hung one would hold the next run back forever);
-`AccuracySec=1s` keeps it on the hour the demo names.
+A oneshot has no start timeout by default: `TimeoutStartSec` gives a slow
+reset room and ends a run that hangs, so the timer starts the next one. It
+stops the `docker compose exec` client, not necessarily a reset still running
+in the container: after a timeout, look at `journalctl -u thing-demo-reset`
+and the container. `AccuracySec=1s` keeps it on the hour the demo names.
 
 A new demo: an empty database, `THING_DEMO=1` and `BOOTSTRAP_CODE` set to
 anything (the app refuses to start on an empty database without it; once the
