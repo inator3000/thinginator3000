@@ -1,137 +1,168 @@
 # Printing labels on a Niimbot
 
-Thinginator prints a Thing's label straight to a Niimbot label printer from
-the browser, over Bluetooth. Nothing goes through the server or Home
-Assistant: the page draws each label and sends it to the printer itself
-(with [niimbluelib](https://github.com/MultiMote/niimbluelib), MIT).
+Print your Things' labels straight to a Niimbot label printer from the
+browser, over Bluetooth. Nothing goes through the server or Home Assistant:
+the page draws each label and sends it to the printer itself.
 
-Where: **Labels** in the menu (`/labels`) has two tabs. **Print** is the
-label page (a Thing's ⋮ → QR / label → Print label, a place's ⋮ → Labels
-for everything inside, or the Things selection bar's Print labels open it
-with their Things): what to print on the left, and beside it one **Print
-on** card with **Niimbot** or **Sheets & PDF**. For the Niimbot the card
-holds everything: the printer (Connect, Disconnect, which printer it is,
-its battery, the labels left on its roll and whether its cover is open, and
-**Test label…**), this device's print settings, the template, the preview
-and the one **Print N labels**. **Templates** is below. **Print label** in
-a Thing's QR / label dialog opens this page for that Thing, printing the
-way it last did.
+Everything happens on the **Labels** page (`/labels`), in the **Print on**
+card with **Niimbot** chosen: connecting the printer, its settings, the
+template, a preview, and the **Print** button.
 
-## Requirements
+## What you need
 
 - **Chrome or Edge** on a computer (Windows, macOS, Linux, ChromeOS) or on
-  **Android**. They are the browsers with Web Bluetooth. iPhone and iPad
-  (every browser there is Safari underneath), Firefox and Safari do not have
-  it: the page says so instead of showing the button. Print the PDF there.
-- **HTTPS.** Browsers allow Bluetooth only on a secure page (or `localhost`).
-- **Close the NIIMBOT app** on the phone, or force-stop it. The printer takes
-  one connection at a time, and the app keeps it while it is open: the
-  printer then does not appear in the picker, or reports itself busy.
-- Bluetooth on, and on Android the browser allowed to find nearby devices
-  (Android asks the first time).
-- Tested model: **D11_H** (300 dpi, 12 mm printhead). Other Niimbot models
-  niimbluelib knows may work, untested.
+  **Android**. These are the browsers with Web Bluetooth.
+- **HTTPS**: browsers allow Bluetooth only on a secure page (or
+  `localhost`).
+- **Bluetooth on**. On Android, allow the browser to find nearby devices when
+  it asks the first time.
+- **The NIIMBOT app closed** on your phone (or force-stopped). The printer
+  takes one connection at a time, and the app holds it while it is open.
 
-## Printing
+::: warning iPhone, iPad, Firefox and Safari
+These have no Web Bluetooth (every browser on iPhone and iPad is Safari
+underneath). The page says so instead of showing the Niimbot option. Print a
+PDF on **Sheets & PDF** there instead.
+:::
 
-1. Open the labels: **Labels → Print**, with the Things picked on the
-   Things page (Print labels; a whole search goes as the search), a place's
-   ⋮ → Labels, or a link with `?q=` (a saved search); add more with its
-   search (a place with **Add all inside**), take one off with ✕. Choose
-   **Niimbot**.
-2. **Connect**, pick the printer (`D11_H-…`) in the browser's list. It stays
-   connected while the tab is open; the card shows its model and name, its
-   battery and the labels left, and a Disconnect.
-3. **Printer settings** (once a printer is connected) holds the labels
-   (12 × 40 mm with gaps, T12×40, is the default; other 12 mm rolls or a
-   custom size), the density (1–5, 3 by default), the **print offset**
-   (below, under Test label) and Include workspace; the card holds the
-   copies of each. These are kept on the device.
-4. Choose the **template**: what the label holds (below). The template
-   last picked for a label size is kept for the workspace: the next print of
-   that size starts with it, for every member on any device (a viewer's pick
-   lasts for the visit only).
-5. Check the preview: it is the printer's dots, one for one.
-6. **Print**. The labels go out in one print, with progress and a Cancel.
-   When it stops part way (out of labels, the cover opened, Cancel) it says
-   which labels did not print, and **Print the N not printed** sends just
-   those. A label counts as printed once the printer said all its copies
-   were out; one it did not say may have printed too.
+::: info Tested printer
+Tested with the **D11_H** (300 dpi, 12 mm printhead). Other Niimbot models
+that [niimbluelib](https://github.com/MultiMote/niimbluelib) (MIT) knows may
+work, but are untested.
+:::
+
+## Print labels
+
+1. **Pick the Things.** Open **Labels → Print** with the Things you want:
+   - select them on the Things page and press **Print labels** (a whole
+     search goes as the search);
+   - use **Labels** in a place's **⋮** menu, for everything inside it;
+   - use **⋮ → QR / label → Print label** on a Thing's page;
+   - or open a link with `?q=` (a saved search).
+
+   Add more with the search in **To print** (for a place, **Add all
+   inside**), and remove one with **✕**.
+2. **Choose Niimbot** in the **Print on** card.
+3. **Connect** and pick your printer (`D11_H-…`) in the browser's list. It
+   stays connected while the tab is open. The card then shows the model and
+   name, its battery, the labels left on the roll, whether the cover is open,
+   and **Disconnect**.
+4. **Check the printer settings** (see below) and the number of **Copies of
+   each**.
+5. **Choose a template**: what the label shows (see [Templates](#templates)).
+6. **Check the preview.** It shows the printer's dots one for one.
+7. **Print.** The labels go out in one print, with progress and a **Cancel**
+   button.
+
+If printing stops partway (out of labels, the cover opened, or you pressed
+Cancel), the page tells you which labels did not print, and **Print the N not
+printed** sends just those.
+
+::: tip
+A label counts as printed once the printer confirms all its copies are out.
+One it didn't confirm may have printed too, so check the last label before
+reprinting.
+:::
+
+**Print label** in a Thing's **QR / label** dialog opens this page for that
+Thing, printing the way it did last time.
+
+### Printer settings
+
+**Printer settings** appears once a printer is connected. These settings are
+kept on your device:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| **Labels** | 12 × 40 mm with gaps (T12×40) | The roll: other 12 mm rolls, or a **Custom size** |
+| **Density** | 3 | 1–5; darker print at higher numbers |
+| **Print offset** | 0 and 0 | Moves every print by whole printer dots ([calibrate it](#calibrating-the-print-offset)) |
+| **Include workspace** | Off | Whether the QR code's link names the workspace ([see Labels](./labels.md#a-thing-s-qr-code)) |
+
+The template you last picked for a label size is remembered for the
+workspace: the next print of that size starts with it, for every member on
+any device. A viewer's pick lasts only for the visit.
+
+## When it does not print
+
+| What you see | What to do |
+| --- | --- |
+| The printer is busy | Close the NIIMBOT app, or another tab that is printing |
+| The printer does not answer | Switch it on, bring it closer, close the NIIMBOT app, then **Disconnect** and **Connect** again |
+| Cover open, out of labels, or "does not recognise these labels" | Fix what it says; check the roll sits in the printer with its RFID tag |
+| Nothing in the browser's list of printers | Turn Bluetooth on, allow the browser to find nearby devices, or close the NIIMBOT app |
 
 ## Test label
 
-**Test label…** in the printer's row shows a calibration label for the
-label size chosen, drawn at the printer's own dots (300 dpi on the D11_H)
-the same way as the labels, enlarged and at about its real size, and
-**Print test label** prints one with the density chosen. It borrows the idea
-of printers' own self-test pages; each part answers one question:
+The **Test label** button in the printer's row shows a calibration label for
+the chosen label size, drawn at the printer's own dots (300 dpi on the
+D11_H), enlarged and at about its real size. **Print test label** prints one
+at the chosen density.
 
-- a one-dot **frame** at the label's very edge: the print starts and ends on
-  the label (a side missing: the label sits off the printhead, or the feed
-  is short; see the print offset below);
-- a filled **square in each corner**, all four the same distance in: unequal
-  gaps on the print say how far it is off, and which way;
-- a millimetre **ruler** along the top, every fifth tick longer: the label's
-  length as it printed;
-- **lines** 1, 2, 3 and 4 dots wide, down the label and across it: the
-  thinnest line a print keeps;
-- a **checker** of single dots over one of two-dot squares: the density
-  (even grey at the right one, blotted when too dark, white streaks when too
-  light or when a printhead dot no longer prints);
-- **text** at 4 pt and up, each saying its size: the smallest that reads;
-- the size, resolution and density along the bottom.
+Each part of the test label answers one question:
+
+| Part | What it tells you |
+| --- | --- |
+| A one-dot **frame** at the label's edge | Whether the print starts and ends on the label. A side missing means the label sits off the printhead or the feed is short; see the print offset below |
+| A filled **square in each corner**, all the same distance in | Unequal gaps show how far the print is off, and which way |
+| A millimetre **ruler** along the top (every fifth tick longer) | The label's length as it printed |
+| **Lines** 1, 2, 3 and 4 dots wide, down and across | The thinnest line a print keeps |
+| A **checker** of single dots over two-dot squares | The density: even grey when right, blotted when too dark, white streaks when too light or when a printhead dot no longer prints |
+| **Text** from 4 pt up, each saying its size | The smallest text that reads |
+| A line along the bottom | The size, resolution and density used |
 
 ### Calibrating the print offset
 
-A printer may print a few dots off the middle of the label: the frame
-misses a side and the corner squares sit nearer one edge than the
-opposite one. **Printer settings → Print offset** moves every print (the
-labels and the test label, and the test label's preview with them) by
-whole printer dots, up to 10 either way (a dot is about 0.085 mm at
-300 dpi). What it moves off the label is cut off; what it uncovers stays
-blank. The directions are as the test label reads, the ruler at the top:
+Some printers print a few dots off the middle of the label: the frame misses
+a side, and the corner squares sit nearer one edge than the other.
+**Printer settings → Print offset** moves every print (the labels, the test
+label, and its preview) by whole printer dots, up to 10 either way. At
+300 dpi a dot is about 0.085 mm, so about 12 dots make a millimetre.
 
-- **Across** (along the printhead, the 12 mm side): `+` moves the print
-  down, `−` up. Frame cut off at the top, or the top squares nearer the top
-  edge than the bottom squares are to the bottom edge? Increase it. The
-  bottom line missing, or the bottom squares nearer their edge? Decrease it.
-- **Along** (along the feed, the label's length): `+` moves the print to
-  the right, `−` to the left, the same way by the left and right sides.
+Directions are as the test label reads, with the ruler at the top:
 
-To calibrate: print the test label and compare a corner square's gap to
-the top edge with its gap to the bottom edge. Change Across by half the
-difference, in dots (about 12 to a millimetre at 300 dpi): add half of
-the bottom gap less the top gap to what is set, a negative step when the
-print sits low. Print again and repeat until all four squares sit the
-same distance in and the frame shows on every side. Along the same way,
-adding half the right gap less the left gap. 0 and 0 print as drawn.
+- **Across** (the 12 mm side, along the printhead): `+` moves the print down,
+  `−` moves it up.
+- **Along** (the label's length, along the feed): `+` moves the print right,
+  `−` moves it left.
 
-Every QR code is the label page's (the Thing's link, error correction H
-where the modules stay three printer dots or more, M otherwise; never
-smaller than two dots).
+To calibrate:
+
+1. Print the test label.
+2. Measure a corner square's gap to the top edge and to the bottom edge.
+3. Add half of (bottom gap − top gap), in dots, to **Across**. The step is
+   negative when the print sits low.
+4. Do the same for **Along** with half of (right gap − left gap).
+5. Print again, and repeat until all four squares sit the same distance in
+   and the frame shows on every side.
+
+What the offset moves off the label is cut off; what it uncovers stays blank.
+0 and 0 print as drawn.
 
 ## Templates
 
-Built in, drawn to fit every label size (the QR code at the left end of a
-long label, on top of a squarish one; text shrinks, then is cut with "…"):
+A template decides what a label shows. The built-in ones fit every label
+size: the QR code sits at the left end of a long label and on top of a
+squarish one, and text shrinks, then is cut with "…".
 
-- **QR + code** (the default): the QR code and the label number.
-- **QR + name + code**: the name (two lines) above the label number.
-- **QR + name + place**: the name and the place it is in.
-- **Big code**: the label number alone, as large as it fits.
-- **Name only**: the name, for boxes and drawers.
-- **3 per label · QR + code**: three Things on one label, each a third of
-  it: its QR code (about 9 mm on 12 × 40) with the label number under it.
-  Offered for labels 30 mm long or more.
+| Template | What it prints |
+| --- | --- |
+| **QR + code** (default) | The QR code and the label number |
+| **QR + name + code** | The name (two lines) above the label number |
+| **QR + name + place** | The name and the place it is in |
+| **Big code** | The label number alone, as large as it fits |
+| **Name only** | The name, for boxes and drawers |
+| **3 per label · QR + code** | Three Things on one label, each with its QR code (about 9 mm on 12 × 40) and label number. Offered for labels 30 mm long or more |
 
-**Labels → Templates** (the print dialog's **Templates…** and Settings →
-Workspace → Labels open it) lists them with the workspace's own. Owners and editors write their own in YAML,
-with the label drawn beside it as it prints and a line saying whether it
-fits or which line does not; **Duplicate** turns any template into one to
-edit. A workspace template is drawn for one label size and is offered for
-labels of that size. The template last picked for a label size, or for a
-sheet stock, is kept for the workspace, and the next print starts with it
-(a viewer's pick lasts for the visit only).
+**Labels → Templates** lists them together with your workspace's own. The
+print card's **Templates…** and **Settings → General → Labels** open it too.
+
+Owners and editors can write templates in YAML. The editor draws the label
+beside it as it prints, and says whether it fits or which line doesn't.
+**Duplicate** turns any template into one you can edit. A workspace template
+is drawn for one label size and is offered for labels of that size.
+
+### Template reference
 
 ```yaml
 name: Shelf label
@@ -152,70 +183,76 @@ items:
     font: 7
 ```
 
-Places are in mm from the label's top left as it reads: `x` along the tape,
-`y` across it. A `size` may be 5 to 1000 mm across and 10 to 1000 along,
-whatever the printer: the label is drawn in the browser at the printer's
-dots, and a canvas holds 32,767 a side (1000 mm up to about 830 dpi). A
-printer prints across only as wide as its printhead; with one connected,
-the previews are what it prints, and the editor and the print card say what
-it leaves blank of a wider label. With none connected, they draw the whole
-label (at 300 dpi), up to the widest printhead of a printer the app can
-drive (the ET10's, 200 mm), and the built-in templates are laid out across
-all of it. A model niimbluelib does not know is printed for as a D11_H (12 mm
-across), and the warning says so.
+Positions are in mm from the label's top left as it reads: `x` along the
+tape, `y` across it.
 
-`repeat: N` (1–4, 1 when left out) prints N Things on one label: the label
-is split along its length into N equal slots and the items are placed in a
-slot (`x` from the slot's start, `width` to its end), drawn for the next
-Thing in each. A dashed line of one dot marks the cut after each Thing,
-left out where it would touch what a slot holds. Seven Things print on 3
-labels with `repeat: 3` (**Print 7 labels on 3**); **Copies of each** gives
-each copy a slot of its own; the last label's spare slots stay blank. What
-did not print is still said by Thing. On **Sheets & PDF** each sheet label
-holds N Things the same way.
+| Item | Settings |
+| --- | --- |
+| `qrcode` | `x`, `y`, `size` (the square it is drawn in the middle of) |
+| `text` | `x`, `y`; `width` (mm, to the label's end by default), `font` (pt, 8 by default), `lines` (1–5), `align` (left, center, right), `valign` (where fewer lines sit: top, middle, bottom), `bold`, `mono`, `shrink` (smaller, down to half, before it is cut) |
+| `line` | `x1`, `y1`, `x2`, `y2`, `width` (mm) |
+| `rect` | `x`, `y`, `w`, `h`, `width`, `fill` |
 
-- `qrcode`: `x`, `y`, `size` (the square it is drawn in the middle of).
-- `text`: `x`, `y`, and `width` (mm, to the label's end by default), `font`
-  (pt, 8 by default), `lines` (1–5), `align` (left, center, right), `valign`
-  (where fewer lines sit: top, middle, bottom), `bold`, `mono`, `shrink`
-  (smaller, down to half, before it is cut).
-- `line`: `x1`, `y1`, `x2`, `y2`, `width` (mm). `rect`: `x`, `y`, `w`, `h`,
-  `width`, `fill`.
-- Fields in text: `{code}`, `{name}`, `{place}` (the place it is in),
-  `{path}` (every place it is in, outermost first: `Garage › Shelf 2`),
-  `{class}`, `{bought}`, `{field:Field name}` (a class field, any case); <code v-pre>{{</code> and <code v-pre>}}</code> for a brace.
-  A value the Thing does not have prints as nothing.
+Fields in a text:
 
-Comments are not kept: the template is saved as data. The API is
-`/api/label-templates` (`definition` as JSON; a 422 lists every problem with
-where it is) and `PUT /api/label-template-defaults`.
+- `{code}`, `{name}`, `{place}` (the place it is in), `{path}` (every place
+  it is in, outermost first: `Garage › Shelf 2`), `{class}`, `{bought}`;
+- `{field:Field name}`: a class field, in any case;
+- <code v-pre>{{</code> and <code v-pre>}}</code> for a literal brace.
 
-**Sheets & PDF** draws its labels with a template too: any of them, the
-built-in ones drawn for the sheet's label (the code beside the text), a
-workspace's at its own size scaled to the label, in the label's middle. They
-are drawn, not printed dot by dot: sharp on any printer. Each label stock
-starts with the template last picked for it, kept for the workspace
-(`sheet:<stock>`); QR + name + code until one is chosen.
-Whether a label shows where its Thing lives is its template's (`{place}` or
-`{path}` in its text): QR + name + place shows the place.
+A value the Thing doesn't have prints as nothing. Comments are not kept: the
+template is saved as data.
 
-Its words get smaller where they do not fit, down to 5 pt as printed, before
-they are cut with "…"; on a short label a built-in template's QR code gives
-way a little (not under 12 mm) so the code beside it stays whole and readable.
+**Several Things on one label.** `repeat: N` (1–4, default 1) splits the label
+along its length into N equal slots. Items are placed within a slot (`x` from
+the slot's start, `width` to its end), with the next Thing in each. A dashed
+one-dot line marks the cut after each Thing, except where it would touch what
+a slot holds.
+
+- Seven Things print on 3 labels with `repeat: 3` (**Print 7 labels on 3**).
+- **Copies of each** gives each copy a slot of its own.
+- The last label's spare slots stay blank.
+- What did not print is still reported by Thing.
+- On **Sheets & PDF**, each sheet label holds N Things the same way.
+
+**Label size.** A `size` can be 5 to 1000 mm across and 10 to 1000 mm along,
+whatever the printer. A printer prints across only as wide as its printhead:
+with one connected, the previews show what it will print, and the editor and
+the print card say what it leaves blank of a wider label. With none
+connected, they draw the whole label (at 300 dpi), up to the widest printhead
+the app can drive (the ET10's, 200 mm). A model niimbluelib doesn't know is
+printed for as a D11_H (12 mm across), and a warning says so.
+
+::: details Technical notes
+- The label is drawn in the browser at the printer's dots. A canvas holds at
+  most 32,767 dots a side, so 1000 mm works up to about 830 dpi.
+- Every QR code holds the Thing's link (the same as on the Labels page), with
+  error correction H where its modules stay three printer dots or more, M
+  otherwise, and never smaller than two dots.
+- The API is `/api/label-templates` (`definition` as JSON; a 422 lists every
+  problem with where it is) and `PUT /api/label-template-defaults`.
+:::
+
+## Sheets & PDF
+
+**Sheets & PDF** draws labels with a template too: any built-in one, drawn
+for the sheet's label (the code beside the text), or a workspace template at
+its own size, scaled to the label and centred. The labels are drawn, not
+printed dot by dot, so they are sharp on any printer.
+
+- Each label stock starts with the template last picked for it, kept for the
+  workspace; **QR + name + code** until you choose one.
+- Whether a label shows where its Thing lives depends on the template
+  (`{place}` or `{path}` in its text): **QR + name + place** shows the place.
+- Words shrink where they don't fit, down to 5 pt as printed, before they are
+  cut with "…". On a short label, a built-in template's QR code gets a little
+  smaller (never under 12 mm) so the text beside it stays whole and readable.
 
 **A4 sheet, cut yourself** prints on plain paper or a whole-page sticker:
-type the label's **Width** and **Height** (15–190 × 10–280 mm; kept on the
-device; a workspace template picked brings its own size, else 50 × 25 mm).
-The labels fill the page edge to edge inside an 8 mm margin (50 × 25 mm: 3 ×
-11 to a page), with a light grey hairline printed along every cut, on the
-line two labels share, in their blank edge.
 
-## When it does not print
-
-- *The printer is busy*: close the NIIMBOT app (or another tab printing).
-- *The printer does not answer*: switch it on, bring it closer, close the
-  NIIMBOT app, Disconnect and Connect again.
-- *Cover open*, *out of labels*, *does not recognise these labels*: as said;
-  check the roll sits in the printer with its RFID tag.
-- Nothing in the picker: Bluetooth off, the browser not allowed nearby
-  devices, or the NIIMBOT app holding the printer.
+1. Type the label's **Width** and **Height** (15–190 × 10–280 mm). These are
+   kept on your device. A workspace template brings its own size; otherwise
+   it starts at 50 × 25 mm.
+2. Print. The labels fill the page edge to edge inside an 8 mm margin
+   (50 × 25 mm gives 3 × 11 to a page), with a light grey hairline along
+   every cut, in the labels' blank edge.

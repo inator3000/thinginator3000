@@ -1,48 +1,84 @@
 # Labels, label templates, blank labels and Scan
 
-Every Thing can carry a label with a QR code and its label number
-(`000-042`). Scanning the code opens the Thing; the number alone finds it.
+Every Thing can carry a sticker with a QR code and its label number
+(`000-042`). Scan the code with your phone and the Thing opens; type the
+number and the search finds it. You can print labels on sheets, on a label
+maker's roll, or straight to a Niimbot printer, even before the Things exist.
 
 ![The Labels page with a sheet to print](/screenshots/desktop-labels.webp){.shot}
 
-## QR codes
+## A Thing's QR code
 
-A Thing's ⋮ → **QR / label** shows its code, to download as PNG or SVG or to
-print. The code is made in the browser (no QR service) and holds only a link
-to the label number's page in its workspace, `/a/000-042?workspace=<id>`
-(`/things/<id>` for a Thing without a number), which opens after sign-in.
-Nothing else about the Thing is in it.
+Open a Thing's **⋮** menu and choose **QR / label**. You can download the code
+as PNG or SVG, or print it.
 
-## The Labels page
+The code holds only a link to the Thing's label number, which opens after you
+sign in. Nothing else about the Thing is in it, and the code is made in your
+browser, not by an outside service.
 
-**Labels** in the menu (`/labels`) has two tabs.
+**Include workspace** (off by default) decides which workspace the link opens
+in:
 
-**Print** holds what to print on the left: Things and places added with its
-search (a place brings everything inside it), or what arrived from the Things
-page's selection (Print labels), a place's ⋮ → Labels or a saved search. Each
-Thing opens from its row. The list is kept on the device for each workspace,
-so Labels from the menu shows it again; at most 500 labels at a time.
+- **Off**: the code opens the label number in whichever workspace the person
+  scanning has open. The code is smaller, with coarser squares, which suits
+  small labels.
+- **On**: the code names this workspace, so it opens there for any member of
+  it.
 
-Beside it, the **Print on** card says where they go:
+The choice is kept on your device for each workspace, and applies wherever
+you make codes: the QR / label dialog, the Labels page and the Niimbot
+settings.
 
-- **Sheets & PDF:** a label maker's roll (62 × 29, 29 × 90, 50 × 25 mm) or an
-  A4 sheet (3 × 8, Avery L7159; 4 × 10, Avery L7654; or plain A4 cut by hand,
-  at a label size you type, 15–190 × 10–280 mm, with light gray cut guides).
-  The browser's print dialog does the rest.
-- **Niimbot:** straight to a Niimbot label printer over Bluetooth from Chrome
-  or Edge, with its battery, the labels left on the roll, density, copies, a
-  test label and a print offset. See [Printing on a Niimbot](niimbot.md).
+## Print labels
 
-A label's words shrink, down to 5 pt, before they are cut with "…".
+**Labels** in the menu (`/labels`) has two tabs: **Print** and **Templates**.
+
+1. **Choose what to print.** The **To print** card fills in several ways:
+   - search for Things and places in it (a place brings everything inside
+     it);
+   - on the Things page, select Things and press **Print labels**;
+   - use **Labels** in a place's **⋮** menu, or a saved search.
+2. **Choose where to print** in the **Print on** card:
+   - **Sheets & PDF**: a label maker's roll or an A4 sheet; your browser's
+     print dialog does the rest.
+   - **Niimbot**: straight to a Niimbot label printer over Bluetooth, from
+     Chrome or Edge. See [Printing on a Niimbot](niimbot.md).
+3. **Pick a template** for the label size, and print.
+
+The **To print** list is kept on your device for each workspace, so it is
+still there when you come back. It holds up to 500 labels at a time.
+
+**Sizes for Sheets & PDF:**
+
+| Kind | Sizes |
+| --- | --- |
+| Label maker roll | 62 × 29, 29 × 90, 50 × 25 mm |
+| A4 sheet | 3 × 8 (Avery L7159), 4 × 10 (Avery L7654) |
+| Plain A4, cut by hand | Any label size from 15–190 × 10–280 mm, with light gray cut guides |
+
+Text that doesn't fit shrinks, down to 5 pt, before it is cut off with "…".
 
 ## Label templates
 
 ![Label templates](/screenshots/desktop-label-templates.webp){.shot}
 
-Each label is drawn from a template. The built-in ones (QR + code,
-QR + name + code, QR + name + place, Big code, Name only, and
-"3 per label · QR + code" for longer rolls) fit every size. **Templates**, the
-page's second tab, holds the workspace's own, written in YAML in millimetres:
+Each label is drawn from a template. The built-in ones fit every size:
+
+- QR + code
+- QR + name + code
+- QR + name + place
+- Big code
+- Name only
+- 3 per label · QR + code (for longer rolls)
+
+The **Templates** tab holds your workspace's own templates. Owners and
+editors write them; every member can print with them. The template you last
+picked for a label size or sheet is remembered for the workspace.
+
+### Write a template
+
+Press **New template**. Templates are written in YAML, in millimetres, and a
+new one starts like this:
 
 ```yaml
 name: Shelf label
@@ -63,45 +99,88 @@ items:
     font: 7
 ```
 
-This is what **New template** starts with. Items are `qrcode`, `text`, `line`
-and `rect`; a text may also set `width`, `align`, `valign`, `bold`, `mono` and
-`shrink`. Texts take the Thing's fields: `{code}` (its label number),
-`{name}`, `{place}` (the place it is in), `{path}` (every place above it,
-`Garage › Shelf 2`), `{class}`, `{bought}` and `{field:Serial number}`. The editor previews the label as it prints
-and names a problem at its line, a QR code too small to scan included.
-`repeat: N` (1–4) splits a label along its length into N slots, a Thing in
-each. A label may be any size from 5 to 1000 mm across the tape and 10 to
-1000 mm along it.
+The editor previews the label as it will print, and points out a problem at
+its line, including a QR code too small to scan.
 
-Owners and editors write templates; every member prints with them. The
-template last picked for a label size or sheet is kept for the workspace.
+- **Items**: `qrcode`, `text`, `line` and `rect`. A text can also set
+  `width`, `align`, `valign`, `bold`, `mono` and `shrink`.
+- **Size**: 5 to 1000 mm across the tape, and 10 to 1000 mm along it.
+- **Several Things on one label**: `repeat: N` (1–4) splits a label along its
+  length into N slots, one Thing in each.
+
+Texts can use the Thing's fields:
+
+| Placeholder | What it prints |
+| --- | --- |
+| `{code}` | The label number |
+| `{name}` | The name |
+| `{place}` | The place it is in |
+| `{path}` | Every place above it: `Garage › Shelf 2` |
+| `{class}` | Its class |
+| `{bought}` | When it was bought |
+| `{field:Serial number}` | Any field, by its name |
+
+Every item setting and placeholder is listed in the
+[template reference](./niimbot.md#template-reference).
 
 ## Blank labels
 
-Print labels before the Things exist, stick them on, and fill in the Thing
-later. **Add blank** in To print adds N labels, each with a code and `____`
-for the name; no Thing is made. Each new Thing then takes the next printed
-code, so its sticker is already on paper.
+Print labels before the Things exist, stick them on, and fill in the Things
+later.
 
-Add blank starts past every Thing's code and past the highest blank label
-printed in the workspace, from any device, so no sticker is printed twice.
-You may type a first code; codes a Thing or the list already has are skipped.
-Printing raises that mark and never lowers it. Before printing, labels below
-the mark are pointed out (they may already be on a sticker), and after a
-sheet print the app asks whether the blank labels came out before it moves
-the mark. Viewers have no Add blank.
+1. In **To print**, press **Add blank** and choose how many. Each blank label
+   gets a code and `____` for the name. No Thing is made yet.
+2. Print them and stick them on.
+3. Add the Things. Each new Thing takes the next printed code, so its sticker
+   is already on paper.
+
+No code is printed twice. Add blank starts after every Thing's code and after
+the highest blank label ever printed in the workspace, from any device. You
+can type a first code yourself; codes that a Thing or the list already has
+are skipped.
+
+::: tip
+Before printing, the app points out blank labels below the highest printed
+code: they may already be on a sticker. After printing a sheet, it asks
+whether the blank labels came out, before it counts them as printed.
+:::
+
+Viewers can't add blank labels.
 
 ## Scan
 
-**Scan** (in the Things page's header) reads codes with the camera; the page
-needs HTTPS for it, and a number can always be typed instead. Its first row
-is the mode:
+**Scan** (in the Things page's header) reads codes with your camera. You can
+always type a number instead.
 
-- **Open:** our labels and Homebox labels open their Thing, a label number
-  finds it, anything else is searched for.
-- **What's inside:** a card with a box's name and contents over its code.
-- **Scan several:** gathers each Thing scanned once for the selection bar
-  (Move, Status, Add to list, …). The selection is kept on the server per
-  account and workspace, so a phone's scans appear on an open computer within
-  seconds. Each new Thing buzzes, beeps and lights its row; a repeat plays a
-  lower tone. The speaker button turns the beep off on that device.
+Pick a mode in the first row:
+
+- **Open**: Thinginator and Homebox labels open their Thing, a label number
+  finds it, and anything else is searched for.
+- **What's inside**: shows a card with a box's name and contents over its
+  code.
+- **Scan several**: collects each Thing you scan, once, for the selection bar
+  (Move, Status, Add to list, …). Each new Thing buzzes, beeps and lights its
+  row; a repeat plays a lower tone. The speaker button turns the beep off on
+  that device.
+
+::: tip Scan on the phone, act on the computer
+The **Scan several** selection is kept on the server for your account and
+workspace, so your phone's scans appear on an open computer within seconds.
+:::
+
+::: warning HTTPS needed
+The camera works only when Thinginator is served over HTTPS.
+:::
+
+::: details What the QR code links to
+The code holds a link to your server, written in capitals because that makes
+the QR code a size smaller:
+
+- `HTTPS://<host>/A/000-042` for a label number, or
+  `HTTPS://<host>/A/<workspace>/000-042` with **Include workspace** on;
+- `/things/<id>` for a Thing without a label number (with `?workspace=<id>`
+  when Include workspace is on).
+
+Labels printed with the older link, `/a/000-042?workspace=<id>`, still open
+as before. Homebox's own `/a/…` labels open too.
+:::
