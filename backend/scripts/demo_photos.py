@@ -13,8 +13,9 @@ User-Agent, and the first answer that is neither a picture nor "not found"
 (a refusal, a rate limit, a server error, a redirect, a page that is no PNG,
 a broken connection) stops the run, keeping what it already has. Only
 pictures an upload would take are cached: a PNG over ``MAX_BYTES`` or one
-the app's own photo decoder refuses is a property of that one picture, remembered like a model without
-a picture (``<name>.refused``, ``<name>.missing``) and skipped from then on.
+the app's own photo decoder refuses is a property of that one picture,
+remembered like a model without a picture (``<name>.refused``,
+``<name>.missing``) and skipped from then on.
 
 ``scripts.demo_reset`` never fetches: it only reads this cache, and a device
 whose picture is not in it simply has none. The pictures are not part of this
