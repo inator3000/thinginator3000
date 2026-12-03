@@ -1524,7 +1524,6 @@ onMounted(() => {
         <Loading v-if="(holding || loading) && !found.length" label="Loading things…" />
         <EmptyState
           v-else-if="refused"
-          class="t-refused"
           title="This search can't be read"
           :description="sentProblem?.message"
           compact
