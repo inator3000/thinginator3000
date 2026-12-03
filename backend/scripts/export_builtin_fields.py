@@ -4,7 +4,7 @@
 warranty's own fields: names, keys, aliases, default order, the two-column
 grid. This writes it as ``frontend/src/api/generated/builtin-fields.json``
 (the frontend's search, forms, page and table read it) and as the table of
-keys and aliases in ``docs/thing-query.md`` (between its ``builtin-fields``
+keys and aliases in ``docs/reference/query-language.md`` (between its ``builtin-fields``
 markers). ``--check`` writes nothing and fails when either is out of date.
 
     uv run python -m scripts.export_builtin_fields [--check]
@@ -21,7 +21,7 @@ from app.application.builtin_fields import BLOCK_SPECS, spec_document
 
 PRODUCT_ROOT = Path(__file__).resolve().parents[2]
 FRONTEND_JSON = PRODUCT_ROOT / "frontend" / "src" / "api" / "generated" / "builtin-fields.json"
-DOCS = PRODUCT_ROOT / "docs" / "thing-query.md"
+DOCS = PRODUCT_ROOT / "docs" / "reference" / "query-language.md"
 START = "<!-- builtin-fields:start (scripts/export_builtin_fields.py writes this table) -->"
 END = "<!-- builtin-fields:end -->"
 

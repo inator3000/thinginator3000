@@ -8664,7 +8664,7 @@ export interface components {
         /**
          * ThingSearchIn
          * @description The Things the Things page's search and filters find, as ``GET /things``
-         *     reads the same parameters: the search ``q`` (docs/thing-query.md), inside
+         *     reads the same parameters: the search ``q`` (docs/reference/query-language.md), inside
          *     ``parent_id`` (directly) or ``within`` (anywhere), at the top level, places
          *     or not, of these statuses, tagged ``tag``, of the class ``class_id``,
          *     filling a slot or not. Its sort and its columns change nothing found, and
@@ -18608,7 +18608,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The export, a ZIP (docs/import-export.md) */
+            /** @description The export, a ZIP (docs/reference/import-export.md) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -28200,7 +28200,7 @@ export interface operations {
     list_things_api_things_get: {
         parameters: {
             query?: {
-                /** @description A search query (docs/thing-query.md). Plain words each match the name, manufacturer, model, serial number, asset id (000-001, 000001 or 1) or a class field's value; keys narrow it: class:server, status:owned|wanted, tag:x, place:garage, is:place, name:"rack 2", server.motherboard:asus, gpu.vram>=12, !server.motherboard (empty), server.gpu:* (filled). Space is AND, OR binds tighter, parentheses group, a leading - negates. At most 500 characters; an unreadable query answers 422 thing.query_invalid with the span (start, end) it is about */
+                /** @description A search query (docs/reference/query-language.md). Plain words each match the name, manufacturer, model, serial number, asset id (000-001, 000001 or 1) or a class field's value; keys narrow it: class:server, status:owned|wanted, tag:x, place:garage, is:place, name:"rack 2", server.motherboard:asus, gpu.vram>=12, !server.motherboard (empty), server.gpu:* (filled). Space is AND, OR binds tighter, parentheses group, a leading - negates. At most 500 characters; an unreadable query answers 422 thing.query_invalid with the span (start, end) it is about */
                 q?: string | null;
                 /** @description Only the Things directly inside this one */
                 parent_id?: string | null;
@@ -32833,7 +32833,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The export, a ZIP (docs/import-export.md) */
+            /** @description The export, a ZIP (docs/reference/import-export.md) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -37682,7 +37682,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The export, a ZIP (docs/import-export.md) */
+            /** @description The export, a ZIP (docs/reference/import-export.md) */
             200: {
                 headers: {
                     [name: string]: unknown;

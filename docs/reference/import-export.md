@@ -3,7 +3,7 @@
 Everything in a workspace can leave it as a ZIP or a CSV file and come back,
 here or in another Thinginator3000. Homebox exports come in the same way.
 Limits and rates are set in the environment
-([configuration.md](configuration.md#import-and-export)).
+([Configuration](../install/configuration.md#import-and-export)).
 
 Contents:
 

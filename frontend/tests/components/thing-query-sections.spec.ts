@@ -1,7 +1,7 @@
 // Details and Purchase & warranty in the search box: their fields, built-in
 // and added, are suggested after details. and purchase.; price, bought and
 // warranty are keys; a term or sort about a built-in field is the same key
-// however it is written (docs/thing-query.md).
+// however it is written (docs/reference/query-language.md).
 import { describe, expect, it } from 'vitest'
 import {
   builtinSections,

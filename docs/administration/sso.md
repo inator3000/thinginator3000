@@ -2,7 +2,7 @@
 
 Thinginator can sign people in with an OpenID Connect provider, Authentik
 first. It is off until `OIDC_ISSUER` and `OIDC_CLIENT_ID` are set. All of it is
-configured in the environment (`.env`, see [configuration.md](configuration.md)); Settings → Registration → Single
+configured in the environment (`.env`, see [Configuration](../install/configuration.md)); Settings → Registration → Single
 sign-on only shows the settings and has a **Test** button.
 
 | variable | default | meaning |

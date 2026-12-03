@@ -5,6 +5,8 @@ search that stays current, or Things picked by hand. Owners and editors make,
 change and delete lists; viewers use them. **Lists** in the menu (`/lists`)
 shows them all.
 
+![The Lists page](/screenshots/desktop-lists.webp){.shot}
+
 ## Saved searches (dynamic lists)
 
 A dynamic list keeps a search, its filters, the view (tree, cards or table),
@@ -20,6 +22,8 @@ order of its own that owners and editors drag. Add Things from the list's
 page, with **Add to list…** on a Thing's page, or from the Things page's
 selection bar. A list shows its Things as rows, cards or a table with a Note
 column. Deleting a Thing takes it out of every list.
+
+![A hand-picked list as cards](/screenshots/desktop-list.webp){.shot}
 
 A list may have a **description**: plain text up to 2000 characters, kept
 with its lines, its web addresses shown as links (a delivery address, a
@@ -41,6 +45,12 @@ else in the workspace. A saved search's link shows what it finds now. The
 link can be copied again, replaced (the old one stops at once) or turned off;
 every link that opens nothing is the same 404. Link previews (Telegram,
 Slack) see the list's name only. Viewers cannot see the link.
+
+<div class="phone-shots">
+
+![A public list on a phone](/screenshots/phone-public-list.webp)
+
+</div>
 
 The token is derived from `JWT_SECRET`: a new secret ends every link. Links
 are not exported, so an imported list is not shared until someone shares it
@@ -73,7 +83,7 @@ reservations out.
 Public links are the one part of the app that answers without an account.
 Rates per client and the reservation limits are set in the environment; the
 defaults suit a household. See
-[configuration.md](configuration.md#public-list-links):
+[Configuration](../install/configuration.md#public-list-links):
 `THING_PUBLIC_LIST_RATE_PER_MINUTE`, `THING_PUBLIC_LIST_PHOTO_RATE_PER_MINUTE`,
 `THING_PUBLIC_RESERVE_RATE_PER_MINUTE`, `THING_PUBLIC_RESERVE_MAX_PER_VISITOR`,
 `THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE` and

@@ -1,4 +1,23 @@
-# Demo instance
+# Demo
+
+## Try it
+
+<!-- TODO(links): the demo goes live with the release; check it answers before 1.0.0 is tagged. -->
+
+**[demo.thing.inator3000.app](https://demo.thing.inator3000.app)** is a
+shared instance anyone can use. Press **Try the demo** on its sign-in page,
+or sign in as `demo` with the password `thinginator3000`.
+
+- It holds a house of 454 Zigbee devices on four floors, with classes,
+  nested tags, maintenance that is due, lists and a public wishlist.
+- Everyone uses the same account, and the data is **reset every hour**: do
+  not enter anything private.
+- Uploads, sharing, account changes and administration are off; notifications
+  reach the bell only.
+
+![The demo's sign-in page](/screenshots/desktop-demo-login.webp){.shot}
+
+## Running a demo of your own
 
 `THING_DEMO=1` makes an instance a public demo, open to anyone through one
 shared account; it is off by default, and a value other than `0` or `1` stops
@@ -26,7 +45,7 @@ the app at startup. With it on:
 midnight UTC; it must divide a day (30, 60, 120, …), and the reset's schedule
 must match it.
 
-## The demo's data and its reset
+### The demo's data and its reset
 
 ```bash
 docker compose exec -u 10001:10001 app /app/backend/.venv/bin/python -m scripts.demo_reset
@@ -57,7 +76,7 @@ are kept as they are: the demo also shows how pages hold long strings.
 
 Device data from [zigbee-herdsman-converters](https://github.com/Koenkk/zigbee-herdsman-converters),
 MIT (Copyright (c) 2018 Koen Kanters; `backend/scripts/demo/NOTICE`,
-also listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)): each
+also listed in the repository's `THIRD_PARTY_NOTICES.md`): each
 device's vendor, model, description and what it exposes. No text from
 zigbee2mqtt.io's documentation (GPL-3.0) is used, and the seed holds no
 pictures (the device pictures are fetched on the demo's host, below). The seed is generated, and committed so that a reset needs
@@ -69,7 +88,7 @@ file (both scripts say how to run them).
 Schedule the reset at the interval `THING_DEMO_RESET_MINUTES` names, counted
 from midnight UTC (the banner's next reset). Hourly, with cron on the host:
 
-```cron
+```text
 0 * * * * cd /srv/thing-demo && docker compose exec -T -u 10001:10001 app /app/backend/.venv/bin/python -m scripts.demo_reset
 ```
 
@@ -97,7 +116,7 @@ reset has made the demo account it is ignored), the picture cache below,
 hand. The file store Compose mounts holds only the seeded pictures: the demo
 takes no uploads, and each reset removes the previous one's files.
 
-## The demo's device pictures
+### The demo's device pictures
 
 Each device in the demo shows the picture
 [zigbee2mqtt.io](https://www.zigbee2mqtt.io/supported-devices/) shows for its

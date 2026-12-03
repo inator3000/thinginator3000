@@ -1,4 +1,4 @@
-"""``GET /things?q=`` with the search language (docs/thing-query.md) through
+"""``GET /things?q=`` with the search language (docs/reference/query-language.md) through
 the real app: what each operator keeps, empty and filled fields and slots,
 OR and groups, free words in field values, workspaces, and 422 for a query
 that cannot be read.

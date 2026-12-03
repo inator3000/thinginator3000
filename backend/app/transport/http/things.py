@@ -81,7 +81,7 @@ async def list_things(
         Query(
             max_length=2000,
             description=(
-                "A search query (docs/thing-query.md). Plain words each match the name, "
+                "A search query (docs/reference/query-language.md). Plain words each match the name, "
                 "manufacturer, model, serial number, asset id (000-001, 000001 or 1) or a "
                 "class field's value; keys narrow it: class:server, status:owned|wanted, "
                 'tag:x, place:garage, is:place, name:"rack 2", server.motherboard:asus, '

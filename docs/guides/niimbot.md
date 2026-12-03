@@ -183,7 +183,7 @@ holds N Things the same way.
   `width`, `fill`.
 - Fields in text: `{code}`, `{name}`, `{place}` (the place it is in),
   `{path}` (every place it is in, outermost first: `Garage › Shelf 2`),
-  `{class}`, `{bought}`, `{field:Field name}` (a class field, any case); `{{` and `}}` for a brace.
+  `{class}`, `{bought}`, `{field:Field name}` (a class field, any case); <code v-pre>{{</code> and <code v-pre>}}</code> for a brace.
   A value the Thing does not have prints as nothing.
 
 Comments are not kept: the template is saved as data. The API is

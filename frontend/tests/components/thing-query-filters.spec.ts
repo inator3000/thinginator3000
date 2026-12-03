@@ -3,7 +3,7 @@
 // Maintenance, and the From/To ranges of Price, Bought, Warranty, Added and
 // Changed. The query stays the one truth: each control shows the query's own
 // top-level term and a change rewrites just that term, so the two read the
-// same both ways (docs/thing-query.md).
+// same both ways (docs/reference/query-language.md).
 import { describe, expect, it } from 'vitest'
 import {
   queryFlag,

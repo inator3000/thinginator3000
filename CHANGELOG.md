@@ -50,15 +50,15 @@ The first public release, under the [AGPL-3.0](LICENSE).
 
 ### Running it yourself
 
-- A published container image (see [docs/install.md](docs/install.md)), run
+- A published container image (see [docs/install/docker-compose.md](docs/install/docker-compose.md)), run
   with Compose next to your own PostgreSQL 16+ database with a UTF-8 locale.
 - Settings in the environment; every one is in
-  [docs/configuration.md](docs/configuration.md). New in the reference: the
+  [docs/install/configuration.md](docs/install/configuration.md). New in the reference: the
   six `THING_PUBLIC_*` limits for public list links.
 - Backup and restore as one procedure:
-  [docs/storage-and-backup.md](docs/storage-and-backup.md).
+  [docs/install/backup-and-restore.md](docs/install/backup-and-restore.md).
 - API reference at `/docs`, `/redoc` and `/openapi.json`; tokens in
-  `X-API-Token` ([docs/api.md](docs/api.md)).
+  `X-API-Token` ([docs/administration/api.md](docs/administration/api.md)).
 - Export format version 4; an import refuses a newer version
   (`import.unsupported_version`).
 - A public demo mode, `THING_DEMO=1`: one shared account, data reset on a
@@ -72,5 +72,5 @@ The first public release, under the [AGPL-3.0](LICENSE).
   `thing-files` and the `data-encryption-keys` volume, then start 1.0.0 on
   them. It migrates the database on start; no setting has to change. To
   move from a source build to the published image, set `APP_IMAGE` to the
-  1.0.0 image. See [docs/upgrade.md](docs/upgrade.md).
-- **New installs:** follow [docs/install.md](docs/install.md).
+  1.0.0 image. See [docs/install/upgrading.md](docs/install/upgrading.md).
+- **New installs:** follow [docs/install/docker-compose.md](docs/install/docker-compose.md).

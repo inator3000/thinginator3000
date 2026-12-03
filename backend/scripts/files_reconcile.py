@@ -17,7 +17,7 @@ removes only orphans and leftovers older than the grace (``--grace-hours``,
 1 by default; an upload writes its bytes before its row). A row whose file is
 missing is never deleted: restore the file from the backup. Run it by hand
 after a restore or when the disk fills; exit status 1 means something is
-left to look at. docs/storage-and-backup.md says how to run it in the container.
+left to look at. docs/install/backup-and-restore.md says how to run it in the container.
 """
 
 from __future__ import annotations

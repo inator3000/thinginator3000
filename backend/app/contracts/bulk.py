@@ -111,7 +111,7 @@ ExcludeIds = Annotated[
 
 class ThingSearchIn(StrictRequestModel):
     """The Things the Things page's search and filters find, as ``GET /things``
-    reads the same parameters: the search ``q`` (docs/thing-query.md), inside
+    reads the same parameters: the search ``q`` (docs/reference/query-language.md), inside
     ``parent_id`` (directly) or ``within`` (anywhere), at the top level, places
     or not, of these statuses, tagged ``tag``, of the class ``class_id``,
     filling a slot or not. Its sort and its columns change nothing found, and

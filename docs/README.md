@@ -1,32 +1,42 @@
-# Thinginator3000 documentation
+# Thinginator 3000 documentation
 
-## Running it
+This directory is the source of the documentation site, built with
+[VitePress](https://vitepress.dev). The pages are plain Markdown and read
+fine here too:
 
-- [Install and first start](install.md): requirements, the published image,
-  the first account, the network in front, building from source
-- [Configuration](configuration.md): every environment variable
-- [Storage, backup and restore](storage-and-backup.md)
-- [Upgrading](upgrade.md)
-- [Single sign-on (OpenID Connect)](sso.md)
-- [Running a public demo](demo.md)
+- [Overview](overview.md), [Demo](demo.md), [FAQ](faq.md)
+- Install: [requirements](install/requirements.md),
+  [Docker Compose](install/docker-compose.md),
+  [configuration](install/configuration.md),
+  [reverse proxy](install/reverse-proxy.md),
+  [backup and restore](install/backup-and-restore.md),
+  [upgrading](install/upgrading.md)
+- Guides: [things and places](guides/things-and-places.md),
+  [search](guides/search.md), [classes](guides/classes.md),
+  [tags](guides/tags.md), [lists](guides/lists.md),
+  [dashboard](guides/dashboard.md), [maintenance](guides/maintenance.md),
+  [notifications](guides/notifications.md), [labels](guides/labels.md),
+  [Niimbot](guides/niimbot.md), [import from Homebox](guides/import-homebox.md),
+  [export](guides/export.md)
+- Administration: [accounts and workspaces](administration/accounts.md),
+  [single sign-on](administration/sso.md), [API](administration/api.md)
+- Reference: [query language](reference/query-language.md),
+  [name templates](reference/name-templates.md),
+  [dashboard YAML](reference/dashboard-yaml.md),
+  [import and export format](reference/import-export.md),
+  [development](reference/development.md)
 
-## Using it
+`openapi.json` is the API schema the backend serves (checked against it in
+CI). `history/` keeps the changes before 1.0.0 and is not part of the site.
 
-- [Dashboard](dashboard.md) and [dashboard pages as YAML/JSON](dashboard-json.md)
-- [The query language](thing-query.md): searching, lists, rules and dashboard cards
-- [Name templates](name-templates.md): Things named from their class
-- [Maintenance, rules and the daily digest](maintenance.md)
-- [Lists, public links and reservations](lists.md)
-- [Labels, label templates, blank labels and Scan](labels.md)
-- [Printing on a Niimbot](niimbot.md)
-- [Import and export](import-export.md): ZIP, CSV, Homebox
+## Building the site
 
-## Building on it
+```bash
+cd docs
+npm ci
+npm run docs:dev     # a local preview with live reload
+npm run docs:build   # static files in docs/.vitepress/dist
+```
 
-- [API and tokens](api.md) and the [OpenAPI schema](openapi.json)
-- [Development](development.md): running locally, checks, releases
-
-## History
-
-- [CHANGELOG](../CHANGELOG.md) from 1.0.0
-- [Changes before 1.0.0](history/CHANGELOG-pre-1.0.md)
+Screenshots live in `public/screenshots/` (WebP, from an instance loaded
+with the demo's seed).

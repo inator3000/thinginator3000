@@ -132,7 +132,7 @@ app.include_router(api_router)
 declare_dependency_error_responses(get_db, DATABASE_BUSY_RESPONSE)
 
 # Single sign-on: off until OIDC_ISSUER and OIDC_CLIENT_ID are set
-# (docs/sso.md); Settings → Registration shows it read-only. A value that
+# (docs/administration/sso.md); Settings → Registration shows it read-only. A value that
 # cannot be used stops the app at startup with the variable's name.
 sso = oidc_config_from_env(OidcIdentity)
 

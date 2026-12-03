@@ -1,0 +1,113 @@
+# Install with Docker Compose
+
+This page takes you from an empty directory to a running app and its first
+account. Check the [requirements](./requirements) first: you need Docker with
+Compose v2 and an empty PostgreSQL 16+ database with a UTF-8 locale.
+
+## 1. Get the Compose file
+
+<!-- TODO(image): replace ghcr.io/<owner>/thinginator3000 and raw.githubusercontent.com/<owner>/... with the final public paths. -->
+
+Put `docker-compose.yml` and `.env.example` (saved as `.env`) from the
+release tag in a directory of their own:
+
+```bash
+mkdir thinginator && cd thinginator
+curl -LO https://raw.githubusercontent.com/<owner>/thinginator3000/1.0.0/docker-compose.yml
+curl -L -o .env https://raw.githubusercontent.com/<owner>/thinginator3000/1.0.0/.env.example
+```
+
+## 2. Fill in `.env`
+
+```dotenv
+APP_IMAGE=ghcr.io/<owner>/thinginator3000:1.0.0
+DATABASE_URL=postgresql+asyncpg://thinginator:secret@db.example.lan:5432/thinginator
+JWT_SECRET=          # openssl rand -hex 32
+BOOTSTRAP_CODE=      # openssl rand -hex 16; the first account registers with it
+BROWSER_SESSION_PUBLIC_ORIGIN=https://things.example.com
+```
+
+- `DATABASE_URL`: `postgresql+asyncpg://<user>:<password>@<host>:5432/<database>`.
+- `JWT_SECRET`: at least 32 bytes (`openssl rand -hex 32`), or the app
+  refuses to start. It also signs public list links: a new secret ends them
+  (see [Lists](../guides/lists)).
+- `BOOTSTRAP_CODE`: the setup code the first account registers with
+  (`openssl rand -hex 16`).
+- `BROWSER_SESSION_PUBLIC_ORIGIN`: the exact origin browsers use, such as
+  `https://things.example.com`. The app refuses to start without it.
+
+Every other setting has a default; they are all in
+[Configuration](./configuration).
+
+## 3. Start it
+
+```bash
+docker compose up -d
+docker compose logs -f app   # migrations run, then "Application startup complete"
+```
+
+On start the app waits for PostgreSQL, takes a database advisory lock, runs
+the migrations (`AUTO_MIGRATE=1`, the default), checks the schema and starts
+the API. `docker compose logs app` shows each step; a failed migration keeps
+the API from starting and is retried on the next restart.
+
+The app is then on **port 9000** of the host, bound to `127.0.0.1`
+(`APP_BIND_ADDRESS`). `/api/ready` answers 200 once it is up. Put a
+[reverse proxy](./reverse-proxy) with HTTPS in front of it.
+
+## 4. Create the first account
+
+Against an empty database the app refuses to start until `BOOTSTRAP_CODE` is
+set:
+
+```text
+no users yet: set BOOTSTRAP_CODE in the environment to the code the first account registers with
+```
+
+Open your origin and go to the Register page: it asks for the setup code
+instead of an invite. The first account is the admin. Then remove
+`BOOTSTRAP_CODE` from `.env` (once an account exists it is ignored, and the
+app logs one warning while it is still set). Neither the code nor a setup
+link is ever written to the logs.
+
+Next, invite the people you share with, or open registration:
+[Accounts and workspaces](../administration/accounts). To sign in through
+Authentik or another OpenID Connect provider, see
+[Single sign-on](../administration/sso).
+
+## Trying it on a LAN without HTTPS
+
+```dotenv
+APP_BIND_ADDRESS=0.0.0.0
+BROWSER_SESSION_PUBLIC_ORIGIN=http://192.168.1.20:9000
+BROWSER_SESSION_ALLOW_INSECURE=1
+```
+
+The origin must be exactly the address in the browser's address bar, port
+included, or sign-in fails. Public HTTP origins are refused at start; only
+local and LAN hosts are accepted in this mode.
+
+## Building from source
+
+The default `docker-compose.yml` only runs an image. A source build adds
+`docker-compose.build.yml`:
+
+```bash
+git clone https://github.com/<owner>/thinginator3000.git && cd thinginator3000
+cp .env.example .env   # and edit it as above, without APP_IMAGE
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
+<!-- TODO(source-build): update once the kits' packages and base images are anonymously readable. -->
+
+The build starts from the project's base images (`Dockerfile.dev`) and
+installs two shared packages, `@inator/ui-kit` (npm) and
+`inator-backend-kit` (Python), from the project's package registry. It
+passes registry credentials as Docker build secrets, `REGISTRY_USER` and
+`REGISTRY_PASSWORD` in the environment, and fails without them. Until the
+registry reads anonymously, use the published image.
+
+After a source build, `docker compose logs` and `ps` need only the runtime
+file; an upgrade is a rebuild of the new source with the same command.
+
+For development without Docker, see [Development](../reference/development).

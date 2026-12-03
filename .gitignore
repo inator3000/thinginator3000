@@ -30,3 +30,7 @@ node_modules/
 
 # Frontend build artifacts
 frontend/dist/
+
+# Docs site build (npm run docs:build in docs/)
+docs/.vitepress/cache/
+docs/.vitepress/dist/

@@ -1,5 +1,5 @@
 // `total(...)` in the browser, the other name of `sum(...)` (thing-query-sum.spec):
-// what a Thing and everything inside it add up to (docs/thing-query.md). Its
+// what a Thing and everything inside it add up to (docs/reference/query-language.md). Its
 // colours, what the search box offers for it, a sort by it read and written,
 // and the table's "Price (sum)" column.
 import { describe, expect, it } from 'vitest'

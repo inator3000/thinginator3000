@@ -236,7 +236,7 @@ class ClassIn(StrictRequestModel):
 
     name: ClassName
     description: OptionalDescription = None
-    # How the class names its Things nobody named (docs/name-templates.md):
+    # How the class names its Things nobody named (docs/reference/name-templates.md):
     # ``{class} {maker} {model} {Capacity}``. ``null`` or blank: the default,
     # ``{class} {maker} {model}``; left out of a ``PUT``: kept as it is. A
     # token naming nothing the class has answers 422 ``class.name_template_unknown``.

@@ -1,5 +1,5 @@
 """Things nobody named: their class's name template names them, and the name
-follows their values (docs/name-templates.md).
+follows their values (docs/reference/name-templates.md).
 
 API tests run on a SQLite file and, with ``INATOR_TEST_POSTGRES_URL``, on
 PostgreSQL too.

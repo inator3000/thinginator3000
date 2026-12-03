@@ -1,7 +1,7 @@
 // The Things Filters panel's keys beyond Class, Status, Tag and the places
 // (ThingsView): Incomplete, Photo, Maintenance and the From/To ranges,
 // each read from the query's own top-level terms and written back as one
-// term, so the panel and the search field say the same (docs/thing-query.md).
+// term, so the panel and the search field say the same (docs/reference/query-language.md).
 // Apart from thingQuery so that only the Things page loads it.
 import {
   type KeyTerm,

@@ -1,7 +1,7 @@
 // A Thing left unnamed is named by its class's name template: the add form's
 // Name field is not required, and its placeholder is the name Save would give,
 // kept up to date as the fields change, with an "Auto" hint
-// (docs/name-templates.md).
+// (docs/reference/name-templates.md).
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

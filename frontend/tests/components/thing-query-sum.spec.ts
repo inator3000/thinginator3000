@@ -1,5 +1,5 @@
 // `sum(...)` in the browser: the name the search shows for what a Thing and
-// everything inside it add up to (docs/thing-query.md); `total(...)` is the
+// everything inside it add up to (docs/reference/query-language.md); `total(...)` is the
 // same key and keeps working. Its colours, what the search box offers for it
 // (after `sort:` and where fields are offered), a sort by it read and written,
 // and the "Price (sum)" column, saved lists and links with `total(...)` included.

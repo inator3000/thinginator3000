@@ -7,8 +7,8 @@ Scripts reach it with an API token.
 
 - Swagger UI at `/docs` and ReDoc at `/redoc` on your install (on unless
   `ENABLE_API_DOCS=0`).
-- `/openapi.json`, always served; the same schema is in this repository as
-  [`openapi.json`](openapi.json).
+- `/openapi.json`, always served; the same schema is in the repository as
+  `docs/openapi.json`.
 
 ## Tokens
 
@@ -64,4 +64,4 @@ An error answers JSON whose `detail` holds a stable `code`
 `params`: `{"detail": {"code": "thing.has_children", "params": {"children_count": 2}, …}}`. Busy or limited
 routes answer 429 or 503 with `Retry-After`: exports (6 a minute per
 client), the `/` search (120 a minute per member), uploads and imports
-under load, and the public list routes (see [configuration.md](configuration.md#public-list-links)).
+under load, and the public list routes (see [Configuration](../install/configuration.md#public-list-links)).

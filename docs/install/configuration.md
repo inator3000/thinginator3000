@@ -9,7 +9,7 @@ variable.
 
 | Variable | Meaning |
 | --- | --- |
-| `DATABASE_URL` | `postgresql+asyncpg://user:password@host:5432/database` (see [install.md](install.md#requirements)) |
+| `DATABASE_URL` | `postgresql+asyncpg://user:password@host:5432/database` (see [Requirements](./requirements.md)) |
 | `JWT_SECRET` | At least 32 bytes (`openssl rand -hex 32`). Signs sign-in sessions and public list links: a new one signs everyone out, ends every public link and leaves existing reservations to the list's members |
 | `BROWSER_SESSION_PUBLIC_ORIGIN` | The exact origin browsers use, `https://things.example.com`; also the Web Push subject |
 | `BOOTSTRAP_CODE` | Only while the database has no account: the setup code of the first account. Remove it afterwards |
@@ -26,7 +26,7 @@ variable.
 | `CORS_ORIGINS` | unset | Comma-separated origins allowed to call the API from another origin. The web app needs none |
 
 Single sign-on (`OIDC_*`, `PASSWORD_LOGIN`, `PASSWORD_LOGIN_BREAK_GLASS`) has
-its own table in [sso.md](sso.md).
+its own table in [Single sign-on](../administration/sso.md).
 
 ## Container and network
 
@@ -55,7 +55,7 @@ its own table in [sso.md](sso.md).
 
 ## Files
 
-See [storage-and-backup.md](storage-and-backup.md).
+See [Backup and restore](./backup-and-restore.md).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -69,7 +69,7 @@ See [storage-and-backup.md](storage-and-backup.md).
 
 ## Import and export
 
-See [import-export.md](import-export.md).
+See [Import and export format](../reference/import-export.md).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -85,7 +85,7 @@ See [import-export.md](import-export.md).
 ## Public list links
 
 These guard the only part of the app that answers without an account (see
-[lists.md](lists.md)). Each counts per client a minute unless said otherwise;
+[Lists](../guides/lists.md)). Each counts per client a minute unless said otherwise;
 past a limit the answer is 429 with `Retry-After`.
 
 | Variable | Default | Meaning |
@@ -99,7 +99,7 @@ past a limit the answer is 429 with `Retry-After`.
 
 ## Notifications
 
-See [maintenance.md](maintenance.md#notifications).
+See [Notifications](../guides/notifications.md).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -110,7 +110,7 @@ See [maintenance.md](maintenance.md#notifications).
 
 ## Demo
 
-See [demo.md](demo.md).
+See [Demo](../demo.md).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

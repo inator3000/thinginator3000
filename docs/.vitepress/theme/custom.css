@@ -1,0 +1,103 @@
+/* The app's colours: orange brand on a near-black background. */
+:root {
+  --vp-c-brand-1: #d65f05;
+  --vp-c-brand-2: #ef6c0a;
+  --vp-c-brand-3: #ff7a1a;
+  --vp-c-brand-soft: rgba(255, 122, 26, 0.14);
+  --vp-home-hero-name-color: transparent;
+  --vp-home-hero-name-background: linear-gradient(120deg, #ff7a1a 30%, #f2c97d);
+  --vp-button-brand-text: #160b02;
+  --vp-button-brand-hover-text: #160b02;
+  --vp-button-brand-active-text: #160b02;
+}
+
+.dark {
+  --vp-c-bg: #161719;
+  --vp-c-bg-alt: #1c1d20;
+  --vp-c-bg-elv: #222327;
+  --vp-c-bg-soft: #222327;
+  --vp-c-brand-1: #ff8a33;
+  --vp-c-brand-2: #ff7a1a;
+  --vp-c-brand-3: #ff7a1a;
+}
+
+/* Screenshots: a thin frame so dark shots stand off a dark page. */
+.vp-doc img.shot {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+}
+
+.vp-doc .phone-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.vp-doc .phone-shots img {
+  width: 240px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+}
+
+/* The landing page under the features: a desktop shot, three phone shots, a closing line. */
+.home-shots,
+.home-phones,
+.home-more {
+  max-width: 1152px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.home-shots {
+  margin-top: 48px;
+}
+
+.home-shots img {
+  width: 100%;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+}
+
+.home-phones p {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 32px 0;
+}
+
+.home-phones img {
+  width: 220px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 16px;
+}
+
+.home-more {
+  margin-bottom: 64px;
+  text-align: center;
+}
+
+.home-more h2 {
+  margin: 24px 0 12px;
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.home-more p {
+  max-width: 720px;
+  margin: 0 auto 12px;
+  color: var(--vp-c-text-2);
+  line-height: 1.7;
+}
+
+.home-more a {
+  color: var(--vp-c-brand-1);
+  font-weight: 500;
+}
+
+/* The hero's logo: the app icon, drawn large. */
+.VPHero .image-src {
+  max-width: 220px;
+  max-height: 220px;
+  border-radius: 48px;
+}

@@ -1,5 +1,5 @@
 // A new Thing made in the fill-slot sheet may go without a name: its class's
-// template names it (docs/name-templates.md), and the Name field shows that
+// template names it (docs/reference/name-templates.md), and the Name field shows that
 // name as it will be, kept up to date as its values are typed.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'

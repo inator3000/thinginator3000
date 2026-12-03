@@ -1,7 +1,9 @@
 # Dashboard
 
 The dashboard is the app's first page: pages of cards, each card built from a
-search in the [query language](thing-query.md).
+search in the [query language](../reference/query-language.md).
+
+![The dashboard](/screenshots/desktop-dashboard.webp){.shot}
 
 ## Pages
 
@@ -43,4 +45,4 @@ on the dashboard", 7 days) are per workspace in Settings → Workspace.
 In Customize, a page's ⋮ has **Edit as text** (YAML), **Export**, and
 **Import…**, for one page or all pages at once. Lists, classes and fields are
 named, not numbered, so a page moves to another workspace with the same
-names. The format is in [dashboard-json.md](dashboard-json.md).
+names. The format is in [Dashboard pages as YAML](../reference/dashboard-yaml.md).

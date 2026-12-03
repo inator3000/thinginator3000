@@ -62,7 +62,7 @@ _CSV_RESPONSE: dict = {
 
 _ZIP_RESPONSE: dict = {
     200: {
-        "description": "The export, a ZIP (docs/import-export.md)",
+        "description": "The export, a ZIP (docs/reference/import-export.md)",
         "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}},
     }
 }

@@ -1,6 +1,6 @@
 """The documented database settings: Thinginator's defaults, each overridable by its ``DB_*`` variable.
 
-docs/configuration.md and ``.env.example`` promise a pool of 5 plus 5 and
+docs/install/configuration.md and ``.env.example`` promise a pool of 5 plus 5 and
 PostgreSQL timeouts of 30 s per statement and 60 s idle in a transaction;
 the kit's reader (backend-kit 0.27) applies them unless the environment says
 otherwise.

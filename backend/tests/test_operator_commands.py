@@ -1,5 +1,5 @@
 """Every operator command the README or docs/ tell people to run in the
-container is in the runtime image (docs/storage-and-backup.md, «Checking the
+container is in the runtime image (docs/install/backup-and-restore.md, «Checking the
 files against the database»).
 
 The runtime stage copies only the scripts it lists, so a new one that is not
@@ -21,8 +21,15 @@ README = PRODUCT_ROOT / "README.md"
 
 
 def _operator_docs() -> list[Path]:
-    """README and the docs an operator reads; the pre-1.0 history is not instructions."""
-    docs = sorted((PRODUCT_ROOT / "docs").glob("*.md"))
+    """README and the docs an operator reads, in every section of the docs site;
+    the pre-1.0 history is not instructions."""
+    docs_dir = PRODUCT_ROOT / "docs"
+    skipped = {"history", "node_modules"}
+    docs = sorted(
+        doc
+        for doc in docs_dir.rglob("*.md")
+        if not skipped.intersection(doc.relative_to(docs_dir).parts)
+    )
     return [README, *docs]
 
 

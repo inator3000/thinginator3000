@@ -1,6 +1,6 @@
 // `sort:` in the search language in the browser: its colours, what is offered
 // after it, what the Sort menu reads of it, a default search's sort given way
-// to, and a dynamic list saved sorted by a class field before `sort:` (docs/thing-query.md).
+// to, and a dynamic list saved sorted by a class field before `sort:` (docs/reference/query-language.md).
 import { describe, expect, it } from 'vitest'
 import type { ThingList } from '../../src/api/contracts'
 import { listInput, showsList, stateOf } from '../../src/lib/lists'

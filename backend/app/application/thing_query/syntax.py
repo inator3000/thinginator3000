@@ -2,7 +2,7 @@
 each with the span of the query it was read from. No database here; the
 compiler (``compiler.py``) gives the terms their meaning.
 
-Grammar (``docs/thing-query.md`` explains it for users)::
+Grammar (``docs/reference/query-language.md`` explains it for users)::
 
     query   := all?
     all     := any+                     terms side by side: all of them

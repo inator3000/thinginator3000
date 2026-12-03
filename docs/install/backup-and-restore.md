@@ -1,4 +1,4 @@
-# Storage, backup and restore
+# Backup and restore
 
 A Thinginator3000 install keeps its data in three places. Back up all three,
 and keep `.env` with them:
@@ -50,7 +50,7 @@ migrates the restored database on start). Migrations only go forward.
 ```bash
 docker compose stop app
 
-# 1. A new, empty database with a UTF-8 locale (see install.md), then:
+# 1. A new, empty database with a UTF-8 locale (see Requirements), then:
 pg_restore --no-owner --role=thinginator --dbname \
   "postgresql://thinginator:secret@db.example.lan:5432/thinginator" thinginator.dump
 

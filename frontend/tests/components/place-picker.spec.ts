@@ -196,7 +196,7 @@ describe('the picker', () => {
   it('looks for a name with a colon, quote or bracket as typed, not as a query', async () => {
     mountIn(() => h(PlacePicker, { open: true, current: null, onPick: () => {} }))
     await flushPromises()
-    // The server reads `q` in the search language (docs/thing-query.md): only
+    // The server reads `q` in the search language (docs/reference/query-language.md): only
     // one quoted phrase, \" and \\ escaped, is the name itself.
     const name = '19" rack: top (A)\\'
     api.listThings.mockImplementation(async ({ q }: { q?: string }) =>

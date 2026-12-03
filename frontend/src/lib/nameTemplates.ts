@@ -1,5 +1,5 @@
 // A class's name template and the name it gives a Thing nobody named: the
-// server's rules (backend app/contracts/name_templates.py, docs/name-templates.md),
+// server's rules (backend app/contracts/name_templates.py, docs/reference/name-templates.md),
 // so the form can show the name before it is saved and the class editor can
 // check and preview a template.
 

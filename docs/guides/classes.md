@@ -1,0 +1,92 @@
+# Classes
+
+A **class** says what kind of Thing something is (Server, Phone, SIM card,
+Radiator valve) and gives its Things fields of their own. A Thing can carry
+several classes, and a class can extend another.
+
+![The Classes page](/screenshots/desktop-classes.webp){.shot}
+
+**Classes** in the menu lists them as a tree, with how many Things each has.
+A new workspace starts with a few classes of its own (Desktop PC, Laptop,
+Server, Phone, Display, Memory module and Drive) unless the server sets
+`THING_STARTER_CLASSES=0`.
+
+## Fields
+
+**New class** opens the class editor. Each field has a name and a type:
+
+- **Text**, **Number** (with an optional unit, such as `GB`), **Link** (an
+  `http(s)` address that opens in a new tab);
+- **Date** (a day), **Choice** (one of up to 100 options you list) and
+  **Yes/No**.
+
+A field may be required (a Thing missing it **needs attention**), have a
+default, and follow or copy a value from another field. Drag fields by their
+handle to set their order; the Thing's page, its form and the table's
+columns follow it.
+
+![The class editor](/screenshots/desktop-class.webp){.shot}
+
+The search reads class fields by the class's and the field's names:
+`server.ram>=64`, `lens.mount:rf`, `sim.expiry<+60d`, `!server.motherboard`
+(empty).
+
+## Slots
+
+A field can be a **slot** that other Things fill: a server's RAM or PSU, a
+camera's lens. A slot has a required minimum, an optional maximum, and the
+classes it accepts (Storage takes HDD, SSD, NVMe; anything else is flagged).
+Slots are filled from the Thing's page; a Thing put in a slot moves inside
+it.
+
+## Classes that extend a class
+
+A class can extend one other: SSD extends Storage. Its Things get the
+parent's fields first, marked "from Storage", and count as Storage wherever
+a class is matched: `class:storage`, a slot accepting Storage, the
+dashboard's class counts. A chain is at most 5 classes long.
+
+## Names from the class
+
+A Thing's name may be left empty: its class's **name template** names it,
+such as `{class} {maker} {model} {Capacity}` → `HDD WD Red 4 TB`, and keeps
+the name up to date as its values change. A name typed by hand stays as
+typed. See [Name templates](../reference/name-templates.md).
+
+## Counted stock
+
+A class page's **Stock → Counted** marks a class whose Things are counted,
+as consumables are (filters, batteries, coffee). A counted Thing's quantity
+has − and + on its page, in the Things table and under a maintenance rule;
+one press is saved at once, down to 0 ("out of stock"). With a minimum
+field of your own, such as `keep`, the search
+`class:consumable quantity<consumable.keep` finds what is running low, and a
+[maintenance rule](./maintenance.md) can watch it.
+
+## Details and Purchase & warranty
+
+Two built-in classes hold what every Thing may have:
+
+- **Details:** quantity, manufacturer, model, serial number.
+- **Purchase & warranty:** bought on, warranty until, shop, link, price.
+
+A workspace can hide their fields (quantity and price stay), add fields of
+its own to them, and put all their fields in one order (Classes → Details →
+Order). A Thing can drop either block.
+
+## When fields change
+
+A value is never lost when its field goes from a Thing (a class removed, a
+field deleted, a type changed to one the value does not fit): it is kept as
+an **archived value**, listed on the Thing's page under "Archived fields",
+and comes back when a field of that name returns.
+
+## Classes as a file
+
+Classes → ⋮ → **Export** writes all custom classes, or the ones you pick, as
+a `.classes.yaml` file (no Things, no values). **Import** takes such a file,
+previews what it adds, and asks for each class the workspace already has
+whether to Replace it, Keep both or Skip.
+
+**Default classes for new things** (Settings → General, owners and editors):
+the Add form starts with them picked.

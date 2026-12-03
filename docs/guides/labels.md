@@ -3,6 +3,8 @@
 Every Thing can carry a label with a QR code and its label number
 (`000-042`). Scanning the code opens the Thing; the number alone finds it.
 
+![The Labels page with a sheet to print](/screenshots/desktop-labels.webp){.shot}
+
 ## QR codes
 
 A Thing's ⋮ → **QR / label** shows its code, to download as PNG or SVG or to
@@ -29,11 +31,13 @@ Beside it, the **Print on** card says where they go:
   The browser's print dialog does the rest.
 - **Niimbot:** straight to a Niimbot label printer over Bluetooth from Chrome
   or Edge, with its battery, the labels left on the roll, density, copies, a
-  test label and a print offset. See [niimbot.md](niimbot.md).
+  test label and a print offset. See [Printing on a Niimbot](niimbot.md).
 
 A label's words shrink, down to 5 pt, before they are cut with "…".
 
 ## Label templates
+
+![Label templates](/screenshots/desktop-label-templates.webp){.shot}
 
 Each label is drawn from a template. The built-in ones (QR + code,
 QR + name + code, QR + name + place, Big code, Name only, and

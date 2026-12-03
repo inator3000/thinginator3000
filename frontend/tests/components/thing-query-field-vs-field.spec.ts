@@ -1,4 +1,4 @@
-// One field against another in the search box (docs/thing-query.md, "One field
+// One field against another in the search box (docs/reference/query-language.md, "One field
 // against another"): after < <= > >= a value written as a field is coloured as
 // a key, and typing one offers the fields of the same type.
 import { describe, expect, it } from 'vitest'

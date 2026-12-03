@@ -1,5 +1,5 @@
 """How the Things search language reads a query: what binds to what, quoting,
-negation, and the span a mistake is reported at (docs/thing-query.md)."""
+negation, and the span a mistake is reported at (docs/reference/query-language.md)."""
 
 from __future__ import annotations
 

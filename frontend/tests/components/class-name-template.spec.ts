@@ -1,4 +1,4 @@
-// A class's name template in the class editor (docs/name-templates.md): typed
+// A class's name template in the class editor (docs/reference/name-templates.md): typed
 // with suggestions after a `{`, a token naming no field of the class said at
 // once (and Save refused), a renamed field followed, and an example of the
 // name it gives, from a thing of the class or from sample values.
@@ -369,7 +369,7 @@ it('with no thing of the class, names a choice field by its first option', async
 })
 
 // A class that extends another: its template may name the fields it gets from
-// that class, as the server takes it (docs/name-templates.md).
+// that class, as the server takes it (docs/reference/name-templates.md).
 it('saves a template that names a field the class gets from the class it extends', async () => {
   const PARENT = '019f0000-0000-7000-8000-0000000000d0'
   const disk = { ...server, id: PARENT, name: 'Disk', name_template: null }

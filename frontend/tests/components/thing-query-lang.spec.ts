@@ -1,6 +1,6 @@
 // The search language in the browser: how a query is coloured, what is
 // suggested at the caret, the server's span in a string with emoji, and the
-// class selector's view of the query (docs/thing-query.md).
+// class selector's view of the query (docs/reference/query-language.md).
 import { describe, expect, it } from 'vitest'
 import {
   codePointIndex,

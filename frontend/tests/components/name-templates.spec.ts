@@ -1,6 +1,6 @@
 // The name a class's template gives a Thing nobody named, as the form and the
 // class editor show it before anything is saved: the server's rules
-// (docs/name-templates.md), the same cases as backend tests/test_name_templates.py.
+// (docs/reference/name-templates.md), the same cases as backend tests/test_name_templates.py.
 import { describe, expect, it } from 'vitest'
 import { templateError, templatePreview } from '../../src/lib/classes'
 import { renameTokens, renderName, unknownTokens } from '../../src/lib/nameTemplates'

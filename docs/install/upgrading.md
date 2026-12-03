@@ -1,16 +1,18 @@
 # Upgrading
 
-Releases are tagged `X.Y.Z`; each has a section in
-[CHANGELOG.md](../CHANGELOG.md). Read the sections between your version and
-the new one before you upgrade. `/api/version` says
+Releases are tagged `X.Y.Z`; each has a section in the repository's
+`CHANGELOG.md`. Read the sections between your version and the new one
+before you upgrade, above all their **Upgrading** notes. `/api/version` says
 which version runs.
+
+<!-- TODO(links): link CHANGELOG.md in the public repository once its owner is chosen. -->
 
 ## With the published image
 
 <!-- TODO(image): replace ghcr.io/<owner>/thinginator3000 with the final public image path. -->
 
 1. **Back up** the database, `thing-files` and the keys
-   ([storage-and-backup.md](storage-and-backup.md#backup)).
+   ([Backup and restore](./backup-and-restore.md#backup)).
 2. Set the new tag in `.env`:
    `APP_IMAGE=ghcr.io/<owner>/thinginator3000:1.0.1`. Compare
    `docker-compose.yml` and `.env.example` with those of the new tag and take
@@ -41,7 +43,7 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ## Rolling back
 
 Migrations only go forward. To go back to an earlier version, stop the app,
-[restore](storage-and-backup.md#restore) the backup taken before the
+[restore](./backup-and-restore.md#restore) the backup taken before the
 upgrade, and start the earlier image. Do not run `alembic downgrade` on a
 database with data: some downgrades drop data (below migration `0030` every
 dashboard but each workspace's first shared one), and the app refuses those
@@ -54,9 +56,9 @@ then start 1.0.0 on the same database, `thing-files` and
 `data-encryption-keys` volume, and it migrates on start. Point `APP_IMAGE`
 at the published image (or keep building from source). Nothing in `.env`
 needs to change; the six `THING_PUBLIC_*` limits for public list links are
-new in the reference ([configuration.md](configuration.md#public-list-links))
+new in the reference ([Configuration](configuration.md#public-list-links))
 and keep their defaults when unset.
 
 If the start stops with `thing-files contains a hard-linked file`, the file
 store has links an older build made; see
-[Hard-linked files from an older build](storage-and-backup.md#hard-linked-files-from-an-older-build).
+[Hard-linked files from an older build](./backup-and-restore.md#hard-linked-files-from-an-older-build).
