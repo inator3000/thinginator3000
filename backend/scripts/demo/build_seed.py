@@ -335,8 +335,15 @@ def build(extract: dict) -> dict:
         }
         bought = rng.randint(40, 1500)
         values["Paired"] = f"-{bought - rng.randint(0, 20)}"
-        if key in ("sensor", "remote", "lock", "valve"):
-            values["Battery type"] = "AA" if key in ("lock", "valve") else rng.choice(BATTERIES)
+        powered = battery(device)
+        if powered:
+            values["Battery type"] = (
+                rng.choice(BATTERIES)
+                if key in ("sensor", "remote")
+                else "AA"
+                if key in ("lock", "valve", "thermostat")
+                else "Built-in"
+            )
             values["Batteries"] = str(2 if values["Battery type"] in ("AA", "AAA") else 1)
             # Some changed long ago (the battery rules find them), never
             # before the device was bought.
@@ -430,7 +437,9 @@ def build(extract: dict) -> dict:
         thing = {
             "key": f"d{index}",
             "name": name,
-            "class": key,
+            # Its kind, and beside it what it has whatever its kind: a Zigbee
+            # radio, batteries. Each is a block of its own on the page.
+            "classes": [key, "zigbee", *(["battery"] if powered else [])],
             "parent": parent,
             "status": status,
             "manufacturer": device["vendor"],
@@ -448,7 +457,7 @@ def build(extract: dict) -> dict:
             }
         if status == "gone":
             thing["status_note"] = gone_notes[order.index(index) - 7]
-        if key in ("sensor", "remote", "lock", "valve") and status == "owned":
+        if powered and status == "owned":
             plan = rng.random()
             every = rng.choice([6, 12, 12, 18, 24])
             # Where the next change falls: overdue, due soon, or later, but
@@ -483,7 +492,7 @@ def build(extract: dict) -> dict:
             {
                 "key": "server",
                 "name": "Home Assistant server",
-                "class": "server",
+                "classes": ["server"],
                 "parent": "cabinet",
                 "manufacturer": "Generic",
                 "model": "Fanless mini PC, 4-core x86, 2× USB 3.0, 1× Ethernet",
@@ -508,7 +517,7 @@ def build(extract: dict) -> dict:
             {
                 "key": "dongle",
                 "name": "Zigbee USB coordinator",
-                "class": "coordinator",
+                "classes": ["coordinator", "zigbee"],
                 "parent": "server",
                 "slot": "Zigbee coordinator",
                 "manufacturer": "Generic",
@@ -534,13 +543,13 @@ def build(extract: dict) -> dict:
             {
                 "key": "ssd",
                 "name": "Server SSD",
-                "class": "drive",
+                "classes": ["ssd"],
                 "parent": "server",
                 "slot": "Disk",
                 "manufacturer": "Generic",
                 "model": "500 GB NVMe SSD",
                 "tags": ["Study (room)"],
-                "fields": {"Capacity": "500", "Interface": "NVMe"},
+                "fields": {"Capacity": "500", "Interface": "NVMe", "Endurance": "300"},
                 "purchase": {
                     "days_ago": 1400,
                     "price": "49.99",
@@ -551,7 +560,7 @@ def build(extract: dict) -> dict:
             {
                 "key": "old-dongle",
                 "name": "Old Zigbee coordinator",
-                "class": "coordinator",
+                "classes": ["coordinator", "zigbee"],
                 "parent": "spares",
                 "manufacturer": "Generic",
                 "model": "CC2531 USB stick",
@@ -599,7 +608,7 @@ def build(extract: dict) -> dict:
     christmas = [
         thing["key"]
         for thing in things
-        if thing.get("class") == "light" and thing.get("status") == "owned"
+        if "light" in thing.get("classes", []) and thing.get("status") == "owned"
     ][:5]
     return {
         "about": (
@@ -622,12 +631,12 @@ def build(extract: dict) -> dict:
         "rules": [
             {
                 "name": "Batteries older than 18 months",
-                "q": "battery_device.battery_changed<-18m",
+                "q": "battery_powered.battery_changed<-18m",
                 "muted": False,
             },
             {
                 "name": "Remote batteries older than 2 years",
-                "q": "class:remote battery_device.battery_changed<-24m",
+                "q": "class:remote battery_powered.battery_changed<-24m",
                 "muted": True,
             },
         ],
@@ -652,12 +661,12 @@ def build(extract: dict) -> dict:
                 "name": "Battery devices",
                 "kind": "dynamic",
                 "view": "table",
-                "q": "class:battery_device",
+                "q": "class:battery_powered",
                 "columns": [
                     "name",
                     "place",
-                    "battery_device.battery_type",
-                    "battery_device.battery_changed",
+                    "battery_powered.battery_type",
+                    "battery_powered.battery_changed",
                 ],
             },
             {"name": "Lights", "kind": "dynamic", "view": "cards", "q": "class:light"},
@@ -695,6 +704,10 @@ def _bool(name: str) -> dict:
     return {"name": name, "type": "boolean"}
 
 
+# A class is a kind of Thing (Sensor, Light, Radiator valve) or a property
+# any kind may have (Zigbee device, Battery powered); a Thing carries its kind
+# and its properties side by side. Only a real "is a kind of" extends a class:
+# an SSD is Storage, so the server's Disk slot, which accepts Storage, takes it.
 CLASSES = [
     {
         "key": "zigbee",
@@ -710,10 +723,9 @@ CLASSES = [
         ],
     },
     {
-        "key": "battery_device",
-        "name": "Battery device",
-        "parent": "zigbee",
-        "description": "A Zigbee device on batteries: which ones, and when they were changed.",
+        "key": "battery",
+        "name": "Battery powered",
+        "description": "Runs on batteries: which ones, and when they were last changed.",
         "fields": [
             {
                 "name": "Battery type",
@@ -727,7 +739,6 @@ CLASSES = [
     {
         "key": "sensor",
         "name": "Sensor",
-        "parent": "battery_device",
         "fields": [
             {
                 "name": "Kind",
@@ -740,25 +751,21 @@ CLASSES = [
     {
         "key": "remote",
         "name": "Remote",
-        "parent": "battery_device",
         "fields": [{"name": "Actions", "type": "text"}, {"name": "Action count", "type": "number"}],
     },
     {
         "key": "lock",
         "name": "Lock",
-        "parent": "battery_device",
         "fields": [_bool("Auto-lock"), _bool("Keypad")],
     },
     {
         "key": "valve",
         "name": "Radiator valve",
-        "parent": "battery_device",
         "fields": [_bool("Valve child lock"), _bool("Window detection")],
     },
     {
         "key": "light",
         "name": "Light",
-        "parent": "zigbee",
         "fields": [
             _bool("Brightness"),
             {"name": "Colour temperature", "type": "text"},
@@ -769,19 +776,16 @@ CLASSES = [
     {
         "key": "plug",
         "name": "Smart plug",
-        "parent": "zigbee",
         "fields": [_bool("Measures power"), _bool("Energy meter"), _bool("Child lock")],
     },
     {
         "key": "switch",
         "name": "Switch",
-        "parent": "zigbee",
         "fields": [{"name": "Channels", "type": "number"}, _bool("Switch measures power")],
     },
     {
         "key": "cover",
         "name": "Cover",
-        "parent": "zigbee",
         "fields": [
             {
                 "name": "Cover kind",
@@ -794,13 +798,11 @@ CLASSES = [
     {
         "key": "thermostat",
         "name": "Thermostat",
-        "parent": "zigbee",
         "fields": [_bool("Thermostat child lock"), _bool("Schedule")],
     },
     {
         "key": "coordinator",
         "name": "Zigbee coordinator",
-        "parent": "zigbee",
         "description": "The radio the Zigbee network runs through.",
         "fields": [
             {"name": "Chip", "type": "text"},
@@ -808,12 +810,18 @@ CLASSES = [
         ],
     },
     {
-        "key": "drive",
-        "name": "Drive",
+        "key": "storage",
+        "name": "Storage",
         "fields": [
             {"name": "Capacity", "type": "number", "unit": "GB"},
             {"name": "Interface", "type": "choice", "options": ["SATA", "NVMe", "USB"]},
         ],
+    },
+    {
+        "key": "ssd",
+        "name": "SSD",
+        "parent": "storage",
+        "fields": [{"name": "Endurance", "type": "number", "unit": "TBW"}],
     },
     {
         "key": "server",
@@ -829,7 +837,7 @@ CLASSES = [
                 "max": 1,
                 "accepts": ["coordinator"],
             },
-            {"name": "Disk", "type": "item", "min": 1, "max": 2, "accepts": ["drive"]},
+            {"name": "Disk", "type": "item", "min": 1, "max": 2, "accepts": ["storage"]},
         ],
     },
 ]

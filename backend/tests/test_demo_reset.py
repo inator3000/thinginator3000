@@ -12,6 +12,7 @@ from collections import Counter
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
+from urllib.parse import urlencode
 from uuid import uuid4
 
 import pytest
@@ -147,7 +148,7 @@ async def test_the_seed_loads_signs_in_and_resets_to_the_same_data(
     assert counts == {
         "things": 454,
         "places": 26,
-        "classes": 14,
+        "classes": 15,
         "tags": 47,
         "lists": 6,
         "photos": 0,
@@ -157,7 +158,8 @@ async def test_the_seed_loads_signs_in_and_resets_to_the_same_data(
     assert await _count(Thing, Thing.status == "wanted") == 7
     assert await _count(Thing, Thing.status == "gone") == 7
     assert await _count(ThingClass, ThingClass.name == "Sensor") == 1
-    assert await _count(ThingClass, ThingClass.parent_id.is_not(None)) == 11
+    # Only a real "is a kind of" extends a class: SSD → Storage.
+    assert await _count(ThingClass, ThingClass.parent_id.is_not(None)) == 1
     assert await _count(Tag) == 47
     assert await _count(ThingList) == 6
     assert await _count(ListShare) == 1
@@ -201,12 +203,88 @@ async def test_the_seed_loads_signs_in_and_resets_to_the_same_data(
     assert await _snapshot() == first, "a second reset gives the very same data"
 
 
+async def _signed_in() -> dict[str, str]:
+    status, signed_in, _cookies = await app_request(
+        "POST",
+        "/api/auth/login",
+        payload={"username": "demo", "password": "thinginator3000"},
+        client_host=f"reset-{uuid4().hex[:8]}",
+    )
+    assert status == 200, signed_in
+    return {"authorization": f"Bearer {signed_in['access_token']}"}
+
+
+async def _search(headers: dict[str, str], q: str, limit: int = 200) -> dict:
+    status, page, _cookies = await app_request(
+        "GET", f"/api/things?{urlencode({'q': q, 'limit': limit})}", headers=headers
+    )
+    assert status == 200, page
+    return page
+
+
+@pytest.mark.asyncio
+async def test_a_device_shows_its_kind_zigbee_and_batteries_as_blocks_of_their_own(
+    database: None, demo_on: None
+) -> None:
+    await demo_reset.reset(now=NOW)
+    headers = await _signed_in()
+    page = await _search(headers, "class:radiator_valve", limit=1)
+    status, valve, _cookies = await app_request(
+        "GET", f"/api/things/{page['items'][0]['id']}", headers=headers
+    )
+    assert status == 200, valve
+    blocks = {block["name"]: block for block in valve["applied_classes"]}
+    assert set(blocks) == {"Radiator valve", "Zigbee device", "Battery powered"}
+    fields = {name: {one["name"] for one in block["fields"]} for name, block in blocks.items()}
+    assert fields["Radiator valve"] == {"Valve child lock", "Window detection"}
+    assert {"IEEE address", "Firmware", "Power source"} <= fields["Zigbee device"]
+    assert fields["Battery powered"] == {"Battery type", "Batteries", "Battery changed"}
+
+    # A mains device carries no battery block.
+    page = await _search(headers, "class:light", limit=1)
+    status, light, _cookies = await app_request(
+        "GET", f"/api/things/{page['items'][0]['id']}", headers=headers
+    )
+    assert status == 200, light
+    assert {block["name"] for block in light["applied_classes"]} == {"Light", "Zigbee device"}
+
+    # The one kind that is a kind of another: the server's SSD is Storage.
+    storage = await _search(headers, "class:storage")
+    assert [item["name"] for item in storage["items"]] == ["Server SSD"]
+
+
+@pytest.mark.asyncio
+async def test_the_battery_rule_and_list_find_battery_devices_of_every_kind(
+    database: None, demo_on: None
+) -> None:
+    await demo_reset.reset(now=NOW)
+    seed = json.loads(demo_reset.SEED_PATH.read_text(encoding="utf-8"))
+    on_batteries = [thing for thing in seed["things"] if "battery" in thing.get("classes", [])]
+    headers = await _signed_in()
+
+    assert (await _search(headers, "class:battery_powered"))["total"] == len(on_batteries)
+    status, rules, _cookies = await app_request("GET", "/api/maintenance/rules", headers=headers)
+    assert status == 200, rules
+    rule = next(one for one in rules["items"] if one["name"] == "Batteries older than 18 months")
+    assert rule["matching"] > 0 and rule["due_name"] == "Battery changed", rule
+    status, found, _cookies = await app_request(
+        "GET", f"/api/maintenance/rules/{rule['id']}/things", headers=headers
+    )
+    assert status == 200, found
+    kinds = Counter()
+    for item in found["items"]:
+        names = {one["name"] for one in item["thing"]["classes"]}
+        assert "Battery powered" in names, item["thing"]["name"]
+        kinds.update(names - {"Battery powered", "Zigbee device"})
+    assert {"Sensor", "Remote"} <= set(kinds), kinds
+
+
 @pytest.mark.asyncio
 async def test_a_load_that_fails_leaves_the_account_closed(
     database: None, demo_on: None, tmp_path: Path
 ) -> None:
     seed = json.loads(demo_reset.SEED_PATH.read_text(encoding="utf-8"))
-    sensor = next(thing for thing in seed["things"] if thing.get("class") == "sensor")
+    sensor = next(thing for thing in seed["things"] if "sensor" in thing.get("classes", []))
     broken = {**sensor, "key": "broken", "fields": {"Batteries": "a handful"}}
     seed["things"] = [thing for thing in seed["things"] if thing.get("is_place")] + [broken]
     path = tmp_path / "seed.json"

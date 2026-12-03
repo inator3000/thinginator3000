@@ -153,8 +153,17 @@ class _Loader:
             )
             tag_ids[one["name"]] = made["id"]
 
+    def fields(self, thing: dict) -> dict[str, tuple[str, str]]:
+        """The fields of every class the Thing carries (its kind beside its
+        properties: Zigbee device, Battery powered), by name."""
+
+        out: dict[str, tuple[str, str]] = {}
+        for key in thing.get("classes", []):
+            out.update(self.class_fields[key])
+        return out
+
     def values(self, thing: dict) -> list[dict]:
-        fields = self.class_fields[thing["class"]]
+        fields = self.fields(thing)
         values = dict(thing.get("fields", {}))
         series = thing.get("battery_series")
         if series and "Battery changed" in fields:
@@ -179,17 +188,15 @@ class _Loader:
             "parent_id": self.ids[parent] if parent else None,
             "tags": thing.get("tags", []),
             "status": "wanted" if thing.get("status") == "wanted" else "owned",
-            "class_ids": [self.class_ids[thing["class"]]] if thing.get("class") else [],
+            "class_ids": [self.class_ids[key] for key in thing.get("classes", [])],
         }
         for key in ("manufacturer", "model", "notes"):
             if thing.get(key):
                 body[key] = thing[key]
-        if thing.get("class"):
+        if thing.get("classes"):
             body["field_values"] = self.values(thing)
         if thing.get("slot"):
-            body["slot_field_id"] = self.class_fields[self._class_of(thing["parent"])][
-                thing["slot"]
-            ][0]
+            body["slot_field_id"] = self.fields(self._things[thing["parent"]])[thing["slot"]][0]
         purchase = thing.get("purchase")
         if purchase:
             body.update(
@@ -231,9 +238,6 @@ class _Loader:
                         "scheduled_on": self.day(entry["scheduled_in_days"]),
                     },
                 )
-
-    def _class_of(self, key: str) -> str:
-        return self._things[key]["class"]
 
     async def series(self, thing_id: str, title: str, plan: dict) -> None:
         every = plan["every_months"]
