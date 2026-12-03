@@ -1,9 +1,19 @@
 # Configuration
 
-Thinginator3000 reads its settings from the environment; with Compose, from
-`.env` next to `docker-compose.yml`. `.env.example` lists them with their
-defaults. A value the app cannot use stops the start, and the log names the
-variable.
+Thinginator3000 reads its settings from the environment. With Compose, they
+live in `.env` next to `docker-compose.yml`; `.env.example` lists them all
+with their defaults.
+
+To change a setting:
+
+1. Edit `.env`.
+2. Run `docker compose up -d` to restart the app with it.
+
+Only the four required settings must be set; everything else has a default.
+
+::: tip
+A value the app cannot use stops the start, and the log names the variable.
+:::
 
 ## Required
 

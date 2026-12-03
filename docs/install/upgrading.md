@@ -25,10 +25,10 @@ which version runs.
    docker compose logs -f app
    ```
 
-With `AUTO_MIGRATE=1` (the default) the new version migrates the database
-on start, under an advisory lock, and starts the API only when the schema is
-right. A failed migration rolls back, keeps the API down, and is retried on
-each restart; `docker compose logs app` says why.
+With `AUTO_MIGRATE=1` (the default), the new version migrates the database
+on start and starts the API only when the schema is right. A failed
+migration rolls back, keeps the API down, and is retried on each restart;
+`docker compose logs app` says why.
 
 To migrate as a separate step instead, set `AUTO_MIGRATE=0` and run
 `docker compose --profile migration run --rm migrate` before `up -d`.
@@ -42,12 +42,19 @@ docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 ## Rolling back
 
-Migrations only go forward. To go back to an earlier version, stop the app,
-[restore](./backup-and-restore.md#restore) the backup taken before the
-upgrade, and start the earlier image. Do not run `alembic downgrade` on a
-database with data: some downgrades drop data (below migration `0030` every
-dashboard but each workspace's first shared one), and the app refuses those
-on a database with workspaces unless `THING_DOWNGRADE_DELETES_DASHBOARDS=1`.
+Migrations only go forward. To go back to an earlier version:
+
+1. Stop the app.
+2. [Restore](./backup-and-restore.md#restore) the backup taken before the
+   upgrade.
+3. Start the earlier image.
+
+::: warning Don't downgrade the database
+Do not run `alembic downgrade` on a database with data: some downgrades drop
+data (below migration `0030`, every dashboard but each workspace's first
+shared one). The app refuses those on a database with workspaces unless
+`THING_DOWNGRADE_DELETES_DASHBOARDS=1`.
+:::
 
 ## Upgrading an install from before 1.0.0
 

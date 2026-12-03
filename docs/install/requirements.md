@@ -1,26 +1,30 @@
 # Requirements
 
-Thinginator 3000 runs as one container next to a PostgreSQL database you
-provide. Before you start, have:
+Thinginator 3000 runs as one Docker container next to a PostgreSQL database.
+Before you start, check that you have:
 
-- **Docker** with Compose v2.
-- **PostgreSQL 16 or newer.** The Compose file runs no database: create an
-  empty database owned by its own role and point `DATABASE_URL` at it, or,
-  with no PostgreSQL of your own, run one next to the app with the
-  [Compose override](#no-postgresql-yet) below. Releases are tested against
-  PostgreSQL 18.
-- **A UTF-8 database locale**, such as `en_US.utf8` (the `postgres` image's
-  default). Search folds case beyond ASCII through it ("леново" finds
-  "Леново"). The app refuses to migrate or start on a database created with
-  the `C` or `POSIX` locale and says so.
-- **A reverse proxy with HTTPS** in front of the app for anything beyond a
-  LAN test (see [Reverse proxy](./reverse-proxy)). The Scan page's camera and
-  Bluetooth printing need HTTPS in the browser (or `localhost`).
-- About **1 GiB of memory** for the app container (its Compose limit).
+| You need | Why |
+| --- | --- |
+| **Docker** with Compose v2 | The app ships as a container image with a Compose file |
+| **PostgreSQL 16 or newer** | All data except files lives there. Releases are tested against PostgreSQL 18 |
+| **A UTF-8 database locale**, such as `en_US.utf8` | Search folds case beyond ASCII through it ("леново" finds "Леново") |
+| **A reverse proxy with HTTPS** | For anything beyond a LAN test (see [Reverse proxy](./reverse-proxy)). The Scan page's camera and Bluetooth printing need HTTPS (or `localhost`) |
+| About **1 GiB of memory** | The app container's Compose limit |
+
+The Compose file runs no database. Either create an empty database on your
+own PostgreSQL ([below](#the-database)), or run one next to the app with the
+[Compose override](#no-postgresql-yet).
+
+::: warning Not the C locale
+The app refuses to migrate or start on a database created with the `C` or
+`POSIX` locale, and says so. The `postgres` image's default, `en_US.utf8`, is
+right.
+:::
 
 ## The database
 
-A database for it, for example with `psql` as a superuser:
+Create a database owned by its own role, for example with `psql` as a
+superuser:
 
 ```sql
 CREATE ROLE thinginator LOGIN PASSWORD 'change-me';
@@ -28,10 +32,14 @@ CREATE DATABASE thinginator OWNER thinginator
   TEMPLATE template0 ENCODING 'UTF8' LOCALE 'en_US.utf8';
 ```
 
-To move a database created with the `C` or `POSIX` locale: dump it, create
-it again with
-`CREATE DATABASE … TEMPLATE template0 ENCODING 'UTF8' LOCALE 'en_US.utf8'`,
-restore the dump, then start the app.
+Then point `DATABASE_URL` at it.
+
+To move a database created with the `C` or `POSIX` locale:
+
+1. Dump it.
+2. Create it again with
+   `CREATE DATABASE … TEMPLATE template0 ENCODING 'UTF8' LOCALE 'en_US.utf8'`.
+3. Restore the dump, then start the app.
 
 ### No PostgreSQL yet
 
@@ -81,27 +89,14 @@ DATABASE_URL=postgresql+asyncpg://thinginator:<the password>@db:5432/thinginator
 
 The image creates the role and the database on its first start, with the
 `en_US.utf8` locale the app needs. The database lives in the `pgdata` Docker
-volume and is reachable only from the Compose network, so the dump and the
-restore of [Backup and restore](./backup-and-restore) run inside its
-container. The backup's database step:
+volume and is reachable only from the Compose network. The public demo runs
+this way.
 
-```bash
-docker compose exec -T db pg_dump -U thinginator --format=custom thinginator > thinginator.dump
-```
-
-and the restore's, in place of its step 1 (the app stopped, the database
-made empty again first, since the image made it and the app migrated it):
-
-```bash
-docker compose up -d db
-docker compose exec -T db psql -U thinginator -d postgres \
-  -c 'DROP DATABASE thinginator' \
-  -c "CREATE DATABASE thinginator OWNER thinginator TEMPLATE template0 ENCODING 'UTF8' LOCALE 'en_US.utf8'"
-docker compose exec -T db pg_restore -U thinginator --no-owner --role=thinginator \
-  -d thinginator < thinginator.dump
-```
-
-The public demo runs this way.
+::: tip Backups
+With this setup the database dump and restore run inside its container. The
+commands are in [Backup and restore](./backup-and-restore.md#backup), under
+**With PostgreSQL in Compose**.
+:::
 
 ## What it keeps
 

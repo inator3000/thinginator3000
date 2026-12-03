@@ -1,8 +1,12 @@
 # Install with Docker Compose
 
 This page takes you from an empty directory to a running app and its first
-account. Check the [requirements](./requirements) first: you need Docker with
-Compose v2 and an empty PostgreSQL 16+ database with a UTF-8 locale.
+account, in four steps.
+
+::: info Before you start
+Check the [requirements](./requirements): you need Docker with Compose v2 and
+an empty PostgreSQL 16+ database with a UTF-8 locale.
+:::
 
 ## 1. Get the Compose file
 
@@ -48,14 +52,16 @@ docker compose up -d
 docker compose logs -f app   # migrations run, then "Application startup complete"
 ```
 
-On start the app waits for PostgreSQL, takes a database advisory lock, runs
-the migrations (`AUTO_MIGRATE=1`, the default), checks the schema and starts
-the API. `docker compose logs app` shows each step; a failed migration keeps
-the API from starting and is retried on the next restart.
-
 The app is then on **port 9000** of the host, bound to `127.0.0.1`
 (`APP_BIND_ADDRESS`). `/api/ready` answers 200 once it is up. Put a
 [reverse proxy](./reverse-proxy) with HTTPS in front of it.
+
+::: details What happens on start
+The app waits for PostgreSQL, takes a database advisory lock, runs the
+migrations (`AUTO_MIGRATE=1`, the default), checks the schema and starts the
+API. `docker compose logs app` shows each step. A failed migration keeps the
+API from starting and is retried on the next restart.
+:::
 
 ## 4. Create the first account
 
@@ -66,11 +72,14 @@ set:
 no users yet: set BOOTSTRAP_CODE in the environment to the code the first account registers with
 ```
 
-Open your origin and go to the Register page: it asks for the setup code
-instead of an invite. The first account is the admin. Then remove
-`BOOTSTRAP_CODE` from `.env` (once an account exists it is ignored, and the
-app logs one warning while it is still set). Neither the code nor a setup
-link is ever written to the logs.
+1. Open your origin and go to the **Register** page. It asks for the setup
+   code instead of an invite.
+2. Enter the `BOOTSTRAP_CODE` and create your account. The first account is
+   the admin.
+3. Remove `BOOTSTRAP_CODE` from `.env`. Once an account exists it is ignored,
+   and the app logs one warning while it is still set.
+
+Neither the code nor a setup link is ever written to the logs.
 
 Next, invite the people you share with, or open registration:
 [Accounts and workspaces](../administration/accounts). To sign in through
@@ -79,15 +88,21 @@ Authentik or another OpenID Connect provider, see
 
 ## Trying it on a LAN without HTTPS
 
+For a quick test on your home network, without a proxy or a certificate, set
+these in `.env`:
+
 ```dotenv
 APP_BIND_ADDRESS=0.0.0.0
 BROWSER_SESSION_PUBLIC_ORIGIN=http://192.168.1.20:9000
 BROWSER_SESSION_ALLOW_INSECURE=1
 ```
 
+::: warning
 The origin must be exactly the address in the browser's address bar, port
-included, or sign-in fails. Public HTTP origins are refused at start; only
-local and LAN hosts are accepted in this mode.
+included, or sign-in fails. Public HTTP origins are refused at start: only
+local and LAN hosts are accepted in this mode. The camera and Bluetooth
+printing don't work without HTTPS.
+:::
 
 ## Building from source
 

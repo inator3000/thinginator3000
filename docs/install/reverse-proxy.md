@@ -20,12 +20,17 @@ work over HTTPS.
 ## Trusting the proxy
 
 Compose binds the app's port to `127.0.0.1` (`APP_BIND_ADDRESS`), so a proxy
-on the same host reaches it at `127.0.0.1:9000`. `FORWARDED_ALLOW_IPS`
-trusts loopback and the default Docker bridge range
-(`127.0.0.1,172.16.0.0/12`); narrow it to the exact address or CIDR of your
-proxy. Never use `*` on an app port others can reach: anyone could then
-claim any client address. Set `APP_BIND_ADDRESS=0.0.0.0` only for an
-intentional direct or LAN exposure, such as a proxy on another machine.
+on the same host reaches it at `127.0.0.1:9000`.
+
+`FORWARDED_ALLOW_IPS` trusts loopback and the default Docker bridge range
+(`127.0.0.1,172.16.0.0/12`). Narrow it to the exact address or CIDR of your
+proxy.
+
+::: warning
+Never set `FORWARDED_ALLOW_IPS=*` on an app port others can reach: anyone
+could then claim any client address. Set `APP_BIND_ADDRESS=0.0.0.0` only for
+an intentional direct or LAN exposure, such as a proxy on another machine.
+:::
 
 ## Caddy
 
@@ -75,7 +80,12 @@ accepted in this mode.
 
 ## How sign-in uses the origin
 
+If you move the app to another address, change
+`BROWSER_SESSION_PUBLIC_ORIGIN` with it: sign-in and push notifications
+depend on it.
+
+::: details Cookies and tokens
 Browser sign-in keeps access tokens in memory and refresh sessions in
 host-only `HttpOnly`, `SameSite=Strict` cookies, `Secure` by default. The
-origin is also the subject Web Push services see. If you move the app to
-another address, change `BROWSER_SESSION_PUBLIC_ORIGIN` with it.
+origin is also the subject Web Push services see.
+:::

@@ -5,16 +5,18 @@ and keep `.env` with them:
 
 | What | Where | Holds |
 | --- | --- | --- |
-| The database | your PostgreSQL (`DATABASE_URL`) | everything but file bytes |
-| `thing-files` | host directory next to the compose file (`THING_FILES_HOST_DIR`) | photos and documents, import archives in progress |
+| The database | Your PostgreSQL (`DATABASE_URL`) | Everything but the files' bytes |
+| `thing-files` | Host directory next to the Compose file (`THING_FILES_HOST_DIR`) | Photos and documents, and import archives in progress |
 | `data-encryption-keys` | Docker volume (`<project>_data-encryption-keys`) | `keyring.json` (decrypts stored ntfy tokens) and `web-push-vapid.key` (every device's push subscription) |
-| `.env` | next to the compose file | `JWT_SECRET` among the settings: a new one signs everyone out and ends public list links |
+| `.env` | Next to the Compose file | The settings, including `JWT_SECRET`: a new one signs everyone out and ends public list links |
 
 ## Backup
 
-The database and the files are copied at different moments, so stop the app
-for a consistent set, or back up live and run the
-[files check](#checking-the-files-against-the-database) after a restore.
+The database and the files are copied at different moments. For a
+consistent set, stop the app while you copy them. You can also back up while
+the app runs, and run the [files check](#checking-the-files-against-the-database)
+after a restore.
+
 Run these from the directory with `docker-compose.yml`:
 
 ```bash
@@ -36,16 +38,28 @@ docker run --rm -v "$KEYS":/keys:ro \
 docker compose start app
 ```
 
-The keys change only when you rotate them, so a copy kept once, apart from
-the database backups, is enough; a database backup without the keyring
-loses every account's ntfy token (nothing else). `docker compose cp
-app:/app/data-secrets/keyring.json ./keyring-backup.json` copies the keyring
-alone from a running app.
+::: tip The keys change rarely
+The keys change only when you rotate them, so one copy, kept apart from the
+database backups, is enough. Without the keyring, a database backup loses
+every account's ntfy token (nothing else). To copy the keyring alone from a
+running app:
+`docker compose cp app:/app/data-secrets/keyring.json ./keyring-backup.json`.
+:::
+
+::: details With PostgreSQL in Compose
+If PostgreSQL runs beside the app through the
+[Compose override](./requirements.md#no-postgresql-yet), it is reachable only
+from the Compose network, so dump it inside its container:
+
+```bash
+docker compose exec -T db pg_dump -U thinginator --format=custom thinginator > thinginator.dump
+```
+:::
 
 ## Restore
 
-Restore onto the same release the backup came from, or a newer one (it
-migrates the restored database on start). Migrations only go forward.
+Restore onto the same release the backup came from, or a newer one: the app
+migrates the restored database on start. Migrations only go forward.
 
 ```bash
 docker compose stop app
@@ -68,78 +82,112 @@ docker compose up -d
 docker compose exec -u 10001:10001 app /app/backend/.venv/bin/python -m scripts.files_reconcile
 ```
 
-A start against a database that has encrypted tokens but finds no keyring,
-or another install's keyring, refuses and says so: restore the original
-keyring rather than letting a new one be made.
+::: warning Restore the original keyring
+If the database has encrypted tokens but the app finds no keyring, or another
+install's keyring, it refuses to start and says so. Restore the original
+keyring instead of letting a new one be made.
+:::
 
-To move an install to another host, back up on the old one, restore on the
-new one, and point `BROWSER_SESSION_PUBLIC_ORIGIN` (and your proxy) at the new
-address if it changed.
+::: details With PostgreSQL in Compose
+Use this in place of step 1, with the app stopped. The database is first made
+empty again, since the image created it and the app migrated it:
+
+```bash
+docker compose up -d db
+docker compose exec -T db psql -U thinginator -d postgres \
+  -c 'DROP DATABASE thinginator' \
+  -c "CREATE DATABASE thinginator OWNER thinginator TEMPLATE template0 ENCODING 'UTF8' LOCALE 'en_US.utf8'"
+docker compose exec -T db pg_restore -U thinginator --no-owner --role=thinginator \
+  -d thinginator < thinginator.dump
+```
+:::
+
+### Move to another host
+
+1. Back up on the old host.
+2. Restore on the new one.
+3. If the address changed, point `BROWSER_SESSION_PUBLIC_ORIGIN` (and your
+   proxy) at the new one.
 
 ## Files
 
-Photos and documents of Things are stored under `THING_FILES_DIR`,
-`/app/thing-files` inside the container. `docker-compose.yml` bind-mounts it
-from `THING_FILES_HOST_DIR`, by default `./thing-files` next to the compose
-file, so the files live in a plain host directory: back it up together with
-the database (see [Backup](#backup)). Files are named by generated ids
-(`<workspace id>/<file id>.orig`, `.thumb` for a photo's thumbnail); the
-uploaded name is kept in the database only.
+Photos and documents are stored in a plain host directory, `./thing-files`
+next to the Compose file by default (`THING_FILES_HOST_DIR`). Inside the
+container it is `/app/thing-files` (`THING_FILES_DIR`). Back it up together
+with the database (see [Backup](#backup)).
 
-The API runs as `10001:10001`. Docker creates a missing bind-mount source as
-`root:root`, which is what the first start finds, so Compose starts the
-image's small launcher as root with only `CHOWN`, `DAC_OVERRIDE`, `SETUID` and
-`SETGID`. It hands the directory (and anything a root process left in it) to
-`10001:10001` with backend-kit's descriptor-pinned handoff, which refuses
-symlinks, nested mounts, hard links and special files, then drops to
-`10001:10001` with no capabilities and no-new-privileges before it starts the
-API. The migration commands skip the handoff. No `chown` by hand is needed.
+Files are named by generated ids (`<workspace id>/<file id>.orig`, and
+`.thumb` for a photo's thumbnail). The uploaded name is kept in the database
+only.
 
-Uploads larger than 1 MiB spool to `thing-files/.multipart-spool` instead of
-the 64 MiB memory-backed `/tmp`.
+**Ownership is handled for you.** The API runs as `10001:10001`, and the app
+hands the directory to that user on start, so you never need to `chown` it by
+hand.
 
-Photos: JPEG, PNG, WebP or AVIF (HEIC is refused: Pillow has no decoder for
-it; phones convert to JPEG when they upload), at most `THING_PHOTOS_MAX` (20)
-per Thing. The original is kept as uploaded; a 480 px WebP thumbnail without
-metadata (EXIF orientation applied, GPS dropped) serves lists and cards.
-One photo is decoded at a time and only at thumbnail scale where the format
-allows it (baseline JPEG); a PNG or progressive JPEG over 40 MP or a
-WebP/AVIF over 16 MP is refused (422), so one decode stays under ~400 MiB of
-the container's 1 GiB. A photo waiting for its turn holds no worker thread, so
-downloads and other file work go on meanwhile. At most four uploads (photos
-or documents) are read into memory and processed at once in the process; one
-that waits 20 seconds for its turn answers 503 `file.uploads_busy` with
-`Retry-After: 10`.
-Documents: PDF, one of those images, or plain UTF-8 text, at most
-`THING_DOCUMENTS_MAX` (50) per Thing. Types are judged by the bytes, never by
-the name or the client's `Content-Type`. One file is at most
-`THING_FILE_MAX_BYTES` (25 MiB); larger answers 413. Downloads need the API's
-credentials, stay inside the caller's workspace and are served with
-`X-Content-Type-Options: nosniff` and a sandboxing CSP; documents as
-attachments. They are streamed from disk in 64 KiB chunks, never read into
-memory whole. A photo and its thumbnail never change under their id, so the
-browser keeps them (`Cache-Control: private, max-age=31536000, immutable`,
-an `ETag` from the upload's SHA-256, 304 on revalidation); a document is
-never kept (`private, no-store`), so a deleted one, or one of a workspace
-the reader has left, is gone from a shared device at once.
+### What can be uploaded
 
-The file store keeps backend-kit's free-space reserve, `DISK_RESERVE_BYTES`
-(plain bytes, 512 MiB by default): below it every upload answers 507
-`insufficient_storage` before a byte is written, and `/api/ready` answers
-503, so a deploy onto a full disk fails its smoke. Reads keep working; freeing
-space is enough to recover. Deleting a photo, a document or a Thing (its
-subtree too, with `children=delete_subtree`) removes the files once the
-database change has committed; an upload whose database write fails removes
-the file it had written, unless the row turns out to have committed after
-all (a lost answer from the database), so a row never loses its file.
+| | Accepted | Limit |
+| --- | --- | --- |
+| Photos | JPEG, PNG, WebP or AVIF | `THING_PHOTOS_MAX` (20) per Thing |
+| Documents | PDF, one of those images, or plain UTF-8 text | `THING_DOCUMENTS_MAX` (50) per Thing |
+| Any file | | `THING_FILE_MAX_BYTES` (25 MiB); larger answers 413 |
+
+- HEIC photos are refused (there is no decoder for it); phones convert them
+  to JPEG when they upload.
+- Very large photos are refused (422): a PNG or progressive JPEG over 40
+  megapixels, or a WebP or AVIF over 16 megapixels.
+- Types are judged by the bytes, never by the file name or the browser's
+  `Content-Type`.
+- The original is kept as uploaded. Lists and cards show a 480 px WebP
+  thumbnail without metadata (EXIF orientation applied, GPS dropped).
+
+### Free disk space
+
+The app keeps a free-space reserve, `DISK_RESERVE_BYTES` (512 MiB by
+default). Below it:
+
+- every upload answers 507 `insufficient_storage` before a byte is written;
+- `/api/ready` answers 503, so a deploy onto a full disk fails its smoke test.
+
+Reading keeps working, and freeing space is enough to recover.
+
+::: details How the file store works
+- **Startup.** Docker creates a missing bind-mount source as `root:root`, so
+  Compose starts the image's small launcher as root with only `CHOWN`,
+  `DAC_OVERRIDE`, `SETUID` and `SETGID`. It hands the directory (and anything
+  a root process left in it) to `10001:10001` with backend-kit's
+  descriptor-pinned handoff, which refuses symlinks, nested mounts, hard
+  links and special files. It then drops to `10001:10001` with no
+  capabilities and no-new-privileges before it starts the API. The migration
+  commands skip the handoff.
+- **Uploads.** Uploads larger than 1 MiB spool to `thing-files/.multipart-spool`
+  instead of the memory-backed `/tmp`. At most four uploads are processed at
+  once; one that waits 20 seconds for its turn answers 503
+  `file.uploads_busy` with `Retry-After: 10`. One photo is decoded at a time,
+  and only at thumbnail scale where the format allows it, which keeps a
+  decode well inside the container's 1 GiB.
+- **Downloads** need the API's credentials, stay inside the caller's
+  workspace and are served with `X-Content-Type-Options: nosniff` and a
+  sandboxing CSP; documents as attachments. A photo and its thumbnail never
+  change under their id, so the browser keeps them
+  (`Cache-Control: private, max-age=31536000, immutable`, with an `ETag`). A
+  document is never cached (`private, no-store`), so a deleted one is gone
+  from a shared device at once.
+- **Deleting** a photo, a document or a Thing removes the files once the
+  database change has committed. An upload whose database write fails
+  removes the file it wrote, unless the row committed after all, so a row
+  never loses its file.
+:::
 
 ### Hard-linked files from an older build
 
 Thinginator itself never puts a hard link in `thing-files`: a split or a
 duplicate copies the bytes of each photo and document. A store that a build
 from before 2026-11-26 left with links (a split made then) stops the start
-with `UnsafeRuntimeStorage: thing-files contains a hard-linked file`. List
-them, and break each link by copying the file over itself:
+with `UnsafeRuntimeStorage: thing-files contains a hard-linked file`.
+
+To fix it, list the linked files, then break each link by copying the file
+over itself:
 
 ```bash
 sudo find thing-files -type f -links +1
@@ -148,62 +196,73 @@ sudo find thing-files -type f -links +1 -exec sh -c 'cp -p "$1" "$1.tmp" && mv "
 
 ## Checking the files against the database
 
-The database and `thing-files` are backed up by different means at different
-moments, and a crash between a file write and its commit (or a removal that
-failed after one) leaves bytes no row names. After restoring either, or when
-the disk fills for no visible reason, run the check by hand:
+The database and `thing-files` are backed up separately, at different
+moments, and a crash between a file write and its commit can leave bytes that
+no row names. Run this check after restoring either, or when the disk fills
+for no visible reason:
 
 ```bash
 docker compose exec -u 10001:10001 app /app/backend/.venv/bin/python -m scripts.files_reconcile
 ```
 
 It compares `thing-files` with the photos and documents in the database, and
-`thing-files/.imports` with the imports that are not done, and lists files no
-row names, rows whose file is missing, stale `.tmp`/`.part` and multipart
-spool leftovers, and anything it does not recognise. It changes nothing and
-exits 1 when something is listed. Add `--delete` to remove the unreferenced
-files and leftovers; files younger than an hour (`--grace-hours`) are never
-touched, because an upload writes its bytes before its row. A row whose file
-is missing is only reported: restore that file from the backup of
-`thing-files` (same path) rather than deleting the photo or document. A
-missing import archive (`.imports/<workspace>/<import>.zip`) is not worth
-restoring: discard that import on the import page (or
+`thing-files/.imports` with the imports that are not finished. It lists:
+
+- files no row names;
+- rows whose file is missing;
+- stale `.tmp`/`.part` files and upload spool leftovers;
+- anything it does not recognise.
+
+It changes nothing, and exits 1 when it lists something.
+
+**To clean up**, add `--delete`: it removes the unreferenced files and
+leftovers. Files younger than an hour (`--grace-hours`) are never touched,
+because an upload writes its bytes before its row. Unrecognised entries are
+never deleted.
+
+**A row whose file is missing** is only reported. Restore that file from the
+backup of `thing-files` (same path) rather than deleting the photo or
+document. A missing import archive (`.imports/<workspace>/<import>.zip`) is
+not worth restoring: discard that import in the import dialog (or
 `DELETE /api/imports/<id>`); what it already imported stays.
-Unrecognised entries are never deleted. The check is not scheduled anywhere;
-it is an operator's tool.
+
+The check is not scheduled anywhere: run it by hand when you need it.
 
 ## Encrypted secrets
 
-Each account's ntfy access token is stored encrypted (AES-256-GCM, backend-kit's
-envelope, prefix `thinginator:enc:v1:`), never in clear. The key is a keyring
-file, `DATA_ENCRYPTION_KEYRING_FILE` (`/app/data-secrets/keyring.json`), which
-`docker-compose.yml` keeps in the named volume `data-encryption-keys`. The
-migration step creates it on the first start of a database that has never
-stored an encrypted token. From then on the database needs that
-file: a start with a missing or another installation's keyring refuses and
-says to restore the original instead of making a new key.
+Each account's ntfy access token is stored encrypted, never in clear. The key
+is a keyring file, `/app/data-secrets/keyring.json`
+(`DATA_ENCRYPTION_KEYRING_FILE`), which `docker-compose.yml` keeps in the
+named volume `data-encryption-keys`. It is created on the first start of a
+database that has never stored an encrypted token. From then on, the database
+needs that file.
 
-**Back the keyring up apart from the database**, once: a database backup
-without it cannot be read back (the tokens are lost, nothing else is). For
-example:
+The same volume holds the Web Push key, `web-push-vapid.key`, created once on
+the API's first start. Every device's notifications are bound to it: with a
+lost key, each device has to turn notifications on again.
+
+::: warning Back up the keys apart from the database
+Do it once. A database backup without the keyring can't be read back (the
+tokens are lost, nothing else is).
 
 ```bash
 docker compose cp app:/app/data-secrets/keyring.json ./keyring-backup.json
 docker compose cp app:/app/data-secrets/web-push-vapid.key ./web-push-vapid-backup.key
 ```
+:::
 
-The same volume holds the Web Push key, `web-push-vapid.key`, which the API's
-first start creates once (backend-kit's `ensure_vapid_key_file`). Every
-device's notifications are bound to it: a lost key makes each device turn
-notifications on again. `WEB_PUSH_VAPID_PRIVATE_KEY` and
-`WEB_PUSH_VAPID_SUBJECT` override it; the subject defaults to
-`BROWSER_SESSION_PUBLIC_ORIGIN`.
-
-To check every stored token against the keyring, read-only:
+To check every stored token against the keyring (read-only):
 
 ```bash
 docker compose exec -u 10001:10001 app /app/backend/.venv/bin/python -m scripts.secret_storage verify
 ```
 
-The same script's `add-key --offline` and `reencrypt --offline` rotate the
-key with the app stopped.
+The same script's `add-key --offline` and `reencrypt --offline` rotate the key
+with the app stopped.
+
+::: details Encryption details
+Tokens are encrypted with AES-256-GCM in backend-kit's envelope, with the
+prefix `thinginator:enc:v1:`. `WEB_PUSH_VAPID_PRIVATE_KEY` and
+`WEB_PUSH_VAPID_SUBJECT` override the Web Push key and its subject; the
+subject defaults to `BROWSER_SESSION_PUBLIC_ORIGIN`.
+:::
