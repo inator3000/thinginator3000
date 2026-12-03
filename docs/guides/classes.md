@@ -50,6 +50,25 @@ field alone; the info icon on the "SSD" line (hover it, or tap it on a phone)
 lists the fields that come from Storage. Hovering a field says "From
 Storage" too, and a screen reader reads it with the field.
 
+## Kinds and properties
+
+Two ways to give Things more fields, for two different things to say:
+
+- **A kind of thing: extend a class.** An SSD is a kind of Storage, so SSD
+  extends Storage. Its Things are Storage too: `class:storage` finds them, a
+  slot that accepts Storage takes them, and they count under Storage on the
+  dashboard.
+- **A property any kind can have: add another class.** Being on Zigbee,
+  running on batteries or having an extended warranty says nothing about
+  what a Thing is. Make each a class of its own (Zigbee device, Battery
+  powered, Extended warranty) and give it to the Things that have it, beside
+  their kind. Each shows as a block of its own on the Thing's page, and
+  `class:battery_powered` finds every battery device, whatever its kind.
+
+If "X is a kind of Y" reads true, X extends Y; otherwise give the Thing both
+classes. The [demo](../demo.md)'s radiator valves carry Radiator valve,
+Zigbee device and Battery powered.
+
 ## Names from the class
 
 A Thing's name may be left empty: its class's **name template** names it,

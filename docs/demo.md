@@ -69,10 +69,11 @@ its dates are counted back from the day it runs, so what is overdue stays
 overdue.
 
 The seed is a house of Zigbee devices: 454 Things (428 devices, 26 places on
-four floors, a home server with its Zigbee coordinator in a slot), 14 classes
-(Zigbee device › Battery device › Sensor, Remote, Lock, Radiator valve; Light,
-Smart plug, Switch, Cover, Thermostat, Zigbee coordinator; Home server and
-Drive), 47 nested tags (protocol, vendor, room), battery changes repeating
+four floors, a home server with its Zigbee coordinator and SSD in slots), 15
+classes (a kind for each device: Sensor, Remote, Lock, Radiator valve, Light,
+Smart plug, Switch, Cover, Thermostat, Zigbee coordinator; beside it Zigbee
+device, and Battery powered on the ones that run on batteries; Home server,
+and SSD extending Storage), 47 nested tags (protocol, vendor, room), battery changes repeating
 with their history (some overdue, some due soon), two battery rules (one
 muted), six lists (a static Wishlist shared by a public link), two label
 templates, wanted and gone Things. Vendors' long model names and descriptions
