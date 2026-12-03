@@ -85,7 +85,7 @@ THING_PUBLIC_RESERVE_FAILED_CODES_PER_LIST_PER_MINUTE = int(
     os.getenv("THING_PUBLIC_RESERVE_FAILED_CODES_PER_LIST_PER_MINUTE", "100")
 )
 
-# A public demo (README "Demo instance"): off unless THING_DEMO=1. On, the
+# A public demo (docs/demo.md): off unless THING_DEMO=1. On, the
 # server refuses uploads and the shared account's own settings (password,
 # email, invites, API tokens, deleting a workspace), delivers notifications
 # to the inbox only, and every page says the data is reset every

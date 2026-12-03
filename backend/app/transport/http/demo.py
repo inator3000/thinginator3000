@@ -1,4 +1,4 @@
-"""A public demo (``THING_DEMO=1``, README "Demo instance").
+"""A public demo (``THING_DEMO=1``, docs/demo.md).
 
 ``GET /api/demo`` says whether this instance is one, and then when its data
 is next reset and the shared account the sign-in page offers. ``DemoGuard``

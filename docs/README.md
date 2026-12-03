@@ -8,6 +8,7 @@
 - [Storage, backup and restore](storage-and-backup.md)
 - [Upgrading](upgrade.md)
 - [Single sign-on (OpenID Connect)](sso.md)
+- [Running a public demo](demo.md)
 
 ## Using it
 

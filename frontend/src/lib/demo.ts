@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { api } from '../api/client'
 import type { DemoInfo } from '../api/contracts'
 
-// A public demo (THING_DEMO=1 on the server, README "Demo instance"). The
+// A public demo (THING_DEMO=1 on the server, docs/demo.md). The
 // server refuses uploads and the shared account's own settings; the app only
 // says so before anyone tries. Off (and nothing shown) until GET /demo says on.
 export const demo = ref<DemoInfo | null>(null)

@@ -108,6 +108,15 @@ See [maintenance.md](maintenance.md#notifications).
 | `WEB_PUSH_VAPID_PRIVATE_KEY` | the generated key file | Overrides `/app/data-secrets/web-push-vapid.key`, created on first start |
 | `WEB_PUSH_VAPID_SUBJECT` | `BROWSER_SESSION_PUBLIC_ORIGIN` | The contact push services see |
 
+## Demo
+
+See [demo.md](demo.md).
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `THING_DEMO` | `0` | `1` makes the instance a public demo: one shared account, no uploads, sharing or account changes |
+| `THING_DEMO_RESET_MINUTES` | `60` | How often the demo's data is reset, from midnight UTC; must divide a day and match the reset's schedule |
+
 ## Workspaces
 
 | Variable | Default | Meaning |
