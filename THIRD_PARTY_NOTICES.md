@@ -2,7 +2,7 @@
 
 Thinginator3000 is licensed under the GNU Affero General Public License v3.0
 (see [LICENSE](LICENSE)). This file lists material in this repository, or shipped
-in its container image, that comes from elsewhere and keeps its own licence.
+in its container image, that comes from elsewhere and keeps its own license.
 
 ## Vendored in this repository
 
@@ -12,7 +12,7 @@ in its container image, that comes from elsewhere and keeps its own licence.
   comments and blank lines removed; the version and upstream commit are in the
   file's header).
 - Upstream: <https://publicsuffix.org/list/public_suffix_list.dat>
-- Licence: Mozilla Public License, v. 2.0 (<https://mozilla.org/MPL/2.0/>).
+- License: Mozilla Public License, v. 2.0 (<https://mozilla.org/MPL/2.0/>).
   The file keeps its MPL-2.0 notice; changes to it stay under MPL-2.0.
 - Used by `frontend/src/lib/publicSuffix.ts` to tell a site's registrable domain
   from its subdomains.
@@ -21,7 +21,7 @@ in its container image, that comes from elsewhere and keeps its own licence.
 
 The frontend bundle includes these packages, installed from npm at build time:
 
-| Package | Licence |
+| Package | License |
 | --- | --- |
 | `@inator/ui-kit` | MIT |
 | `@mmote/niimbluelib` (Niimbot printer protocol) | MIT |
@@ -39,5 +39,5 @@ printed labels.
 
 The backend's Python dependencies (FastAPI, SQLAlchemy, Alembic, asyncpg and the
 rest of `backend/uv.lock`) are installed from their package indexes at build
-time and keep their own licences. The container image contains them unmodified;
-their licence files are in the image's `site-packages`.
+time and keep their own licenses. The container image contains them unmodified;
+their license files are in the image's `site-packages`.
