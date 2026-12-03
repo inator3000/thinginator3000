@@ -170,3 +170,16 @@ it.each([
     }
   },
 )
+
+// Under the title the switch moves back into the header as soon as the
+// header holds it beside the name: with no pencil there is no gap to keep
+// before it (the card grew, as a phone turned or a window widened).
+it('a switch under the title moves back into the header once the card is wide enough', async () => {
+  await open(360, LONG, false, false)
+  const inHeader = () => !!shown('[aria-label="Rows or cards"]')[0]?.closest('.ik-card__header')
+  expect(inHeader()).toBe(false)
+  await page.viewport(392, 800)
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+  expect(inHeader()).toBe(true)
+})
