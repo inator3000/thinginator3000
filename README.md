@@ -761,7 +761,7 @@ the app's own photo command (decoded and thumbnailed as an upload is; uploads
 themselves stay off); a cached file the decoder refuses is skipped with a
 line on stderr, and with the file store below its disk reserve the seed loads
 without pictures. zigbee2mqtt.io publishes its site and pictures under
-GPL-3.0: the demo's banner credits it with the licence and a link on every
+GPL-3.0: the demo's banner credits it with the license and a link on every
 page, and `backend/scripts/demo/NOTICE` says where they come from.
 
 The cache is a persistent directory of the host, mounted into the container

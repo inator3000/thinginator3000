@@ -33,6 +33,6 @@ page shows for it, unmodified (the app adds its own thumbnail). The pictures
 are not part of this repository, its seed or its container images:
 scripts/demo_photos.py fetches them once, on the demo's own host, into a
 cache there (THING_DEMO_PHOTOS_DIR). A demo instance does serve them to its
-visitors, under those terms: its banner names zigbee2mqtt.io, the licence
+visitors, under those terms: its banner names zigbee2mqtt.io, the license
 and links to the source on every page. No text from zigbee2mqtt.io's
 documentation is used.
