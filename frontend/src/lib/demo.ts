@@ -13,6 +13,10 @@ export const DEMO_UPLOADS_OFF = 'Uploads are off in the demo.'
 export const DEMO_ACCOUNT_OFF =
   "The demo's account is shared: its password, email, picture and sign-ins can't be changed."
 
+// The shared account takes no sign-in while the reset loads the seed (about
+// half a minute each time; until the next reset after a load that failed).
+export const DEMO_RESETTING = 'The demo is being reset; try again in a minute.'
+
 let loading: Promise<void> | null = null
 
 /** Reads GET /demo once; an instance that cannot answer is not a demo. */

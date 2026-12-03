@@ -10,6 +10,7 @@ import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 type Sent = { method: string; path: string; body: unknown }
 const server = vi.hoisted(() => ({
   demo: { enabled: false } as Record<string, unknown>,
+  loginStatus: 200,
   sent: [] as Sent[],
 }))
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -20,6 +21,12 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   server.sent.push({ method, path: url.pathname, body: text ? JSON.parse(text) : undefined })
   if (url.pathname === '/api/demo') return Response.json(server.demo)
   if (url.pathname === '/api/auth/login') {
+    if (server.loginStatus === 401) {
+      return Response.json(
+        { detail: { code: 'auth.invalid_credentials', message: 'Invalid username or password' } },
+        { status: 401 },
+      )
+    }
     return Response.json({ access_token: 'token', token_type: 'bearer' })
   }
   if (url.pathname.endsWith('/documents')) return Response.json({ items: [], limit: 50 })
@@ -40,6 +47,7 @@ beforeEach(() => {
   vi.resetModules()
   setActivePinia(createPinia())
   server.sent = []
+  server.loginStatus = 200
 })
 afterEach(() => {
   wrapper?.unmount()
@@ -99,6 +107,21 @@ describe('demo sign-in and banner', () => {
 })
 
 describe('demo reset time', () => {
+  it('says the demo is being reset when its password is refused while the seed loads', async () => {
+    server.demo = ON
+    server.loginStatus = 401
+    const router = await openLogin()
+    const offer = document.body.querySelector('[data-testid="demo-sign-in"]')
+    const button = [...(offer?.querySelectorAll('button') ?? [])].find((one) =>
+      one.textContent?.includes('Try the demo'),
+    )
+    button?.click()
+    await flushPromises()
+    expect(offer?.textContent).toContain('The demo is being reset; try again in a minute.')
+    expect(offer?.textContent).not.toContain("Couldn't sign in")
+    expect(router.currentRoute.value.path).toBe('/login')
+  })
+
   it('counts resets from midnight UTC and names the next one', async () => {
     const { demoBannerText, nextReset } = await import('../../src/lib/demo')
     expect(nextReset(new Date('2026-12-12T13:59:59Z'), 60).toISOString()).toBe(

@@ -10,7 +10,8 @@ import {
 } from '@inator/ui-kit/v2'
 import ThingBackdrop from '../../components/auth/ThingBackdrop.vue'
 import { hasCredentials, sso } from '../../api/client'
-import { demo, isDemo, loadDemo } from '../../lib/demo'
+import { isApiError } from '@inator/ui-kit/api'
+import { DEMO_RESETTING, demo, isDemo, loadDemo } from '../../lib/demo'
 import { useAuthStore } from '../../stores/auth'
 
 const auth = useAuthStore()
@@ -30,7 +31,11 @@ async function tryDemo() {
     await auth.login(demo.value.username, demo.value.password)
     await router.push(safeNextPath(route.query.next, { fallback: '/' }))
   } catch (error) {
-    tryError.value = requestFailureMessage(error, "Couldn't sign in to the demo")
+    // The published password refused: the reset is loading the seed.
+    tryError.value =
+      isApiError(error) && error.status === 401
+        ? DEMO_RESETTING
+        : requestFailureMessage(error, "Couldn't sign in to the demo")
   } finally {
     trying.value = false
   }
