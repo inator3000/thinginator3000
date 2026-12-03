@@ -51,9 +51,6 @@ _workspace_dependencies = create_workspace_dependency_bundle(
     # Each workspace on /auth/me and GET /workspaces with its picture's URL
     # (``avatar``, backend-kit ``workspace_avatars``), null without one.
     workspace_avatar_model=WorkspaceAvatar,
-    # A new personal workspace is "<name>'s workspace" (backend-kit 1.12's
-    # default), so a switcher shared with others tells them apart. An existing
-    # one keeps its name.
 )
 
 jwt_workspace_config: WorkspaceConfig = _workspace_dependencies.jwt_config

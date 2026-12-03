@@ -40,13 +40,23 @@ async def personal_id(who: Member) -> str:
 
 
 async def personal_name(who: Member) -> str:
-    """A new account's own workspace is named after it (backend-kit 1.12)."""
-    return f"{(await who.ok('GET', '/api/auth/me'))['username']}'s workspace"
+    """A new account's own workspace is "<name>'s home" (backend-kit 2.28)."""
+    return f"{(await who.ok('GET', '/api/auth/me'))['username']}'s home"
 
 
 async def joined(owner: Member, guest: Member, workspace_id: str, role: str = "editor") -> None:
     invite = await owner.ok("POST", f"/api/workspaces/{workspace_id}/invites", {"role": role})
     await guest.ok("POST", f"/api/workspace-invites/{invite['code']}/accept")
+
+
+async def test_registering_names_the_personal_workspace_after_the_user_s_home(api_database) -> None:
+    # Misaka: "shinji's workspace" was cut in the switcher; "shinji's home" fits.
+    shinji = await member(api_database, "shinji")
+    username = (await shinji.ok("GET", "/api/auth/me"))["username"]
+    listed = await shinji.ok("GET", "/api/workspaces")
+    assert [(one["kind"], one["name"]) for one in listed["workspaces"]] == [
+        ("personal", f"{username}'s home")
+    ]
 
 
 async def test_a_new_workspace_is_shared_owned_by_its_creator_and_listed(api_database) -> None:

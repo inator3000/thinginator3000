@@ -1445,7 +1445,8 @@ search. **Lists** (`/lists`, a Lists page in the menu), for
   the question says the API tokens that act in it stop working. A personal
   workspace cannot be deleted, and its owner can neither leave it nor be
   removed or demoted. A new account's own workspace is named after it
-  ("misaka's workspace"); one made before keeps its name.
+  ("misaka's home", short enough for the workspace switcher; backend kit
+  2.28); one made before keeps its name, "misaka's workspace" included.
 - **API tokens** are created without the account's password (an account
   that signs in through OIDC has none), for the workspace picked in the
   dialog (the open one preselected; any workspace the account is in, a
