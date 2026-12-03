@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { InlineNotice } from '@inator/ui-kit/v2'
 import { demo, demoBannerText, isDemo, loadDemo } from '../../lib/demo'
+import DemoCredits from './DemoCredits.vue'
 
 // On every page of a public demo, signed in or not: the data is reset on a
 // schedule, and the time of the next reset moves on as the page stays open.
@@ -19,7 +20,7 @@ const text = computed(() => (demo.value ? demoBannerText(demo.value, now.value) 
 
 <template>
   <InlineNotice v-if="isDemo" class="demo-banner" tone="info" data-testid="demo-banner">
-    {{ text }}
+    {{ text }} <DemoCredits />
   </InlineNotice>
 </template>
 

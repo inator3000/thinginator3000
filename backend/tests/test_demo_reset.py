@@ -144,7 +144,14 @@ async def test_the_seed_loads_signs_in_and_resets_to_the_same_data(
     database: None, demo_on: None
 ) -> None:
     counts = await demo_reset.reset(now=NOW)
-    assert counts == {"things": 454, "places": 26, "classes": 14, "tags": 47, "lists": 6}
+    assert counts == {
+        "things": 454,
+        "places": 26,
+        "classes": 14,
+        "tags": 47,
+        "lists": 6,
+        "photos": 0,
+    }
     assert await _count(Thing) == 454
     assert await _count(Thing, Thing.is_place.is_(True)) == 26
     assert await _count(Thing, Thing.status == "wanted") == 7

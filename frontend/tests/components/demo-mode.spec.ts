@@ -85,6 +85,7 @@ describe('demo sign-in and banner', () => {
     expect(document.body.querySelector('[data-testid="demo-banner"]')).toBeNull()
     expect(document.body.querySelector('[data-testid="demo-sign-in"]')).toBeNull()
     expect(document.body.textContent).toContain('use an invite')
+    expect(document.body.querySelector('a[href*="zigbee2mqtt.io"]')).toBeNull()
   })
 
   it('says the data resets, when, and signs in to the shared account with one button', async () => {
@@ -94,6 +95,16 @@ describe('demo sign-in and banner', () => {
     expect(banner?.textContent).toContain(
       "Demo — data resets every hour; don't enter anything private. Next reset at",
     )
+    // Credits for the seed's device data and pictures, each with its link.
+    const links = [...(banner?.querySelectorAll('a') ?? [])].map((one) => [
+      one.textContent,
+      one.getAttribute('href'),
+    ])
+    expect(links).toEqual([
+      ['zigbee-herdsman-converters (MIT)', 'https://github.com/Koenkk/zigbee-herdsman-converters'],
+      ['zigbee2mqtt.io', 'https://www.zigbee2mqtt.io/supported-devices/'],
+    ])
+    expect(banner?.textContent).toContain('device pictures: zigbee2mqtt.io')
     expect(document.body.textContent).not.toContain('use an invite')
     const offer = document.body.querySelector('[data-testid="demo-sign-in"]')
     expect(offer?.textContent).toContain('demo')

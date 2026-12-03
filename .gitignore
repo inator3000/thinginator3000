@@ -17,6 +17,8 @@ wheels/
 
 # Photos and documents (the Compose bind mount)
 thing-files/
+# A demo's device pictures (scripts.demo_photos's cache): never committed
+demo-photos/
 
 # IDE
 .idea/

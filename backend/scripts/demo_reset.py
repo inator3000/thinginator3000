@@ -14,17 +14,25 @@ account take its public password: nobody signs in to a half-loaded demo, and
 one whose load failed stays closed until the next reset. Running it again
 gives the same data, dated from the day it runs.
 
+Each device gets its picture from the cache ``scripts.demo_photos`` filled
+once (``THING_DEMO_PHOTOS_DIR``), added on the server's side as the app adds
+an uploaded one (uploads themselves stay off in a demo); the reset itself
+never fetches, and a device whose picture is not cached has none. The
+previous reset's stored pictures are removed with their rows.
+
 Device data from zigbee-herdsman-converters (MIT, Copyright (c) 2018 Koen
-Kanters), see ``scripts/demo/NOTICE``.
+Kanters); device pictures from zigbee2mqtt.io; see ``scripts/demo/NOTICE``.
 """
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import secrets
 import sys
 from calendar import monthrange
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
@@ -80,6 +88,8 @@ class _Loader:
     class_ids: dict[str, str] = field(default_factory=dict)
     class_fields: dict[str, dict[str, tuple[str, str]]] = field(default_factory=dict)
     bought: dict[str, int] = field(default_factory=dict)
+    # The device's cached picture, added to the Thing just made (model, id).
+    photo: Callable[[str, str], Awaitable[None]] | None = None
 
     async def send(self, method: str, path: str, body: Any = None) -> Any:
         response = await self.client.request(method, path, json=body)
@@ -189,6 +199,8 @@ class _Loader:
             self.bought[thing["key"]] = purchase["days_ago"]
         made = await self.send("POST", "/api/things", body)
         self.ids[thing["key"]] = made["id"]
+        if self.photo and thing.get("model") and not thing.get("is_place"):
+            await self.photo(thing["model"], made["id"])
         if thing.get("moved_from"):
             target = thing.get("parent")
             await self.send(
@@ -274,20 +286,24 @@ class _Loader:
             await self.send("POST", "/api/label-templates", {"definition": template})
 
 
-async def _wipe_and_make_account(sessions, password: str) -> None:
-    """Every row deleted, and the demo's account made with ``password``, a
-    one-time one: nobody signs in to it while the seed is still loading."""
+async def _wipe_and_make_account(sessions, password: str, store) -> tuple[Any, UUID]:
+    """Every row deleted, the stored files of the photos among them too, and
+    the demo's account made with ``password``, a one-time one: nobody signs
+    in to it while the seed is still loading. The account's id and its
+    workspace's."""
 
     from inator_backend_kit.security import hash_password
+    from sqlalchemy import select
 
     import db.models  # every table on Base.metadata
     from app import config
     from app.transport.dependencies import provision_personal_workspace
     from db.base import Base
-    from db.models import User
+    from db.models import ThingFile, User
 
     async with sessions() as db:
         await _refuse_other_accounts(db)
+        stored = (await db.execute(select(ThingFile.workspace_id, ThingFile.id))).all()
         for table in reversed(Base.metadata.sorted_tables):
             if table.name != "kit_settings":
                 await db.execute(table.delete())
@@ -297,8 +313,51 @@ async def _wipe_and_make_account(sessions, password: str) -> None:
         )
         db.add(user)
         await db.flush()
-        await provision_personal_workspace(user, db, starter_classes=False)
+        workspace = await provision_personal_workspace(user, db, starter_classes=False)
         await db.commit()
+        ids = (user.id, workspace.id)
+    # Once the rows are gone: a failed unlink leaves a file, never a row without one.
+    for workspace_id, file_id in stored:
+        store.remove(workspace_id, file_id)
+    for workspace_id in {workspace_id for workspace_id, _file_id in stored}:
+        with contextlib.suppress(OSError):
+            (Path(store.root) / workspace_id.hex).rmdir()
+    return ids
+
+
+@dataclass
+class _Photos:
+    """Adds a model's cached picture to a Thing, as an uploaded photo is
+    added (``add_photo``) but on the server's side; nothing when none is
+    cached. Never a request: only the cache is read."""
+
+    sessions: Any
+    store: Any
+    cache: Path
+    account: tuple[Any, UUID]
+    count: int = 0
+
+    async def __call__(self, model: str, thing_id: str) -> None:
+        from inator_backend_kit.context import OperationContext
+
+        from app.application.files import commands
+        from app.transport.dependencies import get_file_limits, mutation_uow_factory
+        from scripts.demo_photos import cached, image_name
+
+        data = cached(self.cache, model)
+        if data is None:
+            return
+        async with self.sessions() as db:
+            await commands.add_photo(
+                UUID(thing_id),
+                commands.Upload(file_name=image_name(model), data=data),
+                OperationContext(actor_id=self.account[0], workspace_id=self.account[1]),
+                db,
+                mutation_uow_factory(db),
+                self.store,
+                get_file_limits(),
+            )
+        self.count += 1
 
 
 async def _open_to_visitors(sessions) -> None:
@@ -358,15 +417,25 @@ async def _date_history(sessions, loader: _Loader, now: datetime) -> None:
         await db.commit()
 
 
-async def reset(seed_path: Path = SEED_PATH, *, now: datetime | None = None) -> dict[str, int]:
-    """Wipe the demo and load its seed; the counts of what was loaded."""
+async def reset(
+    seed_path: Path = SEED_PATH,
+    *,
+    now: datetime | None = None,
+    photos: Path | None = None,
+    store=None,
+) -> dict[str, int]:
+    """Wipe the demo and load its seed, each device with its picture from
+    the cache ``photos`` (``THING_DEMO_PHOTOS_DIR``) when it is there; the
+    counts of what was loaded."""
 
     refuse_unless_demo()
     import httpx
 
     from app import config
+    from app.infrastructure.file_store import get_file_store
     from app.main import app
     from db.session import get_session
+    from scripts.demo_photos import photos_dir
 
     sessions = get_session()
     now = now or datetime.now(UTC)
@@ -375,7 +444,9 @@ async def reset(seed_path: Path = SEED_PATH, *, now: datetime | None = None) -> 
     # a visitor can neither sign in nor write into a half-loaded workspace,
     # and a load that fails leaves it closed until the next reset.
     loading_password = secrets.token_urlsafe(24)
-    await _wipe_and_make_account(sessions, loading_password)
+    store = store if store is not None else get_file_store()
+    photos = photos if photos is not None else photos_dir()
+    account = await _wipe_and_make_account(sessions, loading_password, store)
 
     origin = config_origin()
     transport = httpx.ASGITransport(app=app)
@@ -388,7 +459,11 @@ async def reset(seed_path: Path = SEED_PATH, *, now: datetime | None = None) -> 
         )
         signed_in.raise_for_status()
         client.headers["authorization"] = f"Bearer {signed_in.json()['access_token']}"
-        loader = _Loader(client, now.date())
+        loader = _Loader(
+            client,
+            now.date(),
+            photo=_Photos(sessions, store, photos, account) if photos else None,
+        )
         await loader.load(seed)
     await _date_history(sessions, loader, now)
     await _open_to_visitors(sessions)
@@ -399,6 +474,7 @@ async def reset(seed_path: Path = SEED_PATH, *, now: datetime | None = None) -> 
         "classes": len(seed["classes"]),
         "tags": len(seed["tags"]),
         "lists": len(seed["lists"]),
+        "photos": loader.photo.count if isinstance(loader.photo, _Photos) else 0,
     }
 
 

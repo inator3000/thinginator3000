@@ -17,6 +17,21 @@ export const DEMO_ACCOUNT_OFF =
 // half a minute each time; until the next reset after a load that failed).
 export const DEMO_RESETTING = 'The demo is being reset; try again in a minute.'
 
+// Credited wherever the demo shows its seed (README "Demo instance"): the
+// devices' data, and their pictures, fetched on the demo's host.
+export const DEMO_CREDITS = [
+  {
+    what: 'Device data',
+    label: 'zigbee-herdsman-converters (MIT)',
+    url: 'https://github.com/Koenkk/zigbee-herdsman-converters',
+  },
+  {
+    what: 'device pictures',
+    label: 'zigbee2mqtt.io',
+    url: 'https://www.zigbee2mqtt.io/supported-devices/',
+  },
+] as const
+
 let loading: Promise<void> | null = null
 
 /** Reads GET /demo once; an instance that cannot answer is not a demo. */

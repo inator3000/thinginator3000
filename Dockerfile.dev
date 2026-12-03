@@ -92,6 +92,7 @@ COPY --link=true backend/app/ app/
 COPY --link=true backend/db/ db/
 COPY --link=true \
     backend/scripts/__init__.py \
+    backend/scripts/demo_photos.py \
     backend/scripts/demo_reset.py \
     backend/scripts/entrypoint.py \
     backend/scripts/files_reconcile.py \
@@ -99,7 +100,8 @@ COPY --link=true \
     backend/scripts/secret_storage.py \
     scripts/
 # A public demo's seed and its attribution (README "Demo instance"); the
-# tools that generate the seed stay out of the image.
+# tools that generate the seed stay out of the image, and so do the device
+# pictures (scripts.demo_photos fetches them on the demo's host).
 COPY --link=true backend/scripts/demo/seed.json backend/scripts/demo/NOTICE scripts/demo/
 COPY --link=true backend/alembic.ini ./
 COPY --link=true --from=backend-test /tmp/backend-checks-passed /tmp/backend-checks-passed
