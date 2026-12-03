@@ -130,3 +130,22 @@
 .VPFeatures .VPFeature .box:has(> .icon) > .details {
   padding-top: 16px;
 }
+
+/* Tablet widths (768-959px): the nav bar's five links and the full search box
+   do not fit and the page scrolled sideways. The search box is icon-only
+   there, as it is on phones; its shortcut still opens it. */
+@media (min-width: 768px) and (max-width: 959px) {
+  .VPNavBarSearch .DocSearch-Button {
+    width: auto;
+    padding: 0 10px;
+  }
+
+  .VPNavBarSearch .DocSearch-Button .DocSearch-Search-Icon {
+    margin-right: 0;
+  }
+
+  .VPNavBarSearch .DocSearch-Button .DocSearch-Button-Placeholder,
+  .VPNavBarSearch .DocSearch-Button .DocSearch-Button-Keys {
+    display: none;
+  }
+}
