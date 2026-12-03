@@ -18,7 +18,7 @@ pytestmark = pytest.mark.asyncio
 
 # A new Home after its Counts: query cards, each its search in its format.
 HOME_CARDS = [
-    ("Recently added", "-is:place sort:added:desc", "tiles", 10),
+    ("Recently added", "-is:place sort:added:desc", "tiles", 8),
     ("Places", "is:place !place sort:name", "places", 20),
     ("What it cost", "status:owned", "sum", None),
     ("Warranties ending", "status:owned sort:warranty", "warranty", 8),

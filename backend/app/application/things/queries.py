@@ -143,8 +143,9 @@ DEFAULT_DIRECTIONS = {
     ThingSort.UPDATED_DESC: DESC,
 }
 MAINTENANCE_DUE_SHOWN = 8
-# Two rows of the dashboard's tiles at five a row; the page shows whole rows of them.
-RECENTLY_ADDED_SHOWN = 10
+# Two rows of the dashboard's tiles at four a row, as the wide column holds them
+# from about 1400px; three a row (3 + 3 + 2) at 1280, two on a phone.
+RECENTLY_ADDED_SHOWN = 8
 
 
 def _column_order(

@@ -376,16 +376,16 @@ async def test_what_a_thing_holds_counts_gone_things_apart(api_database) -> None
     assert (statuses["Bit case"], statuses["Garage"]) == ("gone", "owned")
 
 
-async def test_dashboard_lists_the_ten_newest_things(api_database) -> None:
+async def test_dashboard_lists_the_eight_newest_things(api_database) -> None:
     alice = await member(api_database, "alice")
     await alice.thing("Shelf", is_place=True)
     for number in range(1, 13):
         await alice.thing(f"Thing {number}")
 
     board = await alice.ok("GET", "/api/dashboard")
-    # Two rows of five tiles: the newest first, places left out.
+    # Two rows of four tiles: the newest first, places left out.
     assert [item["name"] for item in board["recently_added"]] == [
-        f"Thing {number}" for number in range(12, 2, -1)
+        f"Thing {number}" for number in range(12, 4, -1)
     ]
 
 
@@ -422,7 +422,8 @@ async def test_dashboard_counts_and_flags(api_database) -> None:
     assert board["places"] == 3
     assert board["top_level_places"] == 2
     assert board["added_last_7_days"] == 9
-    assert len(board["recently_added"]) == 9
+    # The newest 8 of the 9.
+    assert len(board["recently_added"]) == 8
     assert board["recently_added"][0]["name"] == "Steam Deck OLED"
     assert all(not item["is_place"] for item in board["recently_added"])
     assert [(w["thing"]["name"], w["days_left"]) for w in board["warranties_ending"]] == [

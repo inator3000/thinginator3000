@@ -938,12 +938,12 @@ describe('Customize', () => {
       howMany(15),
       showAs('Photo tiles'),
     ])
-    expect(sent.map((body) => (body as { top_n: number }).top_n)).toEqual([10, 20, 10, 15, 15])
+    expect(sent.map((body) => (body as { top_n: number }).top_n)).toEqual([8, 20, 10, 15, 15])
   })
 
   it('says a card shows 20 at most, and neither previews nor adds more, nor cuts it to 20', async () => {
     const sent = await addCard([showAs('Photo tiles'), howMany(25)])
-    expect(sent).toEqual([expect.objectContaining({ aggregate: 'tiles', top_n: 10 }), null])
+    expect(sent).toEqual([expect.objectContaining({ aggregate: 'tiles', top_n: 8 }), null])
     expect(text(dialog())).toContain('A card shows 20 at most')
     expect(dialog()?.querySelector<HTMLInputElement>('input[aria-label="How many"]')?.value).toBe(
       '25',
@@ -954,7 +954,7 @@ describe('Customize', () => {
   // Every built-in card, picked on any page: its search, its format and its
   // icon filled in as a new Home has it.
   it.each([
-    ['Recently added', '-is:place sort:added:desc', 'tiles', null, 10, 'wide', null],
+    ['Recently added', '-is:place sort:added:desc', 'tiles', null, 8, 'wide', null],
     ['Places', 'is:place !place sort:name', 'places', null, 20, 'wide', 'storage'],
     ['What it cost', 'status:owned', 'sum', 'price', null, 'narrow', 'price'],
     ['Warranties ending', 'status:owned sort:warranty', 'warranty', null, 8, 'narrow', null],

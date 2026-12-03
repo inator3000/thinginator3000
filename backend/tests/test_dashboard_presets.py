@@ -21,7 +21,7 @@ from tests.things_support import member
 pytestmark = pytest.mark.asyncio
 
 # As the card dialog's presets fill them in (DashboardCardDialog.vue).
-RECENTLY_ADDED = {"query": "-is:place sort:added:desc", "aggregate": "rows", "top_n": 10}
+RECENTLY_ADDED = {"query": "-is:place sort:added:desc", "aggregate": "rows", "top_n": 8}
 WHAT_IT_COST = {"query": "status:owned", "aggregate": "sum", "field": "price"}
 WARRANTIES_ENDING = {
     "query": "status:owned warranty:-7d..+30d sort:warranty",
@@ -55,8 +55,15 @@ async def test_recently_added_finds_the_newest_things_that_are_not_places(api_da
 
     board = await alice.ok("GET", "/api/dashboard")
     shown = [thing["name"] for thing in board["recently_added"]]
-    assert shown == [f"Thing {age}" for age in range(10)]
+    # Two rows of four tiles: the 8 newest of the 12.
+    assert shown == [f"Thing {age}" for age in range(8)]
     assert _names(await _preview(alice, RECENTLY_ADDED)) == shown
+    # A new workspace's Home card shows the same 8.
+    home = (await alice.ok("GET", "/api/dashboards"))["dashboards"][0]["id"]
+    cards = (await alice.ok("GET", f"/api/dashboards/{home}/cards"))["cards"]
+    (recent,) = [card for card in cards if card.get("title") == "Recently added"]
+    assert recent["top_n"] == 8
+    assert _names(recent["result"]) == shown
 
 
 async def test_what_it_cost_adds_up_the_owned_things_as_the_built_in_does(api_database) -> None:

@@ -51,7 +51,7 @@ export const BUILT_IN_CARDS: readonly CardPreset[] = [
     title: 'Recently added',
     query: '-is:place sort:added:desc',
     aggregate: 'tiles',
-    topN: 10,
+    topN: 8,
   },
   {
     key: 'preset:places',
