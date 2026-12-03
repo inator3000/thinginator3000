@@ -173,6 +173,11 @@ it("says once, in a tip on the class name's line, which fields come from where",
   expect(Math.abs(t.top + t.height / 2 - (n.top + n.height / 2))).toBeLessThanOrEqual(4)
   const tip = await openTip(trigger)
   expect(tip?.closest('[aria-hidden="true"]')).toBeNull()
+  // Its prose in the page's face, as the card's, not the header aside's mono.
+  const line = tip?.querySelector('.c-block__origin')
+  const face = (element: Element) => getComputedStyle(element).fontFamily.split(',')[0].trim()
+  expect(line && face(line)).toBe(face(document.querySelector('.c-block .t-spec__value')!))
+  expect(line && face(line)).not.toMatch(/Mono/)
   expect(tip?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
     `From Zigbee device: ${INHERITED.join(', ')}`,
   )
