@@ -136,6 +136,18 @@ describe('demo sign-in', () => {
       ['zigbee-herdsman-converters (MIT)', 'https://github.com/Koenkk/zigbee-herdsman-converters'],
       ['zigbee2mqtt.io (GPL-3.0)', 'https://www.zigbee2mqtt.io/supported-devices/'],
     ])
+    // The separators are text, not decoration: copied and read out with the rest.
+    expect(
+      offer
+        ?.querySelector('[data-testid="demo-credits"]')
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim(),
+    ).toBe(
+      'Device data: zigbee-herdsman-converters (MIT); device pictures: zigbee2mqtt.io (GPL-3.0).',
+    )
+    for (const link of offer?.querySelectorAll('a') ?? []) {
+      expect(link.classList.contains('ik-quiet-link')).toBe(true)
+    }
     await pressSignIn()
     const login = server.sent.find((one) => one.path === '/api/auth/login')
     expect(login?.body).toEqual({ username: 'demo', password: 'thinginator3000' })
@@ -233,12 +245,27 @@ describe('demo notice in the frame', () => {
     const notice = sidebar?.querySelector('[data-testid="demo-notice"]')
     expect(notice?.textContent).toMatch(/Demo · resets hourly · next at /)
     expect(notice?.getAttribute('title')).toContain("don't enter anything private")
+    // In a few words, at the kit's line size: each source and its terms in its
+    // link, the source's whole name in its title.
+    const credits = notice?.querySelector('[data-testid="demo-credits"]')
+    expect(credits?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Credits: data (MIT) · pictures (GPL-3.0)',
+    )
     expect(
-      [...(notice?.querySelectorAll('a') ?? [])].map((one) => one.getAttribute('href')),
+      [...(credits?.querySelectorAll('a') ?? [])].map((one) => [
+        one.getAttribute('href'),
+        one.getAttribute('title'),
+        one.classList.contains('ik-quiet-link'),
+      ]),
     ).toEqual([
-      'https://github.com/Koenkk/zigbee-herdsman-converters',
-      'https://www.zigbee2mqtt.io/supported-devices/',
+      [
+        'https://github.com/Koenkk/zigbee-herdsman-converters',
+        'zigbee-herdsman-converters (MIT)',
+        true,
+      ],
+      ['https://www.zigbee2mqtt.io/supported-devices/', 'zigbee2mqtt.io (GPL-3.0)', true],
     ])
+    expect(notice?.querySelector('small'), "no smaller type than the kit's line").toBeNull()
     const account = [...(sidebar?.querySelectorAll('button') ?? [])].find((one) =>
       one.textContent?.includes('demo'),
     )
@@ -250,6 +277,23 @@ describe('demo notice in the frame', () => {
     expect(page).toBeTruthy()
     expect(document.body.querySelectorAll('[data-testid="demo-notice"]')).toHaveLength(1)
     expect(document.body.querySelector('[data-testid="demo-banner"]')).toBeNull()
+  })
+
+  it('in a collapsed sidebar keeps only "Demo", the whole sentence in its title', async () => {
+    server.demo = ON
+    await openApp()
+    const collapse = [...document.body.querySelectorAll<HTMLButtonElement>('aside button')].find(
+      (one) => one.getAttribute('aria-label') === 'Collapse sidebar',
+    )
+    expect(collapse).toBeTruthy()
+    collapse!.click()
+    await flushPromises()
+    const notice = document.body.querySelector('aside [data-testid="demo-notice"]')
+    expect(notice?.textContent?.trim()).toBe('Demo')
+    expect(notice?.querySelectorAll('a')).toHaveLength(0)
+    expect(notice?.getAttribute('title')).toMatch(
+      /^Demo — data resets every hour; don't enter anything private\. Next reset at /,
+    )
   })
 
   it('is not there when the server says the demo is off', async () => {

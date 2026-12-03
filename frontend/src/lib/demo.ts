@@ -24,11 +24,13 @@ export const DEMO_CREDITS = [
   {
     what: 'Device data',
     label: 'zigbee-herdsman-converters (MIT)',
+    short: 'data (MIT)',
     url: 'https://github.com/Koenkk/zigbee-herdsman-converters',
   },
   {
     what: 'device pictures',
     label: 'zigbee2mqtt.io (GPL-3.0)',
+    short: 'pictures (GPL-3.0)',
     url: 'https://www.zigbee2mqtt.io/supported-devices/',
   },
 ] as const

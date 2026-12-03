@@ -27,22 +27,17 @@ const sentence = computed(() => (demo.value ? demoBannerText(demo.value, now.val
     <template v-if="collapsed"><span class="demo-notice__word">Demo</span></template>
     <template v-else>
       <span class="demo-notice__line">{{ line }}</span>
-      <small class="demo-notice__credits"><DemoCredits /></small>
+      <span class="demo-notice__credits"><DemoCredits compact /></span>
     </template>
   </div>
 </template>
 
 <style scoped>
+/* The kit's own 12px / 16px lines (AppScaffold #notice): in More the slot
+   holds three of them and is clipped on a line's edge, so the line and the
+   credits keep that size; the credits are one line where there is room. */
 .demo-notice {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-}
-.demo-notice__line {
-  font-weight: 600;
-}
-.demo-notice__credits {
-  font-size: 11px;
-  line-height: 14px;
 }
 </style>

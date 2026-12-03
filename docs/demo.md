@@ -5,8 +5,8 @@
 <!-- TODO(links): the demo goes live with the release; check it answers before 1.0.0 is tagged. -->
 
 **[demo.thing.inator3000.app](https://demo.thing.inator3000.app)** is a
-shared instance anyone can use. Press **Try the demo** on its sign-in page,
-or sign in as `demo` with the password `thinginator3000`.
+shared instance anyone can use. Its sign-in page comes filled in with the
+shared account (`demo`, password `thinginator3000`): press **Sign in**.
 
 - It holds a house of 428 Zigbee devices in 26 places on four floors, with classes,
   nested tags, maintenance that is due, lists and a public wishlist.
