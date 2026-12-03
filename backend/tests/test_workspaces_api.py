@@ -50,7 +50,7 @@ async def joined(owner: Member, guest: Member, workspace_id: str, role: str = "e
 
 
 async def test_registering_names_the_personal_workspace_after_the_user_s_home(api_database) -> None:
-    # Misaka: "shinji's workspace" was cut in the switcher; "shinji's home" fits.
+    # "shinji's workspace" was cut off in the workspace switcher; "shinji's home" fits.
     shinji = await member(api_database, "shinji")
     username = (await shinji.ok("GET", "/api/auth/me"))["username"]
     listed = await shinji.ok("GET", "/api/workspaces")
