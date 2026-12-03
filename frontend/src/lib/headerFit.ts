@@ -2,14 +2,22 @@ import { nextTick, onBeforeUnmount, type Ref, ref, watch } from 'vue'
 
 const px = (value: string) => Number.parseFloat(value) || 0
 
-/** The room a card header's title row asks for: each part (title, hint) at its whole width. */
+/** The room a card header's heading asks for: its icon, if any, and each part of the title row (title, hint) at its whole width. */
 function headingWidth(header: HTMLElement): number {
   const row = header.querySelector<HTMLElement>('.ik-card__title-row')
   if (!row) return 0
   const parts = [...row.children] as HTMLElement[]
   const gap = px(getComputedStyle(row).columnGap)
+  const icon = header.querySelector<HTMLElement>('.ik-card__icon')
+  const heading = icon?.parentElement
+  const iconWidth =
+    icon && heading
+      ? icon.getBoundingClientRect().width + px(getComputedStyle(heading).columnGap)
+      : 0
   return (
-    parts.reduce((sum, part) => sum + part.scrollWidth, 0) + gap * Math.max(0, parts.length - 1)
+    iconWidth +
+    parts.reduce((sum, part) => sum + part.scrollWidth, 0) +
+    gap * Math.max(0, parts.length - 1)
   )
 }
 

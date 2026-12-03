@@ -31,8 +31,8 @@ type SlotField = ThingField & { slot: SlotState }
 
 // A field the class has from the class it extends is named alone on its tile:
 // "from Zigbee device" beside every one only repeated the class and cut the
-// names short. Where it comes from is said once for the card, in a tip by the
-// class's name (hover, a tap, the keyboard), and on each tile: its tooltip for
+// names short. Where it comes from is said once for the card, in a tip before
+// the class's name (hover, a tap, the keyboard), and on each tile: its tooltip for
 // a mouse, and a line only a screen reader reads (inside a tile; for a button
 // tile, whose label is its own, its description).
 const uid = useId()
@@ -202,10 +202,10 @@ function freeText(field: SlotField): string {
 <template>
   <Card class="c-block">
     <CardHeader :title="block.name" :badge="badge">
-      <template #title
-        >{{ block.name
-        }}<InfoTip
-          v-if="origins.length"
+      <!-- Before the name, where a cut name never takes it along: the tip of
+           which fields come from which class. -->
+      <template v-if="origins.length" #icon
+        ><InfoTip
           class="c-block__origins"
           :aria-label="`Fields from ${orList(
             origins.map((one) => one.name),
@@ -524,8 +524,6 @@ function freeText(field: SlotField): string {
 }
 /* The header's tip: which fields come from which class. */
 .c-block__origins {
-  margin-left: 6px;
-  vertical-align: -2px;
   color: var(--color-text-dim);
 }
 .c-block__origin {

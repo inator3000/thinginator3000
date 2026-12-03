@@ -42,10 +42,12 @@ it.
 ## Classes that extend a class
 
 A class can extend one other: SSD extends Storage. Its Things get the
-parent's fields first (a tooltip on each says "From Storage", as does its
-description for a screen reader), and count as Storage wherever a class is
-matched: `class:storage`, a slot accepting Storage, the dashboard's class
-counts. A chain is at most 5 classes long.
+parent's fields first, and count as Storage wherever a class is matched:
+`class:storage`, a slot accepting Storage, the dashboard's class counts. A
+chain is at most 5 classes long. On a Thing's page the SSD card names each
+field alone; the info icon before "SSD" (hover it, or tap it on a phone)
+lists the fields that come from Storage. Hovering a field says "From
+Storage" too, and a screen reader reads it with the field.
 
 ## Names from the class
 

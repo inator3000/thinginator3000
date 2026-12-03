@@ -59,7 +59,7 @@ const settle = async () => {
   await new Promise((resolve) => requestAnimationFrame(resolve))
 }
 
-async function open(width: number) {
+async function open(width: number, name = 'Light', controls = false) {
   await page.viewport(width, 844)
   if (touchScreen) await cdp().send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 })
   await Promise.all([
@@ -71,7 +71,14 @@ async function open(width: number) {
       provideThingDrag()
       provideEditMode(ref(false))
       const sort = useStoredSort('test.class-origin.sort')
-      return () => h(ClassBlock, { block, view: 'rows', sort })
+      return () =>
+        h(ClassBlock, {
+          block: { ...block, name },
+          view: 'rows',
+          sort,
+          controls,
+          sortable: controls,
+        })
     },
   })
   const router = createRouter({
@@ -131,13 +138,15 @@ it.each([390, 1280])('at %i a tile names its own field, whole, and nothing more'
   expect(drawn(card)).not.toMatch(/Zigbee/)
 })
 
-it('says once, in a tip by the class name, which fields come from where', async () => {
+it('says once, in a tip before the class name, which fields come from where', async () => {
   await open(390)
   const trigger = document.querySelector<HTMLElement>('[aria-label="Fields from Zigbee device"]')!
   expect(trigger).not.toBeNull()
-  // By the class's name, on the title's line.
+  // By the class's name, on its line, before it.
   const title = document.querySelector('.c-block .ik-card__title')!
-  expect(title.contains(trigger)).toBe(true)
+  const [t, n] = [trigger.getBoundingClientRect(), title.getBoundingClientRect()]
+  expect(t.right).toBeLessThanOrEqual(n.left)
+  expect(Math.abs(t.top + t.height / 2 - (n.top + n.height / 2))).toBeLessThanOrEqual(2)
   if (touchScreen) await tap(trigger)
   else {
     await userEvent.hover(trigger)
@@ -149,4 +158,51 @@ it('says once, in a tip by the class name, which fields come from where', async 
   expect(tip?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
     `From Zigbee device: ${INHERITED.join(', ')}`,
   )
+})
+
+/** Whether a finger (or the pointer) at the element's middle lands on it. */
+function reachable(element: HTMLElement): boolean {
+  const box = element.getBoundingClientRect()
+  const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+  return !!hit && element.contains(hit)
+}
+
+it('keeps the tip on screen by a long class name, before it, where the cut never reaches', async () => {
+  await open(390, 'Smart plug with energy meter and a remote', true)
+  const trigger = document.querySelector<HTMLElement>('[aria-label="Fields from Zigbee device"]')!
+  expect(reachable(trigger)).toBe(true)
+  const title = document.querySelector<HTMLElement>('.c-block .ik-card__title')!
+  expect(trigger.getBoundingClientRect().right).toBeLessThanOrEqual(
+    title.getBoundingClientRect().left,
+  )
+  if (touchScreen) await tap(trigger)
+  else {
+    await userEvent.hover(trigger)
+    await settle()
+  }
+  const tip = [...document.querySelectorAll<HTMLElement>('[role="tooltip"]')].find(
+    (one) => one.offsetWidth > 0,
+  )
+  expect(tip?.textContent).toContain('From Zigbee device:')
+})
+
+// The header keeps the view switch and the sort beside the name only while the
+// name stays whole there, the tip's icon counted: a name a word longer at a
+// time, at a phone's width, is never cut with the controls beside it.
+it('at 390 never cuts the name to keep the controls beside it, the icon counted', async () => {
+  const words = 'Smart plug with an energy meter and a remote'.split(' ')
+  const cut: string[] = []
+  for (let n = 1; n <= words.length; n++) {
+    const name = words.slice(0, n).join(' ')
+    await open(390, name, true)
+    const title = document.querySelector<HTMLElement>('.c-block .ik-card__title')!
+    const inHeader = !!title
+      .closest('.ik-card__header')
+      ?.querySelector('[aria-label="Rows or cards"]')
+    if (inHeader && title.scrollWidth > title.clientWidth + 1) cut.push(name)
+    wrapper?.unmount()
+    wrapper = undefined
+    document.body.innerHTML = ''
+  }
+  expect(cut).toEqual([])
 })

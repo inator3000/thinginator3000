@@ -326,5 +326,10 @@ describe("a Thing's class block", () => {
       (button) => button.getAttribute('aria-label') === 'Fields from Storage',
     )
     expect(tip).toBeDefined()
+    // It names every inherited field the card shows: values, the slot with a
+    // Thing in it, and in edit mode the empty slot's tile.
+    expect(
+      document.body.querySelector('.c-block__origin')?.textContent?.replace(/\s+/g, ' ').trim(),
+    ).toBe('From Storage: Capacity, Serial, Cooler, Spare')
   })
 })
