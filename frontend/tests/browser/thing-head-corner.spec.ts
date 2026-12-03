@@ -102,11 +102,17 @@ describe.each([360, 390])('at %ipx', (width) => {
     const actions = box('.ik-page-header__actions')
     const title = box('h1')
     expect(actions.top, "on the title's first line").toBeLessThan(title.top + 28)
-    for (const part of ['nav[aria-label="Where it lives"]', '.t-head__chips']) {
-      const meta = box(part)
-      expect(meta.top, `${part} under the actions`).toBeGreaterThanOrEqual(actions.bottom)
-      // The copy's 14px inset from the brand bar, then to the header's right edge.
-      expect(meta.left - head.left, part).toBeCloseTo(14, 0)
+    // The path, and the chips' row with its first chip: the copy's 14px inset
+    // from the brand bar, then to the header's right edge (the row's bleed,
+    // which keeps focus rings unclipped, may reach a few px past it).
+    const firstChip = header().querySelector('.ik-scroll-row__track > *') as HTMLElement
+    for (const [part, meta, start] of [
+      ['path', box('nav[aria-label="Where it lives"]'), box('nav[aria-label="Where it lives"]')],
+      ['chips', box('.t-head__chips'), firstChip.getBoundingClientRect()],
+    ] as const) {
+      expect(meta.top, `${part} under the actions`).toBeGreaterThanOrEqual(actions.bottom - 4)
+      expect(start.top, `${part} under the actions`).toBeGreaterThanOrEqual(actions.bottom)
+      expect(start.left - head.left, part).toBeCloseTo(14, 0)
       expect(meta.right, `${part} reaches the right edge`).toBeGreaterThan(head.right - 1)
     }
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width)

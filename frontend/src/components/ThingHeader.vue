@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import {
   ActionMenu,
@@ -8,13 +8,14 @@ import {
   IK_MOBILE_BREAKPOINT,
   icons,
   PageHeader,
+  ScrollRow,
   Toggle,
   ToneChip,
   useMediaQuery,
 } from '@inator/ui-kit/v2'
 import type { Thing, ThingListRef } from '../api/contracts'
 import { hasContentsValue } from '../lib/contentsValue'
-import { STATUS_LABELS, STATUS_TONES } from '../lib/things'
+import { pathText, STATUS_LABELS, STATUS_TONES } from '../lib/things'
 import { orList } from '../lib/classes'
 import { thingMenu } from '../lib/thingSpecs'
 import { useSettingsStore } from '../stores/settings'
@@ -69,6 +70,72 @@ const fixText = computed(() => {
   const accepts = props.thing.slot?.accepts_classes ?? []
   return accepts.length === 1 ? `Add ${accepts[0]!.name}` : 'Pick a class to add'
 })
+
+// Where it lives, on one line: the first place says which part of the home,
+// the nearest one is the answer to "where is it". When the crumbs do not fit,
+// the places between them fold into one "…", the one nearest the Thing first
+// ("Home › First floor › … › Network cabinet"); only then is the first place
+// cut, and the nearest one last. The "…" is a button that names the places it
+// holds and opens the whole path, wrapping as it needs, until the next Thing.
+const first = computed(() => (props.thing.path.length > 1 ? props.thing.path[0] : undefined))
+const nearest = computed(() => props.thing.path.at(-1))
+const middle = computed(() => props.thing.path.slice(1, -1))
+const folded = ref(0)
+const pathOpen = ref(false)
+const shownMiddle = computed(() =>
+  pathOpen.value ? middle.value : middle.value.slice(0, middle.value.length - folded.value),
+)
+const foldedNames = computed(() =>
+  middle.value.slice(middle.value.length - folded.value).map((step) => step.name),
+)
+const pathLine = ref<HTMLElement>()
+const cut = (box: Element | null | undefined) => !!box && box.scrollWidth > box.clientWidth + 0.5
+/** Folds as far as the line needs; `afresh` unfolds first (a wider line, a font). */
+async function fold(afresh: boolean) {
+  const line = pathLine.value
+  if (!line || pathOpen.value) return
+  if (afresh && folded.value) {
+    folded.value = 0
+    await nextTick()
+  }
+  const names = () => [...line.querySelectorAll('.t-head__name')]
+  while ((cut(line) || names().some(cut)) && folded.value < middle.value.length) {
+    folded.value += 1
+    await nextTick()
+  }
+}
+let observer: ResizeObserver | undefined
+let lineWidth = 0
+const fonts = typeof document === 'undefined' ? undefined : document.fonts
+const refit = () => void fold(true)
+function watchLine(line: HTMLElement | undefined) {
+  observer?.disconnect()
+  lineWidth = 0
+  if (!line || typeof ResizeObserver === 'undefined') return
+  observer = new ResizeObserver(() => {
+    const grew = line.clientWidth > lineWidth
+    lineWidth = line.clientWidth
+    void fold(grew)
+  })
+  observer.observe(line)
+}
+watch(pathLine, watchLine)
+onMounted(() => {
+  fonts?.addEventListener('loadingdone', refit)
+  void fold(false)
+})
+onBeforeUnmount(() => {
+  observer?.disconnect()
+  fonts?.removeEventListener('loadingdone', refit)
+})
+watch(
+  () => props.thing.path.map((step) => step.id).join('/'),
+  () => {
+    folded.value = 0
+    pathOpen.value = false
+    void nextTick(() => fold(false))
+  },
+)
 </script>
 
 <template>
@@ -77,17 +144,56 @@ const fixText = computed(() => {
     <template #meta>
       <div class="t-head__meta">
         <!-- The path is where it lives; a top-level Thing has none to show. -->
-        <nav v-if="thing.path.length" class="t-head__path" aria-label="Where it lives">
+        <nav
+          v-if="nearest"
+          ref="pathLine"
+          class="t-head__path"
+          :class="{ 't-head__path--open': pathOpen }"
+          aria-label="Where it lives"
+          :title="pathText(thing.path)"
+        >
           <Icon name="storage" :size="14" class="t-head__pin" />
-          <!-- Each chevron stays with the crumb before it, so a wrapped line never starts with one. -->
-          <span v-for="(step, index) in thing.path" :key="step.id" class="t-head__step">
-            <RouterLink :to="`/things/${step.id}`" class="t-head__crumb">{{
-              step.name
-            }}</RouterLink>
-            <Icon name="forward" v-if="index < thing.path.length - 1" :size="12" class="t-dim" />
+          <!-- Each chevron stays with the crumb before it, so an open path that
+               wraps never starts a line with one. -->
+          <span v-if="first" class="t-head__step t-head__step--first">
+            <RouterLink :to="`/things/${first.id}`" class="t-head__crumb"
+              ><span class="t-head__name">{{ first.name }}</span></RouterLink
+            >
+            <Icon name="forward" :size="12" class="t-dim" />
+          </span>
+          <span
+            v-for="step in shownMiddle"
+            :key="step.id"
+            class="t-head__step t-head__step--middle"
+          >
+            <RouterLink :to="`/things/${step.id}`" class="t-head__crumb"
+              ><span class="t-head__name">{{ step.name }}</span></RouterLink
+            >
+            <Icon name="forward" :size="12" class="t-dim" />
+          </span>
+          <span class="t-head__tail">
+            <span v-if="folded && !pathOpen" class="t-head__step t-head__step--fold">
+              <button
+                type="button"
+                class="t-head__crumb t-head__fold"
+                :aria-label="`Show the places between: ${foldedNames.join(' › ')}`"
+                aria-expanded="false"
+                :title="pathText(thing.path)"
+                @click="pathOpen = true"
+              >
+                …
+              </button>
+              <Icon name="forward" :size="12" class="t-dim" />
+            </span>
+            <span class="t-head__step t-head__step--last">
+              <RouterLink :to="`/things/${nearest.id}`" class="t-head__crumb"
+                ><span class="t-head__name">{{ nearest.name }}</span></RouterLink
+              >
+            </span>
           </span>
         </nav>
-        <div class="t-head__chips">
+        <!-- One row: what does not fit scrolls sideways, in this order. -->
+        <ScrollRow class="t-head__chips">
           <AssetIdChip v-if="thing.asset_label" :label="thing.asset_label" />
           <ToneChip :tone="STATUS_TONES[thing.status]" dot compact>{{
             STATUS_LABELS[thing.status]
@@ -143,13 +249,13 @@ const fixText = computed(() => {
             </button>
             <ToneChip v-else tone="warning" compact>{{ offClassText }}</ToneChip>
           </template>
-          <!-- Last, so on a phone it wraps alone and the class chips stay up. -->
+          <!-- Last: on a phone the row scrolls to it after the class chips. -->
           <ContentsValueChip
             v-if="hasContentsValue(thing.contents_value)"
             :value="thing.contents_value"
             :name="thing.name"
           />
-        </div>
+        </ScrollRow>
       </div>
     </template>
     <!-- In the corner at every width, on the title's first line only: the rest
@@ -202,34 +308,60 @@ const fixText = computed(() => {
   gap: 6px;
   min-width: 0;
 }
-/* One quiet line under the title: normal-case muted text, wraps between crumbs. */
+/* One quiet line under the title: normal-case muted text, on one line (the
+   places between fold into "…"); opened, it wraps between crumbs. */
 .t-head__path {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 2px 5px;
   min-width: 0;
   color: var(--color-text-muted);
   font-size: var(--inator-font-body);
   line-height: 1.35;
+  white-space: nowrap;
 }
 .t-head__pin {
+  flex: none;
   margin-right: 1px;
 }
-.t-head__step {
+.t-head__step,
+.t-head__tail {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   min-width: 0;
 }
+/* The places between and the "…" stay whole: shown or folded, never cut. */
+.t-head__step--middle,
+.t-head__step--fold {
+  flex: none;
+}
+/* The first place gives way first, down to a letter and its "…"; the nearest
+   one, with the "…" before it, keeps its width while the first can, and a
+   name longer than the line ends in its own ellipsis. */
+.t-head__step--first {
+  flex: 0 1000 auto;
+  min-width: calc(1.6em + 17px);
+}
+.t-head__tail,
+.t-head__step--last {
+  flex: 0 1 auto;
+}
 .t-head__crumb {
   position: relative;
+  display: inline-flex;
+  min-width: 0;
   color: inherit;
   text-decoration: none;
-  overflow-wrap: anywhere;
 }
-/* A crumb is text in a wrapping line; its tap area reaches 32 px tall without
-   spacing the line out. */
+.t-head__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* A crumb is text in a line; its tap area reaches 32 px tall without spacing
+   the line out (drawn by the link, so a cut name does not clip it). */
 .t-head__crumb::after {
   content: '';
   position: absolute;
@@ -238,12 +370,37 @@ const fixText = computed(() => {
 .t-head__crumb:hover {
   color: var(--color-brand);
 }
-.t-head__chips {
-  display: flex;
+/* The "…": a crumb that is a button, its tap area as wide as a finger. */
+.t-head__fold {
+  padding: 0 2px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  line-height: inherit;
+  cursor: pointer;
+}
+.t-head__fold::after {
+  inset: -7px -8px;
+}
+.t-head__fold:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 1px;
+}
+/* Opened: every place, whole, the line wrapping between crumbs. */
+.t-head__path--open {
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+  white-space: normal;
+}
+.t-head__path--open .t-head__step {
+  flex: 0 1 auto;
+}
+.t-head__path--open .t-head__tail {
+  display: contents;
+}
+.t-head__path--open .t-head__name {
+  overflow: visible;
+  overflow-wrap: anywhere;
 }
 /* A list chip is a link: a long name is cut inside the chip (the title has it
    whole), a mouse's hover lights it up as a tag's chip in the Notes card
@@ -283,9 +440,9 @@ const fixText = computed(() => {
   outline-offset: 2px;
 }
 /* The slot chip as a link keeps its whole width, as it had as a plain chip:
-   the row wraps it rather than cutting it short. */
+   the row scrolls to it rather than cutting it short. */
 .t-head__in {
-  max-width: 100%;
+  max-width: none;
 }
 /* The "not a …" chip as a button for an editor: the kit's warning chip, lit
    up under a mouse as the list chips, a ring for the keyboard, and a tap area

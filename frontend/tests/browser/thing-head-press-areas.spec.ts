@@ -49,8 +49,8 @@ function centredPress(element: Element): number {
 }
 
 const ONE = ['Wishlist']
-// Enough to wrap the chips row at 390: its first line is then as tall as its
-// own chips, not as the row.
+// More than the chips row shows at 390: it stays one line and scrolls, each
+// chip answering where the row scrolls it into view.
 const MANY = ['Wishlist', 'Garage tools to sort', 'Lend out', 'Sell in spring maybe']
 
 describe.each([
@@ -91,9 +91,11 @@ describe.each([
     expect(chips).toHaveLength(listNames.length + (assetLabel ? 1 : 0))
     if (listNames === MANY) {
       const row = document.querySelector('.t-head__chips') as HTMLElement
-      expect(row.getBoundingClientRect().height, 'the chips row wraps').toBeGreaterThan(30)
+      expect(row.scrollWidth, 'the chips row scrolls').toBeGreaterThan(row.clientWidth)
     }
-    for (const one of [...crumbs, ...chips])
+    for (const one of [...crumbs, ...chips]) {
+      one.scrollIntoView({ inline: 'nearest', block: 'nearest' })
       expect(centredPress(one), one.textContent?.trim()).toBeGreaterThanOrEqual(TARGET)
+    }
   })
 })

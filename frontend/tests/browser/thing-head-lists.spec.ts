@@ -19,6 +19,10 @@ let wrapper: ReturnType<typeof mount> | undefined
 
 async function header(width: number) {
   await page.viewport(width, 800)
+  // A page's column: the shell's 16px either side.
+  const column = document.createElement('div')
+  column.style.cssText = 'padding: 0 16px'
+  document.body.append(column)
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/:p(.*)*', component: { render: () => null } }],
@@ -32,7 +36,7 @@ async function header(width: number) {
       ],
     },
     global: { plugins: [router, createPinia()] },
-    attachTo: document.body,
+    attachTo: column,
   })
   await flushPromises()
 }
@@ -78,10 +82,19 @@ describe('the lists a Thing is in, in its header', () => {
     expect(getComputedStyle(label).textOverflow).toBe('ellipsis')
   })
 
-  it('wrap within the header on a phone', async () => {
+  it('stay on the chips row within the header on a phone, each scrolled to whole', async () => {
     await header(390)
-    const right = box(document.querySelector('.t-head__meta')!).right
-    for (const link of listLinks()) expect(box(link).right).toBeLessThanOrEqual(right + 0.5)
+    const row = document.querySelector<HTMLElement>('.t-head__chips')!
+    const view = box(row)
+    // The row bleeds 4px past the header for the chips' focus rings.
+    expect(view.right).toBeLessThanOrEqual(
+      box(document.querySelector('.t-head__meta')!).right + 4.5,
+    )
+    for (const link of listLinks()) {
+      link.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+      expect(box(link).left).toBeGreaterThanOrEqual(view.left - 0.5)
+      expect(box(link).right).toBeLessThanOrEqual(view.right + 0.5)
+    }
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
   })
 })
