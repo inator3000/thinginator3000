@@ -1,6 +1,7 @@
 [project]
 name = "thinginator3000"
 version = "0.1.0"
+license = "AGPL-3.0-only"
 description = "Household inventory: things, where they are, and what they belong to"
 requires-python = ">=3.14"
 dependencies = [
@@ -69,7 +70,7 @@ extend-immutable-calls = [
 # A security fix younger than that: exempt it below as
 # `<package> = false  # release-age exemption until YYYY-MM-DD (GHSA-…)`,
 # the day it turns 3 days old, re-lock, and drop the line on that day (the
-# fleet audit fails an undated exemption at once and a dated one after it).
+# ci-kit audit fails an undated exemption at once and a dated one after it).
 exclude-newer = "3 days"
 
 [tool.uv.exclude-newer-package]

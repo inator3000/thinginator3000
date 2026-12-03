@@ -2,6 +2,7 @@
   "name": "frontend",
   "private": true,
   "version": "0.0.0",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "api:generate": "python3 ${CI_KIT_ROOT:-../../ci-kit}/scripts/frontend_tooling.py api-contracts generate --root .. --project-name thinginator3000",
