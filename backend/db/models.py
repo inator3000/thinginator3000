@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -22,6 +22,9 @@ from inator_backend_kit import (
 )
 from inator_backend_kit.avatars import UUIDv7UserAvatarMixin
 from inator_backend_kit.notifications import (
+    DEFAULT_SEND_AT,
+    DailyNoticeSettingsMixin,
+    DailyNoticeStateMixin,
     NotificationDeliveryMixin,
     NotificationMixin,
     NotificationPreferenceMixin,
@@ -50,7 +53,6 @@ from sqlalchemy import (
     SmallInteger,
     String,
     Text,
-    Time,
     UniqueConstraint,
     Uuid,
     false,
@@ -1662,44 +1664,33 @@ class PushSubscription(UUIDv7PushSubscriptionMixin, Base):
     __tablename__ = "push_subscriptions"
 
 
-# The daily maintenance digest's defaults: off, at 09:00, on Kyiv's clock
-# until the browser that turns it on names its own zone.
-DIGEST_DEFAULT_AT = time(9, 0)
+# The daily maintenance notices' defaults: at 09:00, on Kyiv's clock until
+# the account has a Preferences zone (backend-kit's daily notices).
+DIGEST_DEFAULT_AT = DEFAULT_SEND_AT
 DIGEST_DEFAULT_ZONE = "Europe/Kyiv"
 
 
-class MaintenanceDigestSetting(Base):
-    """An account's daily maintenance digest over Web Push: whether it gets
-    one and at what time, on its Preferences zone's clock (``user_preferences``).
-    One per account, for every workspace it is a member of."""
+class MaintenanceDigestSetting(DailyNoticeSettingsMixin, Base):
+    """The time of an account's daily maintenance notices (backend-kit's
+    daily notices: ``user_id``, ``send_at``), on its Preferences zone's clock.
+    One per account, for every workspace it is a member of. ``enabled`` is the
+    old digest switch, which the digest's push preference replaced; only the
+    legacy ``PUT /account/maintenance-digest`` still writes it."""
 
     __tablename__ = "maintenance_digest_settings"
 
-    user_id: Mapped[UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
-    )
     enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
-    # No server default: a row is written only by the account's own PUT, with
-    # every field. (backend-kit's schema check cannot compare a time default.)
-    send_at: Mapped[time] = mapped_column(Time, default=DIGEST_DEFAULT_AT)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now(), onupdate=utc_now
     )
 
 
-class MaintenanceNoticeState(Base):
-    """The day an account last got a workspace's digest: claimed before it is
-    sent, so a restart or a second replica never sends it twice."""
+class MaintenanceNoticeState(DailyNoticeStateMixin, Base):
+    """The day an account last got a workspace's maintenance notices
+    (backend-kit's daily notices claim): taken in the transaction that stores
+    them, so a restart or a second replica never sends them twice."""
 
     __tablename__ = "maintenance_notice_state"
-
-    user_id: Mapped[UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
-    )
-    workspace_id: Mapped[UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("workspaces.id", ondelete="CASCADE"), primary_key=True
-    )
-    last_sent_on: Mapped[date] = mapped_column(Date)
 
 
 class MaintenanceRule(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):

@@ -27,12 +27,6 @@ const jordan: User = {
   workspaces: [],
   default_workspace_id: null,
 }
-const DIGEST = {
-  enabled: true,
-  push_available: false,
-  send_at: '09:00:00',
-  time_zone: 'Europe/Kyiv',
-}
 const PREFS = {
   events: [
     {
@@ -55,6 +49,7 @@ const PREFS = {
   ],
   quiet_hours: { from: null, to: null, time_zone: 'Europe/Kyiv' },
   ntfy: { url: null, token_set: false },
+  daily: { send_at: '09:00:00', time_zone: 'Europe/Kyiv' },
 }
 
 function path(input: unknown): string {
@@ -67,8 +62,8 @@ const preferencePuts = () =>
       path(input).endsWith('/notifications/preferences') &&
       ((input instanceof Request ? input.method : init?.method) ?? 'GET') === 'PUT',
   )
-const digestRequests = () =>
-  mocks.fetcher.mock.calls.filter(([input]) => path(input).endsWith('/account/maintenance-digest'))
+const preferenceRequests = () =>
+  mocks.fetcher.mock.calls.filter(([input]) => path(input).endsWith('/notifications/preferences'))
 
 /** The Settings nav's entries, by their names, in their order. */
 function navEntries(): string[] {
@@ -93,13 +88,11 @@ describe('Settings → Notifications', () => {
     document.body.innerHTML = ''
     mocks.fetcher.mockReset()
     mocks.fetcher.mockImplementation(async (input: unknown) =>
-      path(input).endsWith('/account/maintenance-digest')
-        ? Response.json(DIGEST)
-        : path(input).includes('/notifications/preferences')
-          ? Response.json(PREFS)
-          : path(input).includes('/notifications')
-            ? Response.json({ unread: 0, items: [], next_cursor: null })
-            : Response.json([]),
+      path(input).includes('/notifications/preferences')
+        ? Response.json(PREFS)
+        : path(input).includes('/notifications')
+          ? Response.json({ unread: 0, items: [], next_cursor: null })
+          : Response.json([]),
     )
     setActivePinia(createPinia())
     useAuthStore().applyUser(jordan)
@@ -128,7 +121,7 @@ describe('Settings → Notifications', () => {
     const text = document.body.querySelector('dialog[open]')?.textContent ?? ''
     expect(text).toContain('Change password')
     expect(text).not.toContain('Daily maintenance digest')
-    expect(digestRequests()).toHaveLength(0)
+    expect(preferenceRequests()).toHaveLength(0)
   })
 
   it('takes the account’s own ntfy topic: Generate fills one on ntfy.sh and Save sends it', async () => {

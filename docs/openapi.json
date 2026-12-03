@@ -4466,6 +4466,43 @@
         "title": "CurrencyTotalOut",
         "type": "object"
       },
+      "DailyIn": {
+        "additionalProperties": false,
+        "description": "``send_at``: the local time of the day's notices, on the account's\nPreferences zone's clock; seconds are dropped.",
+        "properties": {
+          "send_at": {
+            "format": "time",
+            "title": "Send At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "send_at"
+        ],
+        "title": "DailyIn",
+        "type": "object"
+      },
+      "DailyOut": {
+        "additionalProperties": false,
+        "description": "The time of the day's notices and the zone it is on (the account's\nPreferences zone; read-only here, Preferences changes it).",
+        "properties": {
+          "send_at": {
+            "format": "time",
+            "title": "Send At",
+            "type": "string"
+          },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "send_at",
+          "time_zone"
+        ],
+        "title": "DailyOut",
+        "type": "object"
+      },
       "DashboardCardOut": {
         "additionalProperties": false,
         "description": "A card; a built-in row is shown as the ``query`` card it is now, and an\nedit makes it one.",
@@ -10070,6 +10107,16 @@
       "PreferencesIn": {
         "additionalProperties": false,
         "properties": {
+          "daily": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DailyIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "events": {
             "additionalProperties": {
               "additionalProperties": {
@@ -10113,6 +10160,16 @@
             },
             "title": "Channels",
             "type": "array"
+          },
+          "daily": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DailyOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "events": {
             "items": {
@@ -60828,6 +60885,7 @@
                       "properties": {
                         "code": {
                           "enum": [
+                            "notification.daily_unavailable",
                             "notification.invalid_ntfy",
                             "notification.invalid_quiet_hours",
                             "notification.unknown_channel",
@@ -60875,7 +60933,7 @@
                 }
               }
             },
-            "description": "Application error: notification.invalid_ntfy, notification.invalid_quiet_hours, notification.unknown_channel, notification.unknown_event"
+            "description": "Application error: notification.daily_unavailable, notification.invalid_ntfy, notification.invalid_quiet_hours, notification.unknown_channel, notification.unknown_event"
           },
           "401": {
             "content": {

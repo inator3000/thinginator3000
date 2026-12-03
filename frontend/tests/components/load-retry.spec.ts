@@ -16,13 +16,15 @@ const api = vi.hoisted(() => ({
   tags: vi.fn(),
   classes: vi.fn(),
   builtinClasses: vi.fn(),
-  maintenanceDigest: vi.fn(),
+  // Settings → Notifications: the kit's preferences, read through the transport.
+  notificationPreferences: vi.fn(),
   workspaceMaintenance: vi.fn(),
   maintenanceSummary: vi.fn(),
   listThings: vi.fn(),
 }))
-// Settings → Notifications also loads the kit's preferences through the
-// transport (backend-kit's /notifications routes); they answer here.
+// Settings → Notifications loads the kit's preferences and the account's
+// devices through the transport (backend-kit's /notifications and /push
+// routes); they answer here.
 const prefs = vi.hoisted(() => ({
   events: [],
   channels: [{ key: 'inbox', label: 'In app', available: true }],
@@ -36,8 +38,10 @@ vi.mock('../../src/api/client', async (original) => {
     {
       get: async (path: string, ...rest: unknown[]) =>
         path === '/notifications/preferences'
-          ? prefs
-          : (real.transport.get as (...args: unknown[]) => unknown)(path, ...rest),
+          ? api.notificationPreferences()
+          : path === '/push/devices'
+            ? []
+            : (real.transport.get as (...args: unknown[]) => unknown)(path, ...rest),
     },
   )
   return { ...real, api: { ...real.api, ...api }, transport }
@@ -71,12 +75,7 @@ beforeEach(() => {
   api.tags.mockResolvedValue([])
   api.classes.mockResolvedValue({ items: [] })
   api.builtinClasses.mockResolvedValue({ items: [] })
-  api.maintenanceDigest.mockResolvedValue({
-    enabled: false,
-    send_at: '09:00:00',
-    time_zone: 'UTC',
-    push_available: false,
-  })
+  api.notificationPreferences.mockResolvedValue(prefs)
   api.workspaceMaintenance.mockResolvedValue({
     items: [],
     next_cursor: null,
@@ -121,7 +120,7 @@ const PAGES: [string, string, Component, keyof typeof api][] = [
     'Settings → Notifications',
     '/settings/notifications',
     NotificationSettings,
-    'maintenanceDigest',
+    'notificationPreferences',
   ],
   ['Things', '/things', ThingsView, 'listThings'],
 ]

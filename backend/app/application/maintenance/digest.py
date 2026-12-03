@@ -17,28 +17,26 @@ digest has no zone of its own:
 
 Each goes to the inbox and the account's devices as its notification
 preferences say (backend-kit's notifications); the old digest switch is the
-digest's push preference. A workspace's day is claimed
-(``maintenance_notice_state``) in the same transaction that stores its
-notifications, so a restart or a second replica never tells it twice, and a
-failure stores neither. The outbox worker sends the pushes, with retries.
+digest's push preference. backend-kit's daily notices (``DAILY``) run the
+look: the account's time on its zone's clock, the after-midnight late look,
+and the workspace's day claimed (``maintenance_notice_state``) in the same
+transaction that stores its notifications, so a restart or a second replica
+never tells it twice, and a failure stores neither. This module says what to
+tell (``tell_workspace``) and which workspaces can have anything
+(``has_news``). The outbox worker sends the pushes, with retries.
 """
 
 from __future__ import annotations
 
-import logging
-from collections.abc import Callable
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlencode
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from inator_backend_kit.notifications import Channel, Notifier
-from sqlalchemy import func, select, update
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+from inator_backend_kit.notifications import Channel, DailyNotices, Notifier
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application import zones
 from app.application.maintenance import rules
 from app.application.maintenance.notices import (
     MAINTENANCE_DIGEST,
@@ -55,6 +53,7 @@ from db.models import (
     MaintenanceDigestSetting,
     MaintenanceNoticeState,
     NotificationPreference,
+    NotificationSettings,
     Thing,
     ThingMaintenance,
     User,
@@ -63,13 +62,6 @@ from db.models import (
     WorkspaceMembership,
 )
 
-LOGGER = logging.getLogger(__name__)
-# How often the job looks for digests whose time has come.
-DIGEST_INTERVAL_SECONDS = 300.0
-# A time in the day's last minutes can have no look between it and midnight:
-# the looks this soon after it, on the next day, still send that day's digest.
-LATE_LOOK = timedelta(seconds=2 * DIGEST_INTERVAL_SECONDS)
-
 
 def tag(workspace_id: UUID) -> str:
     """One notification per workspace: each day's replaces the one before."""
@@ -77,22 +69,14 @@ def tag(workspace_id: UUID) -> str:
     return f"maintenance:{workspace_id}"
 
 
-def zone_of(name: str) -> ZoneInfo:
-    try:
-        return ZoneInfo(name)
-    except ZoneInfoNotFoundError, ValueError:
-        return ZoneInfo(DIGEST_DEFAULT_ZONE)
-
-
-def zone_name(chosen: str | None, detected: str | None) -> str:
-    """The account's Preferences zone (``zones.zone_name``), else Kyiv."""
-
-    return zones.zone_name(chosen, detected, DIGEST_DEFAULT_ZONE)
-
-
 async def account_zone(db: AsyncSession, user_id: UUID) -> str:
-    prefs = await db.get(UserPreferences, user_id)
-    return zone_name(prefs.time_zone, prefs.detected_time_zone) if prefs else DIGEST_DEFAULT_ZONE
+    """The zone the account's notices come on (``DAILY``'s ladder: chosen in
+    Preferences, its browser's, its quiet hours', else Kyiv)."""
+
+    saved = await db.get(NotificationSettings, user_id)
+    return await DAILY.time_zone(
+        db, user_id, UserPreferences, saved.time_zone if saved is not None else None
+    )
 
 
 # How far back an open entry is still told as overdue.
@@ -219,31 +203,6 @@ def body_text(overdue: int, due_today: int, matching: int = 0, new: int = 0) -> 
     return ", ".join(parts)
 
 
-async def claim(db: AsyncSession, user_id: UUID, workspace_id: UUID, day: date) -> bool:
-    """Takes ``day``'s notices of this account and workspace inside the
-    caller's transaction; false when some run already took them."""
-
-    try:
-        async with db.begin_nested():
-            db.add(
-                MaintenanceNoticeState(user_id=user_id, workspace_id=workspace_id, last_sent_on=day)
-            )
-            await db.flush()
-        return True
-    except IntegrityError:
-        pass
-    taken = await db.execute(
-        update(MaintenanceNoticeState)
-        .where(
-            MaintenanceNoticeState.user_id == user_id,
-            MaintenanceNoticeState.workspace_id == workspace_id,
-            MaintenanceNoticeState.last_sent_on < day,
-        )
-        .values(last_sent_on=day)
-    )
-    return taken.rowcount == 1
-
-
 def link(workspace_id: UUID, overdue: int) -> str:
     """The digest's maintenance page, in its own workspace: an account gets one
     per workspace, and the tab it opens in may be working in another."""
@@ -345,69 +304,23 @@ async def tell_workspace(
     return told is not None
 
 
-async def run_digest(
-    session_factory: async_sessionmaker[AsyncSession],
-    notifier: Notifier,
-    now: Callable[[], datetime] = lambda: datetime.now(UTC),
-) -> int:
-    """Stores every account's notices whose time has come today; returns
-    how many digests that made."""
+async def has_news(db: AsyncSession, *, workspace_id: UUID, today: date) -> bool:
+    """Whether the workspace can have anything to tell ``today``: an open
+    entry due by then, or a rule (which may find Things)."""
 
-    instant = now()
-    async with session_factory() as db:
-        accounts = list(
-            await db.execute(
-                select(
-                    User.id,
-                    MaintenanceDigestSetting.send_at,
-                    UserPreferences.time_zone,
-                    UserPreferences.detected_time_zone,
-                )
-                .outerjoin(MaintenanceDigestSetting, MaintenanceDigestSetting.user_id == User.id)
-                .outerjoin(UserPreferences, UserPreferences.user_id == User.id)
-                # A disabled account gets nothing, though its devices keep their subscriptions.
-                .where(User.disabled_at.is_(None))
-            )
-        )
-        plans = []
-        for user_id, send_at, chosen, detected in accounts:
-            send_at = send_at or DIGEST_DEFAULT_AT
-            zone = zone_of(zone_name(chosen, detected))
-            local = instant.astimezone(zone)
-            day = local.date()
-            if local.time().replace(tzinfo=None) < send_at:
-                day -= timedelta(days=1)
-                if instant - datetime.combine(day, send_at, tzinfo=zone) > LATE_LOOK:
-                    continue
-            memberships = await db.execute(
-                select(Workspace.id, Workspace.name)
-                .join(WorkspaceMembership, WorkspaceMembership.workspace_id == Workspace.id)
-                .where(WorkspaceMembership.user_id == user_id)
-                .order_by(Workspace.name)
-            )
-            for workspace_id, name in memberships:
-                # Counted as of the look: notices stored past midnight say what is due now.
-                if await due_counts(db, workspace_id, local.date()) != (
-                    0,
-                    0,
-                ) or await rules.has_rules(db, workspace_id):
-                    plans.append((user_id, workspace_id, name, day, local.date()))
-    digests = 0
-    for user_id, workspace_id, name, day, today in plans:
-        try:
-            async with session_factory() as db, db.begin():
-                if not await claim(db, user_id, workspace_id, day):
-                    continue
-                digests += await tell_workspace(
-                    db,
-                    notifier,
-                    user_id=user_id,
-                    workspace_id=workspace_id,
-                    name=name,
-                    day=day,
-                    today=today,
-                    instant=instant,
-                )
-        except Exception:
-            LOGGER.exception("The maintenance notices could not be stored")
-    return digests
+    return await due_counts(db, workspace_id, today) != (0, 0) or await rules.has_rules(
+        db, workspace_id
+    )
+
+
+# backend-kit runs the look (its ``daily-notices`` job, every 5 minutes).
+DAILY = DailyNotices(
+    tell_workspace,
+    settings=MaintenanceDigestSetting,
+    state=MaintenanceNoticeState,
+    users=User,
+    workspaces=Workspace,
+    memberships=WorkspaceMembership,
+    prefilter=has_news,
+    default_time_zone=DIGEST_DEFAULT_ZONE,
+)

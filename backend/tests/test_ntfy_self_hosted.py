@@ -34,6 +34,7 @@ from app.application.maintenance.notices import EVENTS
 from app.infrastructure import notifications
 from app.infrastructure.notifications import TABLES
 from app.secret_storage import ENVELOPE_PREFIX, get_keyring
+from db.models import UserPreferences
 from tests.things_support import member
 
 NOW = datetime(2026, 11, 17, 7, 30, tzinfo=UTC)
@@ -156,9 +157,11 @@ async def test_the_encrypted_token_still_reaches_a_self_hosted_server(
             sa.text("UPDATE notification_settings SET ntfy_url = :url"), {"url": topic}
         )
     sender = NtfySender(ntfy_policy_from_env({"NTFY_ALLOWED_NETWORKS": "127.0.0.0/8"}))
-    notifier = Notifier(EVENTS, TABLES, available=(Channel.INBOX, Channel.NTFY))
+    notifier = Notifier(
+        EVENTS, TABLES, available=(Channel.INBOX, Channel.NTFY), preferences_model=UserPreferences
+    )
     try:
-        await digest.run_digest(api_database.session_factory, notifier, now=lambda: NOW)
+        await digest.DAILY.run(notifier, api_database.session_factory, now=NOW)
         await DeliveryWorker(notifier, api_database.session_factory, ntfy=sender).run_once(NOW)
     finally:
         await sender.aclose()

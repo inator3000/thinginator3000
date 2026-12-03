@@ -81,13 +81,8 @@ const homeDetail = {
   delete_blocked: 'personal',
 }
 
-// Settings → Notifications' answers: the digest's time and zone, the events.
-const digest = {
-  enabled: false,
-  send_at: '09:00:00',
-  time_zone: 'Europe/Kyiv',
-  push_available: false,
-}
+// Settings → Notifications' answer: the events, quiet hours, and the time of
+// the day's notices with its zone.
 const notificationPrefs = {
   events: [
     {
@@ -100,6 +95,7 @@ const notificationPrefs = {
   channels: [{ key: 'inbox', label: 'In app', available: true }],
   quiet_hours: { from: null, to: null, time_zone: 'Europe/Kyiv' },
   ntfy: null,
+  daily: { send_at: '09:00:00', time_zone: 'Europe/Kyiv' },
 }
 
 let wrapper: ReturnType<typeof mount> | null = null
@@ -123,7 +119,7 @@ async function openAt(path: string) {
     if (url.pathname === `/api/workspaces/${home.id}`) return Response.json(homeDetail)
     if (url.pathname === '/api/tokens') return Response.json(tokenList)
     if (url.pathname === '/api/invites') return Response.json([])
-    if (url.pathname === '/api/account/maintenance-digest') return Response.json(digest)
+    if (url.pathname === '/api/push/devices') return Response.json([])
     if (url.pathname === '/api/notifications/preferences') return Response.json(notificationPrefs)
     return new Response(null, { status: 404 })
   })

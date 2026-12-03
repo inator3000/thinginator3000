@@ -12,6 +12,9 @@ for a self-hosted ntfy (backend-kit's ``ntfy_sender_from_env``):
   (``127.0.0.0/8``, ``::1``); cloud metadata endpoints never.
 - ``NTFY_BLOCKED_NETWORKS``: refused whatever else says.
 
+The day's maintenance notices come through backend-kit's daily notices
+(``maintenance.digest.DAILY``), whose look is one of ``periodic_jobs()``.
+
 A message's link opens the app at ``BROWSER_SESSION_PUBLIC_ORIGIN``. The
 senders are built once, when ``transport/http`` is imported (the routers take
 them), so a bad entry stops the start with a message naming the variable."""
@@ -31,6 +34,7 @@ from inator_backend_kit.notifications import (
 from inator_backend_kit.push import InstallationPush, push_for_installation
 
 from app import config
+from app.application.maintenance.digest import DAILY
 from app.application.maintenance.notices import EVENTS
 from db.models import (
     Notification,
@@ -68,6 +72,8 @@ def installation() -> InstallationNotifications:
         ntfy=False if config.THING_DEMO else ntfy_sender(),
         # The dates a notice names, in each recipient's format and zone.
         preferences_model=UserPreferences,
+        # The day's maintenance notices (the kit's daily-notices job).
+        daily=DAILY,
     )
 
 

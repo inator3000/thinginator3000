@@ -175,7 +175,7 @@ async def test_the_digest_counts_what_the_rules_badge_counts(api_database) -> No
         EVENTS, TABLES, available=(Channel.INBOX, Channel.PUSH), preferences_model=UserPreferences
     )
     sender = FakeSender()
-    await digest.run_digest(api_database.session_factory, notifier, now=lambda: instant)
+    await digest.DAILY.run(notifier, api_database.session_factory, now=instant)
     await DeliveryWorker(notifier, api_database.session_factory, sender).run_once(instant)
 
     # Both rules' Thing once, the Far one; not the snoozed-and-ignored, the

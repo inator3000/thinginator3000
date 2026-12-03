@@ -7,14 +7,10 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-const api = vi.hoisted(() => ({
-  maintenanceDigest: vi.fn(),
-  saveMaintenanceDigest: vi.fn(),
-}))
 const transport = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }))
 vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
-  return { ...real, api: { ...real.api, ...api }, transport }
+  return { ...real, transport }
 })
 
 import NotificationSettings from '../../src/views/settings/NotificationSettings.vue'
@@ -70,12 +66,6 @@ beforeEach(() => {
       addEventListener: () => undefined,
     },
   })
-  api.maintenanceDigest.mockResolvedValue({
-    enabled: false,
-    send_at: '09:00:00',
-    time_zone: 'Europe/Kyiv',
-    push_available: true,
-  })
   transport.get.mockImplementation(async (path: string) => {
     if (path === '/push/devices') return DEVICES.map((device) => ({ ...device }))
     if (path === '/push/vapid-public-key')
@@ -96,7 +86,6 @@ afterEach(() => {
   wrapper = null
   vi.unstubAllGlobals()
   Reflect.deleteProperty(navigator, 'serviceWorker')
-  api.maintenanceDigest.mockReset()
   transport.get.mockReset()
   transport.post.mockReset()
 })

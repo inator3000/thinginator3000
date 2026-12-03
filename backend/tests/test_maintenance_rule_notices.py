@@ -51,7 +51,7 @@ async def _look(database, sender: FakeSender, days: int = 0) -> None:
     notifier = Notifier(
         EVENTS, TABLES, available=(Channel.INBOX, Channel.PUSH), preferences_model=UserPreferences
     )
-    await digest.run_digest(database.session_factory, notifier, now=lambda: at)
+    await digest.DAILY.run(notifier, database.session_factory, now=at)
     await DeliveryWorker(notifier, database.session_factory, sender).run_once(at)
 
 

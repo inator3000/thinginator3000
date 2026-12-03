@@ -21,7 +21,7 @@ from sqlalchemy import update
 from app.application.maintenance import digest
 from app.application.maintenance.notices import EVENTS
 from app.infrastructure.notifications import TABLES
-from db.models import User
+from db.models import User, UserPreferences
 from tests.test_workspaces_api import call_in, joined, personal_id
 from tests.things_support import member
 
@@ -54,8 +54,10 @@ async def run_digest(session_factory, sender, now):
     """The day's notices are stored, then the outbox worker pushes them, as
     the server's two jobs do."""
 
-    notifier = Notifier(EVENTS, TABLES, available=(Channel.INBOX, Channel.PUSH))
-    made = await digest.run_digest(session_factory, notifier, now=now)
+    notifier = Notifier(
+        EVENTS, TABLES, available=(Channel.INBOX, Channel.PUSH), preferences_model=UserPreferences
+    )
+    made = await digest.DAILY.run(notifier, session_factory, now=now())
     await DeliveryWorker(notifier, session_factory, sender).run_once(now())
     return made
 

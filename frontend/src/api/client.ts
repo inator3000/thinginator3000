@@ -62,8 +62,6 @@ import type {
   MaintenanceSeriesPatch,
   MaintenanceSkipped,
   MaintenanceSummary,
-  MaintenanceDigest,
-  MaintenanceDigestIn,
   MaintenanceRule,
   MaintenanceRuleInput,
   MaintenanceRulePatch,
@@ -771,11 +769,6 @@ export const api = {
       method: 'PUT',
       json: data,
     }),
-  /** This account's daily maintenance digest (Settings → Account). */
-  maintenanceDigest: (init: ApiRequestOptions = {}) =>
-    request<MaintenanceDigest>('/account/maintenance-digest', init),
-  saveMaintenanceDigest: (data: MaintenanceDigestIn) =>
-    request<MaintenanceDigest>('/account/maintenance-digest', { method: 'PUT', json: data }),
   deleteMaintenanceSeries: (id: string, seriesId: string) =>
     request<{ ok: boolean }>(path`/things/${id}/maintenance-series/${seriesId}`, {
       method: 'DELETE',

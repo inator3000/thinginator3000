@@ -5356,6 +5356,32 @@ export interface components {
             total: string;
         };
         /**
+         * DailyIn
+         * @description ``send_at``: the local time of the day's notices, on the account's
+         *     Preferences zone's clock; seconds are dropped.
+         */
+        DailyIn: {
+            /**
+             * Send At
+             * Format: time
+             */
+            send_at: string;
+        };
+        /**
+         * DailyOut
+         * @description The time of the day's notices and the zone it is on (the account's
+         *     Preferences zone; read-only here, Preferences changes it).
+         */
+        DailyOut: {
+            /**
+             * Send At
+             * Format: time
+             */
+            send_at: string;
+            /** Time Zone */
+            time_zone: string;
+        };
+        /**
          * DashboardCardOut
          * @description A card; a built-in row is shown as the ``query`` card it is now, and an
          *     edit makes it one.
@@ -7299,6 +7325,7 @@ export interface components {
         };
         /** PreferencesIn */
         PreferencesIn: {
+            daily?: components["schemas"]["DailyIn"] | null;
             /** Events */
             events?: {
                 [key: string]: {
@@ -7312,6 +7339,7 @@ export interface components {
         PreferencesOut: {
             /** Channels */
             channels: components["schemas"]["ChannelOut"][];
+            daily?: components["schemas"]["DailyOut"] | null;
             /** Events */
             events: components["schemas"]["EventPreferenceOut"][];
             ntfy: components["schemas"]["NtfySettingsOut"] | null;
@@ -25026,7 +25054,7 @@ export interface operations {
                     "application/json": components["schemas"]["PreferencesOut"];
                 };
             };
-            /** @description Application error: notification.invalid_ntfy, notification.invalid_quiet_hours, notification.unknown_channel, notification.unknown_event */
+            /** @description Application error: notification.daily_unavailable, notification.invalid_ntfy, notification.invalid_quiet_hours, notification.unknown_channel, notification.unknown_event */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -25035,7 +25063,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "notification.invalid_ntfy" | "notification.invalid_quiet_hours" | "notification.unknown_channel" | "notification.unknown_event";
+                            code: "notification.daily_unavailable" | "notification.invalid_ntfy" | "notification.invalid_quiet_hours" | "notification.unknown_channel" | "notification.unknown_event";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

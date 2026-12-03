@@ -14,10 +14,11 @@ from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
 import pytest
-from inator_backend_kit.notifications import Channel, DeliveryWorker, Notifier
+from inator_backend_kit.notifications import DAILY_JOB, Channel, DeliveryWorker, Notifier
 
 from app.application.maintenance import digest
 from app.application.maintenance.notices import EVENTS
+from app.infrastructure import notifications
 from app.infrastructure.notifications import TABLES
 from db.models import UserPreferences
 from tests.test_workspaces_api import joined
@@ -51,7 +52,7 @@ def _notifier() -> Notifier:
 
 async def _look(database, sender: FakeSender, at: datetime = NOW) -> None:
     notifier = _notifier()
-    await digest.run_digest(database.session_factory, notifier, now=lambda: at)
+    await digest.DAILY.run(notifier, database.session_factory, now=at)
     await DeliveryWorker(notifier, database.session_factory, sender).run_once(at)
 
 
@@ -211,10 +212,12 @@ async def test_an_account_that_sets_its_topic_and_ticks_ntfy_gets_its_due_entrie
     )
     assert saved["ntfy"] == {"url": "https://ntfy.sh/alice-0123456789abcdefghij", "token_set": True}
     assert "tk_alice" not in str(saved)
-    notifier = Notifier(EVENTS, TABLES, available=(Channel.INBOX, Channel.NTFY))
+    notifier = Notifier(
+        EVENTS, TABLES, available=(Channel.INBOX, Channel.NTFY), preferences_model=UserPreferences
+    )
     ntfy = FakeNtfy()
 
-    await digest.run_digest(api_database.session_factory, notifier, now=lambda: NOW)
+    await digest.DAILY.run(notifier, api_database.session_factory, now=NOW)
     await DeliveryWorker(notifier, api_database.session_factory, ntfy=ntfy).run_once(NOW)
 
     [published] = ntfy.published
@@ -231,10 +234,12 @@ async def test_an_account_without_a_topic_gets_no_ntfy(api_database) -> None:
     car = await alice.thing("Car")
     await _due(alice, car, "Oil", "2026-11-17")
     await alice.ok("PUT", f"{INBOX}/preferences", {"events": {"maintenance.due": {"ntfy": True}}})
-    notifier = Notifier(EVENTS, TABLES, available=(Channel.INBOX, Channel.NTFY))
+    notifier = Notifier(
+        EVENTS, TABLES, available=(Channel.INBOX, Channel.NTFY), preferences_model=UserPreferences
+    )
     ntfy = FakeNtfy()
 
-    await digest.run_digest(api_database.session_factory, notifier, now=lambda: NOW)
+    await digest.DAILY.run(notifier, api_database.session_factory, now=NOW)
     await DeliveryWorker(notifier, api_database.session_factory, ntfy=ntfy).run_once(NOW)
 
     assert ntfy.published == []
@@ -277,3 +282,8 @@ async def test_braces_in_a_things_or_an_entrys_name_are_written_as_they_are(api_
     assert [(item["title"], item["body"]) for item in items] == [
         ("Tyres } {due:date} · Car {2}", "Overdue since 14 Nov 2026")
     ]
+
+
+def test_the_server_looks_for_the_days_notices_with_its_other_jobs() -> None:
+    # The lifespan starts every one of the installation's periodic jobs.
+    assert DAILY_JOB in notifications.installation().periodic_jobs()

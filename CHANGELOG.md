@@ -1590,6 +1590,12 @@ revokes, the account's tokens of every workspace it is in, each with its
   notices come on. Migration `0047_digest_zone_preferences` drops the
   digest's own zone without carrying it over: an account that had set one
   there sets it in Preferences.
+  The time of the day's notices is also in `GET`/`PUT /notifications/preferences`
+  as `daily: {send_at, time_zone}` (backend-kit 2.27 daily notices; Settings →
+  Notifications uses it); both routes read and write the same row. Its zone
+  falls back, after Preferences, to the zone saved with the quiet hours where
+  a window is set, then Kyiv. Quiet hours are held on the Preferences zone
+  too, the zone saved with them being the fallback.
 
 - Search: `GET /search?q=&limit=&providers=` answers the "/" dialog with one
   group each for things, places, lists and classes, then `gone` (backend kit

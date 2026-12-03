@@ -5,7 +5,6 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from inator_backend_kit import (
     DEFAULT_INATOR_SPA_PERMISSIONS_POLICY,
-    PeriodicJob,
     SupervisedWorkers,
     bootstrap_from_env,
     browser_session_config_from_env,
@@ -25,7 +24,6 @@ from inator_backend_kit.preferences import preferences_me_extra
 from app import config
 from app.application.accounts.rules import account_row
 from app.application.imports import runner as import_runner
-from app.application.maintenance import digest as maintenance_digest
 from app.application.things import auto_names
 from app.infrastructure import notifications
 from app.infrastructure.file_store import get_file_store
@@ -99,18 +97,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     except OSError:
         pass
     wired = notifications.installation()
-    # The kit's notification-delivery (every 10 s) and notification-prune (daily).
+    # The kit's notification-delivery (every 10 s), notification-prune (daily)
+    # and daily-notices (every 5 min: the day's maintenance notices).
     jobs = {"imports": import_worker, "auto-names": auto_names_worker, **wired.periodic_jobs()}
-
-    async def store_notices() -> None:
-        await maintenance_digest.run_digest(get_session(), wired.notifier)
-
-    jobs["maintenance-digest"] = PeriodicJob(
-        "maintenance-digest",
-        store_notices,
-        maintenance_digest.DIGEST_INTERVAL_SECONDS,
-        initial_delay_seconds=30.0,
-    )
     await workers.start(jobs)
     try:
         yield

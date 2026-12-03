@@ -20,9 +20,9 @@ from datetime import UTC, date, datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from inator_backend_kit.preferences import preferred_time_zone
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application import zones
 from db.models import UserPreferences
 
 _ACCOUNT: ContextVar[object | None] = ContextVar("thing_query_account", default=None)
@@ -53,7 +53,7 @@ async def account_today(db: AsyncSession, account_id: object, now: datetime | No
 
     instant = now or datetime.now(UTC)
     prefs = await db.get(UserPreferences, account_id) if isinstance(account_id, UUID) else None
-    name = zones.zone_name(prefs.time_zone, prefs.detected_time_zone, "UTC") if prefs else "UTC"
+    name = preferred_time_zone(prefs.time_zone, prefs.detected_time_zone, "UTC") if prefs else "UTC"
     return instant.astimezone(ZoneInfo(name)).date()
 
 
