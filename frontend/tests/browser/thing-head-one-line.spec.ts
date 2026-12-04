@@ -32,6 +32,32 @@ const DEEP_PATH = [
   'Box of spare network cables',
 ]
 
+/** The demo's Thing, at `places` (ids by depth, as a Move keeps a place's id at its depth only by chance). */
+function thingIn(places: string[], className = 'Home server') {
+  return {
+    ...thing('Home Assistant server'),
+    status: 'owned',
+    asset_label: '000-451',
+    classes: [{ id: 'c-1', name: className }],
+    path: places.map((name) => ({ id: `p-${name}`, name, is_place: true })),
+    contents_value: {
+      parts: [],
+      inside: [{ currency: 'EUR', total: '84.89' }],
+      total: [{ currency: 'EUR', total: '84.89' }],
+      own: [],
+      with_self: [],
+      unpriced: 0,
+    },
+  }
+}
+
+/** Lets the header measure and fold. */
+async function settle() {
+  await flushPromises()
+  await new Promise((resolve) => setTimeout(resolve, 60))
+  await flushPromises()
+}
+
 async function open(width: number, places: string[], className = 'Home server') {
   await page.viewport(width, 800)
   // A page's column: the shell's 16px either side.
@@ -43,23 +69,7 @@ async function open(width: number, places: string[], className = 'Home server') 
     routes: [{ path: '/:p(.*)*', component: { render: () => null } }],
   })
   wrapper = mount(ThingHeader, {
-    props: {
-      thing: {
-        ...thing('Home Assistant server'),
-        status: 'owned',
-        asset_label: '000-451',
-        classes: [{ id: 'c-1', name: className }],
-        path: places.map((name, index) => ({ id: `p-${index}`, name, is_place: true })),
-        contents_value: {
-          parts: [],
-          inside: [{ currency: 'EUR', total: '84.89' }],
-          total: [{ currency: 'EUR', total: '84.89' }],
-          own: [],
-          with_self: [],
-          unpriced: 0,
-        },
-      } as never,
-    },
+    props: { thing: thingIn(places, className) as never },
     global: { plugins: [router, createPinia()] },
     attachTo: column,
   })
@@ -135,14 +145,18 @@ describe('at 390px', () => {
     expect(links[0]).toBe('Home')
     expect(links.at(-1)).toBe('Box of spare network cables')
     const fold = line.querySelector('button') as HTMLButtonElement
-    expect(fold.getAttribute('aria-expanded')).toBe('false')
     const box = fold.getBoundingClientRect()
     expect(box.width).toBeGreaterThan(4)
     expect(box.right).toBeLessThanOrEqual(line.getBoundingClientRect().right)
+    fold.focus()
     fold.click()
     await flushPromises()
     expect([...line.querySelectorAll('a')].map((a) => a.textContent?.trim())).toEqual(DEEP_PATH)
     expect(line.querySelector('button')).toBeNull()
+    // The "…" is gone: focus goes on to the first place it held, not to the page.
+    const firstFolded = DEEP_PATH.find((place) => !links.includes(place))
+    expect(document.activeElement?.closest('nav')).toBe(line)
+    expect(document.activeElement?.textContent?.trim()).toBe(firstFolded)
     for (const name of line.querySelectorAll('.t-head__name'))
       expect(name.scrollWidth, name.textContent ?? '').toBeLessThanOrEqual(name.clientWidth + 0.5)
   })
@@ -158,6 +172,11 @@ describe('at 390px', () => {
     expect(texts.at(-1)).toContain('84.89')
     expect(oneRow(chips), 'one row').toBe(true)
     expect(row.scrollWidth, 'more than the row shows').toBeGreaterThan(row.clientWidth)
+    // While it hides chips the row is a Tab stop: a named group, not an unnamed stop.
+    const stop = row.querySelector('[tabindex="0"]') ?? row
+    expect(stop.getAttribute('tabindex')).toBe('0')
+    expect(stop.getAttribute('role')).toBe('group')
+    expect(stop.getAttribute('aria-label')).toBe('About this Thing')
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(390)
     for (const chip of chips) {
       chip.scrollIntoView({ inline: 'nearest', block: 'nearest' })
@@ -168,6 +187,34 @@ describe('at 390px', () => {
     }
     // No scrollbar takes a line's height.
     expect(row.offsetHeight - row.clientHeight).toBe(0)
+  })
+})
+
+describe('after a Move, on the same page', () => {
+  const SHALLOW = ['Home', 'Hall', 'Shelf']
+  async function moveTo(places: string[]) {
+    await wrapper!.setProps({ thing: thingIn(places) as never })
+    await settle()
+  }
+
+  it('a folded path that now fits shows every place, with no "…"', async () => {
+    await open(390, DEEP_PATH)
+    expect(nav().querySelector('button'), 'folded first').not.toBeNull()
+    await moveTo(SHALLOW)
+    expect([...nav().querySelectorAll('a')].map((a) => a.textContent?.trim())).toEqual(SHALLOW)
+    expect(nav().querySelector('button')).toBeNull()
+    expect(lineTops(nav())).toHaveLength(1)
+  })
+
+  it('an opened path closes: the new one folds again on one line', async () => {
+    await open(390, DEEP_PATH)
+    ;(nav().querySelector('button') as HTMLButtonElement).click()
+    await settle()
+    expect(nav().classList.contains('t-head__path--open'), 'opened first').toBe(true)
+    await moveTo(['Home', 'First floor', 'Study room', 'Network cabinet', 'Top shelf'])
+    expect(nav().classList.contains('t-head__path--open')).toBe(false)
+    expect(lineTops(nav()), 'one line').toHaveLength(1)
+    expect(nav().querySelector('button'), 'folded again').not.toBeNull()
   })
 })
 

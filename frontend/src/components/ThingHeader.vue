@@ -104,6 +104,16 @@ async function fold(afresh: boolean) {
     await nextTick()
   }
 }
+// Opening the path removes the "…" (a one-way reveal, not a disclosure):
+// focus moves on to the first place it held, so a keyboard or a screen
+// reader carries on in the path rather than at the top of the page.
+async function openPath() {
+  const shown = shownMiddle.value.length
+  pathOpen.value = true
+  await nextTick()
+  const links = pathLine.value?.querySelectorAll<HTMLElement>('.t-head__step--middle a')
+  links?.[shown]?.focus()
+}
 let observer: ResizeObserver | undefined
 let lineWidth = 0
 const fonts = typeof document === 'undefined' ? undefined : document.fonts
@@ -177,9 +187,8 @@ watch(
                 type="button"
                 class="t-head__crumb t-head__fold"
                 :aria-label="`Show the places between: ${foldedNames.join(' › ')}`"
-                aria-expanded="false"
                 :title="pathText(thing.path)"
-                @click="pathOpen = true"
+                @click="openPath"
               >
                 …
               </button>
@@ -193,7 +202,7 @@ watch(
           </span>
         </nav>
         <!-- One row: what does not fit scrolls sideways, in this order. -->
-        <ScrollRow class="t-head__chips">
+        <ScrollRow class="t-head__chips" label="About this Thing">
           <AssetIdChip v-if="thing.asset_label" :label="thing.asset_label" />
           <ToneChip :tone="STATUS_TONES[thing.status]" dot compact>{{
             STATUS_LABELS[thing.status]
