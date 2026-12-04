@@ -131,10 +131,15 @@ class Inside:
 
 def _thing_ref(value: dict) -> bool:
     # How history names a Thing (``presenters.ref``, or after an import without
-    # its id); a file or a class has no status. History recorded before
-    # revision 0067 named a Thing with ``is_place`` in place of its status.
-    # A change of a name and a status (``{"from": ..., "to": ...}``) is none.
-    return "name" in value and ("is_place" in value or value.get("status") in THING_STATUSES)
+    # its id), by its whole shape: an entry's own payload (``created``,
+    # ``duplicated``) carries a name and a status too, and more beside them.
+    # History recorded before revision 0067 named a Thing with ``is_place``
+    # in place of its status; a file or a class has neither.
+    if "name" not in value:
+        return False
+    if "is_place" in value:
+        return value.keys() <= {"id", "name", "is_place"}
+    return value.get("status") in THING_STATUSES and value.keys() <= {"id", "name", "status"}
 
 
 def outside_names_hidden(payload: Any, inside: Inside) -> Any:

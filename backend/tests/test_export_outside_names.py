@@ -64,6 +64,20 @@ async def test_hidden_names_leave_only_what_the_things_outside_were(api_database
     assert alone.thing(SERVER)["name"] == SERVER
 
 
+async def test_a_renamed_thing_keeps_its_own_created_entry_with_hidden_names(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    lamp = await alice.thing("Old name")
+    await alice.ok("PATCH", f"/api/things/{lamp['id']}", {"name": "New name"})
+
+    export = await fetch_export(alice, f"/api/things/{lamp['id']}/export?hide_outside_names=true")
+
+    events = {event["type"]: event["payload"] for event in export.thing("New name")["events"]}
+    # Its own entries are no reference to a Thing outside, whatever name they carry.
+    assert events["created"]["name"] == "Old name"
+
+
 async def test_things_in_the_export_keep_their_names_in_history(api_database) -> None:
     alice = await member(api_database, "alice")
     parts = await _rack_server_stick(alice)
