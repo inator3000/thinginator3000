@@ -68,7 +68,7 @@ async def test_the_export_carries_the_pins_and_one_from_before_brings_none(
 ) -> None:
     alice = await member(api_database, "alice")
     await alice.ok("POST", "/api/lists", {**SERVERS, "pins": ["status", "server.ram"]})
-    await alice.ok("POST", "/api/lists", {"name": "Unpinned", "q": "is:place"})
+    await alice.ok("POST", "/api/lists", {"name": "Unpinned", "q": "has:children"})
     bob = await member(api_database, "bob")
     await import_own(api_database, bob, (await fetch_export(alice)).raw)
     lists = await _lists(bob)

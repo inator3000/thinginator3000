@@ -1,6 +1,6 @@
 """The global search's providers (backend kit ``inator_backend_kit.search``).
 
-Things and places go through ``queries.list_things``, the query behind
+Things go through ``queries.list_things``, the query behind
 ``GET /things``: the same language (``class:server ram>=64``), the same
 workspace filter, the same order, and what is typed laid over the
 workspace's default search as the Things page lays it (a typed term about a
@@ -142,7 +142,7 @@ def _default_kept(base: str, typed: str, catalog: Catalog) -> list[str]:
 def with_default_search(base: str, typed: str, catalog: Catalog) -> str:
     """What the Things page sends for ``typed`` over the default search
     ``base`` (``withDefaultSearch``): ``status:wanted`` in place of
-    ``status:owned``, ``is:place`` of ``-is:place``, ``status:any`` drops it;
+    ``status:owned``, ``status:any`` drops it;
     the default's other terms stay, first."""
 
     return " ".join(part for part in (*_default_kept(base, typed, catalog), typed.strip()) if part)
@@ -208,12 +208,13 @@ async def _default_search(context: OperationContext, db: AsyncSession) -> str:
 
 
 class _ThingsLike:
-    """Things, places, or the Things of one status the default search
-    leaves out (``status``: Wanted, Gone). ``also`` is laid over the text as
-    if typed after it (``is:place``, ``status:gone``); ``unless_said`` too,
-    while the text says nothing about its key (a status group's ``is:any``:
-    its places come too, the default's ``-is:place`` let go of, unless the
-    text has an ``is:`` of its own)."""
+    """Things, the Things that hold Things, or the Things of one status the
+    default search leaves out (``status``: Wanted, Gone). ``holds`` keeps to
+    the Things that hold something (True) or hold nothing (False). ``also``
+    is laid over the text as if typed after it (``has:children``,
+    ``status:gone``); ``unless_said`` too, while the text says nothing about
+    its key (a status group's ``is:any``: a default's ``is:`` term let go of,
+    unless the text has an ``is:`` of its own)."""
 
     roles = None
 
@@ -222,7 +223,7 @@ class _ThingsLike:
         *,
         key: str,
         label: str,
-        is_place: bool | None,
+        holds: bool | None,
         icon: str,
         also: str = "",
         unless_said: str = "",
@@ -230,7 +231,7 @@ class _ThingsLike:
     ) -> None:
         self.key = key
         self.label = label
-        self._is_place = is_place
+        self._holds = holds
         self._icon = icon
         self._also = also
         self._unless_said = unless_said
@@ -242,7 +243,7 @@ class _ThingsLike:
             parent_id=None,
             top_level=False,
             within=None,
-            is_place=self._is_place,
+            holds=self._holds,
             status=None,
             tag=None,
             sort=ThingSort.NAME,
@@ -412,8 +413,15 @@ class ClassesProvider:
 
 registry = SearchRegistry(
     [
-        _ThingsLike(key="things", label="Things", is_place=False, icon="inventory"),
-        _ThingsLike(key="places", label="Places", is_place=True, icon="storage", also="is:place"),
+        # A Thing shows once: in Things, or in Has things inside when it holds any.
+        _ThingsLike(key="things", label="Things", holds=False, icon="inventory"),
+        _ThingsLike(
+            key="places",
+            label="Has things inside",
+            holds=None,
+            icon="storage",
+            also="has:children",
+        ),
         ListsProvider(),
         ClassesProvider(),
         # Last, one group per status the default search leaves out (the
@@ -422,7 +430,7 @@ registry = SearchRegistry(
             _ThingsLike(
                 key=status,
                 label=status.capitalize(),
-                is_place=None,
+                holds=None,
                 icon="inventory",
                 also=f"status:{status}",
                 unless_said="is:any",

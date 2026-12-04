@@ -55,8 +55,8 @@ async def test_list_finds_a_static_lists_things_by_its_name(api_database) -> Non
 
 async def test_list_finds_what_a_dynamic_lists_search_and_filters_find(api_database) -> None:
     alice = await member(api_database, "keys-list-dynamic")
-    garage = await alice.thing("Garage", is_place=True)
-    rack = await alice.thing("Rack", is_place=True, parent_id=garage["id"])
+    garage = await alice.thing("Garage")
+    rack = await alice.thing("Rack", parent_id=garage["id"])
     await alice.thing("Drill", parent_id=rack["id"], status="owned", tags=["tools"])
     await alice.thing("Driver", parent_id=rack["id"], status="owned")
     await alice.thing("Dremel", parent_id=rack["id"], status="wanted", tags=["tools"])
@@ -88,7 +88,7 @@ async def test_list_finds_what_a_dynamic_lists_search_and_filters_find(api_datab
     assert await _names(alice, 'list:"garage tools" OR name:saw') == ["Drill", "Saw"]
 
     await alice.ok("POST", "/api/lists", {"name": "Everything", "q": ""})
-    assert await _names(alice, "list:everything is:place") == ["Garage", "Rack"]
+    assert await _names(alice, "list:everything has:children") == ["Garage", "Rack"]
 
 
 async def test_a_lists_search_names_no_list(api_database) -> None:
@@ -220,13 +220,13 @@ async def test_a_relative_date_ahead_counts_forward_from_today(api_database) -> 
 
 async def test_not_place_is_the_top_level(api_database) -> None:
     alice = await member(api_database, "keys-top-level")
-    garage = await alice.thing("Garage", is_place=True)
-    rack = await alice.thing("Rack", is_place=True, parent_id=garage["id"])
+    garage = await alice.thing("Garage")
+    rack = await alice.thing("Rack", parent_id=garage["id"])
     await alice.thing("Drill", parent_id=rack["id"])
     await alice.thing("Lamp")
 
     assert await _names(alice, "!place") == ["Garage", "Lamp"]
-    assert await _names(alice, "is:place !place") == ["Garage"]
+    assert await _names(alice, "has:children !place") == ["Garage"]
     assert await _names(alice, "place:*") == ["Drill", "Rack"]
     assert await _names(alice, "-place:*") == ["Garage", "Lamp"]
     # ``place:any`` lets go of it.

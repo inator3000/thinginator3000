@@ -20,7 +20,7 @@ async def _names(owner) -> list[str]:
 
 async def test_a_subtree_that_grew_since_its_count_is_not_deleted(api_database) -> None:
     alice = await member(api_database, "subtree")
-    box = await alice.thing("Box", is_place=True)
+    box = await alice.thing("Box")
     await alice.thing("Cable", parent_id=box["id"])
     await alice.thing("Adapter", parent_id=box["id"])
     counted = (await alice.ok("GET", f"/api/things/{box['id']}"))["descendants_count"]
@@ -68,7 +68,7 @@ async def test_a_class_carried_by_more_things_since_its_count_is_not_deleted(
 
 async def test_without_a_count_the_deletes_go_as_before(api_database) -> None:
     alice = await member(api_database, "uncounted")
-    box = await alice.thing("Box", is_place=True)
+    box = await alice.thing("Box")
     await alice.thing("Cable", parent_id=box["id"])
     lens = await alice.ok("POST", "/api/classes", {"name": "Lens", "fields": []})
     await alice.thing("50mm", class_ids=[lens["id"]])

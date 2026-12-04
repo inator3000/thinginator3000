@@ -84,7 +84,7 @@ async def list_things(
                 "A search query (docs/reference/query-language.md). Plain words each match the name, "
                 "manufacturer, model, serial number, asset id (000-001, 000001 or 1) or a "
                 "class field's value; keys narrow it: class:server, status:owned|wanted, "
-                'tag:x, place:garage, is:place, name:"rack 2", server.motherboard:asus, '
+                'tag:x, place:garage, has:children, name:"rack 2", server.motherboard:asus, '
                 "gpu.vram>=12, !server.motherboard (empty), server.gpu:* (filled). "
                 "Space is AND, OR binds tighter, parentheses group, a leading - negates. "
                 "At most 500 characters; an unreadable query answers 422 "
@@ -99,7 +99,6 @@ async def list_things(
     within: UUID | None = Query(
         default=None, description="Only the Things anywhere inside this one"
     ),
-    is_place: bool | None = None,
     status: list[ThingStatus] | None = Query(
         default=None, description="Only the Things of these statuses (repeat for several)"
     ),
@@ -155,7 +154,6 @@ async def list_things(
         parent_id=parent_id,
         top_level=top_level,
         within=within,
-        is_place=is_place,
         status=status,
         tag=tag,
         class_id=class_id,

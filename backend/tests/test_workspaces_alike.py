@@ -99,7 +99,7 @@ async def test_one_archive_imported_into_two_workspaces_lands_whole_in_each(
     bob = await member(api_database, "bob")
     archive = own_zip(
         [
-            {"id": "t1", "name": "Shelf", "is_place": True},
+            {"id": "t1", "name": "Shelf"},
             {"id": "t2", "name": "Box", "parent": "t1"},
         ]
     )

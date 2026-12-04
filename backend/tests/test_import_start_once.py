@@ -61,7 +61,7 @@ async def test_a_repeated_start_answers_with_the_import_and_runs_it_once(
     # Once it is done, the same start again is the finished import, not a new run.
     done = await alice.ok("POST", path, START)
     assert done["status"] == "done"
-    assert done["result"]["places"] == 1 and done["result"]["things"] == 1
+    assert done["result"]["things"] == 2
     assert not await run_queued_import(api_database)
     assert await _names(alice) == ["Garage", "Lamp"]
 
@@ -150,7 +150,7 @@ async def test_skipped_and_new_add_up_as_the_preview_said(api_database, storage)
     )
     counts = preview["preview"]["counts"]
     skipped = preview["preview"]["asset_id_conflicts"]
-    assert (skipped, counts["places"] + counts["things"] - skipped) == (1, 3)
+    assert (skipped, counts["things"] - skipped) == (1, 3)
 
     # Kettle is not Mine (another name): the card leaves the box unticked for it.
     assert preview["preview"]["known_things"] == 0

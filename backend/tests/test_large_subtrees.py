@@ -23,17 +23,17 @@ async def test_deleting_a_subtree_of_33000_things_works(postgres_schema_database
         url.render_as_string(hide_password=False), build_schema=False
     ) as database:
         alice = await member(database, "alice")
-        garage = await alice.thing("Garage", is_place=True)
+        garage = await alice.thing("Garage")
         box = await alice.thing("Box", parent_id=garage["id"])
         await alice.thing("Kept", parent_id=garage["id"])
         async with database.engine.begin() as connection:
             await connection.execute(
                 text(
                     "INSERT INTO things (id, workspace_id, parent_id, name, name_key,"
-                    " is_place, status, quantity, details_shown, purchase_shown,"
+                    " status, quantity, details_shown, purchase_shown,"
                     " created_at, updated_at)"
                     " SELECT gen_random_uuid(), parent.workspace_id, parent.id,"
-                    " 'Screw ' || n, 'screw ' || n, false, 'owned', 1, true, true,"
+                    " 'Screw ' || n, 'screw ' || n, 'owned', 1, true, true,"
                     " now(), now()"
                     " FROM generate_series(1, :count) AS n,"
                     " (SELECT id, workspace_id FROM things WHERE id = :box) AS parent"

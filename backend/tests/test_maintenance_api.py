@@ -389,7 +389,7 @@ async def test_deleting_a_thing_deletes_its_entries_and_those_of_its_subtree(
     api_database,
 ) -> None:
     alice = await member(api_database, "alice")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
     drill = await alice.thing("Drill", parent_id=garage["id"])
     kept = await alice.thing("Kept")
     for thing in (garage, drill, kept):

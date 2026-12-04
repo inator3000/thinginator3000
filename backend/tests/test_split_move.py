@@ -48,8 +48,8 @@ async def _batteries(alice) -> dict:
         "/api/classes",
         {"name": "Battery", "fields": [{"name": "Chemistry", "type": "text"}]},
     )
-    garage = await alice.thing("Garage", is_place=True)
-    office = await alice.thing("Office", is_place=True)
+    garage = await alice.thing("Garage")
+    office = await alice.thing("Office")
     batteries = await alice.thing(
         "AA batteries",
         parent_id=garage["id"],
@@ -479,7 +479,7 @@ async def test_filling_a_slot_from_a_stack_takes_one(api_database) -> None:
     alice = await member(api_database, "alice")
     server_class, fan = await _server(alice)
     box = await alice.thing("eva-02", class_ids=[server_class["id"]])
-    shelf = await alice.thing("Shelf", is_place=True)
+    shelf = await alice.thing("Shelf")
     fans = await alice.thing("Noctua NF-A12", parent_id=shelf["id"], quantity=4)
 
     installed = await alice.ok(
@@ -565,7 +565,7 @@ async def test_another_workspace_cannot_split_or_receive_a_split(api_database) -
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")
     t = await _batteries(alice)
-    bobs = await bob.thing("Bob's shelf", is_place=True)
+    bobs = await bob.thing("Bob's shelf")
 
     status, _body, _ = await bob.call(
         "POST",
@@ -593,7 +593,7 @@ async def test_two_splits_at_once_never_move_more_than_there_are(
         url.render_as_string(hide_password=False), build_schema=False
     ) as database:
         alice = await member(database, "alice")
-        office = await alice.thing("Office", is_place=True)
+        office = await alice.thing("Office")
         for round_number in range(8):
             stack = await alice.thing(f"Cells {round_number}", quantity=5)
             body = {"parent_id": office["id"], "quantity": 3}

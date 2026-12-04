@@ -45,28 +45,26 @@ async def _history(alice, thing_id: str) -> list[dict]:
     return (await alice.ok("GET", f"/api/things/{thing_id}/events"))["items"]
 
 
-async def test_new_things_show_both_and_new_places_hide_purchase(api_database) -> None:
+async def test_every_new_thing_shows_both_unless_it_is_made_without_one(api_database) -> None:
     alice = await member(api_database, "alice")
     camera = await alice.thing("Camera")
-    garage = await alice.thing("Garage", is_place=True)
-    # A place bought for a price shows where the price is.
-    rack = await alice.thing("Rack", is_place=True, price="300", currency="EUR")
-    # A currency alone records nothing.
-    shelf = await alice.thing("Shelf", is_place=True, currency="EUR")
+    garage = await alice.thing("Garage")
+    # What it holds changes nothing: a room is a Thing like any other.
+    await alice.thing("Drill", parent_id=garage["id"])
+    shed = await alice.thing("Shed", purchase_shown=False)
 
     assert _shown(camera) == (True, True)
-    assert _shown(garage) == (True, False)
-    assert _shown(rack) == (True, True)
-    assert _shown(shelf) == (True, False)
-    # The flag is stored, not derived from the response.
-    assert _shown(await alice.ok("GET", f"/api/things/{garage['id']}")) == (True, False)
+    assert _shown(await alice.ok("GET", f"/api/things/{garage['id']}")) == (True, True)
+    assert _shown(shed) == (True, False)
+    # The choice is stored, not only answered.
+    assert _shown(await alice.ok("GET", f"/api/things/{shed['id']}")) == (True, False)
 
 
 async def test_removing_purchase_clears_it_hides_it_and_says_so_in_history(
     api_database,
 ) -> None:
     alice = await member(api_database, "alice")
-    room = await alice.thing("Room", is_place=True)
+    room = await alice.thing("Room")
     camera = await alice.thing("Camera", parent_id=room["id"], **PURCHASE, **DETAILS)
     assert (await alice.ok("GET", f"/api/things/{room['id']}"))["contents_value"]["total"]
 
@@ -124,7 +122,7 @@ async def test_a_hidden_block_cannot_be_removed_again_and_unknown_blocks_are_ref
     api_database,
 ) -> None:
     alice = await member(api_database, "alice")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage", purchase_shown=False)
 
     status, body, _ = await alice.call("DELETE", f"/api/things/{garage['id']}/builtin/purchase")
     assert status == 404 and body["detail"]["code"] == "thing.builtin_not_shown"
@@ -151,7 +149,7 @@ async def test_adding_a_block_back_shows_it_empty_and_twice_changes_nothing(
 
 async def test_a_patch_that_writes_into_a_hidden_block_shows_it(api_database) -> None:
     alice = await member(api_database, "alice")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage", purchase_shown=False)
 
     # Nothing written into the hidden block: it stays hidden.
     untouched = await alice.ok(
@@ -183,7 +181,7 @@ async def test_builtin_classes_list_their_fields_and_count_the_things_showing_th
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")
     await alice.thing("Camera")
-    await alice.thing("Garage", is_place=True)
+    await alice.thing("Garage", purchase_shown=False)
     lamp = await alice.thing("Lamp")
     await alice.ok("DELETE", f"/api/things/{lamp['id']}/builtin/details")
     await bob.thing("Bike")
@@ -223,7 +221,7 @@ async def test_another_workspace_cannot_remove_or_add_a_block(api_database) -> N
     assert stored["purchase_shown"] is True and stored["price"] == "1299.00"
 
 
-async def test_an_import_hides_purchase_on_places_with_nothing_bought(
+async def test_an_imported_location_shows_purchase_as_any_new_thing(
     api_database,
     storage,  # noqa: F811
 ) -> None:
@@ -243,7 +241,7 @@ async def test_an_import_hides_purchase_on_places_with_nothing_bought(
     for item in page:
         thing = await alice.ok("GET", f"/api/things/{item['id']}")
         shown[thing["name"]] = _shown(thing)
-    assert shown == {"Garage": (True, False), "Rack": (True, True), "Drill": (True, True)}
+    assert shown == {"Garage": (True, True), "Rack": (True, True), "Drill": (True, True)}
 
 
 def _alembic(database_url: str, revision: str) -> None:

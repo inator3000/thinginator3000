@@ -74,7 +74,7 @@ async def _server(alice: Member) -> dict:
         "POST", "/api/classes", {"name": "PSU", "fields": [{"name": "Watts", "type": "number"}]}
     )
     firmware = await _builtin_field(alice, "details", "Firmware")
-    rack = await alice.thing("Стійка в гаражі", is_place=True)
+    rack = await alice.thing("Стійка в гаражі")
     machine = await alice.thing(
         "Сервер «eva-02»",
         parent_id=rack["id"],
@@ -121,7 +121,6 @@ def _recorded(thing: dict) -> dict:
     """What a copy must carry over as it is."""
 
     keys = (
-        "is_place",
         "status",
         "quantity",
         "manufacturer",
@@ -416,7 +415,7 @@ async def test_the_copy_history_is_one_entry_and_the_original_gets_none(api_data
     assert only["payload"]["from"] == {
         "id": machine["id"],
         "name": machine["name"],
-        "is_place": False,
+        "status": machine["status"],
     }
     assert only["payload"]["name"] == copy["name"]
     assert only["payload"]["asset_id"] == copy["asset_id"]
@@ -464,9 +463,9 @@ async def test_a_copy_gets_the_next_asset_id_and_a_top_level_thing_stays_top_lev
     assert second["name"] == "Drill (copy) (copy)" and second["asset_id"] == 43
 
 
-async def test_a_hidden_block_and_a_place_are_copied_as_they_are(api_database) -> None:
+async def test_a_hidden_block_is_copied_as_it_is(api_database) -> None:
     alice = await member(api_database, "alice")
-    box = await alice.thing("Коробка", is_place=True, notes="Кабелі")
+    box = await alice.thing("Коробка", notes="Кабелі", purchase_shown=False)
     assert box["purchase_shown"] is False
     bare = await alice.ok(
         "PATCH", f"/api/things/{(await alice.thing('Bare'))['id']}", {"details_shown": False}
@@ -475,11 +474,7 @@ async def test_a_hidden_block_and_a_place_are_copied_as_they_are(api_database) -
     box_copy = await _duplicate(alice, box)
     bare_copy = await _duplicate(alice, bare)
 
-    assert (box_copy["is_place"], box_copy["purchase_shown"], box_copy["notes"]) == (
-        True,
-        False,
-        "Кабелі",
-    )
+    assert (box_copy["purchase_shown"], box_copy["notes"]) == (False, "Кабелі")
     assert (bare_copy["details_shown"], bare_copy["purchase_shown"]) == (False, True)
 
 

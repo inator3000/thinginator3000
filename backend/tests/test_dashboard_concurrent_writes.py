@@ -21,8 +21,7 @@ pytestmark = pytest.mark.asyncio
 
 ROUNDS = 12
 TILES = [
-    {"label": f"T{n}", "query": "-is:place", "note": "+{n}", "note_query": "is:place"}
-    for n in range(8)
+    {"label": f"T{n}", "query": "", "note": "+{n}", "note_query": "has:children"} for n in range(8)
 ]
 
 

@@ -22,15 +22,18 @@ SLOT_CHILDREN_SHOWN = 100
 
 
 def ref(thing: Thing | None) -> dict | None:
+    """How a response or the history names a Thing: its id, name and status
+    (a file or a class has no status)."""
+
     if thing is None:
         return None
-    return {"id": thing.id, "name": thing.name, "is_place": thing.is_place}
+    return {"id": thing.id, "name": thing.name, "status": thing.status}
 
 
 def path_step(thing: Thing) -> dict:
-    """An ancestor on a path: a reference and its status."""
+    """An ancestor on a path."""
 
-    return {**ref(thing), "status": thing.status}
+    return ref(thing)
 
 
 def class_ref(cls: ThingClass | None) -> dict | None:
@@ -62,7 +65,6 @@ def _summary(
         "name_is_auto": thing.name_is_auto,
         "asset_id": thing.asset_id,
         "asset_label": asset_label(thing.asset_id),
-        "is_place": thing.is_place,
         "status": thing.status,
         "quantity": thing.quantity,
         "manufacturer": thing.manufacturer,

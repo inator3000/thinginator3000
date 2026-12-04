@@ -264,7 +264,6 @@ async def test_cursors_handed_out_before_directions_keep_working(
             "parent_id": None,
             "top_level": False,
             "within": None,
-            "is_place": None,
             "status": None,
             "tag": None,
             "class_id": None,

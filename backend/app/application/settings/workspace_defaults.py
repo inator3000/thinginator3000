@@ -1,4 +1,4 @@
-"""A workspace's default classes: the classes every new Thing (not a place) gets.
+"""A workspace's default classes: the classes every new Thing gets.
 
 Set in Settings → Workspace → General (``PUT /workspaces/{id}/default-classes``,
 its owners and editors), read in ``/settings``' ``default_classes``, applied by

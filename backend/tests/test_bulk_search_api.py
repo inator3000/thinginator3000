@@ -42,7 +42,7 @@ async def names(alice, **query) -> list[str]:
 async def test_a_move_by_search_moves_every_thing_found_but_the_ones_left_out(api_database) -> None:
     alice = await member(api_database, "searchmove")
     bob = await member(api_database, "searchmovebob")
-    shelf = await alice.thing("Shelf", is_place=True)
+    shelf = await alice.thing("Shelf")
     cables = [await alice.thing(f"Cable {n}") for n in range(1, 6)]
     lamp = await alice.thing("Lamp")
     bobs = await bob.thing("Cable of Bob")
@@ -107,7 +107,7 @@ async def test_one_thing_refused_fails_the_whole_action_and_nothing_is_changed(
     alice = await member(api_database, "searchonetx")
     # Found in name order: Amp first, then Box, which cannot go into itself.
     amp = await alice.thing("Amp")
-    box = await alice.thing("Box", is_place=True)
+    box = await alice.thing("Box")
     status, body, _ = await alice.call(
         "POST",
         ROUTE,
@@ -122,7 +122,7 @@ async def test_one_thing_refused_fails_the_whole_action_and_nothing_is_changed(
 
 async def test_a_status_by_search_reads_the_filters_as_the_things_page_does(api_database) -> None:
     alice = await member(api_database, "searchfilters")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
     inside = await alice.thing("Saw", parent_id=garage["id"])
     wanted = await alice.thing("Sander", parent_id=garage["id"], status="wanted")
     outside = await alice.thing("Ladder")
@@ -131,7 +131,7 @@ async def test_a_status_by_search_reads_the_filters_as_the_things_page_does(api_
         ROUTE,
         {
             "action": "status",
-            "search": {"within": garage["id"], "status": ["owned"], "is_place": False},
+            "search": {"within": garage["id"], "status": ["owned"]},
             "count": 1,
             "status": "gone",
         },
@@ -179,7 +179,7 @@ async def test_a_delete_by_search_takes_a_subtree_found_with_it_and_its_files_af
 ) -> None:
     alice = await member(api_database, "searchdelete")
     store = storage["store"]
-    box = await alice.thing("Old box", is_place=True)
+    box = await alice.thing("Old box")
     inner = await alice.thing("Old cable", parent_id=box["id"])
     keep = await alice.thing("New cable")
     status, manual = await alice.upload(
@@ -209,8 +209,8 @@ async def test_a_delete_by_search_takes_a_subtree_found_with_it_and_its_files_af
 
 async def test_a_thing_left_out_inside_a_deleted_one_is_never_deleted_with_it(api_database) -> None:
     alice = await member(api_database, "searchdeleteleftout")
-    shelf = await alice.thing("Shelf", is_place=True)
-    box = await alice.thing("Old box", parent_id=shelf["id"], is_place=True)
+    shelf = await alice.thing("Shelf")
+    box = await alice.thing("Old box", parent_id=shelf["id"])
     keepsake = await alice.thing("Old keepsake", parent_id=box["id"])
     by_search = {"action": "delete", "search": {"q": "old"}, "exclude_ids": [keepsake["id"]]}
 
@@ -236,7 +236,7 @@ async def test_a_refused_delete_by_search_removes_no_file_of_a_thing_deleted_bef
     store = storage["store"]
     # "A lamp" is deleted first, then "B shelf" holds something and refuses.
     lamp = await alice.thing("A lamp")
-    shelf = await alice.thing("B shelf", is_place=True)
+    shelf = await alice.thing("B shelf")
     await alice.thing("Vase", parent_id=shelf["id"])
     status, manual = await alice.upload(
         f"/api/things/{lamp['id']}/documents", PDF, "lamp.pdf", kind="manual"
@@ -252,7 +252,7 @@ async def test_a_refused_delete_by_search_removes_no_file_of_a_thing_deleted_bef
 
 async def test_a_request_by_search_is_checked_before_anything_is_found(api_database) -> None:
     alice = await member(api_database, "searchrefused")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
     cases = [
         ({"action": "status", "search": {}, "count": 0, "status": "gone"}, 422, None),
         (
@@ -304,7 +304,7 @@ async def test_another_workspaces_ids_reach_nothing_as_absent_ones(api_database)
     alice = await member(api_database, "searchforeign")
     bob = await member(api_database, "searchforeignbob")
     lamp = await alice.thing("Lamp")
-    shed = await bob.thing("Shed", is_place=True)
+    shed = await bob.thing("Shed")
     rake = await bob.thing("Rake", parent_id=shed["id"])
     bobs_class = await bob.ok("POST", "/api/classes", {"name": "Garden"})
     # B's place as the search's place finds nothing in A: a count of 1 is refused with 0.
@@ -401,18 +401,18 @@ async def _set_up(alice, action: str, n: int) -> dict:
             await alice.thing(f"Item {i}", class_ids=[cls["id"]] if i % 3 == 0 else [])
         return {"action": "class", "class_id": cls["id"]}
     if action == "move":
-        shelf = await alice.thing("Shelf", is_place=True)
-        box = await alice.thing("Box", is_place=True)
+        shelf = await alice.thing("Shelf")
+        box = await alice.thing("Box")
         for i in range(n):
             await alice.thing(f"Item {i}", parent_id=box["id"] if i % 2 else None)
         return {"action": "move", "parent_id": shelf["id"]}
     if action.startswith("delete"):
         for i in range(n):
-            item = await alice.thing(f"Item {i}", is_place=True)
+            item = await alice.thing(f"Item {i}")
             await alice.thing(f"Inner {i}", parent_id=item["id"])
         return {"action": "delete", "children": action.split(":")[1]}
     for i in range(n):
-        item = await alice.thing(f"Item {i}", is_place=True, status="wanted" if i % 2 else "owned")
+        item = await alice.thing(f"Item {i}", status="wanted" if i % 2 else "owned")
         if action == "status:inside":
             await alice.thing(f"Inner {i}", parent_id=item["id"])
     return {"action": "status", "status": "gone", "inside": action == "status:inside"}
@@ -445,13 +445,13 @@ async def test_the_statements_an_action_sends_do_not_grow_with_the_things_it_cha
 
 async def test_every_thing_changed_gets_its_own_history_entry(api_database) -> None:
     alice = await member(api_database, "searchhistory")
-    shelf = await alice.thing("Shelf", is_place=True)
+    shelf = await alice.thing("Shelf")
     server_class = await alice.ok(
         "POST", "/api/classes", {"name": "Server", "fields": [{"name": "Bay", "type": "item"}]}
     )
     bay = server_class["fields"][0]["id"]
     rack = await alice.ok("POST", "/api/classes", {"name": "Rack"})
-    server = await alice.thing("Server", is_place=True, class_ids=[server_class["id"], rack["id"]])
+    server = await alice.thing("Server", class_ids=[server_class["id"], rack["id"]])
     in_bay = await alice.thing("Disk A", parent_id=server["id"], slot_field_id=bay)
     loose = await alice.thing("Disk B")
     on_shelf = await alice.thing("Disk C", parent_id=shelf["id"])
@@ -504,9 +504,9 @@ async def test_a_delete_by_search_records_each_thing_and_moves_what_it_held_to_t
     api_database,
 ) -> None:
     alice = await member(api_database, "searchdeletehistory")
-    room = await alice.thing("Room", is_place=True)
-    crate = await alice.thing("Old crate", parent_id=room["id"], is_place=True)
-    tray = await alice.thing("Old tray", parent_id=crate["id"], is_place=True)
+    room = await alice.thing("Room")
+    crate = await alice.thing("Old crate", parent_id=room["id"])
+    tray = await alice.thing("Old tray", parent_id=crate["id"])
     screws = await alice.thing("Screws", parent_id=tray["id"])
     nails = await alice.thing("Nails", parent_id=crate["id"])
 
@@ -531,8 +531,8 @@ async def test_a_delete_by_search_records_each_thing_and_moves_what_it_held_to_t
     ] == ["Old crate"], "the room lost the crate; the tray was inside the crate"
 
     # With all it holds: each found Thing says how many went with it.
-    box = await alice.thing("Old box", is_place=True)
-    bag = await alice.thing("Old bag", parent_id=box["id"], is_place=True)
+    box = await alice.thing("Old box")
+    bag = await alice.thing("Old bag", parent_id=box["id"])
     await alice.thing("Coin", parent_id=bag["id"])
     body = await alice.ok(
         "POST",
@@ -623,19 +623,17 @@ async def _shape(alice) -> dict[str, str]:
         "POST", "/api/classes", {"name": "Server", "fields": [{"name": "Bay", "type": "item"}]}
     )
     await alice.ok("POST", "/api/classes", {"name": "Tool"})
-    room = await alice.thing("Room", is_place=True)
-    server = await alice.thing(
-        "Server", is_place=True, parent_id=room["id"], class_ids=[server_class["id"]]
-    )
+    room = await alice.thing("Room")
+    server = await alice.thing("Server", parent_id=room["id"], class_ids=[server_class["id"]])
     disk = await alice.thing(
         "Disk",
         parent_id=server["id"],
         slot_field_id=server_class["fields"][0]["id"],
         class_ids=[rack["id"]],
     )
-    crate = await alice.thing("Crate", is_place=True, parent_id=room["id"], class_ids=[rack["id"]])
+    crate = await alice.thing("Crate", parent_id=room["id"], class_ids=[rack["id"]])
     nails = await alice.thing("Nails", parent_id=crate["id"])
-    shelf = await alice.thing("Shelf", is_place=True)
+    shelf = await alice.thing("Shelf")
     lamp = await alice.thing("Lamp", parent_id=room["id"], class_ids=[rack["id"]])
     return {thing["name"]: thing["id"] for thing in (room, server, disk, crate, nails, shelf, lamp)}
 
@@ -686,7 +684,7 @@ async def test_a_thing_changed_by_search_gets_the_history_the_single_route_write
             extra = dict(args)
         by_search_payload = {
             "action": action,
-            "search": {"q": name.lower(), "is_place": name in ("Crate", "Room")},
+            "search": {"q": f'name="{name}"'},
             "count": 1,
             **extra,
         }
@@ -707,8 +705,8 @@ async def test_a_status_by_search_marks_what_they_hold_too_each_naming_its_neare
     api_database,
 ) -> None:
     alice = await member(api_database, "searchinside")
-    room = await alice.thing("Old room", is_place=True)
-    crate = await alice.thing("Old crate", is_place=True, parent_id=room["id"])
+    room = await alice.thing("Old room")
+    crate = await alice.thing("Old crate", parent_id=room["id"])
     nails = await alice.thing("Nails", parent_id=crate["id"])
     lamp = await alice.thing("Lamp", parent_id=room["id"], status="gone")
     rug = await alice.thing("Rug", parent_id=room["id"])
@@ -741,8 +739,8 @@ async def test_a_status_by_search_marks_what_they_hold_too_each_naming_its_neare
 
 async def test_a_thing_let_go_keeps_its_status_and_so_does_what_it_holds(api_database) -> None:
     alice = await member(api_database, "searchinsideletgo")
-    room = await alice.thing("Old room", is_place=True)
-    crate = await alice.thing("Old crate", is_place=True, parent_id=room["id"])
+    room = await alice.thing("Old room")
+    crate = await alice.thing("Old crate", parent_id=room["id"])
     nails = await alice.thing("Nails", parent_id=crate["id"])
     rug = await alice.thing("Rug", parent_id=room["id"])
     body = await alice.ok(
@@ -775,7 +773,7 @@ async def test_counting_what_a_search_holds_waits_for_no_lock(
     if not api_database_url.startswith("postgresql"):
         pytest.skip("row locks are PostgreSQL's")
     alice = await member(api_database, "searchinsidelock")
-    room = await alice.thing("Old room", is_place=True)
+    room = await alice.thing("Old room")
     nails = await alice.thing("Nails", parent_id=room["id"])
     async with api_database.session_factory() as other:
         await other.execute(select(Thing.id).where(Thing.id == UUID(nails["id"])).with_for_update())

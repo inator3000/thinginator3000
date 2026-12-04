@@ -184,7 +184,6 @@ class _Loader:
         parent = thing.get("moved_from") or thing.get("parent")
         body: dict[str, Any] = {
             "name": thing["name"],
-            "is_place": thing.get("is_place", False),
             "parent_id": self.ids[parent] if parent else None,
             "tags": thing.get("tags", []),
             "status": "wanted" if thing.get("status") == "wanted" else "owned",
@@ -193,6 +192,8 @@ class _Loader:
         for key in ("manufacturer", "model", "notes"):
             if thing.get(key):
                 body[key] = thing[key]
+        if "purchase_shown" in thing:
+            body["purchase_shown"] = thing["purchase_shown"]
         if thing.get("classes"):
             body["field_values"] = self.values(thing)
         if thing.get("slot"):
@@ -209,7 +210,7 @@ class _Loader:
             self.bought[thing["key"]] = purchase["days_ago"]
         made = await self.send("POST", "/api/things", body)
         self.ids[thing["key"]] = made["id"]
-        if self.photo and thing.get("model") and not thing.get("is_place"):
+        if self.photo and thing.get("model"):
             await self.photo(thing["model"], made["id"])
         if thing.get("moved_from"):
             target = thing.get("parent")
@@ -486,7 +487,6 @@ async def reset(
     things = seed["things"]
     return {
         "things": len(things),
-        "places": sum(1 for thing in things if thing.get("is_place")),
         "classes": len(seed["classes"]),
         "tags": len(seed["tags"]),
         "lists": len(seed["lists"]),

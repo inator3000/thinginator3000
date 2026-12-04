@@ -273,9 +273,9 @@ async def test_migration_gives_a_priced_thing_a_currency_and_the_database_keeps_
     thing_id = uuid4()
     engine = create_async_engine(database_url)
     insert_thing = text(
-        "INSERT INTO things (id, workspace_id, name, name_key, is_place, status, quantity,"
+        "INSERT INTO things (id, workspace_id, name, name_key, status, quantity,"
         " details_shown, purchase_shown, price, currency, created_at, updated_at)"
-        " VALUES (:id, :workspace, 'Drill', 'drill', false, 'owned', 1, true, true,"
+        " VALUES (:id, :workspace, 'Drill', 'drill', 'owned', 1, true, true,"
         " :price, :currency, now(), now())"
     )
     try:

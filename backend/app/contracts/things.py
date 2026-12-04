@@ -233,7 +233,6 @@ class ThingIn(_ThingFields):
     parent_id: UUID | None = None
     # The parent's slot (an item field of a class applied to it) the new Thing fills.
     slot_field_id: UUID | None = None
-    is_place: bool = False
     status: ThingStatus = ThingStatus.OWNED
     quantity: Quantity = 1
     tags: ThingTags = Field(default_factory=list)
@@ -242,8 +241,8 @@ class ThingIn(_ThingFields):
     # Classes applied at once, in order; ``field_values`` may fill their fields.
     class_ids: ClassIds = Field(default_factory=list)
     field_values: FieldValues = Field(default_factory=list)
-    # Left out: both shown, a new place's Purchase & warranty only with a value
-    # in it. ``false`` creates the Thing without the block; its fields stay empty.
+    # Left out: both shown. ``false`` creates the Thing without the block; its
+    # fields stay empty.
     details_shown: bool | None = None
     purchase_shown: bool | None = None
 
@@ -274,7 +273,6 @@ class ThingPatch(_ThingFields):
 
     # ``null`` or blank: the class's name template names it from now on.
     name: AutoThingName = None
-    is_place: bool | None = None
     status: ThingStatus | None = None
     # Why ``status`` changes; written on the ``status_changed`` history entry,
     # left out when the status stays as it is.
@@ -294,7 +292,6 @@ class ThingPatch(_ThingFields):
     field_values: FieldValues | None = None
 
     @field_validator(
-        "is_place",
         "status",
         "quantity",
         "tags",
@@ -371,12 +368,12 @@ class SlotOverrideIn(StrictRequestModel):
 class ThingRefOut(StrictResponseModel):
     id: UUID
     name: str
-    is_place: bool
+    # One gone (sold, given away) can still hold others.
+    status: ThingStatus
 
 
 class ThingPathStepOut(ThingRefOut):
-    # A Thing on the way: one gone (sold, given away) can still hold others.
-    status: ThingStatus
+    """A Thing on the way."""
 
 
 class ThingSummaryOut(StrictResponseModel):
@@ -388,7 +385,6 @@ class ThingSummaryOut(StrictResponseModel):
     asset_id: int | None
     # ``asset_id`` as Homebox prints it: ``000-001``.
     asset_label: str | None
-    is_place: bool
     status: ThingStatus
     quantity: int
     manufacturer: str | None
@@ -567,8 +563,8 @@ class ContentsValueOut(StrictResponseModel):
     own: list[CurrencyTotalOut]
     # ``own`` and ``total`` together.
     with_self: list[CurrencyTotalOut]
-    # Owned Things below it without a price (places, which have none by
-    # nature, and Things without Purchase & warranty aside).
+    # Owned Things below it without a price (Things without Purchase &
+    # warranty, a room or a shelf, aside).
     unpriced: int
 
 
@@ -714,14 +710,12 @@ class PlacesOut(StrictResponseModel):
 
 class PlaceNodeOut(StrictResponseModel):
     id: UUID
-    # The nearest place it is in: a place inside a Thing that is not a place
-    # hangs from the place above that Thing.
+    # The Thing it is in (which holds a Thing, so is in the tree too).
     parent_id: UUID | None
     name: str
-    # Where it really is: its ancestors from the top level down to its
-    # parent, the Things that are not places included.
+    # Where it is: its ancestors from the top level down to its parent.
     path: list[ThingPathStepOut]
-    # A gone place (sold with the shelf, say) is still listed: it can hold others.
+    # A gone one (sold with the shelf, say) is still listed: it can hold others.
     status: ThingStatus
     children_count: int
     # The Things directly inside that are not gone; 0: nothing to show inside.
@@ -732,9 +726,8 @@ class PlaceNodeOut(StrictResponseModel):
 
 
 class PlaceTreeOut(StrictResponseModel):
-    # Every place, parents before their children, siblings by name. A place
-    # inside a non-place Thing has that Thing's nearest place ancestor (or
-    # nothing) as ``parent_id``.
+    # Every Thing that holds Things, parents before their children, siblings
+    # by name.
     items: list[PlaceNodeOut]
 
 

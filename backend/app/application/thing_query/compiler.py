@@ -687,15 +687,11 @@ class _Compiler:
         return out
 
     def kind(self, node: Condition) -> ColumnElement[bool]:
-        """``is:place``: the Thing is a place (``-is:place``: it is not);
-        ``is:incomplete``: a class it has asks for what it lacks, as the
+        """``is:incomplete``: a class it has asks for what it lacks, as the
         dashboard's Needs attention counts it."""
 
-        found = {
-            "place": Thing.is_place.is_(True),
-            "incomplete": needs_attention_clause(self.workspace_id),
-        }
-        return or_(*(found[word] for word in self._named(node, {"place": "", "incomplete": ""})))
+        self._named(node, {"incomplete": ""})
+        return needs_attention_clause(self.workspace_id)
 
     def has(self, node: Condition) -> ColumnElement[bool]:
         """``has:photo``: at least one photo; ``has:children``: something
@@ -781,9 +777,9 @@ class _Compiler:
         )
 
     def place(self, node: Condition) -> ColumnElement[bool]:
-        """Anywhere inside a place whose name has (``:``) or is (``=``) the
-        value; ``!place`` at the top level, inside nothing, ``place:*`` inside
-        something."""
+        """Anywhere inside a Thing whose name has (``:``) or is (``=``) the
+        value, as ``in:``; ``!place`` at the top level, inside nothing,
+        ``place:*`` inside something."""
 
         self._ops(node, (":", "=", "filled", "empty"), "place")
         if node.op in ("filled", "empty"):
@@ -792,7 +788,6 @@ class _Compiler:
         return self._below(
             select(Thing.id.label("id")).where(
                 Thing.workspace_id == self.workspace_id,
-                Thing.is_place.is_(True),
                 self._named_things(node),
             )
         )

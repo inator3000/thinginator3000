@@ -113,8 +113,8 @@ async def test_a_field_the_workspace_lacks_or_a_slot_sorts_by_name(api_database)
 
 async def test_built_in_columns_sort_with_missing_values_last(api_database) -> None:
     alice = await member(api_database, "builtin")
-    garage = await alice.thing("Garage", is_place=True)
-    attic = await alice.thing("Attic", is_place=True)
+    garage = await alice.thing("Garage")
+    attic = await alice.thing("Attic")
     await alice.thing("Drill", parent_id=garage["id"], manufacturer="makita", quantity=2)
     await alice.thing("Saw", parent_id=attic["id"], manufacturer="Bosch", purchased_at="2024-05-01")
     await alice.thing("Tape", manufacturer="  ", quantity=10, purchased_at="2021-01-01")

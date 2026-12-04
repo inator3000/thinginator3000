@@ -118,7 +118,6 @@ async def add_thing(
         name=entity.name,
         name_is_auto=entity.name_is_auto,
         notes=entity.notes,
-        is_place=entity.is_place,
         status=entity.status,
         quantity=entity.quantity,
         manufacturer=entity.manufacturer,
@@ -131,11 +130,8 @@ async def add_thing(
         warranty_until=entity.warranty_until,
         created_at=created_at,
     )
-    # The defaults of a Thing made here: a place shows Purchase & warranty
-    # only with something recorded in it.
-    for flag, shown in builtin.shown_on_create(
-        entity.is_place, builtin.PURCHASE.values(thing)
-    ).items():
+    # The defaults of a Thing made here, as of one added by hand.
+    for flag, shown in builtin.shown_on_create().items():
         setattr(thing, flag, shown)
     db.add(thing)
     await db.flush()
@@ -149,7 +145,7 @@ async def add_thing(
     await _add_history(db, thing, tags, photos, documents, created_at)
 
     result = progress.result
-    result["places" if entity.is_place else "things"] += 1
+    result["things"] += 1
     result["photos"] += photos
     result["documents"] += documents
     result["maintenance"] += len(entity.maintenance)

@@ -439,6 +439,26 @@
    ]
   },
   {
+   "key": "sold",
+   "name": "Sold",
+   "description": "Who bought it from us, for how much and when.",
+   "fields": [
+    {
+     "name": "Sold to",
+     "type": "text"
+    },
+    {
+     "name": "Sold for",
+     "type": "number",
+     "unit": "EUR"
+    },
+    {
+     "name": "Sold on",
+     "type": "date"
+    }
+   ]
+  },
+  {
    "key": "coordinator",
    "name": "Zigbee coordinator",
    "description": "The radio the Zigbee network runs through.",
@@ -529,186 +549,186 @@
   {
    "key": "home",
    "name": "Home",
-   "is_place": true,
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Ground floor",
    "name": "Ground floor",
-   "is_place": true,
    "parent": "home",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Hallway",
    "name": "Hallway",
-   "is_place": true,
    "parent": "Ground floor",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Living room",
    "name": "Living room",
-   "is_place": true,
    "parent": "Ground floor",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Kitchen",
    "name": "Kitchen",
-   "is_place": true,
    "parent": "Ground floor",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Dining room",
    "name": "Dining room",
-   "is_place": true,
    "parent": "Ground floor",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Guest WC",
    "name": "Guest WC",
-   "is_place": true,
    "parent": "Ground floor",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Utility room",
    "name": "Utility room",
-   "is_place": true,
    "parent": "Ground floor",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "First floor",
    "name": "First floor",
-   "is_place": true,
    "parent": "home",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Landing",
    "name": "Landing",
-   "is_place": true,
    "parent": "First floor",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Bedroom",
    "name": "Bedroom",
-   "is_place": true,
    "parent": "First floor",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Kids' room",
    "name": "Kids' room",
-   "is_place": true,
    "parent": "First floor",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Guest room",
    "name": "Guest room",
-   "is_place": true,
    "parent": "First floor",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Bathroom",
    "name": "Bathroom",
-   "is_place": true,
    "parent": "First floor",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Study",
    "name": "Study",
-   "is_place": true,
    "parent": "First floor",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Basement",
    "name": "Basement",
-   "is_place": true,
    "parent": "home",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Workshop",
    "name": "Workshop",
-   "is_place": true,
    "parent": "Basement",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Storage room",
    "name": "Storage room",
-   "is_place": true,
    "parent": "Basement",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Boiler room",
    "name": "Boiler room",
-   "is_place": true,
    "parent": "Basement",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Outside",
    "name": "Outside",
-   "is_place": true,
    "parent": "home",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Garage",
    "name": "Garage",
-   "is_place": true,
    "parent": "Outside",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Patio",
    "name": "Patio",
-   "is_place": true,
    "parent": "Outside",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Garden shed",
    "name": "Garden shed",
-   "is_place": true,
    "parent": "Outside",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "Greenhouse",
    "name": "Greenhouse",
-   "is_place": true,
    "parent": "Outside",
-   "tags": []
+   "tags": [],
+   "purchase_shown": false
   },
   {
    "key": "cabinet",
    "name": "Network cabinet",
-   "is_place": true,
    "parent": "Study",
    "tags": [],
+   "purchase_shown": false,
    "notes": "Wall cabinet above the desk: router, switch and the home server."
   },
   {
    "key": "spares",
    "name": "Box of spare Zigbee devices",
-   "is_place": true,
    "parent": "Storage room",
    "tags": [
     "Spare"
    ],
+   "purchase_shown": false,
    "notes": "Devices waiting for a place, and ones taken down while redecorating."
   },
   {
@@ -8586,7 +8606,8 @@
    "name": "Tuya LED controller",
    "classes": [
     "light",
-    "zigbee"
+    "zigbee",
+    "sold"
    ],
    "parent": null,
    "status": "gone",
@@ -8607,7 +8628,10 @@
     "Paired": "-524",
     "Brightness": "false",
     "Colour": "true",
-    "Effects": "true"
+    "Effects": "true",
+    "Sold to": "A buyer on the marketplace",
+    "Sold for": "7.00",
+    "Sold on": "-177"
    },
    "purchase": {
     "days_ago": 531,
@@ -14900,7 +14924,8 @@
    "classes": [
     "remote",
     "zigbee",
-    "battery"
+    "battery",
+    "sold"
    ],
    "parent": null,
    "status": "gone",
@@ -14923,7 +14948,10 @@
     "Batteries": "1",
     "Battery changed": "-45",
     "Actions": "on, off, toggle, brightness_move_to_level, brightness_move_up, brightness_move_down, brightness_step_up, brightness_step_down",
-    "Action count": "12"
+    "Action count": "12",
+    "Sold to": "Marta, a colleague",
+    "Sold for": "22.77",
+    "Sold on": "-214"
    },
    "purchase": {
     "days_ago": 644,

@@ -32,7 +32,7 @@ async def _status_entries(alice, thing: dict) -> list[dict]:
 async def _box(alice, label: str):
     """Box › (Bag › Cable, Lens gone already), Amp wanted; Shelf beside it."""
 
-    box = await alice.thing(f"Box {label}", is_place=True)
+    box = await alice.thing(f"Box {label}")
     bag = await alice.thing("Bag", parent_id=box["id"])
     cable = await alice.thing("Cable", parent_id=bag["id"])
     lens = await alice.thing("Lens", parent_id=box["id"], status="gone")
@@ -161,7 +161,7 @@ async def test_counting_what_the_question_would_change(api_database) -> None:
 async def test_a_bulk_status_with_inside_marks_what_each_holds(api_database) -> None:
     alice = await member(api_database, "insidebulk")
     box, bag, cable, lens, amp, shelf = await _box(alice, "7")
-    drawer = await alice.thing("Drawer", is_place=True)
+    drawer = await alice.thing("Drawer")
     pen = await alice.thing("Pen", parent_id=drawer["id"])
 
     # Bag is named and inside Box: marked once, by whichever comes first.

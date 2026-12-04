@@ -27,7 +27,7 @@ async def _rack_server_stick(alice: Member) -> dict:
     box = await alice.ok(
         "POST", "/api/classes", {"name": "Server", "fields": [{"name": "RAM", "type": "item"}]}
     )
-    rack = await alice.thing(RACK, is_place=True)
+    rack = await alice.thing(RACK)
     server = await alice.thing(SERVER, parent_id=rack["id"], class_ids=[box["id"]])
     stick = await alice.thing(STICK, parent_id=server["id"], slot_field_id=box["fields"][0]["id"])
     return {"rack": rack, "server": server, "stick": stick}
@@ -59,8 +59,8 @@ async def test_hidden_names_leave_only_what_the_things_outside_were(api_database
     everything = alone.document_text()
     assert RACK not in everything and STICK not in everything
     events = {event["type"]: event["payload"] for event in alone.thing(SERVER)["events"]}
-    assert events["created"]["parent"] == {"name": "another place", "is_place": True}
-    assert events["slot_filled"]["child"] == {"name": "another thing", "is_place": False}
+    assert events["created"]["parent"] == {"name": "another thing", "status": "owned"}
+    assert events["slot_filled"]["child"] == {"name": "another thing", "status": "owned"}
     assert alone.thing(SERVER)["name"] == SERVER
 
 
@@ -74,7 +74,7 @@ async def test_things_in_the_export_keep_their_names_in_history(api_database) ->
 
     events = {event["type"]: event["payload"] for event in export.thing(SERVER)["events"]}
     assert events["slot_filled"]["child"]["name"] == STICK
-    assert events["created"]["parent"]["name"] == "another place"
+    assert events["created"]["parent"]["name"] == "another thing"
     created = next(e for e in export.thing(STICK)["events"] if e["type"] == "created")
     assert created["payload"]["parent"]["name"] == SERVER
     assert RACK not in export.document_text()
@@ -107,7 +107,7 @@ async def test_an_export_with_hidden_names_imports_as_any_other(api_database, st
     after = await things_by_name(bob)
     assert sorted(after) == [SERVER]
     history = json.dumps(await events_of(bob, after[SERVER]), ensure_ascii=False)
-    assert "another place" in history and "another thing" in history
+    assert "another thing" in history
     assert RACK not in history and STICK not in history
 
 
@@ -130,7 +130,6 @@ async def test_history_brought_by_an_import_hides_outside_names_too(api_database
     assert RACK not in again.document_text()
     assert STICK in _history_text(again, SERVER)
     assert RACK not in alone.document_text() and STICK not in alone.document_text()
-    assert "another place" in _history_text(alone, SERVER)
     assert "another thing" in _history_text(alone, SERVER)
 
 
@@ -141,7 +140,7 @@ async def test_imported_history_naming_a_thing_by_no_text_still_exports(
     Thing of the export is called that, so it is named by what it was."""
 
     bob = await member(api_database, "bob")
-    moved = {"from": {"name": ["x"], "is_place": True}, "to": {"name": {"a": 1}, "is_place": False}}
+    moved = {"from": {"name": ["x"], "status": "gone"}, "to": {"name": {"a": 1}, "status": "owned"}}
     archive = own_zip(
         [{"id": "t1", "name": "Box", "events": [{"type": "moved", "payload": moved}]}]
     )
@@ -154,8 +153,8 @@ async def test_imported_history_naming_a_thing_by_no_text_still_exports(
     ):
         export = await fetch_export(bob, path)
         (entry,) = [e for e in export.thing("Box")["events"] if e["type"] == "moved"]
-        assert entry["payload"]["from"] == {"name": "another place", "is_place": True}
-        assert entry["payload"]["to"] == {"name": "another thing", "is_place": False}
+        assert entry["payload"]["from"] == {"name": "another thing", "status": "gone"}
+        assert entry["payload"]["to"] == {"name": "another thing", "status": "owned"}
 
 
 async def test_a_copy_of_a_thing_outside_carries_neither_its_name_nor_its_number(
@@ -173,7 +172,7 @@ async def test_a_copy_of_a_thing_outside_carries_neither_its_name_nor_its_number
     assert duplicated["payload"]["from"]["name"] == "Лампа"
     assert duplicated["payload"]["from_asset_id"] == 12
     (duplicated,) = [e for e in hidden.things[0]["events"] if e["type"] == "duplicated"]
-    assert duplicated["payload"]["from"] == {"name": "another thing", "is_place": False}
+    assert duplicated["payload"]["from"] == {"name": "another thing", "status": "owned"}
     assert "from_asset_id" not in duplicated["payload"]
     # The copy's own number stays: it is in the archive.
     assert duplicated["payload"]["asset_id"] == copy["asset_id"]

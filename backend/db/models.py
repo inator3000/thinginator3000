@@ -136,9 +136,8 @@ DEFAULT_CURRENCY = "EUR"
 WARRANTY_SOON_DAYS = 30
 WARRANTY_ENDED_DAYS = 7
 # What the Things page shows before anything is typed, for a workspace that
-# has not set its own (``workspaces.default_search`` NULL): what one owns,
-# without the places that hold it.
-DEFAULT_SEARCH = "status:owned -is:place"
+# has not set its own (``workspaces.default_search`` NULL): what one owns.
+DEFAULT_SEARCH = "status:owned"
 
 
 class Workspace(UUIDv7UserWorkspaceMixin, Base):
@@ -283,8 +282,8 @@ def json_type():
 
 
 class Thing(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, Base):
-    """Anything the household owns, wants or once had; places (rooms, shelves,
-    boxes) are Things too, and any Thing can hold others without limit."""
+    """Anything the household owns, wants or once had; rooms, shelves and
+    boxes are Things too, and any Thing can hold others without limit."""
 
     __tablename__ = "things"
     __table_args__ = (
@@ -368,7 +367,6 @@ class Thing(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, UUIDv7ActorAuditMixin, B
     # An auto name a class change may have changed, renamed in the background.
     name_stale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
-    is_place: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     status: Mapped[str] = mapped_column(String(16), default="owned", server_default="owned")
     quantity: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     manufacturer: Mapped[str | None] = mapped_column(String(200), nullable=True)
@@ -836,7 +834,7 @@ class ThingArchivedValue(UUIDv7PrimaryKeyMixin, WorkspaceOwnedMixin, Base):
 
 class WorkspaceDefaultClass(WorkspaceOwnedMixin, Base):
     """A class every new Thing of the workspace gets (Settings → Default classes
-    for new things), in order; not a place. Goes with the class."""
+    for new things), in order. Goes with the class."""
 
     __tablename__ = "workspace_default_classes"
     __table_args__ = (

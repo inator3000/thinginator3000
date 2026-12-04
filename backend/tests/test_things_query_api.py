@@ -309,8 +309,8 @@ async def test_plain_words_match_names_makers_and_field_values(api_database) -> 
 
 async def test_keys_for_status_tag_place_and_name(api_database) -> None:
     alice = await member(api_database, "alice")
-    garage = await alice.thing("Garage", is_place=True)
-    rack = await alice.thing("Rack 2", is_place=True, parent_id=garage["id"])
+    garage = await alice.thing("Garage")
+    rack = await alice.thing("Rack 2", parent_id=garage["id"])
     server = await alice.thing("eva-02", parent_id=rack["id"], tags=["Lab"])
     await alice.thing("SSD", parent_id=server["id"], status="gone")
     await alice.thing("Rack 2 rails", tags=["lab", "spares"])
@@ -333,19 +333,19 @@ async def test_keys_for_status_tag_place_and_name(api_database) -> None:
     assert await _invalid(alice, "status:owned|") == ("Put a value on each side of |", "")
 
 
-async def test_is_place_finds_places_and_minus_is_place_the_rest(api_database) -> None:
+async def test_has_children_finds_what_holds_things_and_minus_the_rest(api_database) -> None:
     alice = await member(api_database, "alice")
-    garage = await alice.thing("Garage", is_place=True)
-    shelf = await alice.thing("Shelf", is_place=True, parent_id=garage["id"])
+    garage = await alice.thing("Garage")
+    shelf = await alice.thing("Shelf", parent_id=garage["id"])
     await alice.thing("Drill", parent_id=shelf["id"])
     await alice.thing("Lamp", status="wanted")
 
-    assert await _names(alice, "is:place") == ["Garage", "Shelf"]
-    assert await _names(alice, "IS=Place") == ["Garage", "Shelf"]
-    assert await _names(alice, "-is:place") == ["Drill", "Lamp"]
-    # What the Things page opens with.
-    assert await _names(alice, "status:owned -is:place") == ["Drill"]
-    assert await _invalid(alice, "is:box") == ('is: takes place or incomplete, not "box"', "box")
+    assert await _names(alice, "has:children") == ["Garage", "Shelf"]
+    assert await _names(alice, "HAS=Children") == ["Garage", "Shelf"]
+    assert await _names(alice, "-has:children") == ["Drill", "Lamp"]
+    # What the Things page opens with: every Thing one owns, rooms too.
+    assert await _names(alice, "status:owned") == ["Drill", "Garage", "Shelf"]
+    assert await _invalid(alice, "is:box") == ('is: takes incomplete, not "box"', "box")
 
 
 async def test_a_query_never_reaches_another_workspace(api_database) -> None:
@@ -359,7 +359,7 @@ async def test_a_query_never_reaches_another_workspace(api_database) -> None:
         {"name": "Server", "fields": [{"name": "Motherboard", "type": "text"}]},
     )
     await bob.ok("POST", "/api/classes", {"name": "Secret", "fields": []})
-    bob_place = await bob.thing("Bob garage", is_place=True)
+    bob_place = await bob.thing("Bob garage")
     await bob.thing(
         "bob-01 asus",
         parent_id=bob_place["id"],

@@ -368,8 +368,6 @@ async def test_new_things_get_the_workspaces_default_classes(api_database) -> No
     assert _value(made, "Box", "Height") == "10"
     named = await alice.thing("Plain", class_ids=[])
     assert named["applied_classes"] == []
-    place = await alice.thing("Garage", is_place=True)
-    assert place["applied_classes"] == []
 
     status, body, _ = await alice.call(
         "PUT",

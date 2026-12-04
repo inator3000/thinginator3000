@@ -38,14 +38,14 @@ async def _server_class(alice) -> dict[str, str]:
 
 
 async def _rack(alice) -> dict[str, dict]:
-    """Rack A (place) holds EVA-01 (₴4,199) and a switch (₴6,200). EVA-01's
+    """Rack A (nothing bought: Purchase off) holds EVA-01 (₴4,199) and a switch (₴6,200). EVA-01's
     slots: CPU ₴8,500, RAM sticks at ₴1,920 (one Thing of two, one of one),
     an HBA $89 with two cables at ₴380 hanging from it. Inside EVA-01, not
     in a slot: a rail kit ₴1,200, an unpriced spare box holding three fans
     at ₴420, unpriced paste, two wanted GPUs at ₴30,000 and a gone fan ₴300."""
 
     c = await _server_class(alice)
-    rack = await alice.thing("Rack A", is_place=True)
+    rack = await alice.thing("Rack A", purchase_shown=False)
     eva = await alice.thing(
         "EVA-01",
         parent_id=rack["id"],
@@ -139,7 +139,7 @@ async def test_currencies_most_things_are_priced_in_come_next(api_database) -> N
 
 async def test_a_place_leads_with_its_own_currency_on_its_page_and_row(api_database) -> None:
     alice = await member(api_database, "alice")
-    garage = await alice.thing("Garage", is_place=True, price="10", currency="USD")
+    garage = await alice.thing("Garage", price="10", currency="USD")
     await alice.thing("Tyres", parent_id=garage["id"], price="320", currency="EUR")
     await alice.thing("Drill", parent_id=garage["id"], price="4999", currency="UAH")
     await alice.thing("Bits", parent_id=garage["id"], price="300", currency="UAH")
@@ -172,7 +172,7 @@ async def test_a_thing_with_nothing_inside_is_worth_nothing_but_itself(api_datab
 async def test_its_own_price_counts_times_its_quantity_everywhere(api_database) -> None:
     alice = await member(api_database, "alice")
     monitor = await alice.thing("Monitor", price="21999", currency="UAH", quantity=3)
-    shelf = await alice.thing("Shelf", is_place=True, price="10", currency="EUR", quantity=2)
+    shelf = await alice.thing("Shelf", price="10", currency="EUR", quantity=2)
     await alice.thing("Book", parent_id=shelf["id"], price="15.50", currency="EUR")
 
     own = (await alice.ok("GET", f"/api/things/{monitor['id']}"))["contents_value"]
@@ -198,12 +198,13 @@ async def test_its_own_price_counts_times_its_quantity_everywhere(api_database) 
     assert _money(dashboard["paid_by_currency"])[1] == ("UAH", "21999.00", 1)
 
 
-async def test_the_places_tree_carries_each_places_whole_contents(api_database) -> None:
+async def test_the_places_tree_carries_each_holders_whole_contents(api_database) -> None:
     alice = await member(api_database, "alice")
     t = await _rack(alice)
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage", purchase_shown=False)
     await alice.ok("POST", f"/api/things/{t['rack']['id']}/move", {"parent_id": garage["id"]})
-    shelf = await alice.thing("Empty shelf", is_place=True, parent_id=garage["id"])
+    shelf = await alice.thing("Shelf", parent_id=garage["id"], purchase_shown=False)
+    await alice.thing("Cable", parent_id=shelf["id"], price="5.00", currency="EUR")
     await alice.thing("Drill", parent_id=garage["id"], price="99.90", currency="EUR")
 
     tree = {item["name"]: item for item in (await alice.ok("GET", "/api/places/tree"))["items"]}
@@ -216,14 +217,16 @@ async def test_the_places_tree_carries_each_places_whole_contents(api_database) 
     garage_value = tree["Garage"]["contents_value"]
     # The workspace default (EUR) leads; nested places add up into it.
     assert _money(garage_value["total"]) == [
-        ("EUR", "99.90", 1),
+        ("EUR", "104.90", 2),
         ("UAH", "27879.00", 8),
         ("USD", "89.00", 1),
     ]
     assert garage_value["unpriced"] == 2
-    assert tree["Empty shelf"]["contents_value"]["total"] == []
-    assert tree["Empty shelf"]["contents_value"]["unpriced"] == 0
-    assert tree["Empty shelf"]["id"] == shelf["id"]
+    assert _money(tree["Shelf"]["contents_value"]["total"]) == [("EUR", "5.00", 1)]
+    assert tree["Shelf"]["contents_value"]["unpriced"] == 0
+    assert tree["Shelf"]["id"] == shelf["id"]
+    # A Thing that holds nothing is no branch of the tree.
+    assert "Cable" not in tree and "Drill" not in tree
 
 
 async def test_the_dashboard_and_the_contents_agree(api_database) -> None:
@@ -244,9 +247,9 @@ async def test_the_dashboard_and_the_contents_agree(api_database) -> None:
 async def test_another_workspaces_things_never_count(api_database) -> None:
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")
-    alices = await alice.thing("Shelf", is_place=True)
+    alices = await alice.thing("Shelf")
     await alice.thing("Book", parent_id=alices["id"], price="10", currency="EUR")
-    bobs = await bob.thing("Shelf", is_place=True)
+    bobs = await bob.thing("Shelf")
     await bob.thing("Lamp", parent_id=bobs["id"], price="999", currency="EUR")
     await bob.thing("Mug", parent_id=bobs["id"])
 

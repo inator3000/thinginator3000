@@ -109,7 +109,7 @@ async def _server_with_parts(alice: Member) -> dict:
             ],
         },
     )
-    rack = await alice.thing("Стійка в гаражі", is_place=True)
+    rack = await alice.thing("Стійка в гаражі")
     machine = await alice.thing(
         "Сервер «eva-02»",
         parent_id=rack["id"],
@@ -162,7 +162,7 @@ async def test_a_whole_workspace_exports_with_tree_classes_slots_and_values(api_
     rack = export.thing("Стійка в гаражі")
     machine = export.thing("Сервер «eva-02»")
     stick = export.thing("DDR5 32 GB")
-    assert rack["is_place"] is True and "parent" not in rack
+    assert "parent" not in rack and "is_place" not in rack
     assert machine["parent"] == rack["id"] and stick["parent"] == machine["id"]
     # Parents first, whatever order they were made in.
     order = [thing["id"] for thing in export.things]
@@ -173,7 +173,6 @@ async def test_a_whole_workspace_exports_with_tree_classes_slots_and_values(api_
     assert datetime.fromisoformat(machine["created_at"]) == datetime.fromisoformat(
         parts["machine"]["created_at"]
     )
-    assert machine["is_place"] is False
     assert machine["quantity"] == 2 and machine["status"] == "owned" and machine["asset_id"] == 7
     assert machine["price"] == "1499.50" and machine["currency"] == "UAH"
     assert machine["vendor"] == "Магазин"
@@ -416,7 +415,7 @@ async def test_nothing_identifying_the_database_or_its_people_leaves(api_databas
     alice = await member(api_database, "alice")
     parts = await _server_with_parts(alice)
     # History entries that name other rows by id.
-    other = await alice.thing("Інша полиця", is_place=True)
+    other = await alice.thing("Інша полиця")
     await alice.ok("POST", f"/api/things/{parts['stick']['id']}/move", {"parent_id": other["id"]})
     _status, photo = await alice.upload(
         f"/api/things/{parts['machine']['id']}/photos", image_bytes()
@@ -679,7 +678,6 @@ async def test_what_is_empty_is_left_out_not_made_up(api_database, storage) -> N
         "classes",
         "photos",
         "events",
-        "is_place",
         "details_shown",
         "purchase_shown",
     }

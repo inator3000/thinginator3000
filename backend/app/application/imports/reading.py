@@ -311,7 +311,6 @@ class Maintenance:
 class Entity:
     ref: str
     parent_ref: str | None
-    is_place: bool
     name: str
     notes: str | None
     status: str

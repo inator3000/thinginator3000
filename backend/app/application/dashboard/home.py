@@ -33,15 +33,15 @@ _NARROW = CardColumn.NARROW
 
 HOME_CARDS = (
     HomeCard(
-        "-is:place sort:added:desc",
+        "sort:added:desc",
         CardAggregate.TILES,
         "Recently added",
         CardColumn.WIDE,
         RECENTLY_ADDED_SHOWN,
     ),
-    # Every top-level place, as many as a card shows.
+    # Every top-level Thing that holds Things, as many as a card shows.
     HomeCard(
-        "is:place !place sort:name",
+        "has:children !place sort:name",
         CardAggregate.PLACES,
         "Places",
         CardColumn.WIDE,

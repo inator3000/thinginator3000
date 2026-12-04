@@ -85,7 +85,7 @@ async def test_number_fields_keep_units_and_required_fields_need_attention(api_d
     weight = await _with_field(alice, "purchase", "Weight", type="number", unit="kg")
     await _with_field(alice, "purchase", "Invoice", required=True)
     drill = await alice.thing("Drill")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
 
     (weight_out, invoice_out) = drill["builtin_fields"]["purchase"]
     assert (weight_out["unit"], weight_out["type"]) == ("kg", "number")

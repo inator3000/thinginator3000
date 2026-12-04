@@ -194,7 +194,7 @@ async def test_a_static_list_shows_its_things_in_another_sort_with_their_fields(
 
 async def test_each_kind_refuses_what_belongs_to_the_other(api_database) -> None:
     alice = await member(api_database, "kinds")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
     for filters in ({"q": "lens"}, {"status": "wanted"}, {"tag": "x"}, {"place_id": garage["id"]}):
         status, body, _ = await alice.call(
             "POST", "/api/lists", {"kind": "static", "name": "s", **filters}
@@ -329,7 +329,7 @@ async def test_a_static_list_takes_the_same_statements_for_few_things_as_for_man
     )
     (ram,) = (item["id"] for item in server["fields"])
     wishlist = await _static(alice, view="table", columns=["name", "server.ram", "place"])
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
 
     async def put_in(count: int) -> None:
         for index in range(count):

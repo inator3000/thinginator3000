@@ -65,7 +65,7 @@ async def _full_workspace(alice: Member) -> dict:
         "/api/classes/builtin/details",
         {"hidden_fields": ["model"], "fields": [{"name": "Прошивка", "type": "text"}]},
     )
-    rack = await alice.thing("Стійка в гаражі", is_place=True, asset_id=11)
+    rack = await alice.thing("Стійка в гаражі", asset_id=11)
     machine = await alice.thing(
         "Сервер «eva-02»",
         parent_id=rack["id"],
@@ -126,8 +126,7 @@ async def test_a_round_trip_brings_everything_into_a_second_workspace(
     status, preview = await upload_own(bob, data, "gift.zip")
     assert status == 201, preview
     assert preview["source"] == "thinginator"
-    assert preview["preview"]["counts"]["places"] == 1
-    assert preview["preview"]["counts"]["things"] == 3
+    assert preview["preview"]["counts"]["things"] == 4
     assert preview["preview"]["counts"]["photos"] == 2
     assert preview["preview"]["counts"]["documents"] == 2
     assert preview["preview"]["counts"]["history"] > 4
@@ -144,7 +143,7 @@ async def test_a_round_trip_brings_everything_into_a_second_workspace(
     assert done["preview"]["custom_fields"] == 0 and done["preview"]["skipped_thumbnails"] == 0
     assert done["result"]["classes_created"] == 2
     assert done["result"]["files_skipped"] == 0
-    assert done["result"]["places"] == 1 and done["result"]["things"] == 3
+    assert done["result"]["things"] == 4
     assert done["result"]["photos"] == 2 and done["result"]["documents"] == 2
     assert done["result"]["history"] == preview["preview"]["counts"]["history"]
     assert done["result"]["stored_bytes"] > len(first) + len(second) + len(PDF)
@@ -155,7 +154,6 @@ async def test_a_round_trip_brings_everything_into_a_second_workspace(
         new = after[name]
         for key in (
             "notes",
-            "is_place",
             "status",
             "quantity",
             "manufacturer",
@@ -263,7 +261,7 @@ async def test_one_thing_with_its_contents_moves_into_a_chosen_place(api_databas
     bob = await member(api_database, "bob")
     parts = await _full_workspace(alice)
     export = await fetch_export(alice, f"/api/things/{parts['machine']['id']}/export")
-    shed = await bob.thing("Сарай", is_place=True)
+    shed = await bob.thing("Сарай")
 
     done = await import_own(api_database, bob, export.raw, destination_id=shed["id"])
 
@@ -279,7 +277,7 @@ async def test_one_thing_with_its_contents_moves_into_a_chosen_place(api_databas
 async def test_a_destination_must_be_in_this_workspace(api_database, storage) -> None:
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")
-    theirs = await alice.thing("Alice's shelf", is_place=True)
+    theirs = await alice.thing("Alice's shelf")
     status, preview = await upload_own(bob, own_zip([{"id": "t1", "name": "Lamp"}]))
     assert status == 201
 
@@ -295,7 +293,7 @@ async def test_a_destination_deleted_meanwhile_leaves_them_at_the_top(
     api_database, storage
 ) -> None:
     bob = await member(api_database, "bob")
-    shed = await bob.thing("Сарай", is_place=True)
+    shed = await bob.thing("Сарай")
     status, preview = await upload_own(
         bob, own_zip([{"id": "t1", "name": "Lamp"}, {"id": "t2", "name": "Table"}])
     )
@@ -921,8 +919,8 @@ async def test_classes_a_run_made_before_it_stopped_stay_counted_as_made(
 
 async def test_a_stopped_run_keeps_its_destination(api_database, storage, monkeypatch) -> None:
     bob = await member(api_database, "bob")
-    shed = await bob.thing("Сарай", is_place=True)
-    garage = await bob.thing("Гараж", is_place=True)
+    shed = await bob.thing("Сарай")
+    garage = await bob.thing("Гараж")
     things = [{"id": "t1", "name": "Lamp"}, {"id": "t2", "name": "Table"}]
     status, preview = await upload_own(bob, own_zip(things))
     assert status == 201
@@ -957,7 +955,7 @@ async def test_a_stopped_run_started_with_no_destination_keeps_the_one_it_had(
     api_database, storage, monkeypatch
 ) -> None:
     bob = await member(api_database, "bob")
-    shed = await bob.thing("Сарай", is_place=True)
+    shed = await bob.thing("Сарай")
     things = [{"id": "t1", "name": "Lamp"}, {"id": "t2", "name": "Table"}]
     status, preview = await upload_own(bob, own_zip(things))
     assert status == 201

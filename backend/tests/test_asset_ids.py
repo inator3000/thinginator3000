@@ -55,7 +55,7 @@ async def test_new_things_take_the_next_number_places_too(api_database) -> None:
         "asset_id": 1,
         "asset_label": "000-001",
     }
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
     drill = await alice.thing("Drill", parent_id=garage["id"])
     assert (garage["asset_id"], garage["asset_label"]) == (1, "000-001")
     assert (drill["asset_id"], drill["asset_label"]) == (2, "000-002")
@@ -79,7 +79,7 @@ async def test_things_added_after_blank_labels_print_take_the_printed_codes(api_
     # The flow: print blank labels, then add Things; each takes the next
     # printed code, so its sticker is already on paper.
     alice = await member(api_database, "alice")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
     assert garage["asset_id"] == 1
     assert await alice.ok("GET", "/api/things/asset-ids/blank-next") == {
         "asset_id": 2,

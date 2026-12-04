@@ -79,7 +79,6 @@ async def _found(
         parent_id=search.parent_id,
         top_level=search.top_level,
         within=search.within,
-        is_place=search.is_place,
         statuses=sorted({item.value for item in search.status or ()}),
         tag=search.tag,
         class_id=search.class_id,

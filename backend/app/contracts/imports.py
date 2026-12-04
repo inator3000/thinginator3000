@@ -52,7 +52,6 @@ class ImportWarningOut(StrictResponseModel):
 
 
 class ImportCountsOut(StrictResponseModel):
-    places: int
     things: int
     photos: int
     documents: int
@@ -162,7 +161,6 @@ class ImportPreviewOut(StrictResponseModel):
 class ImportResultOut(StrictResponseModel):
     """What the run did so far."""
 
-    places: int
     things: int
     photos: int
     documents: int

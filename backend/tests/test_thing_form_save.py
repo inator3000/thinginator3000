@@ -162,7 +162,7 @@ async def test_hiding_a_hidden_block_or_naming_classes_as_they_are_changes_nothi
     alice = await member(api_database, "alice")
     lens = await _class(alice, "Lens", {"name": "Mount", "type": "text"})
     display = await _class(alice, "Display", {"name": "Size", "type": "number"})
-    garage = await alice.thing("Garage", is_place=True, class_ids=[lens["id"]])
+    garage = await alice.thing("Garage", class_ids=[lens["id"]], purchase_shown=False)
     events_before = len(await _history(alice, garage["id"]))
 
     saved = await alice.ok(
@@ -214,7 +214,7 @@ async def test_a_class_applied_in_the_same_request_takes_values_and_blocks_show(
     alice = await member(api_database, "alice")
     lens = await _class(alice, "Lens", {"name": "Mount", "type": "text"})
     display = await _class(alice, "Display", {"name": "Size", "type": "number"})
-    garage = await alice.thing("Garage", is_place=True, class_ids=[lens["id"]])
+    garage = await alice.thing("Garage", class_ids=[lens["id"]], purchase_shown=False)
 
     saved = await alice.ok(
         "PATCH",
@@ -239,7 +239,7 @@ async def test_a_new_thing_can_start_without_either_block(api_database) -> None:
 
     bare = await alice.thing("Cable", details_shown=False, purchase_shown=False)
     # A place asked to show Purchase & warranty shows it, empty.
-    shelf = await alice.thing("Shelf", is_place=True, purchase_shown=True)
+    shelf = await alice.thing("Shelf", purchase_shown=True)
 
     assert (bare["details_shown"], bare["purchase_shown"]) == (False, False)
     assert bare["quantity"] == 1

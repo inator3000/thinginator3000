@@ -15,7 +15,6 @@ from db.models import Tag, Thing, ThingImport, name_key
 _CHUNK = 500
 
 EMPTY_RESULT = {
-    "places": 0,
     "things": 0,
     "photos": 0,
     "documents": 0,
@@ -94,8 +93,7 @@ async def measure(db: AsyncSession, workspace_id: UUID, export: HomeboxExport) -
 
     return {
         "counts": {
-            "places": sum(1 for entity in pending if entity.is_place),
-            "things": sum(1 for entity in pending if not entity.is_place),
+            "things": len(pending),
             "photos": sum(len(entity.photos) for entity in pending),
             "documents": sum(len(entity.documents) for entity in pending),
             "tags": len(tag_keys),

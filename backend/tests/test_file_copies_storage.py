@@ -55,8 +55,8 @@ def _stored(store: DiskFileStore) -> list[Path]:
 
 
 async def _thing_with_files(alice: Member) -> tuple[dict, dict, list[bytes]]:
-    garage = await alice.thing("Garage", is_place=True)
-    office = await alice.thing("Office", is_place=True)
+    garage = await alice.thing("Garage")
+    office = await alice.thing("Office")
     lamp = await alice.thing("Lamp", parent_id=garage["id"], quantity=3)
     base = f"/api/things/{lamp['id']}"
     photos = [image_bytes("red"), image_bytes("blue")]

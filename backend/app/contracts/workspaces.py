@@ -101,7 +101,6 @@ class WorkspaceSummaryOut(StrictResponseModel):
 
 class WorkspaceContentsOut(StrictResponseModel):
     things: int
-    places: int
     classes: int
     photos: int
     documents: int
@@ -161,9 +160,9 @@ class WorkspaceDetailOut(StrictResponseModel):
     warranty_ended_days: int
     # The query the Things page lays its search box over: a typed term about
     # a key replaces this one's (``key:any`` drops it). Until someone sets it,
-    # ``status:owned -is:place``; '' searches everything.
+    # ``status:owned``; '' searches everything.
     default_search: str
-    # Default classes for new things: every new Thing (not a place) gets them,
+    # Default classes for new things: every new Thing gets them,
     # in this order, unless the request that makes it names its classes (the
     # Add form starts with them picked).
     default_classes: list[ClassRefOut]

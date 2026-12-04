@@ -32,6 +32,7 @@ from app.application.thing_query.catalog import named_classes, path_class, ref_k
 from app.application.things import tags, tree
 from app.application.things.presenters import json_value
 from db.models import (
+    THING_STATUSES,
     ListItem,
     MaintenanceRule,
     MaintenanceSeries,
@@ -109,7 +110,6 @@ def scrubbed(payload: Any) -> Any:
 # What history says for a Thing it names that is not in the export, when its
 # names are asked to stay home.
 OUTSIDE_THING = "another thing"
-OUTSIDE_PLACE = "another place"
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,8 +131,10 @@ class Inside:
 
 def _thing_ref(value: dict) -> bool:
     # How history names a Thing (``presenters.ref``, or after an import without
-    # its id); a file or a class has no ``is_place``.
-    return {"name", "is_place"} <= value.keys()
+    # its id); a file or a class has no status. History recorded before
+    # revision 0067 named a Thing with ``is_place`` in place of its status.
+    # A change of a name and a status (``{"from": ..., "to": ...}``) is none.
+    return "name" in value and ("is_place" in value or value.get("status") in THING_STATUSES)
 
 
 def outside_names_hidden(payload: Any, inside: Inside) -> Any:
@@ -149,7 +151,7 @@ def outside_names_hidden(payload: Any, inside: Inside) -> Any:
         if isinstance(value, dict) and _thing_ref(value) and not inside.holds(value):
             out.pop(f"{key}_asset_id", None)
     if _thing_ref(payload) and not inside.holds(payload):
-        out["name"] = OUTSIDE_PLACE if payload["is_place"] else OUTSIDE_THING
+        out["name"] = OUTSIDE_THING
     return out
 
 
@@ -609,7 +611,6 @@ class _Writer:
             )
         )
         # Whether they are false matters as much as true.
-        out["is_place"] = thing.is_place
         out["details_shown"] = thing.details_shown
         out["purchase_shown"] = thing.purchase_shown
         return out

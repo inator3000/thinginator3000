@@ -3700,7 +3700,7 @@ export interface paths {
         /**
          * Set Default Classes
          * @description Set the workspace's default classes for new things (its owners and
-         *     editors): every new Thing that is not a place gets them, in this order,
+         *     editors): every new Thing gets them, in this order,
          *     unless the request that makes it names its own ``class_ids``. Custom
          *     classes of the workspace only (422 ``settings.default_class_not_found``);
          *     ``[]`` for none. A class deleted leaves the list.
@@ -6176,8 +6176,6 @@ export interface components {
             maintenance: number;
             /** Photos */
             photos: number;
-            /** Places */
-            places: number;
             /** Tags */
             tags: number;
             /** Things */
@@ -6302,8 +6300,6 @@ export interface components {
             maintenance: number;
             /** Photos */
             photos: number;
-            /** Places */
-            places: number;
             /** Renumbered */
             renumbered: number;
             /**
@@ -8298,11 +8294,6 @@ export interface components {
             details_shown?: boolean | null;
             /** Field Values */
             field_values?: components["schemas"]["FieldValueIn"][];
-            /**
-             * Is Place
-             * @default false
-             */
-            is_place?: boolean;
             /** Link */
             link?: string | null;
             /** Manufacturer */
@@ -8372,8 +8363,6 @@ export interface components {
             id: string;
             /** Inside Count */
             inside_count: number;
-            /** Is Place */
-            is_place: boolean;
             /** Manufacturer */
             manufacturer: string | null;
             /** Missing Required */
@@ -8487,8 +8476,6 @@ export interface components {
             id: string;
             /** Inside Count */
             inside_count: number;
-            /** Is Place */
-            is_place: boolean;
             /** Link */
             link: string | null;
             /** Manufacturer */
@@ -8571,8 +8558,6 @@ export interface components {
             details_shown?: boolean | null;
             /** Field Values */
             field_values?: components["schemas"]["FieldValueIn"][] | null;
-            /** Is Place */
-            is_place?: boolean | null;
             /** Link */
             link?: string | null;
             /** Manufacturer */
@@ -8610,15 +8595,16 @@ export interface components {
             /** Warranty Until */
             warranty_until?: string | null;
         };
-        /** ThingPathStepOut */
+        /**
+         * ThingPathStepOut
+         * @description A Thing on the way.
+         */
         ThingPathStepOut: {
             /**
              * Id
              * Format: uuid
              */
             id: string;
-            /** Is Place */
-            is_place: boolean;
             /** Name */
             name: string;
             status: components["schemas"]["ThingStatus"];
@@ -8665,16 +8651,14 @@ export interface components {
          * ThingSearchIn
          * @description The Things the Things page's search and filters find, as ``GET /things``
          *     reads the same parameters: the search ``q`` (docs/reference/query-language.md), inside
-         *     ``parent_id`` (directly) or ``within`` (anywhere), at the top level, places
-         *     or not, of these statuses, tagged ``tag``, of the class ``class_id``,
+         *     ``parent_id`` (directly) or ``within`` (anywhere), at the top level, of
+         *     these statuses, tagged ``tag``, of the class ``class_id``,
          *     filling a slot or not. Its sort and its columns change nothing found, and
          *     are not asked.
          */
         ThingSearchIn: {
             /** Class Id */
             class_id?: string | null;
-            /** Is Place */
-            is_place?: boolean | null;
             /** Parent Id */
             parent_id?: string | null;
             /** Q */
@@ -8807,8 +8791,6 @@ export interface components {
             id: string;
             /** Inside Count */
             inside_count: number;
-            /** Is Place */
-            is_place: boolean;
             /** Manufacturer */
             manufacturer: string | null;
             /** Missing Required */
@@ -9139,8 +9121,6 @@ export interface components {
             file_bytes: number;
             /** Photos */
             photos: number;
-            /** Places */
-            places: number;
             /** Things */
             things: number;
         };
@@ -28200,7 +28180,7 @@ export interface operations {
     list_things_api_things_get: {
         parameters: {
             query?: {
-                /** @description A search query (docs/reference/query-language.md). Plain words each match the name, manufacturer, model, serial number, asset id (000-001, 000001 or 1) or a class field's value; keys narrow it: class:server, status:owned|wanted, tag:x, place:garage, is:place, name:"rack 2", server.motherboard:asus, gpu.vram>=12, !server.motherboard (empty), server.gpu:* (filled). Space is AND, OR binds tighter, parentheses group, a leading - negates. At most 500 characters; an unreadable query answers 422 thing.query_invalid with the span (start, end) it is about */
+                /** @description A search query (docs/reference/query-language.md). Plain words each match the name, manufacturer, model, serial number, asset id (000-001, 000001 or 1) or a class field's value; keys narrow it: class:server, status:owned|wanted, tag:x, place:garage, has:children, name:"rack 2", server.motherboard:asus, gpu.vram>=12, !server.motherboard (empty), server.gpu:* (filled). Space is AND, OR binds tighter, parentheses group, a leading - negates. At most 500 characters; an unreadable query answers 422 thing.query_invalid with the span (start, end) it is about */
                 q?: string | null;
                 /** @description Only the Things directly inside this one */
                 parent_id?: string | null;
@@ -28208,7 +28188,6 @@ export interface operations {
                 top_level?: boolean;
                 /** @description Only the Things anywhere inside this one */
                 within?: string | null;
-                is_place?: boolean | null;
                 /** @description Only the Things of these statuses (repeat for several) */
                 status?: components["schemas"]["ThingStatus"][] | null;
                 tag?: string | null;
@@ -28534,9 +28513,8 @@ export interface operations {
                 q?: string | null;
                 parent_id?: string | null;
                 top_level?: boolean;
-                /** @description Everything inside this place (404 when the workspace lacks it) */
+                /** @description Everything inside this Thing (404 when the workspace lacks it) */
                 within?: string | null;
-                is_place?: boolean | null;
                 status?: components["schemas"]["ThingStatus"][] | null;
                 tag?: string | null;
                 class_id?: string | null;

@@ -11,9 +11,10 @@ builds an object for each, so an archive of a million empty entries is
 refused at the cost of reading its directory, not of indexing it. An
 attachment listed twice is imported once, for the first Thing that lists it.
 
-The mapping (Homebox 0.27): an entity is a Thing; an entity of a location
-type is a place; ``entity_children`` holds the entity's *parent* id (ent's
-column for the ``children`` edge), so nesting is kept. Homebox's zero dates
+The mapping (Homebox 0.27): an entity is a Thing, a location like any other
+(its type's ``is_location`` is not read); ``entity_children`` holds the
+entity's *parent* id (ent's column for the ``children`` edge), so nesting is
+kept and a location holds what it held. Homebox's zero dates
 (``0001-01-01``) are empty. Details Thinginator has no field for go into the
 notes: the description, warranty details, lifetime warranty, insured, the
 sale and every custom field as ``Name: value``. Archived or sold means gone.
@@ -505,7 +506,6 @@ def _map_entity(
     entity = Entity(
         ref=ref,
         parent_ref=_id(raw.get("entity_children")),
-        is_place=bool(entity_type and _flag(entity_type.get("is_location"))),
         name=name or UNTITLED,
         # With no name: named by its class's template (Homebox's have none: by its maker and model).
         name_is_auto=not name,

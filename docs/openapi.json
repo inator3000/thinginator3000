@@ -6710,10 +6710,6 @@
             "title": "Photos",
             "type": "integer"
           },
-          "places": {
-            "title": "Places",
-            "type": "integer"
-          },
           "tags": {
             "title": "Tags",
             "type": "integer"
@@ -6724,7 +6720,6 @@
           }
         },
         "required": [
-          "places",
           "things",
           "photos",
           "documents",
@@ -7043,10 +7038,6 @@
             "title": "Photos",
             "type": "integer"
           },
-          "places": {
-            "title": "Places",
-            "type": "integer"
-          },
           "renumbered": {
             "title": "Renumbered",
             "type": "integer"
@@ -7086,7 +7077,6 @@
           }
         },
         "required": [
-          "places",
           "things",
           "photos",
           "documents",
@@ -13068,11 +13058,6 @@
             "title": "Field Values",
             "type": "array"
           },
-          "is_place": {
-            "default": false,
-            "title": "Is Place",
-            "type": "boolean"
-          },
           "link": {
             "anyOf": [
               {
@@ -13353,10 +13338,6 @@
             "title": "Inside Count",
             "type": "integer"
           },
-          "is_place": {
-            "title": "Is Place",
-            "type": "boolean"
-          },
           "manufacturer": {
             "anyOf": [
               {
@@ -13498,7 +13479,6 @@
           "name_is_auto",
           "asset_id",
           "asset_label",
-          "is_place",
           "status",
           "quantity",
           "manufacturer",
@@ -13727,10 +13707,6 @@
             "title": "Inside Count",
             "type": "integer"
           },
-          "is_place": {
-            "title": "Is Place",
-            "type": "boolean"
-          },
           "link": {
             "anyOf": [
               {
@@ -13923,7 +13899,6 @@
           "name_is_auto",
           "asset_id",
           "asset_label",
-          "is_place",
           "status",
           "quantity",
           "manufacturer",
@@ -14071,17 +14046,6 @@
               }
             ],
             "title": "Field Values"
-          },
-          "is_place": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Place"
           },
           "link": {
             "anyOf": [
@@ -14297,15 +14261,12 @@
       },
       "ThingPathStepOut": {
         "additionalProperties": false,
+        "description": "A Thing on the way.",
         "properties": {
           "id": {
             "format": "uuid",
             "title": "Id",
             "type": "string"
-          },
-          "is_place": {
-            "title": "Is Place",
-            "type": "boolean"
           },
           "name": {
             "title": "Name",
@@ -14318,7 +14279,6 @@
         "required": [
           "id",
           "name",
-          "is_place",
           "status"
         ],
         "title": "ThingPathStepOut",
@@ -14414,7 +14374,7 @@
       },
       "ThingSearchIn": {
         "additionalProperties": false,
-        "description": "The Things the Things page's search and filters find, as ``GET /things``\nreads the same parameters: the search ``q`` (docs/reference/query-language.md), inside\n``parent_id`` (directly) or ``within`` (anywhere), at the top level, places\nor not, of these statuses, tagged ``tag``, of the class ``class_id``,\nfilling a slot or not. Its sort and its columns change nothing found, and\nare not asked.",
+        "description": "The Things the Things page's search and filters find, as ``GET /things``\nreads the same parameters: the search ``q`` (docs/reference/query-language.md), inside\n``parent_id`` (directly) or ``within`` (anywhere), at the top level, of\nthese statuses, tagged ``tag``, of the class ``class_id``,\nfilling a slot or not. Its sort and its columns change nothing found, and\nare not asked.",
         "properties": {
           "class_id": {
             "anyOf": [
@@ -14427,17 +14387,6 @@
               }
             ],
             "title": "Class Id"
-          },
-          "is_place": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Is Place"
           },
           "parent_id": {
             "anyOf": [
@@ -14798,10 +14747,6 @@
             "title": "Inside Count",
             "type": "integer"
           },
-          "is_place": {
-            "title": "Is Place",
-            "type": "boolean"
-          },
           "manufacturer": {
             "anyOf": [
               {
@@ -14943,7 +14888,6 @@
           "name_is_auto",
           "asset_id",
           "asset_label",
-          "is_place",
           "status",
           "quantity",
           "manufacturer",
@@ -15788,10 +15732,6 @@
             "title": "Photos",
             "type": "integer"
           },
-          "places": {
-            "title": "Places",
-            "type": "integer"
-          },
           "things": {
             "title": "Things",
             "type": "integer"
@@ -15799,7 +15739,6 @@
         },
         "required": [
           "things",
-          "places",
           "classes",
           "photos",
           "documents",
@@ -69309,7 +69248,7 @@
         "operationId": "list_things_api_things_get",
         "parameters": [
           {
-            "description": "A search query (docs/reference/query-language.md). Plain words each match the name, manufacturer, model, serial number, asset id (000-001, 000001 or 1) or a class field's value; keys narrow it: class:server, status:owned|wanted, tag:x, place:garage, is:place, name:\"rack 2\", server.motherboard:asus, gpu.vram>=12, !server.motherboard (empty), server.gpu:* (filled). Space is AND, OR binds tighter, parentheses group, a leading - negates. At most 500 characters; an unreadable query answers 422 thing.query_invalid with the span (start, end) it is about",
+            "description": "A search query (docs/reference/query-language.md). Plain words each match the name, manufacturer, model, serial number, asset id (000-001, 000001 or 1) or a class field's value; keys narrow it: class:server, status:owned|wanted, tag:x, place:garage, has:children, name:\"rack 2\", server.motherboard:asus, gpu.vram>=12, !server.motherboard (empty), server.gpu:* (filled). Space is AND, OR binds tighter, parentheses group, a leading - negates. At most 500 characters; an unreadable query answers 422 thing.query_invalid with the span (start, end) it is about",
             "in": "query",
             "name": "q",
             "required": false,
@@ -69323,7 +69262,7 @@
                   "type": "null"
                 }
               ],
-              "description": "A search query (docs/reference/query-language.md). Plain words each match the name, manufacturer, model, serial number, asset id (000-001, 000001 or 1) or a class field's value; keys narrow it: class:server, status:owned|wanted, tag:x, place:garage, is:place, name:\"rack 2\", server.motherboard:asus, gpu.vram>=12, !server.motherboard (empty), server.gpu:* (filled). Space is AND, OR binds tighter, parentheses group, a leading - negates. At most 500 characters; an unreadable query answers 422 thing.query_invalid with the span (start, end) it is about",
+              "description": "A search query (docs/reference/query-language.md). Plain words each match the name, manufacturer, model, serial number, asset id (000-001, 000001 or 1) or a class field's value; keys narrow it: class:server, status:owned|wanted, tag:x, place:garage, has:children, name:\"rack 2\", server.motherboard:asus, gpu.vram>=12, !server.motherboard (empty), server.gpu:* (filled). Space is AND, OR binds tighter, parentheses group, a leading - negates. At most 500 characters; an unreadable query answers 422 thing.query_invalid with the span (start, end) it is about",
               "title": "Q"
             }
           },
@@ -69375,22 +69314,6 @@
               ],
               "description": "Only the Things anywhere inside this one",
               "title": "Within"
-            }
-          },
-          {
-            "in": "query",
-            "name": "is_place",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Is Place"
             }
           },
           {
@@ -70504,7 +70427,7 @@
             }
           },
           {
-            "description": "Everything inside this place (404 when the workspace lacks it)",
+            "description": "Everything inside this Thing (404 when the workspace lacks it)",
             "in": "query",
             "name": "within",
             "required": false,
@@ -70518,24 +70441,8 @@
                   "type": "null"
                 }
               ],
-              "description": "Everything inside this place (404 when the workspace lacks it)",
+              "description": "Everything inside this Thing (404 when the workspace lacks it)",
               "title": "Within"
-            }
-          },
-          {
-            "in": "query",
-            "name": "is_place",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Is Place"
             }
           },
           {
@@ -102340,7 +102247,7 @@
     },
     "/api/workspaces/{workspace_id}/default-classes": {
       "put": {
-        "description": "Set the workspace's default classes for new things (its owners and\neditors): every new Thing that is not a place gets them, in this order,\nunless the request that makes it names its own ``class_ids``. Custom\nclasses of the workspace only (422 ``settings.default_class_not_found``);\n``[]`` for none. A class deleted leaves the list.",
+        "description": "Set the workspace's default classes for new things (its owners and\neditors): every new Thing gets them, in this order,\nunless the request that makes it names its own ``class_ids``. Custom\nclasses of the workspace only (422 ``settings.default_class_not_found``);\n``[]`` for none. A class deleted leaves the list.",
         "operationId": "set_default_classes_api_workspaces__workspace_id__default_classes_put",
         "parameters": [
           {

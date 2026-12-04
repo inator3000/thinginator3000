@@ -72,7 +72,7 @@ async def _photo(url: str, *, host: str | None = None) -> tuple[int, dict[str, s
 async def _wishlist(alice):
     """A static wishlist of two Things, one in a place with tags and a photo."""
 
-    garage = await alice.thing("Secret garage", is_place=True)
+    garage = await alice.thing("Secret garage")
     drill = await alice.thing(
         "Makita DHP484",
         parent_id=garage["id"],

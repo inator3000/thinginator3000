@@ -82,7 +82,7 @@ async def test_a_sort_finds_every_thing_beside_the_terms_that_filter(api_databas
 @pytest.mark.parametrize("way", ["", ":desc"])
 async def test_each_built_in_sort_holds_its_pages_together(api_database, key, way) -> None:
     alice = await member(api_database, f"sortkeys-{key}{way.strip(':')}")
-    shelf = await alice.thing("Shelf", is_place=True)
+    shelf = await alice.thing("Shelf")
     await alice.thing("Drill", price="80", purchased_at="2024-03-01", manufacturer="Bosch")
     await alice.thing(
         "Saw", price="15.5", quantity=2, warranty_until="2027-01-01", parent_id=shelf["id"]

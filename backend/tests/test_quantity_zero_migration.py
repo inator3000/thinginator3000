@@ -24,9 +24,9 @@ pytestmark = pytest.mark.asyncio
 BEFORE = "0060_maintenance_rules"
 NOON = datetime(2026, 11, 30, 12, tzinfo=UTC)
 THING = (
-    "INSERT INTO things (id, workspace_id, name, name_key, is_place, status,"
+    "INSERT INTO things (id, workspace_id, name, name_key, status,"
     " quantity, details_shown, purchase_shown, created_at, updated_at)"
-    " VALUES (:id, :w, :name, :name, false, 'owned', :quantity, true, true, :at, :at)"
+    " VALUES (:id, :w, :name, :name, 'owned', :quantity, true, true, :at, :at)"
 )
 
 

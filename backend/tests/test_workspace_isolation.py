@@ -321,7 +321,6 @@ async def _seed(
         "/api/things",
         {
             "name": f"{label} shelf",
-            "is_place": True,
             "tags": [f"{label}-tag"],
             "class_ids": [rack["id"]],
             "field_values": [{"field_id": label_field, "value": f"{label} value"}],

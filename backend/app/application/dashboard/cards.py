@@ -71,10 +71,11 @@ STATEMENT_TIMEOUT = "3s"
 
 # The default Counts group: label, query, tone, note, note_query.
 COUNTS_TILES = (
-    ("Things", "-is:place", None, "+{n} this week", "-is:place added>-7d"),
-    ("Places", "is:place", None, "{n} top level", "is:place !place"),
-    ("Wanted", "status:wanted -is:place", "brand", "to get later", None),
-    ("Gone", "status:gone -is:place", None, "sold, given, thrown", None),
+    ("Things", "", None, "+{n} this week", "added>-7d"),
+    # Places: the Things that hold Things.
+    ("Places", "has:children", None, "{n} top level", "has:children !place"),
+    ("Wanted", "status:wanted", "brand", "to get later", None),
+    ("Gone", "status:gone", None, "sold, given, thrown", None),
 )
 
 

@@ -18,6 +18,7 @@ from uuid import uuid4
 import pytest
 import pytest_asyncio
 from sqlalchemy import DateTime, Uuid, func, select
+from sqlalchemy.orm import aliased
 
 from app import config
 from db.base import Base
@@ -28,6 +29,7 @@ from db.models import (
     Tag,
     Thing,
     ThingClass,
+    ThingClassLink,
     ThingList,
     ThingMaintenance,
     User,
@@ -147,14 +149,38 @@ async def test_the_seed_loads_signs_in_and_resets_to_the_same_data(
     counts = await demo_reset.reset(now=NOW)
     assert counts == {
         "things": 454,
-        "places": 26,
-        "classes": 15,
+        "classes": 16,
         "tags": 47,
         "lists": 6,
         "photos": 0,
     }
     assert await _count(Thing) == 454
-    assert await _count(Thing, Thing.is_place.is_(True)) == 26
+    async with get_session()() as db:
+        # The house holds the devices: a room is a Thing, with nothing bought.
+        child = aliased(Thing)
+        held = dict(
+            (
+                await db.execute(
+                    select(Thing.name, func.count(child.id))
+                    .join(child, child.parent_id == Thing.id)
+                    .where(Thing.name.in_(("Kitchen", "Network cabinet")))
+                    .where(Thing.purchase_shown.is_(False))
+                    .group_by(Thing.name)
+                )
+            ).all()
+        )
+        # Why a gone device is gone: an ordinary class of the user's, Sold.
+        sold = (
+            await db.execute(
+                select(Thing.status, func.count())
+                .join(ThingClassLink, ThingClassLink.thing_id == Thing.id)
+                .join(ThingClass, ThingClass.id == ThingClassLink.class_id)
+                .where(ThingClass.name == "Sold")
+                .group_by(Thing.status)
+            )
+        ).all()
+    assert set(held) == {"Kitchen", "Network cabinet"} and min(held.values()) > 0
+    assert sold == [("gone", 2)]
     assert await _count(Thing, Thing.status == "wanted") == 7
     assert await _count(Thing, Thing.status == "gone") == 7
     assert await _count(ThingClass, ThingClass.name == "Sensor") == 1
@@ -286,7 +312,7 @@ async def test_a_load_that_fails_leaves_the_account_closed(
     seed = json.loads(demo_reset.SEED_PATH.read_text(encoding="utf-8"))
     sensor = next(thing for thing in seed["things"] if "sensor" in thing.get("classes", []))
     broken = {**sensor, "key": "broken", "fields": {"Batteries": "a handful"}}
-    seed["things"] = [thing for thing in seed["things"] if thing.get("is_place")] + [broken]
+    seed["things"] = [thing for thing in seed["things"] if not thing.get("classes")] + [broken]
     path = tmp_path / "seed.json"
     path.write_text(json.dumps(seed), encoding="utf-8")
 

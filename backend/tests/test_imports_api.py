@@ -187,8 +187,7 @@ async def test_an_export_becomes_places_and_things_with_their_details(
     assert status == 201, preview
     assert preview["status"] == "ready"
     assert preview["preview"]["counts"] == {
-        "places": 2,
-        "things": 3,
+        "things": 5,
         "photos": 0,
         "documents": 0,
         "tags": 2,
@@ -205,7 +204,7 @@ async def test_an_export_becomes_places_and_things_with_their_details(
     done = await _import_started(api_database, alice, preview["id"])
     assert done["status"] == "done"
     assert (done["done"], done["total"]) == (5, 5)
-    assert done["result"]["places"] == 2 and done["result"]["things"] == 3
+    assert done["result"]["things"] == 5
     assert done["result"]["tags_created"] == 1
     assert done["result"]["maintenance"] == 1
     # What only a Thinginator export brings.
@@ -215,9 +214,11 @@ async def test_an_export_becomes_places_and_things_with_their_details(
     garage_out = await _by_name(alice, "Garage")
     shelf_out = await _by_name(alice, "Shelf")
     drill_out = await _by_name(alice, "Drill")
-    assert garage_out["is_place"] and garage_out["parent_id"] is None
-    assert shelf_out["is_place"] and shelf_out["parent_id"] == garage_out["id"]
-    assert not drill_out["is_place"] and drill_out["parent_id"] == shelf_out["id"]
+    # Homebox's locations are Things that hold what they held.
+    assert garage_out["parent_id"] is None
+    assert shelf_out["parent_id"] == garage_out["id"]
+    assert drill_out["parent_id"] == shelf_out["id"]
+    assert (garage_out["children_count"], shelf_out["children_count"]) == (1, 1)
     assert [step["name"] for step in drill_out["path"]] == ["Garage", "Shelf"]
     assert (garage_out["asset_id"], shelf_out["asset_id"], drill_out["asset_id"]) == (3, 4, 7)
     assert drill_out["manufacturer"] == "Makita"
@@ -259,7 +260,7 @@ async def test_an_export_becomes_places_and_things_with_their_details(
     assert by_type["created"]["payload"]["parent"] == {
         "id": shelf_out["id"],
         "name": "Shelf",
-        "is_place": True,
+        "status": "owned",
     }
     # Maintenance is a maintenance entry, not history.
     assert "maintenance" not in by_type
@@ -700,7 +701,7 @@ async def test_importing_the_same_export_again_adds_nothing(api_database, storag
     photo = attachment(lamp, title="lamp.png")
     data = homebox_zip([garage, lamp], attachments=[photo], files={photo["id"]: image_bytes()})
     first = await _import(api_database, alice, data)
-    assert first["result"]["things"] == 1 and first["result"]["places"] == 1
+    assert first["result"]["things"] == 2
 
     status, again = await _upload(alice, data)
     assert status == 201
@@ -1110,7 +1111,7 @@ async def test_custom_homebox_types_are_listed_and_their_things_imported_plain(
     }
     await _import_started(api_database, alice, preview["id"])
     rack_out = await _by_name(alice, "Rack")
-    assert not rack_out["is_place"] and rack_out["classes"] == []
+    assert rack_out["classes"] == []
 
 
 async def test_data_files_that_would_parse_into_too_much_memory_are_refused(
@@ -2065,7 +2066,7 @@ async def test_an_upload_whose_commit_applied_but_failed_to_answer_keeps_its_arc
     await alice.ok("POST", f"/api/imports/{ready['id']}/start", {})
     assert await run_queued_import(api_database)
     done = await alice.ok("GET", f"/api/imports/{ready['id']}")
-    assert (done["status"], done["result"]["places"]) == ("done", 1)
+    assert (done["status"], done["result"]["things"]) == ("done", 1)
 
 
 async def test_an_asset_id_taken_while_files_are_read_skips_the_thing_and_its_files(

@@ -1091,7 +1091,6 @@ async def add_thing(
         name=entity.name,
         name_is_auto=entity.name_is_auto and not plan.names_kept.intersection(entity.class_refs),
         notes=entity.notes,
-        is_place=entity.is_place,
         status=entity.status,
         quantity=entity.quantity,
         manufacturer=entity.manufacturer,
@@ -1181,7 +1180,7 @@ async def add_thing(
     )
 
     result = progress.result
-    result["places" if entity.is_place else "things"] += 1
+    result["things"] += 1
     result["photos"] += photos
     result["documents"] += documents
     result["history"] += len(entity.events)

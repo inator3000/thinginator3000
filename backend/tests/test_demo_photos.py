@@ -264,9 +264,9 @@ async def database() -> AsyncIterator[None]:
 
 
 def _small_seed(tmp_path: Path, devices: int) -> tuple[Path, list[dict]]:
-    """The seed's places, classes and tags with its first few devices."""
+    """The seed's house (its rooms), classes and tags with its first few devices."""
     seed = json.loads(demo_reset.SEED_PATH.read_text(encoding="utf-8"))
-    places = [thing for thing in seed["things"] if thing.get("is_place")]
+    places = [thing for thing in seed["things"] if not thing.get("classes")]
     chosen = [
         thing
         for thing in seed["things"]

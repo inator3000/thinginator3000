@@ -25,7 +25,7 @@ FIELDS = ["server.motherboard", "server.manual", "gpu.vram", "server.gpu"]
 
 async def _with_rack(alice, api_database) -> list[str]:
     await _homelab(alice, api_database)
-    rack = await alice.thing("Rack", is_place=True)
+    rack = await alice.thing("Rack")
     await alice.thing("Company laptop", status="gone", parent_id=rack["id"], model="X1")
     return sorted([*EVERYTHING, "Rack", "Company laptop"])
 
@@ -43,8 +43,8 @@ async def test_key_any_alone_filters_nothing(api_database, key) -> None:
     ("narrowed", "key"),
     [
         ("status:wanted", "status"),
-        ("is:place", "is"),
-        ("-is:place", "is"),
+        ("has:children", "has"),
+        ("is:incomplete", "is"),
         ("class:gpu", "class"),
         ("tag:boxes", "tag"),
         ("place=rack", "place"),

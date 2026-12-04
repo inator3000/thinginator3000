@@ -32,7 +32,7 @@ def _names(page: dict) -> list[str]:
 async def _homelab(alice) -> dict:
     """Rack > (hulk > 3 parts, one gone; nas > 1 part); Shelf (empty)."""
 
-    rack = await alice.thing("Rack", is_place=True)
+    rack = await alice.thing("Rack")
     hulk = await alice.thing("hulk", parent_id=rack["id"])
     nas = await alice.thing("nas", parent_id=rack["id"])
     for name in ("SSD", "CPU", "RAM"):
@@ -40,7 +40,7 @@ async def _homelab(alice) -> dict:
     old = await alice.thing("Old PSU", parent_id=hulk["id"])
     await alice.ok("PATCH", f"/api/things/{old['id']}", {"status": "gone"})
     await alice.thing("Disk", parent_id=nas["id"])
-    shelf = await alice.thing("Shelf", is_place=True)
+    shelf = await alice.thing("Shelf")
     return {"rack": rack, "hulk": hulk, "nas": nas, "shelf": shelf}
 
 
@@ -87,7 +87,7 @@ async def test_a_parent_of_another_workspace_holds_nothing(api_database) -> None
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")
     lab = await _homelab(alice)
-    bobs = await bob.thing("Bob's box", is_place=True)
+    bobs = await bob.thing("Bob's box")
     await bob.thing("Bob's secret", parent_id=bobs["id"])
     unknown = str(uuid4())
 

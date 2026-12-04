@@ -10,25 +10,25 @@
           "tiles": [
             {
               "label": "Things",
-              "query": "-is:place",
+              "query": "",
               "aggregate": "count",
               "field": null,
               "tone": null,
               "note": "+{n} this week",
-              "note_query": "-is:place added>-7d"
+              "note_query": "added>-7d"
             },
             {
               "label": "Places",
-              "query": "is:place",
+              "query": "has:children",
               "aggregate": "count",
               "field": null,
               "tone": null,
               "note": "{n} top level",
-              "note_query": "is:place !place"
+              "note_query": "has:children !place"
             },
             {
               "label": "Wanted",
-              "query": "status:wanted -is:place",
+              "query": "status:wanted",
               "aggregate": "count",
               "field": null,
               "tone": "brand",
@@ -37,7 +37,7 @@
             },
             {
               "label": "Gone",
-              "query": "status:gone -is:place",
+              "query": "status:gone",
               "aggregate": "count",
               "field": null,
               "tone": null,
@@ -52,7 +52,7 @@
         },
         {
           "kind": "query",
-          "query": "-is:place sort:added:desc",
+          "query": "sort:added:desc",
           "aggregate": "tiles",
           "field": null,
           "top_n": 8,
@@ -64,7 +64,7 @@
         },
         {
           "kind": "query",
-          "query": "is:place !place sort:name",
+          "query": "has:children !place sort:name",
           "aggregate": "places",
           "field": null,
           "top_n": 20,

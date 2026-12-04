@@ -46,7 +46,7 @@ async def test_is_incomplete_finds_what_needs_attention_counts(api_database) -> 
         "POST", "/api/classes", {"name": "Note", "fields": [{"name": "Text", "type": "text"}]}
     )
     fields = {item["name"]: item for item in server["fields"]}
-    rack = await alice.thing("Rack", is_place=True, class_ids=[server["id"]])
+    rack = await alice.thing("Rack", class_ids=[server["id"]])
     # A value but no PSU in its slot: short of the slot's minimum.
     hulk = await alice.thing(
         "Hulk",
@@ -67,8 +67,8 @@ async def test_is_incomplete_finds_what_needs_attention_counts(api_database) -> 
 
     assert await _names(alice, "is:incomplete") == ["Bolt", "Hulk", "Rack"]
     assert await _names(alice, "-is:incomplete") == ["Done", "Lamp", "Memo", "PSU 1", "PSU 2"]
-    assert await _names(alice, "is:incomplete -is:place") == ["Bolt", "Hulk"]
-    assert await _names(alice, "is:place|incomplete") == ["Bolt", "Hulk", "Rack"]
+    # Hulk holds a PSU, outside its slot.
+    assert await _names(alice, "is:incomplete -has:children") == ["Bolt", "Rack"]
     assert await _names(alice, "is:incomplete is:any") == sorted(
         ["Bolt", "Done", "Hulk", "Lamp", "Memo", "PSU 1", "PSU 2", "Rack"]
     )
@@ -154,7 +154,7 @@ async def test_maintenance_due_and_overdue_as_the_card_and_the_page_count_them(
 
 async def test_in_finds_everything_inside_a_thing_of_that_name_however_deep(api_database) -> None:
     alice = await member(api_database, "state-in")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
     pc = await alice.thing("Gaming PC", parent_id=garage["id"])
     board = await alice.thing("Motherboard", parent_id=pc["id"])
     await alice.thing("RAM stick", parent_id=board["id"])
@@ -166,10 +166,10 @@ async def test_in_finds_everything_inside_a_thing_of_that_name_however_deep(api_
     assert await _names(alice, 'in:"Gaming PC"') == ["GPU", "Motherboard", "Old GPU", "RAM stick"]
     assert await _names(alice, 'in="gaming pc"') == ["GPU", "Motherboard", "RAM stick"]
     assert await _names(alice, "in:motherboard") == ["RAM stick"]
-    # place: starts from places only; in: from any Thing.
+    # place: is in: by another name, from any Thing.
     assert await _names(alice, "place:garage") == ["GPU", "Gaming PC", "Motherboard", "RAM stick"]
     assert await _names(alice, "in:garage") == await _names(alice, "place:garage")
-    assert await _names(alice, 'place:"gaming pc"') == []
+    assert await _names(alice, 'place:"gaming pc"') == await _names(alice, 'in:"gaming pc"')
     assert await _names(alice, '-in:"gaming pc"') == [
         "Gaming PC",
         "Gaming PC old",
@@ -186,7 +186,7 @@ async def test_in_finds_everything_inside_a_thing_of_that_name_however_deep(api_
 
 async def test_parent_is_directly_inside_and_not_parent_the_top_level(api_database) -> None:
     alice = await member(api_database, "state-parent")
-    rack = await alice.thing("Rack", is_place=True)
+    rack = await alice.thing("Rack")
     hulk = await alice.thing("Hulk", parent_id=rack["id"])
     await alice.thing("SSD", parent_id=hulk["id"])
     await alice.thing("Loose")
@@ -204,7 +204,7 @@ async def test_parent_is_directly_inside_and_not_parent_the_top_level(api_databa
 
 async def test_has_photo_and_has_children(api_database, storage) -> None:
     alice = await member(api_database, "state-has")
-    shelf = await alice.thing("Shelf", is_place=True)
+    shelf = await alice.thing("Shelf")
     drill = await alice.thing("Drill", parent_id=shelf["id"])
     manual = await alice.thing("Manual only")
     await alice.thing("Bare")

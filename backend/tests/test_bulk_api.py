@@ -22,7 +22,7 @@ async def test_a_bulk_move_moves_each_thing_and_fails_only_the_ones_the_move_ref
     api_database,
 ) -> None:
     alice = await member(api_database, "bulkmove")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
     lens = await alice.thing("Lens")
     amp = await alice.thing("Amp")
     missing = str(uuid4())
@@ -59,7 +59,7 @@ async def test_a_bulk_move_into_a_parent_the_workspace_does_not_have_moves_nothi
 ) -> None:
     alice = await member(api_database, "bulknoparent")
     bob = await member(api_database, "bulknoparentbob")
-    bobs_garage = await bob.thing("Garage", is_place=True)
+    bobs_garage = await bob.thing("Garage")
     lens = await alice.thing("Lens")
     for parent_id in (bobs_garage["id"], str(uuid4())):
         status, body, _ = await alice.call(
@@ -139,7 +139,7 @@ async def test_a_bulk_delete_keeps_a_thing_that_holds_others_unless_told_what_ha
     api_database,
 ) -> None:
     alice = await member(api_database, "bulkdelete")
-    box = await alice.thing("Box", is_place=True)
+    box = await alice.thing("Box")
     cable = await alice.thing("Cable", parent_id=box["id"])
     lens = await alice.thing("Lens")
     body = await alice.ok(
@@ -167,7 +167,7 @@ async def test_a_thing_deleted_with_one_named_before_it_is_done_and_one_never_th
     api_database,
 ) -> None:
     alice = await member(api_database, "bulksubtree")
-    rack = await alice.thing("Rack", is_place=True)
+    rack = await alice.thing("Rack")
     server = await alice.thing("Server", parent_id=rack["id"])
     missing = str(uuid4())
     body = await alice.ok(

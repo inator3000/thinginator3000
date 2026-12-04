@@ -129,7 +129,7 @@ async def test_skipped_and_done_entries_are_history_not_upcoming(api_database) -
 
 async def test_filters_by_search_place_tag_and_repeating(api_database) -> None:
     alice = await member(api_database, "alice")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
     car = await alice.thing("Машина", parent_id=garage["id"], tags=["vehicle"])
     boiler = await alice.thing("Boiler", tags=["heating"])
     await _add(alice, car, title="Oil", repeat={"every": 6, "unit": "month"})

@@ -63,7 +63,7 @@ def _with_lists(data: bytes, lists: object, version: int = 2) -> bytes:
 
 async def test_a_round_trip_keeps_a_static_lists_order_and_notes(api_database, storage) -> None:
     alice = await member(api_database, "alice")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
     amp = await alice.thing("Amp", parent_id=garage["id"])
     tape = await alice.thing("Tape deck")
     radio = await alice.thing("Radio")
@@ -105,11 +105,11 @@ async def test_a_round_trip_keeps_a_static_lists_order_and_notes(api_database, s
 
 async def test_a_dynamic_list_keeps_its_search_filters_and_sort(api_database, storage) -> None:
     alice = await member(api_database, "alice")
-    garage = await alice.thing("Garage", is_place=True)
-    shed = await alice.thing("Shed", is_place=True)
+    garage = await alice.thing("Garage")
+    shed = await alice.thing("Shed")
     servers = await alice.ok("POST", "/api/lists", {**SERVERS, "place_id": garage["id"]})
     await alice.ok(
-        "POST", "/api/lists", {"name": "In the shed", "q": "is:place", "place_id": shed["id"]}
+        "POST", "/api/lists", {"name": "In the shed", "q": "has:children", "place_id": shed["id"]}
     )
     await alice.ok("DELETE", f"/api/things/{shed['id']}")
 
@@ -122,7 +122,7 @@ async def test_a_dynamic_list_keeps_its_search_filters_and_sort(api_database, st
     assert lists["Servers by RAM"]["place_id"] == bobs_garage["id"] != garage["id"]
     # Its place was deleted before the export: it still finds nothing.
     shed_list = lists["In the shed"]
-    assert shed_list["q"] == "is:place" and shed_list["place_id"] not in (None, shed["id"])
+    assert shed_list["q"] == "has:children" and shed_list["place_id"] not in (None, shed["id"])
     found = await bob.ok("GET", "/api/things", within=shed_list["place_id"])
     assert found["items"] == []
 

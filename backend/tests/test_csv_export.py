@@ -74,8 +74,8 @@ async def _house(alice: Member) -> dict:
         },
     )
     ram, board = (item["id"] for item in server["fields"])
-    house = await alice.thing("Будинок", is_place=True)
-    rack = await alice.thing("Rack", is_place=True, parent_id=house["id"])
+    house = await alice.thing("Будинок")
+    rack = await alice.thing("Rack", parent_id=house["id"])
     await alice.thing(
         "Hulk",
         parent_id=rack["id"],
@@ -157,8 +157,8 @@ async def test_the_tables_columns_come_in_its_order_with_class_fields_and_units(
 
 async def test_a_place_in_ascii_names_is_a_pure_ascii_cell_under_place(api_database) -> None:
     alice = await member(api_database, "alice")
-    garage = await alice.thing("Garage", is_place=True)
-    shelf = await alice.thing("Shelf 2", is_place=True, parent_id=garage["id"])
+    garage = await alice.thing("Garage")
+    shelf = await alice.thing("Shelf 2", parent_id=garage["id"])
     await alice.thing("Drill", parent_id=shelf["id"])
 
     status, _headers, raw = await _csv_get(alice, columns=["name", "place"])

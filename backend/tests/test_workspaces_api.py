@@ -74,7 +74,6 @@ async def test_a_new_workspace_is_shared_owned_by_its_creator_and_listed(api_dat
     assert [(one["role"], one["you"]) for one in detail["members"]] == [("owner", True)]
     assert detail["contents"] == {
         "things": 0,
-        "places": 0,
         "classes": 0,
         "photos": 0,
         "documents": 0,
@@ -303,9 +302,7 @@ async def test_deleting_a_workspace_takes_everything_in_it_and_needs_its_name(
     workshop = await alice.ok("POST", "/api/workspaces", {"name": "Workshop"})
     space = workshop["id"]
     await joined(alice, bob, space, "editor")
-    status, shelf, _ = await call_in(
-        alice, space, "POST", "/api/things", {"name": "Shelf", "is_place": True}
-    )
+    status, shelf, _ = await call_in(alice, space, "POST", "/api/things", {"name": "Shelf"})
     assert status in (200, 201), shelf
     status, drill, _ = await call_in(
         alice, space, "POST", "/api/things", {"name": "Drill", "parent_id": shelf["id"]}
@@ -322,7 +319,7 @@ async def test_deleting_a_workspace_takes_everything_in_it_and_needs_its_name(
     )
     assert status in (200, 201)
     detail = await alice.ok("GET", f"/api/workspaces/{space}")
-    assert (detail["contents"]["things"], detail["contents"]["places"]) == (1, 1)
+    assert detail["contents"]["things"] == 2
     assert detail["contents"]["photos"] == 1 and detail["contents"]["file_bytes"] > 0
     files_dir = storage["store"].root if hasattr(storage["store"], "root") else None
 

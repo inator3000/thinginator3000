@@ -61,7 +61,7 @@ def clock(monkeypatch) -> Clock:
 
 async def test_what_is_scanned_is_there_after_a_reload_newest_first(api_database) -> None:
     alice = await member(api_database, "scanreload")
-    shelf = await alice.thing("Shelf", is_place=True)
+    shelf = await alice.thing("Shelf")
     box = await alice.thing("Box", parent_id=shelf["id"])
     lamp = await alice.thing("Lamp")
 

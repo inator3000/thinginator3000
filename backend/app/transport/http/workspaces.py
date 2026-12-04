@@ -147,7 +147,7 @@ async def set_default_classes(
     db: AsyncSession = Depends(get_db),
 ):
     """Set the workspace's default classes for new things (its owners and
-    editors): every new Thing that is not a place gets them, in this order,
+    editors): every new Thing gets them, in this order,
     unless the request that makes it names its own ``class_ids``. Custom
     classes of the workspace only (422 ``settings.default_class_not_found``);
     ``[]`` for none. A class deleted leaves the list."""

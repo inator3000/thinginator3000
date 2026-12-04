@@ -59,7 +59,7 @@ async def test_a_groups_title_click_through_and_tiles_are_saved_at_once(api_data
     (counts,) = [card for card in (await _cards(alice))["cards"] if card["kind"] == "group"]
     tiles = [
         _tile("Wanted", "status:wanted"),
-        _tile("Things", "-is:place", note="+{n} this week", note_query="-is:place added>-7d"),
+        _tile("Things", "", note="+{n} this week", note_query="added>-7d"),
     ]
     saved = await alice.ok(
         "PUT",

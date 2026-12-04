@@ -87,7 +87,7 @@ async def _events(alice, thing_id: str) -> list[str]:
 
 async def test_a_photo_round_trips_and_becomes_the_cover(api_database, file_store) -> None:
     alice = await member(api_database, "alice")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
     drill = await alice.thing("Makita DHP484", parent_id=garage["id"])
     # A phone photo: stored sideways with an EXIF orientation and a GPS tag.
     original = image_bytes("red", (64, 48), "JPEG", exif_orientation=6)
@@ -436,7 +436,7 @@ async def test_another_workspaces_thing_takes_no_files(api_database, file_store)
 
 async def test_deleting_things_removes_their_files(api_database, file_store) -> None:
     alice = await member(api_database, "alice")
-    box = await alice.thing("Cables box", is_place=True)
+    box = await alice.thing("Cables box")
     hub = await alice.thing("USB hub", parent_id=box["id"])
     cable = await alice.thing("USB-C cable", parent_id=hub["id"])
     lamp = await alice.thing("Lamp")
@@ -660,7 +660,7 @@ async def test_an_upload_racing_a_subtree_delete_leaves_no_file(
     if not api_database_url.startswith("postgresql"):
         pytest.skip("the tree lock is a PostgreSQL row lock")
     alice = await member(api_database, "alice")
-    box = await alice.thing("Cables box", is_place=True)
+    box = await alice.thing("Cables box")
     hub = await alice.thing("USB hub", parent_id=box["id"])
 
     reading = asyncio.Event()

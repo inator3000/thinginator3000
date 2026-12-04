@@ -90,7 +90,7 @@ async def test_a_thing_holding_nothing_totals_its_own_value_or_has_none(api_data
     alice = await member(api_database, "total-empty")
     await alice.thing("Priced", price="12.5", currency="EUR", quantity=2)
     await alice.thing("Bare")
-    await alice.thing("Empty box", is_place=True)
+    await alice.thing("Empty box")
 
     async def found(q: str) -> list[str]:
         return sorted(_names(await _walk(alice, 50, q=q)))
@@ -201,14 +201,14 @@ async def _servers_in_racks(alice) -> None:
             **fields,
         )
 
-    rack = await alice.thing("Rack A", is_place=True)
+    rack = await alice.thing("Rack A")
     blade = await make("Blade", rack, "64")
     # Two alike: 2 × 32 GB.
     await make("Node", blade, "32", quantity=2)
     await make("Lone", None, "8")
     # Has the class, no value.
     await make("Spare", rack, None)
-    await alice.thing("Rack B", is_place=True)
+    await alice.thing("Rack B")
 
 
 async def test_a_number_field_totals_over_what_has_the_class_times_its_quantity(

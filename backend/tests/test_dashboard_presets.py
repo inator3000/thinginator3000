@@ -21,7 +21,7 @@ from tests.things_support import member
 pytestmark = pytest.mark.asyncio
 
 # As the card dialog's presets fill them in (DashboardCardDialog.vue).
-RECENTLY_ADDED = {"query": "-is:place sort:added:desc", "aggregate": "rows", "top_n": 8}
+RECENTLY_ADDED = {"query": "sort:added:desc", "aggregate": "rows", "top_n": 8}
 WHAT_IT_COST = {"query": "status:owned", "aggregate": "sum", "field": "price"}
 WARRANTIES_ENDING = {
     "query": "status:owned warranty:-7d..+30d sort:warranty",
@@ -39,12 +39,14 @@ def _names(result: dict) -> list[str]:
     return [row["thing"]["name"] for row in result["rows"]]
 
 
-async def test_recently_added_finds_the_newest_things_that_are_not_places(api_database) -> None:
+async def test_recently_added_finds_the_newest_things(api_database) -> None:
     alice = await member(api_database, "preset-added")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
     now = datetime.now(UTC)
-    for age in range(12):
-        thing = await alice.thing(f"Thing {age}", parent_id=garage["id"])
+    # What holds them is a Thing too, the oldest here.
+    for age, thing in enumerate(
+        [*[await alice.thing(f"Thing {n}", parent_id=garage["id"]) for n in range(12)], garage]
+    ):
         async with api_database.session_factory() as db:
             await db.execute(
                 update(Thing)
@@ -70,7 +72,7 @@ async def test_what_it_cost_adds_up_the_owned_things_as_the_built_in_does(api_da
     alice = await member(api_database, "preset-paid")
     await alice.thing("Drill", price="100.25", currency="EUR", quantity=2)
     await alice.thing("Cable", price="4.20", currency="USD", quantity=3)
-    await alice.thing("Shelf", price="80", currency="EUR", is_place=True)
+    await alice.thing("Shelf", price="80", currency="EUR")
     await alice.thing("Sold", price="999", currency="EUR", status="gone")
     await alice.thing("Wish", price="50", currency="EUR", status="wanted")
     await alice.thing("Free")

@@ -24,7 +24,8 @@ from pathlib import Path
 SEED = 1212
 HOME = "Home"
 
-# The house: floors and the rooms on them (each a place).
+# The house: floors and the rooms on them, Things like any other that hold
+# the devices (Purchase & warranty switched off: nobody bought a room).
 FLOORS = {
     "Ground floor": [
         "Hallway",
@@ -129,6 +130,9 @@ MEASURED = [
 ]
 BATTERIES = ["CR2032", "CR2032", "CR2450", "CR1632", "CR123A", "AAA", "AA"]
 SHOPS = ["Smart home webshop", "Electronics store", "Online marketplace", "DIY store"]
+# The gone devices that were sold (by their note), to whom and for what
+# share of their price: the Sold class records it.
+SOLD = {0: ("A buyer on the marketplace", 0.5), 3: ("Marta, a colleague", 0.6)}
 PRICES = {
     "sensor": (9, 45),
     "light": (8, 70),
@@ -272,20 +276,19 @@ def build(extract: dict) -> dict:
         return name if taken[name] == 1 else f"{name} {taken[name]}"
 
     # The house.
-    things.append({"key": "home", "name": HOME, "is_place": True, "tags": []})
+    unbought = {"purchase_shown": False}
+    things.append({"key": "home", "name": HOME, "tags": [], **unbought})
     for floor, rooms in FLOORS.items():
-        things.append({"key": floor, "name": floor, "is_place": True, "parent": "home", "tags": []})
+        things.append({"key": floor, "name": floor, "parent": "home", "tags": [], **unbought})
         for room in rooms:
-            things.append(
-                {"key": room, "name": room, "is_place": True, "parent": floor, "tags": []}
-            )
+            things.append({"key": room, "name": room, "parent": floor, "tags": [], **unbought})
     things.append(
         {
             "key": "cabinet",
             "name": "Network cabinet",
-            "is_place": True,
             "parent": "Study",
             "tags": [],
+            **unbought,
             "notes": "Wall cabinet above the desk: router, switch and the home server.",
         }
     )
@@ -293,9 +296,9 @@ def build(extract: dict) -> dict:
         {
             "key": "spares",
             "name": "Box of spare Zigbee devices",
-            "is_place": True,
             "parent": "Storage room",
             "tags": ["Spare"],
+            **unbought,
             "notes": "Devices waiting for a place, and ones taken down while redecorating.",
         }
     )
@@ -456,7 +459,20 @@ def build(extract: dict) -> dict:
                 "warranty_days": rng.choice([365, 730, 730, 1095]),
             }
         if status == "gone":
-            thing["status_note"] = gone_notes[order.index(index) - 7]
+            note = order.index(index) - 7
+            thing["status_note"] = gone_notes[note]
+            if note in SOLD:
+                # Why it is gone, in an ordinary class of the user's: Sold.
+                buyer, share = SOLD[note]
+                price = thing["purchase"]["price"]
+                thing["classes"].append("sold")
+                thing["fields"].update(
+                    {
+                        "Sold to": buyer,
+                        "Sold for": f"{float(price) * share:.2f}",
+                        "Sold on": f"-{bought // 3}",
+                    }
+                )
         if powered and status == "owned":
             plan = rng.random()
             every = rng.choice([6, 12, 12, 18, 24])
@@ -799,6 +815,16 @@ CLASSES = [
         "key": "thermostat",
         "name": "Thermostat",
         "fields": [_bool("Thermostat child lock"), _bool("Schedule")],
+    },
+    {
+        "key": "sold",
+        "name": "Sold",
+        "description": "Who bought it from us, for how much and when.",
+        "fields": [
+            {"name": "Sold to", "type": "text"},
+            {"name": "Sold for", "type": "number", "unit": "EUR"},
+            {"name": "Sold on", "type": "date"},
+        ],
     },
     {
         "key": "coordinator",

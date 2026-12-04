@@ -55,7 +55,6 @@ from db.models import Thing, ThingEvent, ThingTag, name_key, utc_now
 _RECORDED_FIELDS = (
     "name",
     "asset_id",
-    "is_place",
     "quantity",
     "manufacturer",
     "model",
@@ -114,9 +113,9 @@ async def create_thing(
             slot = await slots.check_room(
                 db, workspace_id, payload.parent_id, payload.slot_field_id, None
             )
-        # Left out, a new Thing (not a place) gets the workspace's default classes.
+        # Left out, a new Thing gets the workspace's default classes.
         class_ids = payload.class_ids
-        if "class_ids" not in payload.model_fields_set and not payload.is_place:
+        if "class_ids" not in payload.model_fields_set:
             class_ids = await workspace_defaults.default_class_ids(db, workspace_id)
         classes = [
             await class_links.owned_class(db, workspace_id, class_id) for class_id in class_ids
@@ -139,7 +138,7 @@ async def create_thing(
                 "purchase_shown",
             }
         )
-        shown = builtin.shown_on_create(payload.is_place, fields)
+        shown = builtin.shown_on_create()
         for flag in shown:
             if getattr(payload, flag) is not None:
                 shown[flag] = getattr(payload, flag)

@@ -55,7 +55,7 @@ async def _joined(api_database, owner, label: str, role: str):
 
 async def test_a_dynamic_list_keeps_its_query_filters_view_columns_and_sort(api_database) -> None:
     alice = await member(api_database, "alice")
-    garage = await alice.thing("Garage", is_place=True)
+    garage = await alice.thing("Garage")
     created = await alice.ok("POST", "/api/lists", {**SERVERS, "place_id": garage["id"]})
     listed = (await alice.ok("GET", "/api/lists"))["items"]
     assert [view["id"] for view in listed] == [created["id"]]

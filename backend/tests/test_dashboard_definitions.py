@@ -50,7 +50,7 @@ async def _furnished(alice) -> str:
                 {"label": "Servers", "query": "class:server"},
                 {
                     "label": "New",
-                    "query": "-is:place",
+                    "query": "",
                     "tone": "brand",
                     "note": "+{n} today",
                     "note_query": "added>-1d",
@@ -269,7 +269,7 @@ async def test_a_definition_that_does_not_hold_is_refused_where_it_is_and_saves_
                 {
                     "kind": "group",
                     "tiles": [
-                        {"label": "A", "query": "is:place"},
+                        {"label": "A", "query": "has:children"},
                         {"label": "B", "query": "bought>soon", "note": "{n}", "note_query": "("},
                     ],
                 },

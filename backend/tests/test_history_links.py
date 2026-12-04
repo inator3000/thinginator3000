@@ -32,9 +32,9 @@ def _things(entry: dict) -> set[str]:
 
 async def test_entries_link_the_things_they_name_while_they_are_here(api_database) -> None:
     alice = await member(api_database, "alice")
-    garage = await alice.thing("Garage", is_place=True)
-    office = await alice.thing("Office", is_place=True)
-    shed = await alice.thing("Shed", is_place=True)
+    garage = await alice.thing("Garage")
+    office = await alice.thing("Office")
+    shed = await alice.thing("Shed")
 
     # Added in Garage: «Added», «in Garage».
     lamp = await alice.thing("Lamp", parent_id=garage["id"])

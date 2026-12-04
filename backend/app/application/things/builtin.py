@@ -87,10 +87,10 @@ def recorded_purchase(values: dict) -> bool:
     return bool(PURCHASE.recorded({**values, "currency": None}))
 
 
-def shown_on_create(is_place: bool, values: dict) -> dict:
-    """A new Thing shows both blocks; a new place shows Purchase only with a value in it."""
+def shown_on_create() -> dict:
+    """A new Thing shows both blocks; either can be switched off like any class."""
 
-    return {"details_shown": True, "purchase_shown": not is_place or recorded_purchase(values)}
+    return {"details_shown": True, "purchase_shown": True}
 
 
 def reveal_written(workspace_id: UUID, thing: Thing, written: dict) -> list:

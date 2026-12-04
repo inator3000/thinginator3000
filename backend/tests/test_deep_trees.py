@@ -28,7 +28,7 @@ async def _names(api_database) -> dict[str, str]:
 
 
 async def _chain(api_database, owner) -> dict[str, str]:
-    """``level 1`` (a place) holding ``level 2`` holding … ``level 1100``, each priced 1 EUR."""
+    """``level 1`` holding ``level 2`` holding … ``level 1100``, each priced 1 EUR."""
 
     things = [
         {
@@ -36,13 +36,13 @@ async def _chain(api_database, owner) -> dict[str, str]:
             "name": f"level {n}",
             "price": "1.00",
             "currency": "EUR",
-            **({"parent": f"t{n - 1}"} if n > 1 else {"is_place": True}),
+            **({"parent": f"t{n - 1}"} if n > 1 else {}),
         }
         for n in range(1, DEPTH + 1)
     ]
     done = await import_own(api_database, owner, own_zip(things))
     assert done["status"] == "done", done
-    assert done["result"]["places"] + done["result"]["things"] == DEPTH, done["result"]
+    assert done["result"]["things"] == DEPTH, done["result"]
     return await _names(api_database)
 
 

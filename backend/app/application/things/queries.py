@@ -12,7 +12,7 @@ from inator_backend_kit.context import OperationContext
 from inator_backend_kit.pagination import CursorShapeMismatch, apply_keyset
 from sqlalchemy import ColumnElement, Numeric, Select, case, func, literal, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from app.application import thing_query
 from app.application.classes import state as class_state
@@ -413,7 +413,7 @@ async def searched(
     parent_id: UUID | None = None,
     top_level: bool = False,
     within: UUID | None = None,
-    is_place: bool | None = None,
+    holds: bool | None = None,
     statuses: list[str] | None = None,
     tag: str | None = None,
     class_id: UUID | None = None,
@@ -440,8 +440,9 @@ async def searched(
         statement = statement.where(Thing.parent_id == parent_id)
     if top_level:
         statement = statement.where(Thing.parent_id.is_(None))
-    if is_place is not None:
-        statement = statement.where(Thing.is_place == is_place)
+    if holds is not None:
+        holding = holds_things(workspace_id)
+        statement = statement.where(holding if holds else ~holding)
     if class_id is not None:
         statement = statement.where(
             Thing.id.in_(
@@ -464,8 +465,8 @@ async def list_things(
     parent_id: UUID | None,
     top_level: bool,
     within: UUID | None,
-    is_place: bool | None,
     status: list[ThingStatus] | None,
+    holds: bool | None = None,
     tag: str | None,
     class_id: UUID | None = None,
     slotted: bool | None = None,
@@ -492,7 +493,7 @@ async def list_things(
         parent_id=parent_id,
         top_level=top_level,
         within=within,
-        is_place=is_place,
+        holds=holds,
         statuses=statuses,
         tag=tag,
         class_id=class_id,
@@ -510,7 +511,6 @@ async def list_things(
         parent_id=parent_id,
         top_level=top_level,
         within=within,
-        is_place=is_place,
         statuses=statuses,
         tag=tag,
         class_id=class_id,
@@ -581,7 +581,6 @@ def _cursor_query(
     parent_id: UUID | None = None,
     top_level: bool = False,
     within: UUID | None = None,
-    is_place: bool | None = None,
     statuses: list[str],
     tag: str | None = None,
     class_id: UUID | None = None,
@@ -595,7 +594,6 @@ def _cursor_query(
         "parent_id": parent_id,
         "top_level": top_level,
         "within": within,
-        "is_place": is_place,
         # One status reads as it did before several could be asked for: its cursors hold.
         "status": ",".join(statuses) or None,
         "tag": name_key(tag) if tag else None,
@@ -712,11 +710,22 @@ async def list_tags(workspace: OperationContext, db: AsyncSession) -> list[dict]
     return await tags.list_tags(workspace=workspace, db=db)
 
 
+def holds_things(workspace_id: UUID) -> ColumnElement[bool]:
+    """The Thing holds something: a Thing's parent is it."""
+
+    child = aliased(Thing)
+    return Thing.id.in_(
+        select(child.parent_id).where(
+            child.workspace_id == workspace_id, child.parent_id.is_not(None)
+        )
+    )
+
+
 async def _shape(
     db: AsyncSession, workspace_id: UUID
-) -> list[tuple[UUID, UUID | None, str, str, bool, str | None, str]]:
-    """``(id, parent_id, name, name_key, is_place, currency, status)`` of every
-    Thing in the workspace."""
+) -> list[tuple[UUID, UUID | None, str, str, str | None, str]]:
+    """``(id, parent_id, name, name_key, currency, status)`` of every Thing in
+    the workspace."""
 
     return [
         tuple(row)
@@ -726,7 +735,6 @@ async def _shape(
                 Thing.parent_id,
                 Thing.name,
                 Thing.name_key,
-                Thing.is_place,
                 Thing.currency,
                 Thing.status,
             )
@@ -761,72 +769,64 @@ def _counts(shape) -> tuple[dict[UUID, list], dict[UUID, int]]:
 
 
 async def top_level_places(workspace: OperationContext, db: AsyncSession) -> dict:
+    """The Things at the top level that hold Things."""
+
     shape = await _shape(db, workspace.workspace_id)
     children, descendants = _counts(shape)
-    top_level = [row[0] for row in shape if row[1] is None and row[4]]
-    covers = await files.covers(db, workspace.workspace_id, top_level)
+    top_level = [row for row in shape if row[1] is None and row[0] in children]
+    covers = await files.covers(db, workspace.workspace_id, [row[0] for row in top_level])
     return {
         "items": [
             {
-                "id": thing_id,
-                "name": name,
-                "children_count": len(children.get(thing_id, [])),
-                "descendants_count": descendants[thing_id],
-                "preview": [child[2] for child in children.get(thing_id, [])[:3]],
-                "cover": covers.get(thing_id),
+                "id": row[0],
+                "name": row[2],
+                "children_count": len(children[row[0]]),
+                "descendants_count": descendants[row[0]],
+                "preview": [child[2] for child in children[row[0]][:3]],
+                "cover": covers.get(row[0]),
             }
-            for thing_id, parent_id, name, _key, is_place, _currency, _status in shape
-            if parent_id is None and is_place
+            for row in top_level
         ]
     }
 
 
 async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
+    """Every Thing that holds Things, as a tree: each under the one that
+    holds it (which holds a Thing, so is in the tree too), by name."""
+
     shape = await _shape(db, workspace.workspace_id)
     children, descendants = _counts(shape)
     by_id = {row[0]: row for row in shape}
 
-    def place_parent(row) -> UUID | None:
-        parent_id, seen = row[1], set()
-        while parent_id is not None and parent_id not in seen:
-            parent = by_id[parent_id]
-            if parent[4]:
-                return parent_id
-            seen.add(parent_id)
-            parent_id = parent[1]
-        return None
-
     def path(row) -> list[dict]:
-        """Where the place really is, top first, the Things that are not
-        places included (``parent_id`` names the nearest place only)."""
+        """Where it is, top first."""
 
         steps, parent_id, seen = [], row[1], set()
         while parent_id is not None and parent_id not in seen:
             parent = by_id[parent_id]
-            steps.append(
-                {"id": parent[0], "name": parent[2], "is_place": parent[4], "status": parent[6]}
-            )
+            steps.append({"id": parent[0], "name": parent[2], "status": parent[5]})
             seen.add(parent_id)
             parent_id = parent[1]
         return steps[::-1]
 
-    places = [row for row in shape if row[4]]
-    place_ids = [row[0] for row in places]
-    covers = await files.covers(db, workspace.workspace_id, place_ids)
-    counts = await tree.children_counts(db, workspace.workspace_id, place_ids)
+    holders = [row for row in shape if row[0] in children]
+    holder_ids = [row[0] for row in holders]
+    covers = await files.covers(db, workspace.workspace_id, holder_ids)
+    counts = await tree.children_counts(db, workspace.workspace_id, holder_ids)
     default = await default_currency(db, workspace.workspace_id)
     values = await value.contents_values(
         db,
         workspace.workspace_id,
-        place_ids,
-        first_currency={row[0]: row[5] or default for row in places},
+        holder_ids,
+        first_currency={row[0]: row[4] or default for row in holders},
     )
-    place_children: dict[UUID | None, list] = {}
-    for row in places:
-        place_children.setdefault(place_parent(row), []).append(row)
+    held: dict[UUID | None, list] = {}
+    for row in holders:
+        held.setdefault(row[1], []).append(row)
 
     items: list[dict] = []
-    stack = [(row, None) for row in reversed(place_children.get(None, []))]
+    # A Thing in a loop of parents (``things.tree``) has no top: none of it shows.
+    stack = [(row, None) for row in reversed(held.get(None, []))]
     while stack:
         row, parent_id = stack.pop()
         items.append(
@@ -835,7 +835,7 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
                 "parent_id": parent_id,
                 "name": row[2],
                 "path": path(row),
-                "status": row[6],
+                "status": row[5],
                 "children_count": len(children.get(row[0], [])),
                 "inside_count": counts[row[0]][1],
                 "descendants_count": descendants[row[0]],
@@ -843,7 +843,7 @@ async def place_tree(workspace: OperationContext, db: AsyncSession) -> dict:
                 "cover": covers.get(row[0]),
             }
         )
-        stack.extend((child, row[0]) for child in reversed(place_children.get(row[0], [])))
+        stack.extend((child, row[0]) for child in reversed(held.get(row[0], [])))
     return {"items": items}
 
 
@@ -864,33 +864,31 @@ async def dashboard(
     workspace_id = workspace.workspace_id
     in_workspace = Thing.workspace_id == workspace_id
     today = reader_today(today)
-    # "Things" and its status counts are what a place holds, not the places:
-    # 40 items in 30 boxes are 40 things beside 30 places, not 70.
-    not_place = Thing.is_place.is_(False)
+    # "Things" and its status counts are every Thing, rooms and boxes too;
+    # "places" are the Things that hold Things.
+    holding = holds_things(workspace_id)
 
     status_counts = dict.fromkeys((status.value for status in ThingStatus), 0)
     status_counts.update(
         {
             status: count
             for status, count in await db.execute(
-                select(Thing.status, func.count())
-                .where(in_workspace, not_place)
-                .group_by(Thing.status)
+                select(Thing.status, func.count()).where(in_workspace).group_by(Thing.status)
             )
         }
     )
     places, top_places = (
         await db.execute(
             select(
-                func.count().filter(Thing.is_place),
-                func.count().filter(Thing.is_place, Thing.parent_id.is_(None)),
+                func.count().filter(holding),
+                func.count().filter(holding, Thing.parent_id.is_(None)),
             ).where(in_workspace)
         )
     ).one()
     added_last_7_days = (
         await db.execute(
             select(func.count()).where(
-                in_workspace, not_place, Thing.created_at >= datetime.now(UTC) - timedelta(days=7)
+                in_workspace, Thing.created_at >= datetime.now(UTC) - timedelta(days=7)
             )
         )
     ).scalar_one()
@@ -903,9 +901,7 @@ async def dashboard(
         )
 
     recent = await things(
-        select(Thing)
-        .where(in_workspace, not_place)
-        .order_by(Thing.created_at.desc(), Thing.id.desc()),
+        select(Thing).where(in_workspace).order_by(Thing.created_at.desc(), Thing.id.desc()),
         RECENTLY_ADDED_SHOWN,
     )
     # A workspace that hides "Warranty until" sees no warranty anywhere.

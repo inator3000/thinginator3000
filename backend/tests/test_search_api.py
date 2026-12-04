@@ -1,4 +1,4 @@
-"""``GET /api/search``, the shell's "/" dialog: Things and places through the
+"""``GET /api/search``, the shell's "/" dialog: Things (and the ones that hold Things) through the
 Things query language over the workspace's default search, gone Things last
 in a group of their own while the text names no status, lists and classes by
 name, plain text when the language can't read the query, and never another
@@ -45,7 +45,7 @@ def _no_search_budget(monkeypatch) -> None:
 
 async def _seed(someone: Member) -> dict:
     server = await someone.ok("POST", "/api/classes", {"name": "Server", "fields": []})
-    rack = await someone.thing("Rack", is_place=True)
+    rack = await someone.thing("Rack")
     hulk = await someone.thing("hulk", parent_id=rack["id"], class_ids=[server["id"]])
     ssd = await someone.thing("SSD", parent_id=hulk["id"], serial_number="S4X1")
     spare = await someone.thing("Spare SSD")
@@ -97,7 +97,8 @@ async def test_the_things_language_works_in_the_dialog(api_database) -> None:
     alice = await member(api_database, "alice")
     seed = await _seed(alice)
 
-    servers = _groups(await alice.ok("GET", "/api/search", q="class:server"))["things"]
+    # hulk holds an SSD: it is among the Things that have things inside.
+    servers = _groups(await alice.ok("GET", "/api/search", q="class:server"))["places"]
     by_serial = _groups(await alice.ok("GET", "/api/search", q="S4X1"))["things"]
     gone = _groups(await alice.ok("GET", "/api/search", q="ssd status:gone"))["things"]
 
@@ -240,7 +241,8 @@ async def test_things_and_places_search_over_the_workspaces_default_search(
     alice = await member(api_database, "alice")
     await _seed(alice)
     await alice.thing("SSD wish", status="wanted")
-    await alice.thing("SSD shelf", is_place=True, status="wanted")
+    shelf = await alice.thing("SSD shelf", status="wanted")
+    await alice.thing("Screws", parent_id=shelf["id"], status="wanted")
 
     await _set_default(alice, "status:wanted")
     wanted = _groups(await alice.ok("GET", "/api/search", q="ssd"))
@@ -302,10 +304,11 @@ async def test_a_default_hiding_gone_ones_by_a_negated_status_still_offers_them_
     assert _titles(groups["gone"]) == ["SSD old"]
 
 
-async def test_gone_places_come_in_gone_too(api_database) -> None:
+async def test_gone_holders_come_in_gone_too(api_database) -> None:
     alice = await member(api_database, "alice")
     await _seed(alice)
-    await alice.thing("SSD drawer", is_place=True, status="gone")
+    drawer = await alice.thing("SSD drawer", status="gone")
+    await alice.thing("Cables", parent_id=drawer["id"], status="gone")
 
     groups = _groups(await alice.ok("GET", "/api/search", q="ssd"))
 
@@ -313,11 +316,14 @@ async def test_gone_places_come_in_gone_too(api_database) -> None:
     assert "SSD drawer" not in _titles(groups["places"])
 
 
-@pytest.mark.parametrize(("kind", "gone"), [("is:place", "SSD drawer"), ("-is:place", "SSD old")])
-async def test_an_is_term_typed_holds_in_gone_too(api_database, kind, gone) -> None:
+@pytest.mark.parametrize(
+    ("kind", "gone"), [("has:children", "SSD drawer"), ("-has:children", "SSD old")]
+)
+async def test_a_has_term_typed_holds_in_gone_too(api_database, kind, gone) -> None:
     alice = await member(api_database, "alice")
     await _seed(alice)
-    await alice.thing("SSD drawer", is_place=True, status="gone")
+    drawer = await alice.thing("SSD drawer", status="gone")
+    await alice.thing("Cables", parent_id=drawer["id"], status="gone")
 
     groups = _groups(await alice.ok("GET", "/api/search", q=f"ssd {kind}"))
 
@@ -359,7 +365,7 @@ async def test_a_query_with_terms_still_finds_lists_and_classes_by_its_plain_wor
     await alice.ok("POST", "/api/lists", {"kind": "static", "name": "NAS"})
 
     nas = _groups(await alice.ok("GET", "/api/search", q="class:server nas"))
-    servers = _groups(await alice.ok("GET", "/api/search", q="is:place serv"))
+    servers = _groups(await alice.ok("GET", "/api/search", q="has:children serv"))
     left_out = _groups(await alice.ok("GET", "/api/search", q="status:owned -nas ssd"))
     group_out = _groups(await alice.ok("GET", "/api/search", q="-(nas) ssd"))
     terms_only = _groups(await alice.ok("GET", "/api/search", q="class:server"))
@@ -371,7 +377,7 @@ async def test_a_query_with_terms_still_finds_lists_and_classes_by_its_plain_wor
     assert _titles(group_out["lists"]) == ["SSD upgrades"], "nor is a group left out with -"
     assert sorted(_titles(left_out["things"])) == ["SSD", "Spare SSD"]
     assert "lists" not in terms_only and "classes" not in terms_only, "no plain words: no name"
-    assert _titles(terms_only["things"]) == ["hulk"]
+    assert _titles(terms_only["places"]) == ["hulk"]
 
 
 async def test_places_lists_and_classes_lead_to_their_pages(api_database) -> None:
@@ -383,7 +389,7 @@ async def test_places_lists_and_classes_lead_to_their_pages(api_database) -> Non
     classes = _groups(await alice.ok("GET", "/api/search", q="serv"))["classes"]
 
     assert [hit["url"] for hit in places["hits"]] == [f"/things/{seed['rack']['id']}"]
-    assert places["more_url"] == "/things?default=1&q=rack%20is%3Aplace"
+    assert places["more_url"] == "/things?default=1&q=rack%20has%3Achildren"
     urls = {hit["title"]: hit["url"] for hit in lists["hits"]}
     assert urls == {
         "SSD upgrades": f"/lists/{seed['wish']['id']}",

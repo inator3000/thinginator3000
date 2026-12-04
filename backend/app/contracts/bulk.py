@@ -112,8 +112,8 @@ ExcludeIds = Annotated[
 class ThingSearchIn(StrictRequestModel):
     """The Things the Things page's search and filters find, as ``GET /things``
     reads the same parameters: the search ``q`` (docs/reference/query-language.md), inside
-    ``parent_id`` (directly) or ``within`` (anywhere), at the top level, places
-    or not, of these statuses, tagged ``tag``, of the class ``class_id``,
+    ``parent_id`` (directly) or ``within`` (anywhere), at the top level, of
+    these statuses, tagged ``tag``, of the class ``class_id``,
     filling a slot or not. Its sort and its columns change nothing found, and
     are not asked."""
 
@@ -121,7 +121,6 @@ class ThingSearchIn(StrictRequestModel):
     parent_id: UUID | None = None
     top_level: bool = False
     within: UUID | None = None
-    is_place: bool | None = None
     status: Annotated[list[ThingStatus], bounded_collection(max_length=3)] | None = None
     tag: Annotated[QueryText, Field(max_length=64)] | None = None
     class_id: UUID | None = None

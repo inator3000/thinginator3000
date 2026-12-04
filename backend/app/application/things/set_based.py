@@ -122,11 +122,11 @@ async def _refs(db: AsyncSession, workspace_id: UUID, ids: Iterable[UUID]) -> di
     if not ids:
         return {}
     rows = await db.execute(
-        select(Thing.id, Thing.name, Thing.is_place).where(
+        select(Thing.id, Thing.name, Thing.status).where(
             Thing.workspace_id == workspace_id, Thing.id.in_(ids)
         )
     )
-    return {row.id: {"id": row.id, "name": row.name, "is_place": row.is_place} for row in rows}
+    return {row.id: {"id": row.id, "name": row.name, "status": row.status} for row in rows}
 
 
 async def _slots(

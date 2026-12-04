@@ -1,5 +1,5 @@
 """A workspace's default search: the query its Things page lays the search box
-over. It is ``status:owned -is:place`` until someone sets another; owners and
+over. It is ``status:owned`` until someone sets another; owners and
 editors change it (``PUT /api/workspaces/{id}/default-search``), every
 member reads it (the workspace's detail and ``GET /api/settings``). A query the workspace could not search by is
 refused as a search is; '' searches everything.
@@ -36,8 +36,8 @@ async def test_a_workspace_starts_with_what_one_owns_without_places(api_database
     alice = await member(api_database, "alice")
     workshop = await alice.ok("POST", "/api/workspaces", {"name": "Workshop"})
 
-    assert await _default(alice, await personal_id(alice)) == "status:owned -is:place"
-    assert await _default(alice, workshop["id"]) == "status:owned -is:place"
+    assert await _default(alice, await personal_id(alice)) == "status:owned"
+    assert await _default(alice, workshop["id"]) == "status:owned"
 
 
 async def test_the_default_search_is_the_workspaces_own_and_saved(api_database) -> None:
@@ -48,7 +48,7 @@ async def test_the_default_search_is_the_workspaces_own_and_saved(api_database) 
     status, body, _ = await _set(alice, workshop, " tag:lab ")
     assert (status, body["default_search"]) == (200, "tag:lab")
     assert await _default(alice, workshop) == "tag:lab"
-    assert await _default(alice, home) == "status:owned -is:place"
+    assert await _default(alice, home) == "status:owned"
     # Changing the other settings keeps it.
     await call_in(alice, workshop, "PUT", "/api/settings", {"default_currency": "UAH"})
     assert await _default(alice, workshop) == "tag:lab"
@@ -78,7 +78,7 @@ async def test_a_default_it_could_not_search_by_is_refused(api_database, query, 
     detail = body["detail"]
     assert detail["code"] == "thing.query_invalid"
     assert query[detail["params"]["start"] : detail["params"]["end"]].startswith(pointed)
-    assert await _default(alice, space) == "status:owned -is:place"
+    assert await _default(alice, space) == "status:owned"
 
 
 async def test_owners_and_editors_change_it_and_every_member_reads_it(api_database) -> None:

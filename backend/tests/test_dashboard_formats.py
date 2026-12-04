@@ -41,9 +41,9 @@ async def _aged(api_database, thing: dict, hours: int) -> None:
 async def _furnished(api_database, alice) -> dict:
     """Places, more Things than a card shows, warranties, maintenance, classes."""
 
-    garage = await alice.thing("Garage", is_place=True)
-    shelf = await alice.thing("Shelf", is_place=True, parent_id=garage["id"])
-    await alice.thing("Attic", is_place=True)
+    garage = await alice.thing("Garage")
+    shelf = await alice.thing("Shelf", parent_id=garage["id"])
+    await alice.thing("Attic")
     server = await alice.ok(
         "POST",
         "/api/classes",
@@ -402,7 +402,7 @@ async def test_every_format_shows_as_many_as_its_card_says(api_database) -> None
             f"/api/things/{thing['id']}/maintenance",
             {"title": f"Check {n:02}", "scheduled_on": _day(n)},
         )
-        await alice.thing(f"Place {n:02}", is_place=True)
+        await alice.thing(f"Box {n:02}", parent_id=(await alice.thing(f"Place {n:02}"))["id"])
         await alice.ok("POST", "/api/classes", {"name": f"Class {n:02}", "fields": []})
 
     shown = {
@@ -415,11 +415,11 @@ async def test_every_format_shows_as_many_as_its_card_says(api_database) -> None
         "missing": lambda result: result["rows"],
         "classes": lambda result: result["classes"],
     }
-    searches = {"places": "is:place", "warranty": "sort:warranty", "classes": ""}
+    searches = {"places": "has:children", "warranty": "sort:warranty", "classes": ""}
     for aggregate, items in shown.items():
         for top_n in (3, 15):
             body = {
-                "query": searches.get(aggregate, "-is:place"),
+                "query": searches.get(aggregate, ""),
                 "aggregate": aggregate,
                 "top_n": top_n,
                 "field": "price" if aggregate == "top" else None,
@@ -432,7 +432,7 @@ async def test_every_format_shows_as_many_as_its_card_says(api_database) -> None
     made = await alice.ok(
         "POST",
         f"/api/dashboards/{home}/cards",
-        {"query": "-is:place sort:added:desc", "aggregate": "tiles", "top_n": 15},
+        {"query": "sort:added:desc", "aggregate": "tiles", "top_n": 15},
     )
     card = next(card for card in (await _cards(alice))["cards"] if card["id"] == made["id"])
     assert len(card["result"]["rows"]) == 15

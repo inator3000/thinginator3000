@@ -18,8 +18,8 @@ pytestmark = pytest.mark.asyncio
 
 # A new Home after its Counts: query cards, each its search in its format.
 HOME_CARDS = [
-    ("Recently added", "-is:place sort:added:desc", "tiles", 8),
-    ("Places", "is:place !place sort:name", "places", 20),
+    ("Recently added", "sort:added:desc", "tiles", 8),
+    ("Places", "has:children !place sort:name", "places", 20),
     ("What it cost", "status:owned", "sum", None),
     ("Warranties ending", "status:owned sort:warranty", "warranty", 8),
     ("Maintenance due", "status:owned", "due", 8),
@@ -122,22 +122,24 @@ async def test_a_workspace_gets_one_shared_home_of_the_default_cards(api_databas
 
 async def test_the_counts_group_counts_what_the_page_counted(api_database) -> None:
     alice = await member(api_database, "counts")
-    garage = await alice.thing("Garage", is_place=True)
-    await alice.thing("Shelf", is_place=True, parent_id=garage["id"])
+    garage = await alice.thing("Garage")
+    shelf = await alice.thing("Shelf", parent_id=garage["id"])
+    await alice.thing("Screws", parent_id=shelf["id"])
     await alice.thing("Drill", parent_id=garage["id"])
     await alice.thing("Lens", status="wanted")
     await alice.thing("Old phone", status="gone")
 
     (counts,) = [card for card in (await _cards(alice))["cards"] if card["kind"] == "group"]
     tiles = {tile["label"]: tile for tile in counts["tiles"]}
+    # Every Thing is a Thing; the Places are the ones that hold Things.
     assert {label: tile["result"]["things"] for label, tile in tiles.items()} == {
-        "Things": 3,
+        "Things": 6,
         "Places": 2,
         "Wanted": 1,
         "Gone": 1,
     }
     # The notes: added this week, and the places at the top level.
-    assert (tiles["Things"]["note"], tiles["Things"]["note_count"]) == ("+{n} this week", 3)
+    assert (tiles["Things"]["note"], tiles["Things"]["note_count"]) == ("+{n} this week", 6)
     assert (tiles["Places"]["note"], tiles["Places"]["note_count"]) == ("{n} top level", 1)
     assert (tiles["Wanted"]["tone"], tiles["Wanted"]["note_count"]) == ("brand", None)
 
@@ -175,7 +177,7 @@ async def test_a_price_sum_is_one_line_per_currency_never_converted(api_database
     await alice.thing("Saw", price="80.50", currency="EUR")
     await alice.thing("Rag")
 
-    card = await _card(alice, "-is:place", "sum", field="price")
+    card = await _card(alice, "", "sum", field="price")
     result = card["result"]
     # A price times its quantity, per currency, never converted.
     assert result["lines"] == [
@@ -186,7 +188,7 @@ async def test_a_price_sum_is_one_line_per_currency_never_converted(api_database
     assert card["field_label"] == "Price"
 
     # An average reads the price of one, per currency.
-    average = await _card(alice, "-is:place", "avg", field="price")
+    average = await _card(alice, "", "avg", field="price")
     assert average["result"]["lines"] == [
         {"currency": "USD", "amount": "4.20", "things": 1},
         {"currency": "EUR", "amount": "100.25", "things": 2},
@@ -551,7 +553,7 @@ async def test_a_converted_list_card_whose_search_changes_is_no_longer_its_list(
         for card in (from_list, kept):
             (await db.get(DashboardCard, UUID(card["id"]))).list_id = UUID(servers["id"])
         await db.commit()
-    await alice.ok("PATCH", f"/api/dashboard-cards/{from_list['id']}", {"query": "is:place"})
+    await alice.ok("PATCH", f"/api/dashboard-cards/{from_list['id']}", {"query": "has:children"})
     # Its title alone changed, or its search sent as it was: still its list's card.
     await alice.ok(
         "PATCH", f"/api/dashboard-cards/{kept['id']}", {"title": "Still", "query": 'list:"Servers"'}

@@ -16,17 +16,17 @@ pytestmark = pytest.mark.asyncio
 
 
 async def _tree(alice):
-    """Garage > Rack > eva-02 > (RAM, SSD); Garage > Drill; Office (empty place)."""
+    """Garage > Rack > eva-02 > (RAM, SSD); Garage > Drill; Office (empty)."""
 
-    garage = await alice.thing("Garage", is_place=True)
-    rack = await alice.thing("Rack", is_place=True, parent_id=garage["id"])
+    garage = await alice.thing("Garage")
+    rack = await alice.thing("Rack", parent_id=garage["id"])
     server = await alice.thing(
         "eva-02", parent_id=rack["id"], manufacturer="ASUS", model="ProArt X670E"
     )
     ram = await alice.thing("Kingston Fury 32 GB", parent_id=server["id"], quantity=2)
     ssd = await alice.thing("Samsung 990 Pro", parent_id=server["id"], serial_number="S6Z1NJ0W")
     drill = await alice.thing("Makita DHP484", parent_id=garage["id"], tags=["Tools"])
-    office = await alice.thing("Office", is_place=True)
+    office = await alice.thing("Office")
     return {
         "garage": garage,
         "rack": rack,
@@ -48,7 +48,7 @@ async def test_a_thing_reports_where_it_lives_and_what_it_holds(api_database) ->
 
     server = await alice.ok("GET", f"/api/things/{things['server']['id']}")
     assert [step["name"] for step in server["path"]] == ["Garage", "Rack"]
-    assert server["path"][0]["is_place"] is True
+    assert server["path"][0]["status"] == "owned"
     assert server["children_count"] == 2
     assert server["descendants_count"] == 2
     assert server["status"] == "owned"
@@ -260,7 +260,7 @@ async def test_list_filters_and_pages_through_every_match_once(api_database) -> 
         "Rack",
         "Samsung 990 Pro",
     ]
-    assert await names(is_place="true") == ["Garage", "Office", "Rack"]
+    assert await names(q="has:children") == ["eva-02", "Garage", "Rack"]
     assert await names(status="wanted") == ["Steam Deck OLED"]
     assert await names(tag="TOOLS") == ["Makita DHP484"]
 
@@ -301,34 +301,54 @@ async def test_tags_are_one_per_name_whatever_the_case(api_database) -> None:
     assert [(tag["name"], tag["things_count"]) for tag in tags] == [("garden", 1), ("Tools", 2)]
 
 
-async def test_places_count_everything_inside_them(api_database) -> None:
+async def test_places_are_the_things_that_hold_things(api_database) -> None:
     alice = await member(api_database, "alice")
     things = await _tree(alice)
-    # A place inside a non-place Thing hangs from the nearest place above it.
-    box = await alice.thing("Cable box", is_place=True, parent_id=things["server"]["id"])
+    box = await alice.thing("Cable box", parent_id=things["server"]["id"])
+    await alice.thing("USB cable", parent_id=box["id"])
 
+    # The top level's Things that hold any; Office holds nothing.
     places = (await alice.ok("GET", "/api/places"))["items"]
     assert [(p["name"], p["children_count"], p["descendants_count"]) for p in places] == [
-        ("Garage", 2, 6),
-        ("Office", 0, 0),
+        ("Garage", 2, 7),
     ]
     assert places[0]["preview"] == ["Makita DHP484", "Rack"]
 
+    # Each under the Thing that holds it, the server too.
     tree = (await alice.ok("GET", "/api/places/tree"))["items"]
     assert [(node["name"], node["parent_id"]) for node in tree] == [
         ("Garage", None),
         ("Rack", things["garage"]["id"]),
-        ("Cable box", things["rack"]["id"]),
-        ("Office", None),
+        ("eva-02", things["rack"]["id"]),
+        ("Cable box", things["server"]["id"]),
     ]
-    assert tree[2]["id"] == box["id"]
-    # Where it really is, the server it sits in included.
-    assert [(step["name"], step["is_place"]) for step in tree[2]["path"]] == [
-        ("Garage", True),
-        ("Rack", True),
-        ("eva-02", False),
-    ]
+    assert tree[3]["id"] == box["id"]
+    assert [step["name"] for step in tree[3]["path"]] == ["Garage", "Rack", "eva-02"]
     assert tree[0]["path"] == []
+
+
+async def test_any_thing_takes_things_and_then_counts_as_a_place(api_database) -> None:
+    alice = await member(api_database, "alice")
+    lamp = await alice.thing("Lamp")
+    drawer = await alice.thing("Drawer")
+    assert (await alice.ok("GET", "/api/places"))["items"] == []
+
+    # An empty Thing is a parent like any other, by a move or by an add.
+    await alice.ok("POST", f"/api/things/{lamp['id']}/move", {"parent_id": drawer["id"]})
+    bulb = await alice.thing("Bulb", parent_id=lamp["id"])
+
+    moved = await alice.ok("GET", f"/api/things/{lamp['id']}")
+    assert [step["name"] for step in moved["path"]] == ["Drawer"]
+    assert [step["name"] for step in bulb["path"]] == ["Drawer", "Lamp"]
+    places = (await alice.ok("GET", "/api/places"))["items"]
+    assert [(p["name"], p["children_count"], p["descendants_count"]) for p in places] == [
+        ("Drawer", 1, 2)
+    ]
+    tree = (await alice.ok("GET", "/api/places/tree"))["items"]
+    assert [(node["name"], node["parent_id"]) for node in tree] == [
+        ("Drawer", None),
+        ("Lamp", drawer["id"]),
+    ]
 
 
 async def test_what_a_thing_holds_counts_gone_things_apart(api_database) -> None:
@@ -348,11 +368,11 @@ async def test_what_a_thing_holds_counts_gone_things_apart(api_database) -> None
     assert [(n["name"], n["children_count"], n["inside_count"]) for n in tree] == [
         ("Garage", 2, 1),
         ("Rack", 1, 1),
-        ("Office", 0, 0),
+        ("eva-02", 2, 1),
     ]
 
     # A path says which Thing on the way is gone: one sold can still hold others.
-    case = await alice.thing("Bit case", is_place=True, parent_id=things["drill"]["id"])
+    case = await alice.thing("Bit case", parent_id=things["drill"]["id"])
     bits = await alice.thing("Bit set", parent_id=case["id"])
     listed = await alice.ok("GET", f"/api/things?parent_id={case['id']}")
     assert [(s["name"], s["status"]) for s in listed["items"][0]["path"]] == [
@@ -368,7 +388,7 @@ async def test_what_a_thing_holds_counts_gone_things_apart(api_database) -> None
         ("Garage", "owned"),
         ("Makita DHP484", "gone"),
     ]
-    # A place says it is gone too.
+    # One that holds Things says it is gone too.
     await alice.ok("PATCH", f"/api/things/{case['id']}", {"status": "gone"})
     statuses = {
         n["name"]: n["status"] for n in (await alice.ok("GET", "/api/places/tree"))["items"]
@@ -378,12 +398,12 @@ async def test_what_a_thing_holds_counts_gone_things_apart(api_database) -> None
 
 async def test_dashboard_lists_the_eight_newest_things(api_database) -> None:
     alice = await member(api_database, "alice")
-    await alice.thing("Shelf", is_place=True)
+    await alice.thing("Shelf")
     for number in range(1, 13):
         await alice.thing(f"Thing {number}")
 
     board = await alice.ok("GET", "/api/dashboard")
-    # Two rows of four tiles: the newest first, places left out.
+    # Two rows of four tiles: the newest first.
     assert [item["name"] for item in board["recently_added"]] == [
         f"Thing {number}" for number in range(12, 4, -1)
     ]
@@ -415,17 +435,15 @@ async def test_dashboard_counts_and_flags(api_database) -> None:
     await alice.thing("Steam Deck OLED", status="wanted")
 
     board = await alice.ok("GET", "/api/dashboard")
-    # Places are counted once, as places: "Things" and its status counts
-    # are the 9 that are not.
-    assert board["things"] == 9
-    assert board["status_counts"] == {"owned": 7, "wanted": 1, "gone": 1}
+    # Every Thing is counted; the places are the ones that hold Things.
+    assert board["things"] == 12
+    assert board["status_counts"] == {"owned": 10, "wanted": 1, "gone": 1}
     assert board["places"] == 3
-    assert board["top_level_places"] == 2
-    assert board["added_last_7_days"] == 9
-    # The newest 8 of the 9.
+    assert board["top_level_places"] == 1
+    assert board["added_last_7_days"] == 12
+    # The newest 8 of the 12.
     assert len(board["recently_added"]) == 8
     assert board["recently_added"][0]["name"] == "Steam Deck OLED"
-    assert all(not item["is_place"] for item in board["recently_added"])
     assert [(w["thing"]["name"], w["days_left"]) for w in board["warranties_ending"]] == [
         ("Old router", -5),
         ("Pixel 8", 14),

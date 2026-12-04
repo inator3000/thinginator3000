@@ -1027,7 +1027,6 @@ def _read_thing(
     left.details += sum(
         raw.get(key) is not None and not isinstance(raw.get(key), kind)
         for key, kind in (
-            ("is_place", bool),
             ("details_shown", bool),
             ("purchase_shown", bool),
             ("tags", list),
@@ -1072,7 +1071,6 @@ def _read_thing(
     entity = OwnEntity(
         ref=ref,
         parent_ref=str_id(raw.get("parent")),
-        is_place=raw.get("is_place") is True,
         name=name or UNTITLED,
         # Named by its class's template there, or with no name: named so here.
         name_is_auto=raw.get("name_is_auto") is True or not name,

@@ -211,9 +211,8 @@ async def export_things_csv(
     top_level: bool = False,
     within: Annotated[
         UUID | None,
-        Query(description="Everything inside this place (404 when the workspace lacks it)"),
+        Query(description="Everything inside this Thing (404 when the workspace lacks it)"),
     ] = None,
-    is_place: bool | None = None,
     status: Annotated[list[ThingStatus] | None, Query()] = None,
     tag: Annotated[QueryText | None, Query(max_length=64)] = None,
     class_id: UUID | None = None,
@@ -235,7 +234,6 @@ async def export_things_csv(
         "parent_id": parent_id,
         "top_level": top_level,
         "within": within,
-        "is_place": is_place,
         "status": status,
         "tag": tag,
         "class_id": class_id,

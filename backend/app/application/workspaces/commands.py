@@ -146,13 +146,8 @@ async def _owner_count(db: AsyncSession, workspace_id: UUID) -> int:
 
 async def _contents(db: AsyncSession, workspace_id: UUID) -> WorkspaceContentsOut:
     things = (
-        await db.execute(
-            select(Thing.is_place, func.count())
-            .where(Thing.workspace_id == workspace_id)
-            .group_by(Thing.is_place)
-        )
-    ).all()
-    counts = {bool(is_place): count for is_place, count in things}
+        await db.execute(select(func.count()).where(Thing.workspace_id == workspace_id))
+    ).scalar_one()
     classes = (
         await db.execute(
             select(func.count())
@@ -169,8 +164,7 @@ async def _contents(db: AsyncSession, workspace_id: UUID) -> WorkspaceContentsOu
     ).all()
     by_role = {role: (count, size) for role, count, size in files}
     return WorkspaceContentsOut(
-        things=counts.get(False, 0),
-        places=counts.get(True, 0),
+        things=things,
         classes=classes,
         photos=by_role.get("photo", (0, 0))[0],
         documents=by_role.get("document", (0, 0))[0],
@@ -444,7 +438,7 @@ async def set_default_classes(
     uow_factory: UnitOfWorkFactory,
 ) -> DefaultClassesOut:
     """Its owners and editors, who add its Things, set the classes every new
-    Thing (not a place) gets: custom classes of the workspace, in order
+    Thing gets: custom classes of the workspace, in order
     (422 ``settings.default_class_not_found`` for any other)."""
 
     async with uow_factory() as uow:

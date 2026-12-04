@@ -471,7 +471,7 @@ async def test_moving_out_of_the_parent_leaves_the_slot(api_database) -> None:
     await alice.ok("PUT", f"/api/things/{unit['id']}/slot", {"slot_field_id": psu})
 
     # Its parent deleted with "move to parent": up one level, out of the slot.
-    rack = await alice.thing("Rack", is_place=True)
+    rack = await alice.thing("Rack")
     await alice.ok("POST", f"/api/things/{eva['id']}/move", {"parent_id": rack["id"]})
     await alice.ok("DELETE", f"/api/things/{eva['id']}", children="move_to_parent")
     after = await alice.ok("GET", f"/api/things/{unit['id']}")
@@ -545,7 +545,7 @@ async def test_candidates_list_the_accepted_class_first_and_flag_moves(api_datab
     alice = await member(api_database, "alice")
     c = await _classes(alice)
     ram = c["f"]["RAM"]["id"]
-    rack = await alice.thing("Rack", is_place=True)
+    rack = await alice.thing("Rack")
     eva = await alice.thing("eva-02", parent_id=rack["id"], class_ids=[c["server"]["id"]])
     eva3 = await alice.thing("eva-03", class_ids=[c["server"]["id"]])
     await alice.thing("DIMM in", parent_id=eva["id"], slot_field_id=ram)
@@ -796,7 +796,7 @@ async def test_a_things_slot_entries_name_the_thing_the_slot_is_of(api_database)
     c = await _classes(alice)
     f = c["f"]
     server = await alice.thing("eva-02", class_ids=[c["server"]["id"]])
-    holder = {"id": server["id"], "name": "eva-02", "is_place": False}
+    holder = {"id": server["id"], "name": "eva-02", "status": "owned"}
     dimm = await alice.thing("Kingston", parent_id=server["id"], class_ids=[c["memory"]["id"]])
     gpu = await alice.thing("RTX", parent_id=server["id"], slot_field_id=f["GPU"]["id"])
 

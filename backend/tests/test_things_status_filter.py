@@ -15,7 +15,7 @@ pytestmark = pytest.mark.asyncio
 
 
 async def _shelf(alice) -> dict:
-    shelf = await alice.thing("Полиця", is_place=True)
+    shelf = await alice.thing("Полиця")
     for name, status in [
         ("Кавоварка", "owned"),
         ("Лампа", "gone"),
