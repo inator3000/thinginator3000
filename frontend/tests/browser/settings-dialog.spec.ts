@@ -46,7 +46,7 @@ const homeDetail = {
   default_search: 'status:owned',
   created_at: '2026-10-01T10:00:00Z',
   default_classes: [],
-  contents: { things: 37, places: 4, classes: 3, photos: 12, documents: 1, file_bytes: 0 },
+  contents: { things: 37, classes: 3, photos: 12, documents: 1, file_bytes: 0 },
   members: [
     {
       user_id: '019f71aa-0000-7000-8000-000000000001',
@@ -217,7 +217,7 @@ describe('Settings on a desktop', () => {
     const combo = currency?.querySelector<HTMLElement>('[aria-label="Default currency"]')
     expect(combo, 'a Default currency picker').not.toBeNull()
     expect(currency?.textContent).toContain('UAH')
-    expect(dialog.textContent).toContain('37 things · 4 places · 3 classes')
+    expect(dialog.textContent).toContain('37 things · 3 classes')
 
     // Tab never reaches the page under the dialog: it goes round the dialog's
     // controls (past the last one the browser's own chrome, here the body).

@@ -198,7 +198,7 @@ it('lays the filters out in two columns on a desktop, the keyboard down the firs
       (control(label) as HTMLElement).closest('.ik-filter-field') as HTMLElement
     ).getBoundingClientRect()
   // What narrows the Things down on the left, their numbers and dates on the right.
-  const first = ['Class', 'Status', 'Places', 'Place', 'Tag', 'Incomplete', 'Photo']
+  const first = ['Class', 'Status', 'Place', 'Tag', 'Incomplete', 'Photo']
   const second = [
     'Price from',
     'Bought from',
