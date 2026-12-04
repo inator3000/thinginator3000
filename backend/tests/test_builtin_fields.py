@@ -85,13 +85,13 @@ async def test_number_fields_keep_units_and_required_fields_need_attention(api_d
     weight = await _with_field(alice, "purchase", "Weight", type="number", unit="kg")
     await _with_field(alice, "purchase", "Invoice", required=True)
     drill = await alice.thing("Drill")
-    garage = await alice.thing("Garage")
+    garage = await alice.thing("Garage", purchase_shown=False)
 
     (weight_out, invoice_out) = drill["builtin_fields"]["purchase"]
     assert (weight_out["unit"], weight_out["type"]) == ("kg", "number")
     assert invoice_out["required"] and invoice_out["missing"]
     assert drill["missing_required"] == ["Invoice"]
-    # A place without Purchase & warranty does not have to fill it.
+    # A Thing without Purchase & warranty does not have to fill it.
     assert garage["missing_required"] == []
     attention = await alice.ok("GET", "/api/dashboard")
     assert [item["name"] for item in attention["needs_attention"]] == ["Drill"]

@@ -225,8 +225,11 @@ async def set_status(
         marking = await held(db, workspace_id, ids, status, left_out)
         refs = await _refs(db, workspace_id, {holder for _old, holder in marking.values()})
         for thing_id, (old, holder) in marking.items():
+            # Its container takes the status in this save too: named as it is
+            # after it, as the single route names it.
+            container = {**refs[holder], "status": status}
             entries.append(
-                (thing_id, "status_changed", {"from": old, "to": status, "container": refs[holder]})
+                (thing_id, "status_changed", {"from": old, "to": status, "container": container})
             )
             changing[thing_id] = old
     await touch(db, workspace, changing, status=status)
