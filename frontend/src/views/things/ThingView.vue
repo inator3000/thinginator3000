@@ -11,6 +11,7 @@ import {
   Loading,
   PageShell,
   SectionHeader,
+  useMediaQuery,
   useToast,
 } from '@inator/ui-kit/v2'
 import { requestFailureMessage } from '@inator/ui-kit/api'
@@ -183,6 +184,8 @@ provideThingDrag()
 // page draws no side column. The photos and documents the Thing says it has
 // count before their cards have loaded them, so the column does not come in late.
 const side = provideSideColumn()
+// The page's two columns (things.css `.t-cols`); below, one column ending on History.
+const twoColumns = useMediaQuery('(min-width: 1024px)')
 const photoShown = computed(() => side.photo.value || !!thing.value?.photos_count)
 const stackShown = computed(() => side.stack.value || !!thing.value?.documents_count)
 
@@ -528,13 +531,19 @@ function afterDelete() {
             @drop="dropInside"
           />
 
-          <ThingHistory
-            v-model:kind="historyKind"
-            :thing-id="thingId"
-            :pager="history"
-            :spent="maintenanceSpent"
-            @maintenance-changed="maintenanceVersion += 1"
-          />
+          <!-- History ends the page. On a desktop that is the main column's
+               end, beside the side column; in one column it goes after the
+               side column's cards, moved in the DOM (one instance, its state
+               kept) so reading and Tab order match the screen. -->
+          <Teleport to="#t-history-end" :disabled="twoColumns" defer>
+            <ThingHistory
+              v-model:kind="historyKind"
+              :thing-id="thingId"
+              :pager="history"
+              :spent="maintenanceSpent"
+              @maintenance-changed="maintenanceVersion += 1"
+            />
+          </Teleport>
         </div>
 
         <div v-show="stackShown" class="t-stack t-cols__side">
@@ -559,6 +568,8 @@ function afterDelete() {
             @spent="maintenanceSpent = $event"
           />
         </div>
+
+        <div id="t-history-end" class="t-cols__end" />
       </div>
 
       <ThingFormModal
@@ -646,6 +657,12 @@ function afterDelete() {
 /* No side column: a photo card still loading (and showing nothing yet) does not open one. */
 .t-cols--single > .t-cols__photo {
   display: none;
+}
+/* History's place in one column: no box of its own, so the card is the
+   grid's next cell after the side column, a card step below it, and the
+   empty place adds no row on a desktop. */
+.t-cols__end {
+  display: contents;
 }
 .t-parts {
   display: grid;
