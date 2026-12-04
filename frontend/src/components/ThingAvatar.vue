@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import { EntityAvatar } from '@inator/ui-kit/v2'
 
-// A class's or a Thing's initials (a place in the brand tone); a Thing's
+// A class's or a Thing's initials; a Thing's
 // photo goes in ThingThumb.
 withDefaults(
   defineProps<{
     name: string
-    place?: boolean
     dim?: boolean
     size?: number
   }>(),
-  { place: false, dim: false, size: 36 },
+  { dim: false, size: 36 },
 )
 </script>
 
@@ -18,7 +17,7 @@ withDefaults(
   <EntityAvatar
     :name="name"
     shape="rounded"
-    :tone="place ? 'brand' : 'neutral'"
+    tone="neutral"
     :size="size"
     class="t-avatar"
     :class="{ 't-avatar--dim': dim }"

@@ -9,7 +9,6 @@ import ThingPath from '../../src/components/ThingPath.vue'
 const step = (n: number, name: string) => ({
   id: `019f0000-0000-7000-8000-0000000000b${n}`,
   name,
-  is_place: true,
 })
 const path = [step(1, 'Квартира'), step(2, 'Кабінет'), step(3, 'Шафа'), step(4, 'Коробка 3')]
 

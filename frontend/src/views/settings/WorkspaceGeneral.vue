@@ -253,8 +253,8 @@ async function saveSearch() {
 }
 
 // Default classes for new things: the Add form starts with them picked, and
-// a Thing made without naming its classes (the API, an import) gets them;
-// never a place. Its owners and editors pick them, among this workspace's
+// a Thing made without naming its classes (the API, an import) gets them.
+// Its owners and editors pick them, among this workspace's
 // own classes; each pick saves.
 const classChoices = ref<{ value: string; label: string }[]>([])
 const savingClasses = ref(false)
@@ -535,7 +535,7 @@ function openDelete() {
             :layout="wideLayout"
             :description="
               canSearchEdit
-                ? 'Add starts with them picked, their fields with their defaults; a place gets none.'
+                ? 'Add starts with them picked, their fields with their defaults.'
                 : 'Add starts with them picked. The workspace’s owners and editors change them.'
             "
           >

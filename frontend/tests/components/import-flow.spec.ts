@@ -314,8 +314,7 @@ describe('what it says', () => {
       .findAllComponents({ name: 'MetricCard' })
       .map((card) => [card.props('label'), card.props('value')])
     expect(cards).toEqual([
-      ['Places', 1],
-      ['Things', 3],
+      ['Things', 4],
       ['Photos', 2],
       ['Documents', 1],
       ['Tags', 2],
@@ -374,7 +373,6 @@ describe('what it says', () => {
     const ready = job()
     ready.preview.already_imported = 4
     ready.preview.counts = {
-      places: 0,
       things: 0,
       photos: 0,
       documents: 0,

@@ -15,7 +15,6 @@ import {
   withQueryPhoto,
   withQueryRange,
 } from '../../src/lib/queryFilters'
-import { queryPlaces, withQueryPlaces } from '../../src/lib/thingQuery'
 
 describe('a date range From/To', () => {
   it('reads a range, a year, a month, a day and its bounds as days', () => {
@@ -134,23 +133,17 @@ describe('a price From/To', () => {
 })
 
 describe('Incomplete', () => {
-  it('reads and writes is:incomplete beside is:place, one key', () => {
+  it('reads and writes is:incomplete, one key', () => {
     expect(queryFlag('status:owned is:incomplete', 'is', 'incomplete')).toBe(true)
     expect(queryFlag('status:owned IS:Incomplete', 'is', 'incomplete')).toBe(true)
     expect(queryFlag('-is:incomplete', 'is', 'incomplete')).toBe(false)
-    expect(queryFlag('is:place|incomplete', 'is', 'incomplete')).toBe(false)
     expect(queryFlag('(is:incomplete OR tag:x)', 'is', 'incomplete')).toBe(false)
-    expect(withQueryFlag('status:owned -is:place', 'is', 'incomplete', true)).toBe(
-      'status:owned -is:place is:incomplete',
+    expect(withQueryFlag('status:owned', 'is', 'incomplete', true)).toBe(
+      'status:owned is:incomplete',
     )
-    expect(withQueryFlag('is:incomplete gpu -is:place', 'is', 'incomplete', false)).toBe(
-      'gpu -is:place',
+    expect(withQueryFlag('is:incomplete gpu -has:children', 'is', 'incomplete', false)).toBe(
+      'gpu -has:children',
     )
-    // The Places filter keeps Incomplete, and the other way round.
-    const both = 'is:incomplete -is:place'
-    expect(queryPlaces(both)).toBe('without')
-    expect(withQueryPlaces(both, 'only')).toBe('is:incomplete is:place')
-    expect(queryFlag(withQueryPlaces(both, ''), 'is', 'incomplete')).toBe(true)
   })
 })
 

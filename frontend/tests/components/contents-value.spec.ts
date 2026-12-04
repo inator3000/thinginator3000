@@ -10,7 +10,7 @@ const KITCHEN = '019f0000-0000-7000-8000-0000000000c1'
 const SHELF = '019f0000-0000-7000-8000-0000000000c2'
 const JACKET = '019f0000-0000-7000-8000-0000000000c3'
 
-type Path = { id: string; name: string; is_place: boolean }[]
+type Path = { id: string; name: string }[]
 
 function thing(path: Path, overrides: Record<string, unknown> = {}) {
   return {
@@ -19,7 +19,6 @@ function thing(path: Path, overrides: Record<string, unknown> = {}) {
     name: 'EVA-01',
     asset_id: null,
     asset_label: null,
-    is_place: false,
     status: 'owned',
     quantity: 1,
     manufacturer: null,
@@ -219,7 +218,6 @@ describe('the contents value chip', () => {
 
   it('leaves out the lines a place has nothing for', async () => {
     const header = await open([], {
-      is_place: true,
       contents_value: {
         ...nothing,
         inside: server.total,

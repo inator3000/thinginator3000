@@ -20,7 +20,7 @@ const api = vi.hoisted(() => ({
     default_currency: 'EUR',
     warranty_soon_days: 30,
     warranty_ended_days: 7,
-    default_search: 'status:owned -is:place',
+    default_search: 'status:owned',
   })),
   listThings: vi.fn(),
   placeTree: vi.fn(),
@@ -43,7 +43,6 @@ const thing = (index: number) => ({
   name: `Thing ${index}`,
   asset_id: null,
   asset_label: null,
-  is_place: false,
   status: 'owned',
   quantity: 1,
   manufacturer: null,
@@ -68,10 +67,10 @@ const thing = (index: number) => ({
 
 let wrapper: ReturnType<typeof mount> | undefined
 // The workspace's default search; a test can sort by the longest label.
-let search = 'status:owned -is:place'
+let search = 'status:owned'
 
 beforeEach(() => {
-  search = 'status:owned -is:place'
+  search = 'status:owned'
   api.settings.mockImplementation(async () => ({
     default_currency: 'EUR',
     warranty_soon_days: 30,
@@ -400,8 +399,8 @@ it.each([
   const count = document.querySelector<HTMLElement>('.t-results__count') as HTMLElement
   expect(count.textContent?.replace(/\s+/g, ' ').trim()).toBe('248 things · default search')
   const link = count.querySelector<HTMLElement>('a') as HTMLElement
-  expect(link.getAttribute('aria-label')).toMatch(/^Default search: status:owned -is:place\./)
-  expect(link.title).toBe('Default search: status:owned -is:place')
+  expect(link.getAttribute('aria-label')).toMatch(/^Default search: status:owned\./)
+  expect(link.title).toBe('Default search: status:owned')
 
   // Nothing of it cut: neither the count nor its link runs past its box.
   for (const one of [count, link]) {

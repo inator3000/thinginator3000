@@ -20,7 +20,6 @@ const props = withDefaults(
     badge?: string
     quantity?: number
     assetLabel?: string | null
-    place?: boolean
     note?: string
     /** The element the tile is: a link, a button, or (shown, not used) a plain box. */
     as?: 'a' | 'button' | 'div'
@@ -31,7 +30,6 @@ const props = withDefaults(
     badge: '',
     quantity: 1,
     assetLabel: null,
-    place: false,
     note: '',
     as: 'div',
   },
@@ -74,7 +72,7 @@ watch(
         :class="{ 't-tile__photo--dim': gone, 't-tile__photo--square': square }"
         @load="square = isSquarePhoto($event.target as HTMLImageElement)"
       >
-      <ThingAvatar v-else :name="name" :place="place" :dim="gone" :size="52" />
+      <ThingAvatar v-else :name="name" :dim="gone" :size="52" />
       <span
         v-if="badgeText"
         class="t-tile__chip t-tile__badge"

@@ -114,7 +114,7 @@ describe('the add form', () => {
     await flushPromises()
     await save()
     expect(api.createThing).toHaveBeenCalledOnce()
-    expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({ name: 'Garage', is_place: true })
+    expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({ name: 'Garage' })
   })
 
   it('prices a new thing in the workspace default currency unless another is picked', async () => {
@@ -175,7 +175,6 @@ describe('the add form', () => {
     await save()
     expect(api.createThing.mock.calls[0]?.[0]).toMatchObject({
       name: 'LG 27GP850-B',
-      is_place: false,
       class_ids: ['c-display'],
       field_values: [{ field_id: 'f-size', value: '27' }],
     })
@@ -420,7 +419,6 @@ describe('the edit form', () => {
     id: 't-lamp',
     parent_id: null,
     name: 'Lamp',
-    is_place: false,
     status: 'owned',
     quantity: 1,
     manufacturer: null,
@@ -663,7 +661,6 @@ describe('the form sections', () => {
       id: 't-lamp',
       parent_id: null,
       name: 'Lamp',
-      is_place: false,
       status: 'owned',
       quantity: 1,
       manufacturer: null,

@@ -34,7 +34,6 @@ const thing = {
   id: 't-1',
   parent_id: null,
   name: 'eva-02',
-  is_place: false,
   status: 'owned',
   quantity: 1,
   manufacturer: null,

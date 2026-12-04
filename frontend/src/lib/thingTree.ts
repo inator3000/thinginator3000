@@ -1,19 +1,17 @@
 import type { ThingClass, ThingListItem, ThingPathStep, ThingRef } from '../api/contracts'
 
-// The Things page's Tree view: from the top level down, the places (and
-// Things) the matches are in, only the branches that lead to one, the matches
-// in them. A node's own contents load when it is opened, a level at a time.
+// The Things page's Tree view: from the top level down, the Things the
+// matches are in, only the branches that lead to one, the matches in them. A node's own contents load when it is opened, a level at a time.
 
 export interface TreeNode {
   id: string
   name: string
-  isPlace: boolean
   /** Sold, given or thrown away: a gone Thing on the way can still hold others. */
   gone: boolean
   /** The Thing as listed: a match, or a node whose parent's contents were loaded. */
   thing: ThingListItem | null
   match: boolean
-  /** The children known to lead to a match (or, with all places, every place), in the order they came. */
+  /** The children known to lead to a match, in the order they came. */
   branch: string[]
 }
 
@@ -24,15 +22,10 @@ export interface TreeForest {
 
 /**
  * The matches loaded so far as a forest; a page more re-shapes it. Each
- * hangs where it really is: a match in a Thing that is not a place hangs
- * under that Thing. Every node hangs in one place only. `placesOnly`: the
- * matches are places, and a place in a Thing hangs in the place the Thing
- * is in, so the tree holds places alone.
+ * hangs where it really is, under the Thing that holds it. Every node hangs
+ * in one place only.
  */
-export function treeForest(
-  matches: readonly ThingListItem[],
-  { placesOnly = false } = {},
-): TreeForest {
+export function treeForest(matches: readonly ThingListItem[]): TreeForest {
   const nodes = new Map<string, TreeNode>()
   const roots: string[] = []
   const parentOf = new Map<string, string | null>()
@@ -42,7 +35,6 @@ export function treeForest(
       found = {
         id: ref.id,
         name: ref.name,
-        isPlace: ref.is_place,
         gone: ref.status === 'gone',
         thing: null,
         match: false,
@@ -68,7 +60,6 @@ export function treeForest(
   const hangAlong = (path: readonly ThingPathStep[], id: string) => {
     let parent: TreeNode | null = null
     for (const step of path) {
-      if (placesOnly && !step.is_place) continue
       const next = node(step)
       hang(parent, next.id)
       parent = next
@@ -87,7 +78,7 @@ export function treeForest(
 
 /**
  * A hand-picked list's tree: its Things are the top level, in the list's
- * own order, with no places above them; each opens into what is inside it.
+ * own order, with nothing above them; each opens into what is inside it.
  */
 export function listForest(matches: readonly ThingListItem[]): TreeForest {
   const nodes = new Map<string, TreeNode>()
@@ -97,7 +88,6 @@ export function listForest(matches: readonly ThingListItem[]): TreeForest {
     nodes.set(thing.id, {
       id: thing.id,
       name: thing.name,
-      isPlace: thing.is_place,
       gone: thing.status === 'gone',
       thing,
       match: true,
@@ -109,12 +99,12 @@ export function listForest(matches: readonly ThingListItem[]): TreeForest {
 }
 
 /**
- * Where a row folds a chain of places into one ("Office › Rack"): a place on
- * the way to the matches whose only child shown is a place too. It stops at a
- * match, at a node holding more than one, at one whose whole contents were
- * asked for, and at one the caller keeps whole (`keep`: unfolded by hand, say). It never folds into a
- * Thing that is not a place, nor to or from a gone one, which keeps a row
- * that says so.
+ * Where a row folds a chain of Things into one ("Office › Rack"): a Thing on
+ * the way to the matches whose only child shown is on the way too. It stops
+ * at a match, at a node holding more than one, at one whose whole contents
+ * were asked for, and at one the caller keeps whole (`keep`: unfolded by
+ * hand, say). It never folds to or from a gone one, which keeps a row that
+ * says so.
  */
 export function foldedChain(
   nodes: ReadonlyMap<string, TreeNode>,
@@ -123,9 +113,9 @@ export function foldedChain(
 ): string[] {
   const chain = [id]
   let at = nodes.get(id)
-  while (at && !at.match && at.isPlace && !at.gone && at.branch.length === 1 && !keep(at.id)) {
+  while (at && !at.match && !at.gone && at.branch.length === 1 && !keep(at.id)) {
     const next = nodes.get(at.branch[0] as string)
-    if (!next || next.match || !next.isPlace || next.gone || chain.includes(next.id)) break
+    if (!next || next.match || next.gone || chain.includes(next.id)) break
     chain.push(next.id)
     at = next
   }
@@ -133,8 +123,8 @@ export function foldedChain(
 }
 
 /**
- * Slotted Things first, in their slot's order; then places; then the rest:
- * each by name, or (`byName` false) in the order they came, the page's sort.
+ * Slotted Things first, in their slot's order; then the rest: each by name,
+ * or (`byName` false) in the order they came, the page's sort.
  */
 export function contentsOrder(
   items: readonly ThingListItem[],
@@ -142,9 +132,7 @@ export function contentsOrder(
   { byName = true } = {},
 ): ThingListItem[] {
   const rank = (thing: ThingListItem) =>
-    thing.slot_field_id
-      ? (slotOrder.get(thing.slot_field_id) ?? 0)
-      : 1000 + (thing.is_place ? 0 : 1)
+    thing.slot_field_id ? (slotOrder.get(thing.slot_field_id) ?? 0) : 1000
   const names = (a: ThingListItem, b: ThingListItem) =>
     byName ? a.name.localeCompare(b.name, undefined, { numeric: true }) : 0
   return [...items].sort((a, b) => rank(a) - rank(b) || names(a, b))

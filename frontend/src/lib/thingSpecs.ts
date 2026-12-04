@@ -160,9 +160,9 @@ export function insideCountText(thing: Thing): string {
     : String(loose)
 }
 
-/** A place always has an "Inside" card; anything else only with loose Things in it. */
+/** A Thing has an "Inside" card while it holds loose Things; "Add inside" is in its ⋯ menu. */
 export function showsInside(thing: Thing): boolean {
-  return thing.is_place || looseCount(thing) > 0
+  return looseCount(thing) > 0
 }
 
 /** The page's ⋯ menu for an owner or editor (`canEdit`): the moves, Add

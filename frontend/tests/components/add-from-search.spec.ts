@@ -9,7 +9,7 @@ import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-const settings = vi.hoisted(() => ({ default_search: 'status:owned -is:place' }))
+const settings = vi.hoisted(() => ({ default_search: 'status:owned' }))
 const api = vi.hoisted(() => ({
   lists: vi.fn(async () => ({ items: [] as unknown[] })),
   listThings: vi.fn(async () => ({ items: [], next_cursor: null, has_more: false })),
@@ -43,7 +43,7 @@ afterEach(() => {
   wrapper = undefined
   workspaceStore.clear()
   vi.clearAllMocks()
-  settings.default_search = 'status:owned -is:place'
+  settings.default_search = 'status:owned'
   api.lists.mockResolvedValue({ items: [] })
   api.placeTree.mockResolvedValue({ items: [] })
   api.tags.mockResolvedValue([])
@@ -152,9 +152,9 @@ describe('Add thing from a search', () => {
     ['words typed over it', '/things?q=deck&default=1'],
     ['a tag typed over it', '/things?q=tag%3Agames&default=1'],
   ])(
-    'adds a wanted Thing on the plain Things page of a workspace whose default search is status:wanted -is:place (%s)',
+    'adds a wanted Thing on the plain Things page of a workspace whose default search is status:wanted (%s)',
     async (_, path) => {
-      settings.default_search = 'status:wanted -is:place'
+      settings.default_search = 'status:wanted'
       await openThings(path)
       await openAdd()
       expect(checkedStatus()).toBe('Wanted')
@@ -163,7 +163,7 @@ describe('Add thing from a search', () => {
   )
 
   it('a status typed over a wanted default search is the one Add starts with', async () => {
-    settings.default_search = 'status:wanted -is:place'
+    settings.default_search = 'status:wanted'
     await openThings('/things?q=status%3Aowned%7Cwanted&default=1')
     await openAdd()
     expect(checkedStatus()).toBe('Owned')
@@ -273,7 +273,7 @@ describe('Add thing from a search', () => {
 
   // in: and parent: name any Thing, by a part of its name (:) or the whole (=):
   // Add looks it up as name: or name= does, and goes there when one answers.
-  const named = (things: { id: string; name: string; is_place: boolean; path: unknown[] }[]) =>
+  const named = (things: { id: string; name: string; path: unknown[] }[]) =>
     api.listThings.mockImplementation(async (query?: { q?: string }) =>
       query?.q?.startsWith('name')
         ? { items: things as never[], next_cursor: null, has_more: false }
@@ -285,8 +285,7 @@ describe('Add thing from a search', () => {
       {
         id: 't-pc',
         name: 'Gaming PC',
-        is_place: false,
-        path: [{ id: 'p-desk', name: 'Desk', is_place: true }],
+        path: [{ id: 'p-desk', name: 'Desk' }],
       },
     ])
     await openThings('/things?q=in%3A%22gaming%20pc%22')
@@ -299,7 +298,7 @@ describe('Add thing from a search', () => {
   })
 
   it('a parent= that one Thing alone answers is where it goes', async () => {
-    named([{ id: 'p-rack', name: 'Rack', is_place: true, path: [] }])
+    named([{ id: 'p-rack', name: 'Rack', path: [] }])
     await openThings('/things?q=parent%3Drack')
     await openAdd()
     expect(api.listThings).toHaveBeenCalledWith(expect.objectContaining({ q: 'name=rack' }))
@@ -308,8 +307,8 @@ describe('Add thing from a search', () => {
 
   it('an in: that two Things answer leaves the place open', async () => {
     named([
-      { id: 't-1', name: 'Shelf', is_place: true, path: [] },
-      { id: 't-2', name: 'Shelf 2', is_place: true, path: [] },
+      { id: 't-1', name: 'Shelf', path: [] },
+      { id: 't-2', name: 'Shelf 2', path: [] },
     ])
     await openThings('/things?q=in%3Ashelf')
     await openAdd()
@@ -317,7 +316,7 @@ describe('Add thing from a search', () => {
   })
 
   it('an in: beside a parent: says no one Thing: nothing is looked up, the place left open', async () => {
-    named([{ id: 'p-garage', name: 'Garage', is_place: true, path: [] }])
+    named([{ id: 'p-garage', name: 'Garage', path: [] }])
     await openThings('/things?q=in%3Agarage%20parent%3Ashelf')
     await openAdd()
     expect(api.listThings).not.toHaveBeenCalledWith(

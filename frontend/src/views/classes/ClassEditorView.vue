@@ -749,12 +749,7 @@ useDiscardGuard({
                 @activate="router.push(`/things/${thing.id}`)"
               >
                 <template #leading>
-                  <ThingThumb
-                    :name="thing.name"
-                    :place="thing.is_place"
-                    :cover="thing.cover"
-                    :size="28"
-                  />
+                  <ThingThumb :name="thing.name" :cover="thing.cover" :size="28" />
                 </template>
                 <span class="t-line t-strong">{{ thing.name }}</span>
                 <template #trailing>

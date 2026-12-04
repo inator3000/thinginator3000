@@ -7,7 +7,6 @@ export type ThingDraft = {
   name: string
   /** The label's number as typed (`000-042`, `42`); empty on a new Thing = the next free one. */
   asset: string
-  is_place: boolean
   status: ThingStatus
   /** Why the status changes: sent only with a change of status. */
   status_note: string
@@ -59,7 +58,6 @@ export function emptyDraft(
   return {
     name: '',
     asset: '',
-    is_place: false,
     status: 'owned',
     status_note: '',
     status_inside: false,
@@ -85,7 +83,6 @@ export function draftFrom(thing: Thing, defaultCurrency: string): ThingDraft {
     // Named by its template: the field stays empty, the name its placeholder.
     name: thing.name_is_auto ? '' : thing.name,
     asset: assetLabel(thing.asset_id),
-    is_place: thing.is_place,
     status: thing.status,
     status_note: '',
     status_inside: false,
@@ -129,7 +126,6 @@ function fields(draft: ThingDraft) {
     // Left empty: named by its class's template.
     name: draft.name.trim() || null,
     asset_id: parseAssetId(draft.asset),
-    is_place: draft.is_place,
     status: draft.status,
     // Validated as at least 1 before anything is sent.
     quantity: draft.quantity ?? 1,

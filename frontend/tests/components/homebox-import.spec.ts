@@ -31,7 +31,6 @@ import { historyRows } from '../../src/lib/history'
 
 const ID = '019f0000-0000-7000-8000-0000000000a1'
 const emptyResult = {
-  places: 0,
   things: 0,
   photos: 0,
   documents: 0,
@@ -59,7 +58,7 @@ function job(overrides: Partial<ThingImport> = {}): ThingImport {
     tags: [],
     destination_id: null,
     preview: {
-      counts: { places: 2, things: 5, photos: 4, documents: 1, tags: 2, maintenance: 1 },
+      counts: { things: 7, photos: 4, documents: 1, tags: 2, maintenance: 1 },
       new_tags: 1,
       already_imported: 0,
       asset_id_conflicts: 3,
@@ -126,8 +125,7 @@ describe('the Homebox import card', () => {
           done: 7,
           result: {
             ...emptyResult,
-            places: 2,
-            things: 5,
+            things: 7,
             photos: 3,
             documents: 1,
             renumbered: 3,
@@ -163,7 +161,7 @@ describe('the Homebox import card', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(text()).toContain('3 of 7')
     await vi.advanceTimersByTimeAsync(1500)
-    expect(text()).toContain('Imported 2 places, 5 things, 3 photos, 1 document.')
+    expect(text()).toContain('Imported 7 things, 3 photos, 1 document.')
     expect(text()).toContain('3 things got new asset ids')
     expect(text()).toContain('1 file skipped')
     expect(text()).toContain('Camera: “x.heic” — skipped')
@@ -463,10 +461,10 @@ describe('an imported Thing in the history', () => {
 
 describe('import texts', () => {
   it('names only what is there', () => {
-    expect(countsText({ places: 1, things: 0, photos: 12 }, ['places', 'things', 'photos'])).toBe(
-      '1 place, 12 photos',
-    )
-    expect(countsText({ places: 0 }, ['places'])).toBe('nothing')
+    expect(
+      countsText({ things: 1, photos: 0, documents: 12 }, ['things', 'photos', 'documents']),
+    ).toBe('1 thing, 12 documents')
+    expect(countsText({ things: 0 }, ['things'])).toBe('nothing')
     expect(progressPercent({ done: 2, total: 3 })).toBe(66)
     expect(progressPercent({ done: 0, total: 0 })).toBe(0)
   })

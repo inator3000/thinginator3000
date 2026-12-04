@@ -43,7 +43,6 @@ export const thing = (name: string, fields: Record<string, string | null> = {}) 
   name,
   asset_id: null,
   asset_label: null,
-  is_place: false,
   status: 'wanted',
   quantity: 1,
   manufacturer: null,

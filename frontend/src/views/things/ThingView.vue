@@ -598,7 +598,7 @@ function afterDelete() {
       />
       <ThingFormModal
         v-model:show="addingInside"
-        :parent="{ id: thing.id, name: thing.name, is_place: thing.is_place }"
+        :parent="{ id: thing.id, name: thing.name }"
         @saved="refresh"
         @added-another="refresh"
       />

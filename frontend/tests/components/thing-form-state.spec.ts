@@ -77,7 +77,7 @@ describe('a new Thing', () => {
     const { state, open, close } = form()
     await open()
     state.parentId.value = PLACE
-    state.parentPath.value = [{ id: PLACE, name: 'Garage', is_place: true }]
+    state.parentPath.value = [{ id: PLACE, name: 'Garage' }]
     await close()
     await open()
     expect(state.parentId.value).toBeNull()
@@ -85,7 +85,7 @@ describe('a new Thing', () => {
   })
 
   it('added inside a Thing is created in it', async () => {
-    const { state, open, saved } = form({ parent: { id: PLACE, name: 'Garage', is_place: true } })
+    const { state, open, saved } = form({ parent: { id: PLACE, name: 'Garage' } })
     await open()
     state.draft.value.name = 'Cable'
     api.createThing.mockResolvedValueOnce(created)
@@ -251,7 +251,6 @@ describe('a currency the server refuses', () => {
     id: '019f0000-0000-7000-8000-0000000000e3',
     parent_id: null,
     name: 'Radio',
-    is_place: false,
     status: 'owned',
     quantity: 1,
     price: '40.00',

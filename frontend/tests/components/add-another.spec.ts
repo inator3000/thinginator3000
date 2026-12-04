@@ -202,19 +202,6 @@ describe('"Add and add another"', () => {
     expect(show.value).toBe(false)
   })
 
-  it('keeps "It is a place" for the next one', async () => {
-    await openForm()
-    document.body.querySelector<HTMLElement>('[role="switch"]')?.click()
-    await type('Name', 'Shelf A')
-    await click('Add and add another')
-    await type('Name', 'Shelf B')
-    await click('Add thing')
-    expect(api.createThing.mock.calls.map(([body]) => [body.name, body.is_place])).toEqual([
-      ['Shelf A', true],
-      ['Shelf B', true],
-    ])
-  })
-
   it('leaves a form with nothing typed since: Cancel closes it without asking', async () => {
     await openForm()
     await type('Name', 'Mouse')

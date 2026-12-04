@@ -17,7 +17,6 @@ function thing(overrides: Record<string, unknown> = {}) {
     name: 'Lamp',
     asset_id: null,
     asset_label: null,
-    is_place: false,
     status: 'owned',
     quantity: 1,
     manufacturer: 'IKEA',

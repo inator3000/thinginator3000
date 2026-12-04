@@ -18,15 +18,15 @@ import ThingPath from './ThingPath.vue'
 import ThingThumb from './ThingThumb.vue'
 import ThingTreeMore from './ThingTreeMore.vue'
 
-// The Things page's Tree view: the places the matches are in, from the top
+// The Things page's Tree view: the Things the matches are in, from the top
 // level down, the matches in them, and what is inside each, opened a level at
 // a time, or every level at once (Open all). With no search (`browse`) each
-// node opened shows all it holds; under one, a place on the way shows its
+// node opened shows all it holds; under one, a Thing on the way shows its
 // matches and says how many more it holds. A flat list of treeitems, each
 // with its aria-level, so the keys walk what is shown.
 //
 // A hand-picked list's Tree view (`roots`) is the same tree with its Things
-// as the top level, in the list's own order and with no places above them:
+// as the top level, in the list's own order and with nothing above them:
 // each says where it lives, carries its note, and opens into what is inside
 // it. Its rows take the list's own buttons (`actions`: drag, ↑ ↓, ⋮) and the
 // list's reorder attributes (`rowAttrs`), so the list is moved in the tree
@@ -37,15 +37,9 @@ const props = withDefaults(
     /** A slot's name by its field id (CPU, RAM), for the Things filling one. */
     slotNames: ReadonlyMap<string, string>
     slotOrder: ReadonlyMap<string, number>
-    /** The workspace's places, parents first: how many Things each holds. */
+    /** The workspace's Things that hold Things, parents first: how many each holds. */
     places: readonly PlaceNode[]
-    /**
-     * The places alone (the page's search for `is:place`): the matches are
-     * places, each row says how many Things it holds and opens only into the
-     * places in it, as nested as they are, no fold; a place's page lists its Things.
-     */
-    placesOnly?: boolean
-    /** A place's menu has "Add inside". */
+    /** A row's menu has "Add inside". */
     canAdd?: boolean
     /** Selecting: the matches picked. */
     picked?: ReadonlySet<string>
@@ -70,7 +64,7 @@ const props = withDefaults(
      * page's list. None: by name.
      */
     order?: string
-    /** A hand-picked list: `matches` are the top level, in their order, with no places above them. */
+    /** A hand-picked list: `matches` are the top level, in their order, with nothing above them. */
     roots?: boolean
     /**
      * No search or filter narrows the list: there is nothing to keep out, so
@@ -103,7 +97,6 @@ const props = withDefaults(
   {
     picked: undefined,
     pickable: false,
-    placesOnly: false,
     canAdd: false,
     figure: () => '',
     sorted: () => '',
@@ -134,11 +127,7 @@ const KEPT: ThingStatus[] = ['owned', 'wanted']
 /** Below this many levels a Thing's contents are its own page's. */
 const MAX_LEVEL = 6
 
-const forest = computed(() =>
-  props.roots
-    ? listForest(props.matches)
-    : treeForest(props.matches, { placesOnly: props.placesOnly }),
-)
+const forest = computed(() => (props.roots ? listForest(props.matches) : treeForest(props.matches)))
 // A top-level row of a hand-picked list: one of its Things, with the list's
 // buttons and the list's place for it.
 const indexOf = computed(() => new Map(props.matches.map((thing, index) => [thing.id, index])))
@@ -372,8 +361,6 @@ interface NodeRow {
   expandable: boolean
   open: boolean
   count: number | null
-  /** A place with nothing in it, at any depth. */
-  empty: boolean
   slot: string
   posinset: number
   setsize: number
@@ -394,7 +381,6 @@ function plain(item: ThingListItem): TreeNode {
   return {
     id: item.id,
     name: item.name,
-    isPlace: item.is_place,
     gone: item.status === 'gone',
     thing: item,
     match: false,
@@ -408,11 +394,10 @@ const context = (node: TreeNode) =>
   !node.match && node.branch.length > 0 && forest.value.nodes.get(node.id) === node
 // Whether an open node shows all it holds: with no search, every one; asked
 // for ("Show everything inside", a match opened); while every level is open
-// (a search's first look, Open all), all but the places on the way to the
-// matches. The places alone: none, their Things are on their own pages.
+// (a search's first look, Open all), all but the Things on the way to the
+// matches.
 const wants = (node: TreeNode) =>
-  !props.placesOnly &&
-  (props.browse || everything.has(node.id) || (mode.value === 'open' && !context(node)))
+  props.browse || everything.has(node.id) || (mode.value === 'open' && !context(node))
 
 const rows = computed<TreeRow[]>(() => {
   const out: TreeRow[] = []
@@ -420,8 +405,7 @@ const rows = computed<TreeRow[]>(() => {
   // What its Inside lists: gone Things left out, as a level opened loads them.
   const countOf = (id: string, item = nodes.get(id)?.thing ?? known.value.get(id) ?? null) =>
     item?.inside_count ?? placeInfo.value.get(id)?.inside_count ?? null
-  const keep = (id: string) =>
-    props.placesOnly || props.browse || everything.has(id) || unfolded.has(id)
+  const keep = (id: string) => props.browse || everything.has(id) || unfolded.has(id)
   // The rows drawn before a page more, by the first id each draws.
   const heldBy = new Map([...held.values()].map((one) => [one.chain[0] as string, one]))
   // A fold drawn stays while it still leads where it did, through places no
@@ -491,9 +475,8 @@ const rows = computed<TreeRow[]>(() => {
       for (const one of own) shown.add(one)
       const count = countOf(id, item)
       const leads = node.branch.length > 0
-      const empty = node.isPlace && count === 0 && !leads
       const deep = level >= MAX_LEVEL
-      const expandable = leads || (!props.placesOnly && !deep && (count ?? 0) > 0)
+      const expandable = leads || (!deep && (count ?? 0) > 0)
       const open = expandable && (toggled.get(id) ?? mode.value === 'open')
       const slotId = item?.slot_field_id
       const row: NodeRow = {
@@ -508,14 +491,13 @@ const rows = computed<TreeRow[]>(() => {
         expandable,
         open,
         count,
-        empty,
         slot: slotId ? (props.slotNames.get(slotId) ?? '') : '',
         posinset: index + 1,
         setsize,
       }
       out.push(row)
       if (open) walk(...childrenOf(row))
-      if (!expandable && deep && !props.placesOnly && (count ?? 0) > 0) {
+      if (!expandable && deep && (count ?? 0) > 0) {
         out.push({
           kind: 'deeper',
           key: `deeper:${id}`,
@@ -549,8 +531,6 @@ const rows = computed<TreeRow[]>(() => {
     })
     const loaded = contents.get(id)
     const branch = branchOrder(row.node.branch)
-    // The places alone: the places in it, and nothing said of its Things.
-    if (props.placesOnly) return [branch, level, id, []]
     if (!wants(row.node)) {
       // The count leaves gone Things out: so do the ones it is set against.
       const kept = row.node.branch.filter((one) => !nodes.get(one)?.gone)
@@ -609,16 +589,12 @@ const rows = computed<TreeRow[]>(() => {
             : [extra('deeper', `${rest} more · open it to see all`)]
     return [ids, level, id, after]
   }
-  // The branch as contents are ordered: what fills a slot first, then places, then the rest.
+  // The branch as contents are ordered: what fills a slot first, then the rest.
   const branchOrder = (ids: string[]) => {
     const rank = (id: string) => {
       const item = nodes.get(id)?.thing
       if (!item) return 1000
-      return item.slot_field_id
-        ? (props.slotOrder.get(item.slot_field_id) ?? 0)
-        : item.is_place
-          ? 1000
-          : 1001
+      return item.slot_field_id ? (props.slotOrder.get(item.slot_field_id) ?? 0) : 1000
     }
     return ids
       .map((id, index) => ({ id, index }))
@@ -650,9 +626,7 @@ const openable = computed(() =>
 const allOpen = computed(
   () =>
     openable.value.length > 0 &&
-    openable.value.every(
-      (row) => row.open && (props.placesOnly || wants(row.node) || context(row.node)),
-    ),
+    openable.value.every((row) => row.open && (wants(row.node) || context(row.node))),
 )
 function openAll() {
   toggled.clear()
@@ -764,15 +738,16 @@ const sub = (row: NodeRow) =>
   row.item && !row.slot ? props.sorted(row.item) || thingSubtitle(row.item) : ''
 const figureOf = (row: NodeRow) => (row.node.match && row.item ? props.figure(row.item) : '')
 const fullName = (row: NodeRow) => [...row.lead, row.node].map((one) => one.name).join(' › ')
-const countText = (row: NodeRow) => (row.empty ? 'empty' : row.count ? `${row.count} inside` : '')
+const countText = (row: NodeRow) => (row.count ? `${row.count} inside` : '')
 // A folded row names its whole chain, so a screen reader hears what the eye
 // reads cut short; the count after it, as a row's text would say it.
 const rowLabel = (row: NodeRow) =>
   row.lead.length ? [fullName(row), countText(row)].filter(Boolean).join(', ') : undefined
 
-// A place's menu: Add inside; a folded row's places before its own, to open
-// one, or to show the chain a level each.
-const hasMenu = (row: NodeRow) => row.node.isPlace && (props.canAdd || row.lead.length > 0)
+// The menu of a row that holds Things: Add inside; a folded row's Things
+// before its own, to open one, or to show the chain a level each.
+const hasMenu = (row: NodeRow) =>
+  row.lead.length > 0 || (props.canAdd && (!!row.count || row.node.branch.length > 0))
 function menuFor(row: NodeRow): ActionMenuOption[] {
   return [
     ...(props.canAdd ? [{ key: 'add', label: `Add inside ${row.node.name}` }] : []),
@@ -783,7 +758,7 @@ function menuFor(row: NodeRow): ActionMenuOption[] {
 function onMenu(row: NodeRow, key: string | number) {
   const picked = String(key)
   if (picked === 'add') {
-    emit('addInside', { id: row.node.id, name: row.node.name, is_place: row.node.isPlace })
+    emit('addInside', { id: row.node.id, name: row.node.name })
   } else if (picked === 'unfold') {
     for (const one of row.lead) unfolded.add(one.id)
     void focusRow(row.lead[0]?.id ?? row.key)
@@ -850,7 +825,6 @@ function onMenu(row: NodeRow, key: string | number) {
         <span class="t-tree__thumb">
           <ThingThumb
             :name="row.node.name"
-            :place="row.node.isPlace"
             :cover="row.item?.cover ?? null"
             :size="row.node.match ? 32 : 26"
             :dim="row.node.gone"
@@ -890,7 +864,6 @@ function onMenu(row: NodeRow, key: string | number) {
             figureOf(row)
           }}</span
         >
-        <span v-else-if="row.empty" class="t-tree__count t-tree__count--empty">empty</span>
         <span v-else-if="row.count" class="t-tree__count t-mono"
           >{{ row.count }}<span class="t-tree__count-word"> inside</span></span
         >
@@ -1098,10 +1071,6 @@ button.t-tree__chevron:hover {
 }
 .t-tree__row--gone .t-tree__label {
   color: var(--color-text-muted);
-}
-.t-tree__count--empty {
-  font-style: italic;
-  opacity: 0.75;
 }
 .t-tree__menu {
   display: inline-flex;

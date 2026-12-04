@@ -33,13 +33,9 @@ function count(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`
 }
 
-/** "214 things · 12 places · 9 classes · 1.3 GB of photos and documents". */
+/** "214 things · 9 classes · 1.3 GB of photos and documents". */
 export function contentsSummary(contents: WorkspaceContents): string {
-  const parts = [
-    count(contents.things, 'thing'),
-    count(contents.places, 'place'),
-    count(contents.classes, 'class', 'classes'),
-  ]
+  const parts = [count(contents.things, 'thing'), count(contents.classes, 'class', 'classes')]
   if (contents.file_bytes > 0) {
     parts.push(`${sizeText(contents.file_bytes)} of photos and documents`)
   }

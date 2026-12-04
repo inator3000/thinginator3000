@@ -1,17 +1,16 @@
-// The Things page's tree, from the top: only the places (and Things) that
-// lead to a match, each once, the matches in them; a chain of single places
+// The Things page's tree, from the top: only the Things that lead to a
+// match, each once, the matches in them; a chain of single Things on the way
 // folds into one row.
 import { describe, expect, it } from 'vitest'
 import type { ThingListItem } from '../../src/api/contracts'
 import { foldedChain, treeForest } from '../../src/lib/thingTree'
 
-const place = (id: string) => ({ id, name: id, is_place: true })
-const ref = (id: string) => ({ id, name: id, is_place: false })
-function match(id: string, path: { id: string; name: string; is_place: boolean }[]) {
+const place = (id: string) => ({ id, name: id })
+const ref = (id: string) => ({ id, name: id })
+function match(id: string, path: { id: string; name: string }[]) {
   return {
     id,
     name: id,
-    is_place: false,
     path,
     parent_id: path.at(-1)?.id ?? null,
   } as ThingListItem
@@ -41,11 +40,11 @@ describe('treeForest', () => {
     expect([...nodes.values()].filter((one) => one.branch.includes('ram'))).toHaveLength(1)
   })
 
-  it('shows a Thing between a place and a match as a node of its own', () => {
+  it('shows every Thing between the top and a match as a node of its own', () => {
     const tub = match('tub', [place('home'), ref('tray')])
     const { nodes } = treeForest([tub])
     expect(nodes.get('home')?.branch).toEqual(['tray'])
-    expect(nodes.get('tray')).toMatchObject({ isPlace: false, match: false, branch: ['tub'] })
+    expect(nodes.get('tray')).toMatchObject({ match: false, branch: ['tub'] })
   })
 })
 
@@ -69,10 +68,14 @@ describe('foldedChain', () => {
     expect(foldedChain(nodes, 'unit', (id) => id === 'unit')).toEqual(['unit'])
   })
 
-  it('does not fold a matched place, nor into a Thing that is not a place', () => {
-    const shelfMatch = { ...match('shelf', [place('unit'), place('aisle')]), is_place: true }
+  it('does not fold into a matched Thing; any Thing on the way folds', () => {
+    const shelfMatch = { ...match('shelf', [place('unit'), place('aisle')]) }
     expect(foldedChain(treeForest([shelfMatch]).nodes, 'unit', none)).toEqual(['unit', 'aisle'])
     const inServer = match('disk', [place('room'), ref('server'), place('caddy')])
-    expect(foldedChain(treeForest([inServer]).nodes, 'room', none)).toEqual(['room'])
+    expect(foldedChain(treeForest([inServer]).nodes, 'room', none)).toEqual([
+      'room',
+      'server',
+      'caddy',
+    ])
   })
 })

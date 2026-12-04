@@ -66,7 +66,6 @@ const camera = {
   parent_id: null,
   name: 'Camera',
   asset_id: null,
-  is_place: false,
   status: 'owned',
   quantity: 1,
   manufacturer: null,

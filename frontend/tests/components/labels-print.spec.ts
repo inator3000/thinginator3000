@@ -29,7 +29,6 @@ const thing = (n: number, over: Record<string, unknown> = {}) => ({
   name: `Thing ${n}`,
   asset_label: `000-${String(n).padStart(3, '0')}`,
   path: [],
-  is_place: false,
   cover: null,
   ...over,
 })
@@ -140,7 +139,7 @@ describe('changing what to print', () => {
   })
 
   it('adds a place with everything anywhere in it, what is there already once', async () => {
-    const shelf = thing(10, { name: 'Shelf', is_place: true })
+    const shelf = thing(10, { name: 'Shelf', children_count: 2 })
     api.getThing.mockImplementation(async (id: string) =>
       [thing(1), shelf].find((one) => one.id === id),
     )
@@ -155,7 +154,7 @@ describe('changing what to print', () => {
   })
 
   it('adds at most 500 of a big place, and says it holds more', async () => {
-    const hall = thing(10, { name: 'Hall', is_place: true })
+    const hall = thing(10, { name: 'Hall', children_count: 2 })
     api.getThing.mockImplementation(async (id: string) => [hall].find((one) => one.id === id))
     // Nothing picked yet: the place alone passes the 500.
     await labels({})
@@ -179,7 +178,7 @@ describe('changing what to print', () => {
   })
 
   it('says when what is in a place could not be added, and keeps the list', async () => {
-    const shelf = thing(10, { name: 'Shelf', is_place: true })
+    const shelf = thing(10, { name: 'Shelf', children_count: 2 })
     api.getThing.mockImplementation(async (id: string) =>
       [thing(1), shelf].find((one) => one.id === id),
     )

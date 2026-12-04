@@ -31,7 +31,6 @@ const thing = (n: number) => ({
   name: `Thing ${n}`,
   asset_label: `000-${String(n).padStart(3, '0')}`,
   path: [],
-  is_place: false,
   cover: null,
 })
 const KEY = 'thinginator.labels.queue.7'

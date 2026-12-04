@@ -68,7 +68,6 @@ const thing = (id: string, name: string) =>
   ({
     id,
     name,
-    is_place: false,
     cover: null,
     quantity: 1,
   }) as unknown as MaintenanceRuleThing['thing']

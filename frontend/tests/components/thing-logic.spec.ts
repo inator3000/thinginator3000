@@ -18,7 +18,6 @@ const monitor: Thing = {
   id: '019f0000-0000-7000-8000-000000000001',
   parent_id: '019f0000-0000-7000-8000-000000000002',
   name: 'LG 27GP850-B',
-  is_place: false,
   status: 'owned',
   quantity: 1,
   manufacturer: 'LG',

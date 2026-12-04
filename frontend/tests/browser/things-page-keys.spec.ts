@@ -46,7 +46,6 @@ const thing = (index: number) => ({
   name: `Server ${index}`,
   asset_id: null,
   asset_label: null,
-  is_place: false,
   status: 'owned',
   quantity: 1,
   manufacturer: 'Supermicro',

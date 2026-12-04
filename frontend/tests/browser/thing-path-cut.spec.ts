@@ -11,12 +11,12 @@ import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import ThingPath from '../../src/components/ThingPath.vue'
 
-const place = (id: string, name: string) => ({ id, name, is_place: true })
+const place = (id: string, name: string) => ({ id, name })
 const PATH = [
   place('p-garage', 'Garage'),
   place('p-rack', 'Rack'),
   place('p-shelf', 'Top shelf'),
-  { id: 't-eva', name: 'eva-02', is_place: false },
+  { id: 't-eva', name: 'eva-02' },
 ]
 
 let wrapper: ReturnType<typeof mount> | undefined

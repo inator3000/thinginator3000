@@ -46,7 +46,6 @@ const lamp = {
   id: 't-lamp',
   parent_id: null,
   name: 'Lamp',
-  is_place: false,
   status: 'owned',
   quantity: 1,
   manufacturer: 'IKEA',

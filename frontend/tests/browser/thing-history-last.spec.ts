@@ -21,7 +21,6 @@ const base = {
   name: 'Network cabinet',
   asset_id: null,
   asset_label: null,
-  is_place: false,
   status: 'owned',
   quantity: 1,
   manufacturer: 'Acme',
@@ -70,7 +69,7 @@ const child = {
   purchased_at: null,
   price: null,
   warranty_until: null,
-  path: [{ id: ID, name: 'Network cabinet', is_place: true }],
+  path: [{ id: ID, name: 'Network cabinet' }],
 }
 const photo = {
   id: '019f0000-0000-7000-8000-000000000301',
@@ -124,7 +123,6 @@ async function open(width: number, kind: Case) {
   const full = kind === 'full'
   api.getThing.mockResolvedValue({
     ...base,
-    is_place: full,
     notes: full ? 'Top shelf, behind the door.' : null,
     tags: full ? ['network'] : [],
     children_count: full ? 1 : 0,

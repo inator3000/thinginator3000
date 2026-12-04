@@ -6,21 +6,19 @@ import { images } from '../lib/files'
 import { isSquarePhoto } from '../lib/photos'
 
 // A Thing at the start of a row: its cover photo whole in a small square
-// frame (a square photo filling it), as on a card's tile, else the kit's avatar with its initials (a
-// place in the brand tone) at the frame's full size and with no frame
+// frame (a square photo filling it), as on a card's tile, else the kit's avatar with its initials at the frame's full size and with no frame
 // behind it, so rows with and without a photo line up. With `placeholder`
 // "photo" a Thing without one has a picture's glyph in the empty frame
 // instead (Scan's selection: what is missing there is the photo).
 const props = withDefaults(
   defineProps<{
     name: string
-    place?: boolean
     dim?: boolean
     size?: number
     cover?: ThingCover | null
     placeholder?: 'initials' | 'photo'
   }>(),
-  { place: false, dim: false, size: 36, cover: null, placeholder: 'initials' },
+  { dim: false, size: 36, cover: null, placeholder: 'initials' },
 )
 const src = useAuthedImage(images, () => props.cover?.thumbnail_url)
 // A photo the browser cannot show leaves the initials.
@@ -58,13 +56,7 @@ const PAD = 3
       :size="Math.round(size / 2)"
       class="t-thumb__glyph"
     />
-    <EntityAvatar
-      v-else
-      :name="name"
-      shape="rounded"
-      :tone="place ? 'brand' : 'neutral'"
-      :size="size"
-    />
+    <EntityAvatar v-else :name="name" shape="rounded" tone="neutral" :size="size" />
   </span>
 </template>
 

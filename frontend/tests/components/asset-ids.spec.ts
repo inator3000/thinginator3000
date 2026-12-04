@@ -42,7 +42,6 @@ const lamp = {
   name: 'Lamp',
   asset_id: 5,
   asset_label: '000-005',
-  is_place: false,
   status: 'owned',
   quantity: 1,
   manufacturer: null,

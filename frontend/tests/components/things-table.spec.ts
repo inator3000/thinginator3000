@@ -20,7 +20,7 @@ const api = vi.hoisted(() => ({
     default_currency: 'EUR',
     warranty_soon_days: 30,
     warranty_ended_days: 7,
-    default_search: 'status:owned -is:place',
+    default_search: 'status:owned',
   })),
   listThings: vi.fn(),
   placeTree: vi.fn(),
@@ -49,7 +49,6 @@ const thing = (name: string, fields: Record<string, string | null> = {}) => ({
   name,
   asset_id: null,
   asset_label: null,
-  is_place: false,
   status: 'owned',
   quantity: 2,
   manufacturer: 'Supermicro',
@@ -60,7 +59,7 @@ const thing = (name: string, fields: Record<string, string | null> = {}) => ({
   currency: null,
   warranty_until: null,
   tags: [],
-  path: [{ id: 'p', name: 'Rack', is_place: true }],
+  path: [{ id: 'p', name: 'Rack' }],
   children_count: 0,
   slot_field_id: null,
   classes: [{ id: 'c1', name: 'Server' }],
@@ -305,7 +304,7 @@ describe('the Things table', () => {
     await flushPromises()
     // The address's old ?view=table is a layout: term in the search now.
     expect(lastQuery()).toMatchObject({
-      q: 'status:owned -is:place layout:table sort:server.ram',
+      q: 'status:owned layout:table sort:server.ram',
     })
     expect(lastQuery()).not.toHaveProperty('sort_field')
     expect(router.currentRoute.value.query).toMatchObject({
@@ -317,7 +316,7 @@ describe('the Things table', () => {
     await new Promise((resolve) => setTimeout(resolve, 300))
     await flushPromises()
     expect(lastQuery()).toMatchObject({
-      q: 'status:owned -is:place layout:table sort:server.ram:desc',
+      q: 'status:owned layout:table sort:server.ram:desc',
     })
     expect(header('RAM')?.getAttribute('aria-sort')).toBe('descending')
     // The menu's Sort shows the field's sort as Custom; Name's header, the order with nothing typed, takes the term out.
@@ -327,7 +326,7 @@ describe('the Things table', () => {
     header('Name')?.querySelector('button')?.click()
     await new Promise((resolve) => setTimeout(resolve, 300))
     await flushPromises()
-    expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place layout:table', sort: 'name' })
+    expect(lastQuery()).toMatchObject({ q: 'status:owned layout:table', sort: 'name' })
   })
 
   it('Price (sum): asked of the server, shown as money, its header sorts by sort:sum(price) from the largest', async () => {
@@ -349,7 +348,7 @@ describe('the Things table', () => {
     await new Promise((resolve) => setTimeout(resolve, 300))
     await flushPromises()
     expect(lastQuery()).toMatchObject({
-      q: 'status:owned -is:place layout:table sort:sum(price):desc',
+      q: 'status:owned layout:table sort:sum(price):desc',
     })
     expect(header('Price (sum)')?.getAttribute('aria-sort')).toBe('descending')
   })
@@ -516,7 +515,7 @@ describe('saved views', () => {
   it('a list picked over the default search searches by its own query; All things by none', async () => {
     api.lists.mockResolvedValue({ items: [VIEW] })
     await open('/things')
-    expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place' })
+    expect(lastQuery()).toMatchObject({ q: 'status:owned' })
     await choose('Big servers')
     expect(lastQuery()).toMatchObject({
       q: 'class:server status:owned sort:server.ram:desc layout:table',
@@ -738,14 +737,14 @@ describe('saved views', () => {
   it('the switcher names All things for an empty search box, the default search applied', async () => {
     api.lists.mockResolvedValue({ items: [VIEW] })
     await open('/things')
-    expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place' })
+    expect(lastQuery()).toMatchObject({ q: 'status:owned' })
     expect(switcher()?.textContent?.trim()).toBe('All things')
     expect(shown()).toBe('All things')
     // Chosen while checked, it changes nothing: the default search stays.
     const calls = api.listThings.mock.calls.length
     await choose('All things')
     expect(api.listThings.mock.calls.length).toBe(calls)
-    expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place' })
+    expect(lastQuery()).toMatchObject({ q: 'status:owned' })
     expect(shown()).toBe('All things')
   })
 

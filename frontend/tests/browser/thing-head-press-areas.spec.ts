@@ -74,9 +74,9 @@ describe.each([
           status: 'owned',
           asset_label: assetLabel,
           path: [
-            { id: 'p-garage', name: 'Garage', is_place: true },
-            { id: 'p-rack', name: 'Rack', is_place: true },
-            { id: 'p-shelf', name: 'Top shelf', is_place: true },
+            { id: 'p-garage', name: 'Garage' },
+            { id: 'p-rack', name: 'Rack' },
+            { id: 'p-shelf', name: 'Top shelf' },
           ],
         } as never,
         lists: listNames.map((name, index) => ({ id: `l-${index}`, name })) as never,

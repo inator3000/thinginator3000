@@ -89,7 +89,6 @@ const thingSummary = {
   parent_id: null,
   asset_id: null,
   asset_label: null,
-  is_place: false,
   status: 'owned',
   quantity: 1,
   manufacturer: null,
@@ -296,9 +295,7 @@ describe('the dashboard layout', () => {
     const tiles = text(card('counts'))
     expect(tiles).toMatch(/Things ?9 ?\+3 this week/)
     expect(tiles).toMatch(/Wanted ?2 ?to get later/)
-    expect(card('counts')?.querySelector('a[href="/things?q=status:wanted+-is:place"]')).not.toBe(
-      null,
-    )
+    expect(card('counts')?.querySelector('a[href="/things?q=status:wanted"]')).not.toBe(null)
     expect(() => button('Customize dashboard')).toThrow()
     button('Add thing')
   })
@@ -954,8 +951,8 @@ describe('Customize', () => {
   // Every built-in card, picked on any page: its search, its format and its
   // icon filled in as a new Home has it.
   it.each([
-    ['Recently added', '-is:place sort:added:desc', 'tiles', null, 8, 'wide', null],
-    ['Places', 'is:place !place sort:name', 'places', null, 20, 'wide', 'storage'],
+    ['Recently added', 'sort:added:desc', 'tiles', null, 8, 'wide', null],
+    ['Places', 'has:children !place sort:name', 'places', null, 20, 'wide', 'storage'],
     ['What it cost', 'status:owned', 'sum', 'price', null, 'narrow', 'price'],
     ['Warranties ending', 'status:owned sort:warranty', 'warranty', null, 8, 'narrow', null],
     ['Maintenance due', 'status:owned', 'due', null, 8, 'narrow', null],

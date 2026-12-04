@@ -1,10 +1,9 @@
 import type { ImportAddition, ImportChoice, ThingImport } from '../api/contracts'
 
-/** `9 places, 258 things` — the non-zero parts only, `nothing` when all are zero. */
+/** `258 things, 12 photos` — the non-zero parts only, `nothing` when all are zero. */
 export function countsText(counts: object, keys: string[]): string {
   const values = counts as Partial<Record<string, unknown>>
   const labels: Record<string, [string, string]> = {
-    places: ['place', 'places'],
     things: ['thing', 'things'],
     photos: ['photo', 'photos'],
     documents: ['document', 'documents'],
@@ -32,15 +31,7 @@ export function attachmentName(header: string | null, fallback: string): string 
   return header?.match(/filename="([^"]+)"/i)?.[1] ?? fallback
 }
 
-export const COUNT_KEYS = [
-  'places',
-  'things',
-  'photos',
-  'documents',
-  'tags',
-  'maintenance',
-  'history',
-]
+export const COUNT_KEYS = ['things', 'photos', 'documents', 'tags', 'maintenance', 'history']
 
 /** Whole percent of the Things handled; 0 before the total is known. */
 export function progressPercent(job: Pick<ThingImport, 'done' | 'total'>): number {

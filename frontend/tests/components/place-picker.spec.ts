@@ -1,6 +1,7 @@
 // Where a Thing goes, chosen the same way in the Move modal and the Add form:
-// the place tree, or a search over every Thing with its whole path; never the
-// Thing itself nor anything inside it.
+// the Things picked lately, the tree of the Things that hold Things, or a
+// search over every Thing with its whole path (the ones picked lately first,
+// then those that hold Things); never the Thing itself nor anything inside it.
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
@@ -20,7 +21,7 @@ vi.mock('../../src/api/client', async (original) => {
 import MoveModal from '../../src/components/MoveModal.vue'
 import PlaceField from '../../src/components/PlaceField.vue'
 import PlacePicker from '../../src/components/PlacePicker.vue'
-import { canHold, placeRows } from '../../src/lib/placePicker'
+import { canHold, placeRows, rankedFound } from '../../src/lib/placePicker'
 
 const GARAGE = 'garage'
 const RACK = 'rack'
@@ -32,11 +33,11 @@ const TREE = [
   { id: RACK, parent_id: GARAGE, name: 'Стійка' },
   { id: SHELF, parent_id: RACK, name: 'Полиця з дуже довгою назвою для старих кабелів' },
 ]
-const ref_ = (id: string, name: string): ThingRef => ({ id, name, is_place: true })
-const found = (id: string, name: string, path: ThingRef[], is_place = false) => ({
+const ref_ = (id: string, name: string): ThingRef => ({ id, name })
+const found = (id: string, name: string, path: ThingRef[], children_count = 0) => ({
   id,
   name,
-  is_place,
+  children_count,
   path,
 })
 const empty = { items: [], next_cursor: null, has_more: false, total: 0 }
@@ -86,6 +87,20 @@ describe('what a found Thing may hold', () => {
   })
 })
 
+describe('what a search found, in the order offered', () => {
+  const lamp = found('lamp', 'Лампа', [])
+  const shelf = found(SHELF, 'Полиця', [], 3)
+  const room = found(ROOM, 'Кімната', [], 0)
+  it('the ones picked lately first, then those holding Things, else as found', () => {
+    expect(rankedFound([lamp, shelf, room], []).map((one) => one.id)).toEqual([SHELF, 'lamp', ROOM])
+    expect(rankedFound([lamp, shelf, room], [ROOM, 'lamp']).map((one) => one.id)).toEqual([
+      ROOM,
+      'lamp',
+      SHELF,
+    ])
+  })
+})
+
 let wrapper: ReturnType<typeof mount> | undefined
 beforeEach(() => {
   api.placeTree.mockReset().mockResolvedValue({ items: TREE })
@@ -96,6 +111,7 @@ afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
   document.body.innerHTML = ''
+  localStorage.clear()
 })
 
 function mountIn(render: () => ReturnType<typeof h>) {
@@ -184,13 +200,40 @@ describe('the picker', () => {
     expect(picks).toEqual([
       [
         'server',
-        [
-          ref_(GARAGE, 'Гараж'),
-          ref_(RACK, 'Стійка'),
-          { id: 'server', name: 'Сервер eva-02', is_place: false },
-        ],
+        [ref_(GARAGE, 'Гараж'), ref_(RACK, 'Стійка'), { id: 'server', name: 'Сервер eva-02' }],
       ],
     ])
+  })
+
+  it('offers what was picked last first the next time, an empty Thing found too', async () => {
+    const picks: unknown[][] = []
+    const props = ref({ open: true, current: null as string | null })
+    mountIn(() =>
+      h(PlacePicker, { ...props.value, onPick: (...args: unknown[]) => picks.push(args) }),
+    )
+    await flushPromises()
+    // An empty room holds nothing, so it is in no tree: a search finds it.
+    api.listThings.mockResolvedValue({
+      ...empty,
+      items: [found('lamp', 'Лампа', []), found('empty', 'Порожня кімната', [])],
+    })
+    await type('кімн')
+    await choose('Порожня кімната')
+    expect(picks.at(-1)).toEqual(['empty', [{ id: 'empty', name: 'Порожня кімната' }]])
+
+    // Opened again: the tree (the empty room holds nothing, so it is not in it).
+    props.value = { open: false, current: null }
+    await flushPromises()
+    props.value = { open: true, current: null }
+    await flushPromises()
+    expect(rowNamed('Порожня кімната')).toBeUndefined()
+    await choose('Кімната')
+    props.value = { open: false, current: null }
+    await flushPromises()
+    props.value = { open: true, current: null }
+    await flushPromises()
+    expect(names().slice(0, 2)).toEqual(['Top level', 'Кімната'])
+    expect(rowNamed('Кімната')?.textContent).toContain('recent')
   })
 
   it('looks for a name with a colon, quote or bracket as typed, not as a query', async () => {
@@ -201,24 +244,28 @@ describe('the picker', () => {
     const name = '19" rack: top (A)\\'
     api.listThings.mockImplementation(async ({ q }: { q?: string }) =>
       q === '"19\\" rack: top (A)\\\\"'
-        ? { ...empty, items: [found(RACK, name, [ref_(GARAGE, 'Гараж')], true)] }
+        ? { ...empty, items: [found(RACK, name, [ref_(GARAGE, 'Гараж')], 1)] }
         : Promise.reject(new Error(`not a phrase: ${q}`)),
     )
 
     await type(name)
 
     expect(rowNamed(name)).toBeDefined()
-    expect(document.body.textContent).not.toContain('Places could not be loaded')
+    expect(document.body.textContent).not.toContain('could not be loaded')
   })
 
   it('never offers the moving Thing nor what it holds, in the tree or found', async () => {
-    // A box (not a place) in the garage holds a place: the tree puts that under the garage.
+    // A box in the garage holds a drawer that holds Things: both are in the tree.
     api.placeTree.mockResolvedValue({
-      items: [...TREE, { id: 'drawer', parent_id: GARAGE, name: 'Шухляда' }],
+      items: [
+        ...TREE,
+        { id: 'box', parent_id: GARAGE, name: 'Коробка' },
+        { id: 'drawer', parent_id: 'box', name: 'Шухляда' },
+      ],
     })
     api.listThings.mockImplementation(async (query: { within?: string; q?: string }) =>
       query.within === 'box'
-        ? { ...empty, items: [found('drawer', 'Шухляда', [], true)] }
+        ? { ...empty, items: [found('drawer', 'Шухляда', [ref_('box', 'Коробка')], 1)] }
         : {
             ...empty,
             items: [
@@ -231,7 +278,8 @@ describe('the picker', () => {
     mountIn(() => h(PlacePicker, { open: true, current: GARAGE, moving: 'box' }))
     await flushPromises()
 
-    expect(api.listThings).toHaveBeenCalledWith({ within: 'box', is_place: true, limit: 200 })
+    expect(api.listThings).toHaveBeenCalledWith({ within: 'box', q: 'has:children', limit: 200 })
+    expect(rowNamed('Коробка')).toBeUndefined()
     expect(rowNamed('Шухляда')).toBeUndefined()
     expect(rowNamed('Стійка')).toBeDefined()
 
@@ -239,7 +287,7 @@ describe('the picker', () => {
     expect(names()).toEqual(['Top level', 'Лампа'])
   })
 
-  it('leaves out a moving place with the places under it', async () => {
+  it('leaves out a moving Thing with the Things under it', async () => {
     mountIn(() => h(PlacePicker, { open: true, current: GARAGE, moving: RACK }))
     await flushPromises()
     expect(names()).toEqual(['Top level', 'Гараж', 'Кімната'])

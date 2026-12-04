@@ -82,14 +82,9 @@ const shown = computed(() =>
       </header>
       <ul class="t-labels-picker__results" aria-label="Found">
         <li v-for="one in shown" :key="one.thing.id" class="t-labels-picker__row">
-          <ThingThumb
-            v-if="one.thing.cover"
-            :name="one.thing.name"
-            :place="one.thing.is_place"
-            :cover="one.thing.cover"
-          />
+          <ThingThumb v-if="one.thing.cover" :name="one.thing.name" :cover="one.thing.cover" />
           <span v-else class="t-labels-picker__glyph">
-            <Icon :name="one.thing.is_place ? 'places' : 'tag'" />
+            <Icon name="tag" />
           </span>
           <div class="t-labels-picker__copy">
             <strong>{{ one.thing.name }}</strong>
@@ -100,7 +95,7 @@ const shown = computed(() =>
           </div>
           <div class="t-labels-picker__actions">
             <Button
-              v-if="one.thing.is_place"
+              v-if="one.thing.children_count > 0"
               size="small"
               variant="quiet"
               :disabled="busy"

@@ -39,7 +39,6 @@ const disk = {
   id: 't-disk',
   parent_id: null,
   name: 'WD Red NAS 4TB',
-  is_place: false,
   status: 'owned',
   quantity: 1,
   manufacturer: null,

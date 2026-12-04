@@ -16,7 +16,6 @@ function thing(id: string, name: string) {
     name,
     asset_id: null,
     asset_label: null,
-    is_place: false,
     status: 'owned',
     quantity: 1,
     manufacturer: null,
@@ -292,9 +291,9 @@ describe('the copy’s history', () => {
       describeEvent({
         event_type: 'duplicated',
         payload: {
-          from: { id: DRILL, name: 'Дриль', is_place: false },
+          from: { id: DRILL, name: 'Дриль' },
           asset_id: 12,
-          parent: { id: 'g', name: 'Гараж', is_place: true },
+          parent: { id: 'g', name: 'Гараж' },
         },
       }),
     ).toEqual({ kind: 'created', title: 'Duplicated from Дриль', meta: 'as 000-012 · in Гараж' })

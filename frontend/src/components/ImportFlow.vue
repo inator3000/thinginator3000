@@ -327,7 +327,7 @@ const tally = computed(() => {
   const shown = preview.value
   if (!shown) return ''
   const taken = shown.asset_id_conflicts
-  const total = shown.counts.places + shown.counts.things
+  const total = shown.counts.things
   if (skipExisting.value) return `${shown.already_imported + taken} skipped · ${total - taken} new`
   const renumbered =
     taken === 1 ? '1 of them with a new asset id' : `${taken} of them with new asset ids`
@@ -338,7 +338,6 @@ const metrics = computed(() => {
   const counts = preview.value?.counts
   if (!counts) return []
   return [
-    { label: 'Places', value: counts.places },
     { label: 'Things', value: counts.things },
     { label: 'Photos', value: counts.photos },
     { label: 'Documents', value: counts.documents },
@@ -478,7 +477,7 @@ const builtinChanges = computed(() => {
       </p>
       <p v-else-if="lastDone" class="t-import__note">
         Last import {{ formatDate(lastDone.finished_at || lastDone.created_at) }}:
-        {{ countsText(lastDone.result, ['places', 'things', 'photos', 'documents']) }}.
+        {{ countsText(lastDone.result, ['things', 'photos', 'documents']) }}.
       </p>
     </template>
 

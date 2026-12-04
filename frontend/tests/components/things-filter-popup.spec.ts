@@ -1,5 +1,5 @@
 // The Things Filters panel has a control for each search key worth one
-// beside the ones it had (Class, Status, Places, Place, Tag): Incomplete,
+// beside the ones it had (Class, Status, Place, Tag): Incomplete,
 // Photo (Any, With, Without), Maintenance, and From/To for Price, Bought, Warranty, Added and
 // Changed. The query stays the one truth: a control shows the query's own
 // term, a change of it rewrites that term in the box, and a query typed or
@@ -16,7 +16,7 @@ const api = vi.hoisted(() => ({
     default_currency: 'EUR',
     warranty_soon_days: 30,
     warranty_ended_days: 7,
-    default_search: 'status:owned -is:place',
+    default_search: 'status:owned',
   })),
   listThings: vi.fn(),
   placeTree: vi.fn(),
@@ -37,7 +37,6 @@ const thing = (name: string) => ({
   name,
   asset_id: null,
   asset_label: null,
-  is_place: false,
   status: 'owned',
   quantity: 1,
   manufacturer: null,
@@ -237,8 +236,8 @@ describe('the Filters panel and the query', () => {
     expect(checked('Incomplete')).toBe(false)
     expect([dateValue('Bought from'), dateValue('Bought to')]).toEqual(['2024-01-01', '2024-12-31'])
     expect([dateValue('Added from'), dateValue('Added to')]).toEqual(['', ''])
-    // Bought, and the default search's status:owned and -is:place.
-    expect(count()).toBe('3')
+    // Bought, and the default search's status:owned.
+    expect(count()).toBe('2')
   })
 
   it('writes each control into the query, the rest as typed, and the search follows', async () => {
@@ -263,7 +262,7 @@ describe('the Filters panel and the query', () => {
     await debounce()
     await flushPromises()
     expect(lastQuery()).toBe(
-      'status:owned -is:place gpu bought<=2025-04-30 changed>=2026-11-01 price>=100 has:photo !maintenance',
+      'status:owned gpu bought<=2025-04-30 changed>=2026-11-01 price>=100 has:photo !maintenance',
     )
   })
 
@@ -286,35 +285,6 @@ describe('the Filters panel and the query', () => {
     expect(field()?.value).toBe('gpu price:20')
   })
 
-  it('Incomplete keeps the places out as the default search did, and Places keeps Incomplete', async () => {
-    await openThings()
-    await openPanel()
-    expect(shown('Places')).toBe('Without places')
-
-    await check('Incomplete')
-    // `is:` is one key: a typed is:incomplete would let the default's -is:place go.
-    expect(field()?.value).toBe('is:incomplete -is:place')
-    expect(shown('Places')).toBe('Without places')
-    await debounce()
-    await flushPromises()
-    expect(lastQuery()).toBe('status:owned is:incomplete -is:place')
-
-    await choose('Places', 'Only places')
-    expect(field()?.value).toBe('is:incomplete is:place')
-    expect(checked('Incomplete')).toBe(true)
-    await choose('Places', 'With places')
-    expect(field()?.value).toBe('is:incomplete')
-    expect(checked('Incomplete')).toBe(true)
-
-    // Off again, the places stay as picked: the default's -is:place does not come back.
-    await check('Incomplete')
-    expect(checked('Incomplete')).toBe(false)
-    expect(field()?.value).toBe('is:any')
-    expect(shown('Places')).toBe('With places')
-    await check('Incomplete')
-    expect(field()?.value).toBe('is:incomplete')
-  })
-
   it('Photo is Any, With or Without, Any at first, and the query and the results follow each way', async () => {
     await openThings()
     await typeInto('gpu')
@@ -331,14 +301,14 @@ describe('the Filters panel and the query', () => {
     expect(Number(count())).toBe(before + 1)
     await debounce()
     await flushPromises()
-    expect(lastQuery()).toBe('status:owned -is:place gpu -has:photo')
+    expect(lastQuery()).toBe('status:owned gpu -has:photo')
 
     await pickPhoto('With')
     expect(field()?.value).toBe('gpu has:photo')
     expect(photo()).toBe('With')
     await debounce()
     await flushPromises()
-    expect(lastQuery()).toBe('status:owned -is:place gpu has:photo')
+    expect(lastQuery()).toBe('status:owned gpu has:photo')
 
     await pickPhoto('Any')
     expect(field()?.value).toBe('gpu')

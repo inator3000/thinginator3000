@@ -18,7 +18,7 @@ const api = vi.hoisted(() => ({
     default_currency: 'EUR',
     warranty_soon_days: 30,
     warranty_ended_days: 7,
-    default_search: 'status:owned -is:place',
+    default_search: 'status:owned',
   })),
   listThings: vi.fn(),
   placeTree: vi.fn(),
@@ -39,7 +39,6 @@ const thing = (name: string) => ({
   name,
   asset_id: null,
   asset_label: null,
-  is_place: false,
   status: 'owned',
   quantity: 1,
   manufacturer: null,
@@ -269,7 +268,7 @@ describe('the search field', () => {
           code: 'thing.query_invalid',
           message: 'There is no class "srv"',
           // Of what was sent: the default search, then what was typed.
-          params: { start: 29, end: 32 },
+          params: { start: 19, end: 22 },
         },
       }),
     )
@@ -293,7 +292,7 @@ describe('the search field', () => {
     expect(document.body.querySelector('.t-query__problem')).toBeNull()
     await debounce()
     await flushPromises()
-    expect(lastQuery()).toBe('status:owned -is:place class:server')
+    expect(lastQuery()).toBe('status:owned class:server')
     expect(document.body.querySelector('.t-query__problem')).toBeNull()
     expect(document.body.textContent).toContain('eva-01')
   })
@@ -318,7 +317,7 @@ describe('the search field', () => {
     await openThings()
     expect(api.listThings.mock.calls.map((call) => call[0]?.q)).toEqual([
       'class:server',
-      'status:owned -is:place',
+      'status:owned',
     ])
     expect(document.body.textContent).toContain('eva-01')
     expect(document.body.querySelector('.t-query__problem')).toBeNull()
@@ -332,9 +331,7 @@ describe('the search field', () => {
     await typeInto('lamp')
     await debounce()
     await flushPromises()
-    expect(api.listThings.mock.calls.map((call) => call[0]?.q)).toEqual([
-      'status:owned -is:place lamp',
-    ])
+    expect(api.listThings.mock.calls.map((call) => call[0]?.q)).toEqual(['status:owned lamp'])
   })
 
   it('a typo over a saved default is the typed part’s: the default stays', async () => {
@@ -379,9 +376,9 @@ describe('the search field', () => {
 
   it('holds no more than the server reads with the default search before it', async () => {
     await openThings()
-    // 500 in all: the default's 22 characters and a space go first.
-    expect(field()?.maxLength).toBe(477)
-    await typeInto('status:any is:any')
+    // 500 in all: the default's 12 characters and a space go first.
+    expect(field()?.maxLength).toBe(487)
+    await typeInto('status:any')
     expect(field()?.maxLength).toBe(500)
     wrapper?.unmount()
     await openThings('/things?q=')

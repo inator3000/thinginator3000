@@ -57,7 +57,7 @@ async function open(
         status: 'owned',
         asset_label: '000-451',
         classes: [{ id: 'c-1', name: className }],
-        path: places.map((name, index) => ({ id: `p-${index}`, name, is_place: true })),
+        path: places.map((name, index) => ({ id: `p-${index}`, name })),
         contents_value: {
           parts: [],
           inside: [{ currency: 'EUR', total: '84.89' }],

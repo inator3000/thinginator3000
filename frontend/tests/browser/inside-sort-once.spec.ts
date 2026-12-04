@@ -27,7 +27,6 @@ const SHELF = '019f0000-0000-7000-8000-0000000000a1'
 const thing = {
   id: SHELF,
   name: 'Shelf',
-  is_place: true,
   status: 'owned',
   children_count: 2,
   descendants_count: 2,
@@ -41,7 +40,6 @@ const child = (n: number, name: string) =>
     name,
     asset_id: null,
     asset_label: null,
-    is_place: false,
     status: 'owned',
     quantity: 1,
     manufacturer: null,

@@ -29,7 +29,6 @@ const child = (name: string, status = 'owned', price: string | null = null) => (
   name,
   asset_id: null,
   asset_label: null,
-  is_place: false,
   status,
   quantity: 1,
   manufacturer: null,
@@ -50,7 +49,6 @@ const child = (name: string, status = 'owned', price: string | null = null) => (
 const shelf = (id: string, children: number, hidden: string[] = []) => ({
   id,
   name: 'Полиця',
-  is_place: true,
   status: 'owned',
   children_count: children,
   descendants_count: children,

@@ -179,12 +179,12 @@ describe('the group editor', () => {
       'Places',
     ])
     // A tile keeps what it had: Wanted its brand colour, Owned its counted note.
-    expect(body.tiles[0]).toMatchObject({ query: 'status:wanted -is:place', tone: 'brand' })
+    expect(body.tiles[0]).toMatchObject({ query: 'status:wanted', tone: 'brand' })
     expect(body.tiles[1]).toMatchObject({
       aggregate: 'count',
       field: null,
       note: '+{n} this week',
-      note_query: '-is:place added>-7d',
+      note_query: 'added>-7d',
     })
   })
 

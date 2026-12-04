@@ -185,7 +185,7 @@ const things = ['Makita DHP482 cordless drill with a long name', 'Hex keys', 'To
     name,
     asset_label: `000-00${at + 1}`,
     path: [{ id: '019f0000-0000-7000-8000-000000000100', name: 'Garage' }],
-    is_place: at === 2,
+    children_count: at === 2 ? 3 : 0,
     // The first has a photo.
     cover:
       at === 0

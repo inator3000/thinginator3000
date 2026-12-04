@@ -15,7 +15,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import type { ThingSummary } from '../../src/api/contracts'
 import ThingRow from '../../src/components/ThingRow.vue'
 
-const PAGE = { id: '019f0000-0000-7000-8000-0000000000a0', name: 'Desk PC', is_place: false }
+const PAGE = { id: '019f0000-0000-7000-8000-0000000000a0', name: 'Desk PC' }
 const thing = (n: number, name: string, extra: Partial<ThingSummary> = {}): ThingSummary =>
   ({
     id: `019f0000-0000-7000-8000-0000000000b${n}`,
@@ -23,7 +23,6 @@ const thing = (n: number, name: string, extra: Partial<ThingSummary> = {}): Thin
     name,
     asset_id: null,
     asset_label: null,
-    is_place: false,
     status: 'owned',
     quantity: 1,
     manufacturer: null,

@@ -62,7 +62,7 @@ const dayFrom = (days: number) => {
 }
 const item = (n: number, name: string, due: string, overdue: boolean) =>
   ({
-    thing: { id: id(100 + n), name, is_place: false, cover: null },
+    thing: { id: id(100 + n), name, cover: null },
     due_on: due,
     act_on: dayFrom(-10 - n),
     overdue,

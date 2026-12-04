@@ -75,7 +75,6 @@ import { hiddenColumns } from '../../lib/builtin'
 import { saveCsv } from '../../lib/csvExport'
 import {
   type Layout,
-  type PlacesShown,
   type QueryProblem,
   type QuerySort,
   type QueryVocabulary,
@@ -84,7 +83,6 @@ import {
   queryLayout,
   querySorts,
   withoutLayout,
-  queryPlaces,
   queryProblem,
   queryTerm,
   builtinSections,
@@ -97,7 +95,6 @@ import {
   withQueryAny,
   withQueryClass,
   withQueryLayout,
-  withQueryPlaces,
   withQuerySort,
   withQuerySorts,
   withQueryTerm,
@@ -342,8 +339,8 @@ const askedFields = (q: string): string[] =>
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-// The query sent is the one truth for the class, the status, the tag, the
-// place and whether places show: each filter beside the field shows its
+// The query sent is the one truth for the class, the status, the tag and the
+// place: each filter beside the field shows its
 // top-level term and writes it into what is typed. An address from before
 // (`?status=wanted&tag=lab`, a tag's link on a Thing's page) comes in as
 // those terms; a stale or hand-edited status is dropped, not sent.
@@ -382,23 +379,10 @@ const layoutAsked = askedLayout(route.query)
 if (layoutAsked && !queryLayout(query.value)) {
   query.value = withQueryLayout(query.value, layoutAsked)
 }
-// And one from the tree's All places and Places only (`?places=all`): the
-// places alone, which `is:place` asks for now. With nothing to find of its
-// own (an order is none), as the old /places and the dashboard's Places had
-// it, every place it showed, searched by alone as those open it now; else
-// the places its search finds, over the default search if it was.
-if (firstQueryValue(route.query.places) === 'all' && queryPlaces(query.value) !== 'only') {
-  const findsNothing =
-    !withQueryTerm(withQueryLayout(query.value, null), 'sort', null) &&
-    !UUID.test(firstQueryValue(route.query.place) ?? '')
-  if (findsNothing) overDefault.value = false
-  query.value = withQueryPlaces(query.value, 'only')
-}
 if (
   route.query.sort !== undefined ||
   route.query.direction !== undefined ||
-  route.query.view !== undefined ||
-  route.query.places !== undefined
+  route.query.view !== undefined
 ) {
   const q = query.value.trim()
   void router.replace({
@@ -410,7 +394,6 @@ if (
       sort: undefined,
       direction: undefined,
       view: undefined,
-      places: undefined,
     },
   })
 }
@@ -496,24 +479,6 @@ const statusOptions: SelectOption<'' | ThingStatus>[] = [
   { value: 'wanted', label: 'Wanted' },
   { value: 'gone', label: 'Gone' },
 ]
-const placesOptions: SelectOption<PlacesShown>[] = [
-  { value: '', label: 'With places' },
-  { value: 'without', label: 'Without places' },
-  { value: 'only', label: 'Only places' },
-]
-const placesShown = computed(() => queryPlaces(sentQuery.value))
-// A tree of the places alone: the search asks for the places (a top-level
-// `is:place`, the dashboard's Places and the old /places too), so the tree
-// shows each with how many Things it holds and opens only into the places
-// in it; a place's own page lists its Things. One under OR or in a group, or
-// `-is:place`, is a search like any other.
-const placesTree = computed(() => placesShown.value === 'only')
-// The other `is:` terms go with the pick (`is:any` among them); Incomplete stays.
-function pickPlaces(value: PlacesShown) {
-  const keep = queryFlag(query.value, 'is', 'incomplete')
-  const rest = withQueryFlag(withQueryTerm(query.value, 'is', null), 'is', 'incomplete', keep)
-  query.value = letGo(withQueryPlaces(rest, value), 'is')
-}
 // A filter turned off: a term of the default search on its key goes too
 // (`key:any`), unless what is typed still says something of the key, which
 // already takes the default's place.
@@ -525,12 +490,10 @@ function letGo(text: string, key: string): string {
 // With `has:photo`, Without `-has:photo`), Maintenance, and From/To for Price
 // and the four dates.
 const incomplete = computed(() => queryFlag(sentQuery.value, 'is', 'incomplete'))
-// `is:` is one key: typed, is:incomplete lets the default search's -is:place
-// go. The Places filter keeps what it showed, either way.
+// `is:` is one key: typed, is:incomplete lets a default search's `is:` term go.
 function pickIncomplete(on: boolean) {
-  const places = placesShown.value
   const next = withQueryFlag(withQueryFlag(query.value, 'is', 'any', false), 'is', 'incomplete', on)
-  query.value = letGo(withQueryPlaces(next, places), 'is')
+  query.value = letGo(next, 'is')
 }
 const photoOptions: SegmentOption<PhotoShown>[] = [
   { value: '', label: 'Any' },
@@ -666,7 +629,6 @@ const activeFilters = computed(
       placePicked.value,
       tag.value,
       knownClass.value,
-      placesShown.value,
       incomplete.value,
       photo.value,
       maintenance.value,
@@ -680,7 +642,7 @@ function resetFilters() {
   for (const key of ['class', 'status', 'tag', 'place']) next = withQueryTerm(next, key, null)
   for (const { key } of RANGE_FILTERS) next = withQueryRange(next, key, { from: '', to: '' })
   next = withQueryMaintenance(withQueryPhoto(next, ''), '')
-  query.value = withQueryPlaces(withQueryTerm(next, 'is', null), '')
+  query.value = withQueryTerm(next, 'is', null)
 }
 
 const filtered = computed(() => !!(withQueryLayout(query.value, null) || place.value))
@@ -800,8 +762,7 @@ const pager = useCursorPager<ThingListItem>({
       sentProblem.value = null
       // What an action over the whole search sends: the search as asked.
       if (!cursor) listedSearch.value = { q: q || undefined, within: place.value || undefined }
-      // Nothing owned outside the places on arrival: is there anything at
-      // all? An empty workspace offers its first Thing and the import.
+      // Nothing owned on arrival: is there anything at all? An empty workspace offers its first Thing and the import.
       workspaceEmpty.value =
         !cursor && !page.items.length && overDefault.value && !typed && !place.value
           ? !(await api.listThings({ limit: 1 }, { signal })).items.length
@@ -1200,9 +1161,9 @@ function added(thing: Thing) {
   void router.push(`/things/${thing.id}`)
 }
 
-// "12 things"; under `is:place`, where the list is the places, "6 places".
-function counted(count: number, matching: boolean, noun = 'thing'): string {
-  const words = `${count} ${count === 1 ? noun : `${noun}s`}`
+// "12 things", "12 things match".
+function counted(count: number, matching: boolean): string {
+  const words = `${count} ${count === 1 ? 'thing' : 'things'}`
   return matching ? `${words} match` : words
 }
 // Over a default search that filters: the count says so, its query in the
@@ -1218,9 +1179,7 @@ const defaultTitle = computed(() =>
     : `Default search: ${settings.defaultSearch}`,
 )
 const subtitle = computed(() =>
-  typeof total.value === 'number'
-    ? counted(total.value, filtered.value, placesTree.value ? 'place' : 'thing')
-    : '',
+  typeof total.value === 'number' ? counted(total.value, filtered.value) : '',
 )
 // The count on a narrow screen: the number alone, "248", "2 match".
 const shortSubtitle = computed(() =>
@@ -1322,14 +1281,6 @@ onMounted(() => {
                   :options="statusOptions"
                   aria-label="Status"
                   @update:model-value="pickStatus($event ?? '')"
-                />
-              </FilterField>
-              <FilterField label="Places">
-                <Select
-                  :model-value="placesShown"
-                  :options="placesOptions"
-                  aria-label="Places"
-                  @update:model-value="pickPlaces($event ?? '')"
                 />
               </FilterField>
               <FilterField label="Place">
@@ -1607,7 +1558,6 @@ onMounted(() => {
           :slot-names="slotNames"
           :slot-order="slotOrder"
           :places="placeNodes"
-          :places-only="placesTree"
           :browse="!filtered"
           :partial="!allIn"
           :can-add="canEdit"

@@ -58,7 +58,7 @@ const ENTRY = {
   updated_at: '2026-10-01T10:00:00Z',
   days_left: 7,
   series: null,
-  thing: { id: id(1), name: 'Car', is_place: false, cover: null },
+  thing: { id: id(1), name: 'Car', cover: null },
 } as unknown as WorkspaceMaintenance
 const SPENT = [{ currency: 'UAH', total: '2454.00' }]
 const never = () => new Promise<never>(() => {})

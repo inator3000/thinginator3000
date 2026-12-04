@@ -88,7 +88,7 @@ async function add(thing: ThingListItem) {
     <CardRows v-else class="l-found">
       <Row v-for="thing in found" :key="thing.id" :interactive="false">
         <template #leading>
-          <ThingThumb :name="thing.name" :place="thing.is_place" :cover="thing.cover" :size="32" />
+          <ThingThumb :name="thing.name" :cover="thing.cover" :size="32" />
         </template>
         <span class="t-line t-strong">{{ thing.name }}</span>
         <span v-if="thing.path.length" class="t-meta"

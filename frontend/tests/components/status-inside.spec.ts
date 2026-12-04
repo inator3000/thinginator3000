@@ -50,7 +50,6 @@ const box = {
   name: 'Box',
   asset_id: null,
   asset_label: null,
-  is_place: true,
   status: 'owned',
   quantity: 1,
   manufacturer: null,
@@ -481,7 +480,7 @@ describe('the History entry of a Thing marked with its container', () => {
         from: 'owned',
         to: 'gone',
         note: 'Sold the lot',
-        container: { id: BOX, name: 'Box', is_place: true },
+        container: { id: BOX, name: 'Box' },
       },
       created_at: '2026-11-25T08:00:00Z',
     } as never)

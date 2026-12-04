@@ -69,10 +69,10 @@ function detail(over: Partial<WorkspaceDetail> = {}): WorkspaceDetail {
     default_currency: 'EUR',
     warranty_soon_days: 30,
     warranty_ended_days: 7,
-    default_search: 'status:owned -is:place',
+    default_search: 'status:owned',
     default_classes: [],
     created_at: '2026-10-01T10:00:00Z',
-    contents: { things: 214, places: 12, classes: 9, photos: 30, documents: 2, file_bytes: 0 },
+    contents: { things: 214, classes: 9, photos: 30, documents: 2, file_bytes: 0 },
     members: [
       {
         user_id: '019f71aa-0000-7000-8000-000000000001',
@@ -280,7 +280,7 @@ describe('a workspace’s General page', () => {
 
   it('shows an owner what is in it and why the only owner cannot leave', async () => {
     await open(detail())
-    expect(row('In this workspace').textContent).toContain('214 things · 12 places · 9 classes')
+    expect(row('In this workspace').textContent).toContain('214 things · 9 classes')
     expect(button('Export').disabled).toBe(false)
     expect(row('Leave workspace').textContent).toContain('You are the only owner')
     expect(button('Leave workspace').disabled).toBe(true)
@@ -406,7 +406,7 @@ describe('a workspace’s General page', () => {
 
     it('an editor changes it in the search’s own field, and clears it for everything', async () => {
       await open(detail({ role: 'editor' }), saving({ default_search: 'tag:lab' }))
-      expect(field()?.value).toBe('status:owned -is:place')
+      expect(field()?.value).toBe('status:owned')
       expect(row('Default search').querySelector('[data-testid="query-help"]')).not.toBeNull()
       expect(row('Default search').querySelector('button[type="submit"]')).toBeNull()
 
@@ -459,9 +459,7 @@ describe('a workspace’s General page', () => {
     it('a viewer reads it and is told who changes it', async () => {
       await open(detail({ role: 'viewer' }))
       expect(field()).toBeNull()
-      expect(row('Default search').querySelector('code')?.textContent).toBe(
-        'status:owned -is:place',
-      )
+      expect(row('Default search').querySelector('code')?.textContent).toBe('status:owned')
       expect(row('Default search').textContent).toContain('owners and editors change it')
     })
   })

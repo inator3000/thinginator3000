@@ -4,7 +4,6 @@ import type { ThingImport } from '../../src/api/contracts'
 export const ID = '019a0000-0000-7000-8000-000000000001'
 
 export const emptyResult = {
-  places: 0,
   things: 0,
   photos: 0,
   documents: 0,
@@ -34,8 +33,7 @@ export function job(overrides: Partial<ThingImport> = {}): ThingImport {
     destination_id: null,
     preview: {
       counts: {
-        places: 1,
-        things: 3,
+        things: 4,
         photos: 2,
         documents: 1,
         tags: 2,

@@ -7,7 +7,6 @@ import {
   defaultFilters,
   queryClass,
   queryLayout,
-  queryPlaces,
   queryTerm,
   queryProblem,
   suggestions,
@@ -16,7 +15,6 @@ import {
   withQueryAny,
   withQueryClass,
   withQueryLayout,
-  withQueryPlaces,
   withQueryTerm,
   withoutLayout,
   withQuerySorts,
@@ -210,11 +208,7 @@ describe('suggestions', () => {
     expect(offered('pa‸').map((item) => item.then)).toEqual(['parent:‸'])
     expect(offered('ha‸').map((item) => item.then)).toEqual(['has:‸'])
     expect(offered('main‸').map((item) => item.then)).toEqual(['maintenance:‸'])
-    expect(offered('is:‸').map((item) => item.then)).toEqual([
-      'is:place ‸',
-      'is:incomplete ‸',
-      'is:any ‸',
-    ])
+    expect(offered('is:‸').map((item) => item.then)).toEqual(['is:incomplete ‸', 'is:any ‸'])
     expect(offered('-is:inc‸').map((item) => item.then)).toEqual(['-is:incomplete ‸'])
     expect(offered('is:incomplete‸')).toEqual([])
     expect(offered('has:‸').map((item) => item.label)).toEqual(['photo', 'children', 'any'])
@@ -225,7 +219,7 @@ describe('suggestions', () => {
     ])
     // A Thing's name: the places are the names the page knows, and say so.
     expect(offered('in:r‸').map((item) => item.then)).toEqual(['in:"Rack 2" ‸'])
-    expect(suggestions('in:r', 4, vocabulary)[0]?.detail).toBe('A place: anywhere inside it')
+    expect(suggestions('in:r', 4, vocabulary)[0]?.detail).toBe('Anywhere inside it')
     expect(offered('parent:g‸').map((item) => item.then)).toEqual(['parent:Garage ‸'])
   })
 })
@@ -308,43 +302,19 @@ describe('the status, tag and place filters', () => {
   })
 })
 
-describe('the Places filter', () => {
-  it('shows a top-level -is:place as without, is:place as only, anything else as neither', () => {
-    expect(queryPlaces('status:owned -is:place')).toBe('without')
-    expect(queryPlaces('lamp IS:"Place"')).toBe('only')
-    expect(queryPlaces('lamp')).toBe('')
-    // Both at once, an OR, a group or a double minus: the query's own logic.
-    expect(queryPlaces('is:place -is:place')).toBe('')
-    expect(queryPlaces('-is:place OR tag:x')).toBe('')
-    expect(queryPlaces('(-is:place tag:x)')).toBe('')
-    expect(queryPlaces('--is:place')).toBe('')
-  })
-
-  it('writes one term at the end and takes out those it shows, the rest as typed', () => {
-    expect(withQueryPlaces('status:owned', 'without')).toBe('status:owned -is:place')
-    expect(withQueryPlaces('-is:place status:owned', 'only')).toBe('status:owned is:place')
-    expect(withQueryPlaces('lamp -is:place tag:x', '')).toBe('lamp tag:x')
-    expect(withQueryPlaces('', 'without')).toBe('-is:place')
-    // A negated status stays: only is:place is the filter's.
-    expect(withQueryPlaces('-status:gone -is:place', '')).toBe('-status:gone')
-  })
-})
-
 describe('the default search', () => {
   const base =
-    'status:owned -is:place class:gpu tag:lab place=rack name:eva maker:asus model:x1 serial:* server.ram_gb>=8'
+    'status:owned class:gpu tag:lab place=rack name:eva maker:asus model:x1 serial:* server.ram_gb>=8'
 
   it('is sent alone while nothing is typed, and what is typed comes after it', () => {
-    expect(withDefaultSearch('status:owned -is:place', '')).toBe('status:owned -is:place')
-    expect(withDefaultSearch('status:owned -is:place', '  lamp ')).toBe(
-      'status:owned -is:place lamp',
-    )
+    expect(withDefaultSearch('status:owned', '')).toBe('status:owned')
+    expect(withDefaultSearch('status:owned', '  lamp ')).toBe('status:owned lamp')
     expect(withDefaultSearch('', 'lamp')).toBe('lamp')
   })
 
   it.each([
     ['status:wanted', 'status:owned'],
-    ['is:place', '-is:place'],
+    ['has:children', '-has:children'],
     ['class:server', 'class:gpu'],
     ['!tag', 'tag:lab'],
     ['place:shed', 'place=rack'],
@@ -378,12 +348,12 @@ describe('the default search', () => {
   })
 
   it('keeps a term of the default that is about another key as well', () => {
-    expect(withDefaultSearch('(status:owned OR tag:lab) -is:place', 'status:gone')).toBe(
-      '-is:place status:gone',
+    expect(withDefaultSearch('(status:owned OR tag:lab) -has:children', 'status:gone')).toBe(
+      '-has:children status:gone',
     )
     expect(withDefaultSearch('status:owned OR tag:lab', 'tag:old')).toBe('tag:old')
-    expect(withDefaultSearch('status:owned "is:place"', 'is:any')).toBe(
-      'status:owned "is:place" is:any',
+    expect(withDefaultSearch('status:owned "has:children"', 'has:any')).toBe(
+      'status:owned "has:children" has:any',
     )
   })
 
@@ -442,7 +412,6 @@ describe('spaces in a quoted value', () => {
     expect(withQueryClass('name:"a  b"   asus', 'server')).toBe('class:server name:"a  b" asus')
     expect(withQueryTerm('tag:"x  y"  status:gone', 'status', null)).toBe('tag:"x  y"')
     expect(withQueryAny('name:"a  b"', 'status')).toBe('name:"a  b" status:any')
-    expect(withQueryPlaces('-is:place  name:"a  b"', 'only')).toBe('name:"a  b" is:place')
     // A sort picked, and a range set (these two had no case).
     expect(withQuerySorts('name:"a  b"  sort:price', [{ key: 'name', direction: 'desc' }])).toBe(
       'name:"a  b" sort:name:desc',

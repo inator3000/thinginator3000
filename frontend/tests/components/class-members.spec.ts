@@ -10,7 +10,6 @@ const PC = '019f0000-0000-7000-8000-0000000000c1'
 const thing = (n: number) => ({
   id: `019f0000-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`,
   name: `PC ${n}`,
-  is_place: false,
   cover: null,
   missing_required: [],
 })

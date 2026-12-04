@@ -54,7 +54,6 @@ const thing = (name: string, extra: Partial<ThingSummary> = {}) =>
     id: `019f0000-0000-7000-8000-${name.replace(/\W/g, '').padStart(12, '0').slice(-12)}`,
     name,
     status: 'owned',
-    is_place: false,
     path: [],
     cover: null,
     tags: [],
@@ -142,21 +141,21 @@ describe('the built-in formats', () => {
     // Only the owned one's tile says the day it came.
     expect(text(tiles).match(/Today/g)).toHaveLength(1)
     const link = tiles?.querySelector<HTMLAnchorElement>('a[aria-label="Open Recently added"]')
-    expect(link?.getAttribute('href')).toBe('/things?q=-is:place+sort:added:desc')
+    expect(link?.getAttribute('href')).toBe('/things?q=sort:added:desc')
   })
 
   it('opens Places as the Things tree with every place', async () => {
     await open([
       builtin('places', false, {
         things: 1,
-        rows: [{ thing: thing('Garage', { is_place: true }) }],
+        rows: [{ thing: thing('Garage') }],
       }),
     ])
     const link = card('places')?.querySelector<HTMLAnchorElement>('a[aria-label="Open Places"]')
     // By the search terms, not an older ?view=, searched by alone as every
     // card's search is: the wanted and gone places too, as the Counts group
     // counts them.
-    expect(link?.getAttribute('href')).toBe('/things?q=is:place+layout:tree')
+    expect(link?.getAttribute('href')).toBe('/things?q=has:children+layout:tree')
   })
 
   it('says what each thing of Needs attention misses, and how many miss something', async () => {

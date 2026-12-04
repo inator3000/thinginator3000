@@ -462,11 +462,7 @@ defineExpose({ create })
             :to="`/things/${item.thing.id}`"
           >
             <template #leading>
-              <ThingThumb
-                :name="item.thing.name"
-                :place="item.thing.is_place"
-                :cover="item.thing.cover"
-              />
+              <ThingThumb :name="item.thing.name" :cover="item.thing.cover" />
             </template>
             <span class="t-strong t-clamp-2">{{ item.thing.name }}</span>
             <span class="t-meta t-rule-row__meta">

@@ -7,7 +7,7 @@ import {
   NotFoundPage,
 } from '@inator/ui-kit/v2'
 import { APP_TITLE, pageTitle } from './lib/pageTitle'
-import { EVERY_PLACE } from './lib/thingQuery'
+import { EVERY_HOLDER } from './lib/thingQuery'
 import { useAuthStore } from './stores/auth'
 
 export const router = createRouter({
@@ -88,11 +88,11 @@ export const router = createRouter({
       component: () => import('./views/lists/ListView.vue'),
       meta: { title: 'List', requiresAuth: true },
     },
-    // The places are the Things page's tree of the places alone now: every
-    // place, the wanted and gone ones too, as this page listed them.
+    // The places: the Things page's tree of every Thing that holds Things,
+    // the wanted and gone ones too.
     {
       path: '/places',
-      redirect: { path: '/things', query: { q: EVERY_PLACE } },
+      redirect: { path: '/things', query: { q: EVERY_HOLDER } },
     },
     {
       path: '/maintenance',

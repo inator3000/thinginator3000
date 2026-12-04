@@ -111,7 +111,7 @@ describe('the settings store', () => {
     await settings.load()
     await flushPromises()
 
-    expect(settings.defaultSearch).toBe('status:owned -is:place')
+    expect(settings.defaultSearch).toBe('status:owned')
     expect(settings.defaultCurrency).toBe('EUR')
     expect(settings.warrantySoonDays).toBe(30)
     expect(settings.warrantyEndedDays).toBe(7)

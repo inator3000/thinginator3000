@@ -19,7 +19,7 @@ const api = vi.hoisted(() => ({
     default_currency: 'EUR',
     warranty_soon_days: 30,
     warranty_ended_days: 7,
-    default_search: 'status:owned -is:place',
+    default_search: 'status:owned',
   })),
   maintenanceSummary: vi.fn(async () => ({ overdue: 0, due_soon: 0, today: '2026-11-19' })),
   listThings: vi.fn(),

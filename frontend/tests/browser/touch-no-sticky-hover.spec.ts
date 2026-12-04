@@ -21,7 +21,6 @@ const thing = (id: string) =>
     name: 'Kettle',
     asset_id: null,
     asset_label: null,
-    is_place: false,
     status: 'owned',
     quantity: 1,
     manufacturer: null,

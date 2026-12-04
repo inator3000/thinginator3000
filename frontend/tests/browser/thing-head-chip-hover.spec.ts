@@ -32,9 +32,9 @@ const CARD = {
   asset_label: '000-043',
   parent_id: 'p-eva04',
   path: [
-    { id: 'p-kitchen', name: 'Kitchen', is_place: true },
-    { id: 'p-rack', name: 'Rack', is_place: true },
-    { id: 'p-eva04', name: 'EVA-04', is_place: false },
+    { id: 'p-kitchen', name: 'Kitchen' },
+    { id: 'p-rack', name: 'Rack' },
+    { id: 'p-eva04', name: 'EVA-04' },
   ],
   slot: {
     accepts_classes: [GPU],

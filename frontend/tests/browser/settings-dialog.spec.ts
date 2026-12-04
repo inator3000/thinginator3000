@@ -43,7 +43,7 @@ const homeDetail = {
   default_currency: 'UAH',
   warranty_soon_days: 30,
   warranty_ended_days: 7,
-  default_search: 'status:owned -is:place',
+  default_search: 'status:owned',
   created_at: '2026-10-01T10:00:00Z',
   default_classes: [],
   contents: { things: 37, places: 4, classes: 3, photos: 12, documents: 1, file_bytes: 0 },

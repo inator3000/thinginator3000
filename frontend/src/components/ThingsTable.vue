@@ -225,13 +225,7 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
           :to="`/things/${row.id}`"
           class="t-table__name"
         >
-          <ThingThumb
-            :name="row.name"
-            :place="row.is_place"
-            :dim="row.status === 'gone'"
-            :cover="row.cover"
-            :size="28"
-          />
+          <ThingThumb :name="row.name" :dim="row.status === 'gone'" :cover="row.cover" :size="28" />
           <span class="t-table__name-text">{{ text }}</span>
         </RouterLink>
         <!-- Capped, as a card's line is: a long path gives way at its outer

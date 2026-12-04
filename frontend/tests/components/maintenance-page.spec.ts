@@ -47,7 +47,7 @@ const oil = {
   updated_at: '2026-10-01T10:00:00Z',
   days_left: -3,
   series: null,
-  thing: { id: CAR, name: 'Car', is_place: false, cover: null },
+  thing: { id: CAR, name: 'Car', cover: null },
 } as unknown as WorkspaceMaintenance
 
 let wrapper: ReturnType<typeof mount> | undefined

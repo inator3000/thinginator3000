@@ -16,12 +16,11 @@ vi.mock('../../src/api/client', async (original) => {
 import type { ThingListItem } from '../../src/api/contracts'
 import ThingTree from '../../src/components/ThingTree.vue'
 
-const step = (id: string, is_place = true) => ({ id, name: id, is_place, status: 'owned' })
-function thing(id: string, path: ReturnType<typeof step>[], inside = 0, is_place = false) {
+const step = (id: string, _holds = true) => ({ id, name: id, status: 'owned' })
+function thing(id: string, path: ReturnType<typeof step>[], inside = 0, _holds = false) {
   return {
     id,
     name: id,
-    is_place,
     status: 'owned',
     path,
     parent_id: path.at(-1)?.id ?? null,
@@ -169,7 +168,8 @@ describe('the Things tree, a page more', () => {
     expect(drawn()[0]).toBe('1 Office › Rack true')
     await wrapper?.setProps({ matches: [thing('lamp', [office]), thing('hulk', [office, rack])] })
     await flushPromises()
-    expect(drawn().slice(0, 4)).toEqual(['1 Office true', '2 Rack true', '3 hulk ', '2 lamp '])
+    // In the order the search found them: the lamp, then the rack holding hulk.
+    expect(drawn().slice(0, 4)).toEqual(['1 Office true', '2 lamp ', '2 Rack true', '3 hulk '])
   })
 
   it('draws a new search anew even when it starts with the one before', async () => {

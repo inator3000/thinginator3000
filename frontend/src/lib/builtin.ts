@@ -78,25 +78,6 @@ export function withoutBlocks<T extends object>(
   return out as T & Partial<Shown>
 }
 
-/** A new Thing's form shows Purchase & warranty; a new place's only with something already in it. */
-export function purchaseShownOnCreate(
-  draft: Pick<
-    ThingDraft,
-    'is_place' | 'purchased_at' | 'price' | 'vendor' | 'link' | 'warranty_until'
-  >,
-): boolean {
-  return (
-    !draft.is_place ||
-    !!(
-      draft.purchased_at ||
-      draft.price.trim() ||
-      draft.vendor.trim() ||
-      draft.link.trim() ||
-      draft.warranty_until
-    )
-  )
-}
-
 /** A built-in class as its page edits it: the fields the workspace hides, its
  * custom fields, and every field's place (`order`: built-in ones by column,
  * custom ones by their draft's `key`). */

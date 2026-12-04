@@ -46,7 +46,7 @@ inWorkspaceAs('owner')
 const SHELF = '019f0000-0000-7000-8000-0000000000e1'
 const BOX = '019f0000-0000-7000-8000-0000000000e2'
 const holding = (id: string, name: string) =>
-  thing({ id, name, is_place: true, children_count: 2, descendants_count: 2 })
+  thing({ id, name, children_count: 2, descendants_count: 2 })
 const things: Record<string, ReturnType<typeof thing>> = {
   [SHELF]: holding(SHELF, 'Shelf'),
   [BOX]: holding(BOX, 'Box'),

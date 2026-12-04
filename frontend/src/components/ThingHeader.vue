@@ -207,7 +207,6 @@ watch(
           <ToneChip :tone="STATUS_TONES[thing.status]" dot compact>{{
             STATUS_LABELS[thing.status]
           }}</ToneChip>
-          <ToneChip v-if="thing.is_place" tone="brand" compact>Place</ToneChip>
           <ToneChip v-for="cls in thing.classes" :key="cls.id" tone="brand" compact>{{
             cls.name
           }}</ToneChip>

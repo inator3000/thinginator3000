@@ -19,7 +19,7 @@ const api = vi.hoisted(() => ({
     default_currency: 'EUR',
     warranty_soon_days: 30,
     warranty_ended_days: 7,
-    default_search: 'status:owned -is:place',
+    default_search: 'status:owned',
   })),
   listThings: vi.fn(),
   placeTree: vi.fn(),
@@ -64,7 +64,6 @@ const hulk = {
   name: 'hulk',
   asset_id: null,
   asset_label: null,
-  is_place: false,
   status: 'owned',
   quantity: 1,
   manufacturer: 'Supermicro',
@@ -75,7 +74,7 @@ const hulk = {
   currency: null,
   warranty_until: null,
   tags: [],
-  path: [{ id: 'p', name: 'Rack', is_place: true }],
+  path: [{ id: 'p', name: 'Rack' }],
   children_count: 0,
   slot_field_id: null,
   classes: [{ id: 'c1', name: 'Server' }],
@@ -313,7 +312,7 @@ describe('a search for one class', () => {
 describe('a column the search fixes to one value', () => {
   it('leaves Status out under the default search, noted in Columns; turned on, it shows where it was, remembered', async () => {
     await open('/things')
-    expect(lastQuery()).toMatchObject({ q: 'status:owned -is:place' })
+    expect(lastQuery()).toMatchObject({ q: 'status:owned' })
     expect(headers()).toEqual(['Name', 'Class', 'Place', 'Qty'])
     await openColumns()
     const status = add('Add Status, Hidden: all Owned')

@@ -7,11 +7,7 @@ import { isApiError, isNotFoundFailure, requestFailureMessage } from '@inator/ui
 import { useToast } from '@inator/ui-kit/v2'
 import { api } from '../api/client'
 import type { BuiltinBlock, Thing, ThingClass, ThingRef } from '../api/contracts'
-import {
-  hiddenColumns as builtinHiddenColumns,
-  purchaseShownOnCreate,
-  withoutBlocks,
-} from './builtin'
+import { hiddenColumns as builtinHiddenColumns, withoutBlocks } from './builtin'
 import { currencyChoices as currencyChoicesFor } from './currency'
 import { createPayload, draftFrom, emptyDraft, patchPayload, type ThingDraft } from './thingForm'
 import {
@@ -113,19 +109,11 @@ export function useThingFormState(
       ? { ...found, currency: refusedCurrency.value }
       : found
   })
-  // Only the built-in classes the Thing shows. A new place starts without
-  // Purchase & warranty; set as the form opens and as "It is a place" flips,
-  // never while a purchase field is being typed in.
+  // Only the built-in classes the Thing shows; a new Thing starts with both.
   const detailsShown = computed(() => source.thing?.details_shown ?? true)
   const newPurchaseShown = ref(true)
   const purchaseShown = computed(() =>
     source.thing ? source.thing.purchase_shown : newPurchaseShown.value,
-  )
-  watch(
-    () => draft.value.is_place,
-    () => {
-      newPurchaseShown.value = purchaseShownOnCreate(draft.value)
-    },
   )
   const classOptions = computed(() =>
     classes.value.map((cls) => ({ label: cls.name, value: cls.id })),
@@ -378,12 +366,12 @@ export function useThingFormState(
     draft.value = thing
       ? draftFrom(thing, settings.defaultCurrency)
       : emptyDraft(settings.defaultCurrency, source.initial)
-    newPurchaseShown.value = purchaseShownOnCreate(draft.value)
+    newPurchaseShown.value = true
     currencyPicked.value = false
     void settings.load().then(() => {
       // A new Thing starts with the workspace's default classes, unless it
-      // opened with classes of its own or as a place.
-      if (source.thing || source.initialClasses?.length || draft.value.is_place) return
+      // opened with classes of its own.
+      if (source.thing || source.initialClasses?.length) return
       if (classIds.value.length || !settings.defaultClassIds.length) return
       const untouched = !dirty.value
       classIds.value = [...settings.defaultClassIds]
@@ -441,10 +429,9 @@ export function useThingFormState(
     draft.value = {
       ...emptyDraft(kept.currency),
       status: kept.status,
-      is_place: kept.is_place,
       tags: [...kept.tags],
     }
-    newPurchaseShown.value = purchaseShownOnCreate(draft.value)
+    newPurchaseShown.value = true
     fieldValues.value = {
       ...openingValues(null),
       // The classes and blocks kept start with their defaults again.

@@ -39,7 +39,6 @@ const thing = {
   name: 'hulk',
   asset_id: null,
   asset_label: null,
-  is_place: false,
   status: 'owned',
   quantity: 2,
   manufacturer: 'Supermicro',

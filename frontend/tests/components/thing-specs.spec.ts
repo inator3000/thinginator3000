@@ -26,7 +26,6 @@ function thing(overrides: Partial<Thing> = {}): Thing {
     name: 'Drill',
     asset_id: null,
     asset_label: null,
-    is_place: false,
     status: 'owned',
     quantity: 1,
     manufacturer: null,
@@ -247,8 +246,8 @@ describe('the Inside card', () => {
     expect(insideCountText(thing({ children_count: 2, applied_classes: [server(2)] }))).toBe('')
   })
 
-  it('shows on a place, and elsewhere only with loose Things inside', () => {
-    expect(showsInside(thing({ is_place: true }))).toBe(true)
+  it('shows only with loose Things inside, a room as any other Thing', () => {
+    expect(showsInside(thing({ children_count: 0 }))).toBe(false)
     expect(showsInside(thing({ children_count: 2, applied_classes: [server(2)] }))).toBe(false)
     expect(showsInside(thing({ children_count: 1 }))).toBe(true)
   })

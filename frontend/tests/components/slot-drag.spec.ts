@@ -31,7 +31,6 @@ const child = (name: string, n: number, slotFieldId: string | null = null): Thin
     name,
     asset_id: null,
     asset_label: null,
-    is_place: false,
     status: 'owned',
     quantity: 1,
     manufacturer: null,
@@ -255,7 +254,6 @@ describe('the Inside card as a drop target', () => {
   const thing = {
     id: SERVER,
     name: 'eva-02',
-    is_place: false,
     descendants_count: 2,
     applied_classes: [],
     children_count: 2,

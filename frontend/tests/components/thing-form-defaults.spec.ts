@@ -159,10 +159,7 @@ describe('a new thing and the workspace’s defaults', () => {
     expect(inputNear('Depth')?.value).toBe('30')
   })
 
-  it('starts a place, or a thing opened with classes of its own, without the default classes', async () => {
-    await openForm({ initial: { is_place: true } })
-    expect(inputNear('Height')).toBeUndefined()
-    wrapper?.unmount()
+  it('starts a thing opened with classes of its own without the default classes', async () => {
     await openForm({ initialClasses: ['c-shelf'] })
     expect(inputNear('Height')).toBeUndefined()
     expect(inputNear('Depth')?.value).toBe('30')

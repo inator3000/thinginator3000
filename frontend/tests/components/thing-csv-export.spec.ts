@@ -18,7 +18,6 @@ function thing(id: string, name: string, extra: Record<string, unknown> = {}) {
     name,
     asset_id: null,
     asset_label: null,
-    is_place: false,
     status: 'owned',
     quantity: 1,
     manufacturer: null,
@@ -89,7 +88,7 @@ beforeEach(() => {
     default_workspace_id: 'w1',
   })
   api.getThing.mockResolvedValue(
-    thing(HOUSE, 'Будинок', { is_place: true, children_count: 2, descendants_count: 5 }),
+    thing(HOUSE, 'Будинок', { children_count: 2, descendants_count: 5 }),
   )
   api.listThings.mockResolvedValue(empty)
   api.thingEvents.mockResolvedValue(empty)
@@ -153,11 +152,11 @@ const keys = (options: ReturnType<typeof thingMenu>) =>
 
 describe('Export inside as CSV', () => {
   it('is offered for a Thing that holds others, to its owners and editors', () => {
-    const house = thing(HOUSE, 'House', { is_place: true, descendants_count: 3 })
+    const house = thing(HOUSE, 'House', { descendants_count: 3 })
     expect(keys(thingMenu(house as never, true))).toContain('export-csv')
-    expect(
-      keys(thingMenu(thing(HOUSE, 'Empty shelf', { is_place: true }) as never, true)),
-    ).not.toContain('export-csv')
+    expect(keys(thingMenu(thing(HOUSE, 'Empty shelf', {}) as never, true))).not.toContain(
+      'export-csv',
+    )
     expect(keys(thingMenu(house as never, false))).not.toContain('export-csv')
   })
 

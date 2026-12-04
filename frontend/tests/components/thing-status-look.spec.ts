@@ -15,7 +15,6 @@ const summary = (status: ThingStatus): ThingSummary =>
     name: 'Steam Deck',
     asset_id: null,
     asset_label: null,
-    is_place: false,
     status,
     quantity: 1,
     manufacturer: null,

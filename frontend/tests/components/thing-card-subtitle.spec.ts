@@ -20,7 +20,7 @@ import ThingRow from '../../src/components/ThingRow.vue'
 import ThingTile from '../../src/components/ThingTile.vue'
 import { useStoredSort } from '../../src/lib/view'
 
-const KITCHEN = { id: '019f0000-0000-7000-8000-0000000000a0', name: 'Kitchen', is_place: true }
+const KITCHEN = { id: '019f0000-0000-7000-8000-0000000000a0', name: 'Kitchen' }
 
 const thing = (extra: Partial<ThingSummary> = {}): ThingSummary =>
   ({
@@ -29,7 +29,6 @@ const thing = (extra: Partial<ThingSummary> = {}): ThingSummary =>
     name: 'Door sensor',
     asset_id: null,
     asset_label: null,
-    is_place: false,
     status: 'owned',
     quantity: 1,
     manufacturer: 'Aqara',
@@ -53,7 +52,7 @@ const thing = (extra: Partial<ThingSummary> = {}): ThingSummary =>
   }) as unknown as ThingSummary
 
 // Two Things directly on a shelf in the kitchen, one of them with no maker.
-const SHELF = { id: '019f0000-0000-7000-8000-0000000000b0', name: 'Shelf', is_place: true }
+const SHELF = { id: '019f0000-0000-7000-8000-0000000000b0', name: 'Shelf' }
 const onShelf = () =>
   [nowhere, inKitchen].map((one, index) =>
     thing({
@@ -196,7 +195,7 @@ describe('the line under the name', () => {
     })
 
   it('on the page of a place, a Thing further down says where below it', async () => {
-    const BOX = { id: '019f0000-0000-7000-8000-0000000000c0', name: 'Box 3', is_place: true }
+    const BOX = { id: '019f0000-0000-7000-8000-0000000000c0', name: 'Box 3' }
     const deep = thing({ path: [KITCHEN, BOX] })
     for (const component of [ThingTile, ThingRow]) {
       const shown = await show(component, { thing: deep, within: KITCHEN.id })

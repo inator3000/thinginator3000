@@ -14,7 +14,6 @@ import {
   ModalFooter,
   SegmentedPicker,
   TextInput,
-  ToggleField,
   useMediaQuery,
 } from '@inator/ui-kit/v2'
 import type { Thing, ThingRef, ThingStatus } from '../api/contracts'
@@ -396,11 +395,6 @@ const saveKeys = useSaveShortcut(
                 @update:model-value="pickClasses"
               />
             </Field>
-            <ToggleField
-              v-model="draft.is_place"
-              label="It is a place"
-              description="A room, shelf or box: is:place lists every place, the empty ones too."
-            />
             <!-- One list for every photo, the saved ones and those picked here,
                  the first the cover: they go in (and in that order) once the
                  Thing is added or saved. -->

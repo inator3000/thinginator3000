@@ -38,28 +38,27 @@ import ThingsView from '../../src/views/things/ThingsView.vue'
 interface Step {
   id: string
   name: string
-  is_place: boolean
 }
 const uuid = (n: number) => `019f0000-0000-7000-8000-${String(n).padStart(12, '0')}`
-// Each Thing: its number, name, parent's name, whether it is a place.
-const SHAPE: [number, string, string | null, boolean][] = [
-  [1, 'Home', null, true],
-  [2, 'Rack', 'Home', true],
-  [3, 'Shelf', 'Home', true],
-  [10, 'srv1', 'Rack', false],
-  [11, 'mb1', 'srv1', false],
-  [12, 'cpu1', 'mb1', false],
-  [13, 'ram1', 'mb1', false],
-  [20, 'srv2', 'Rack', false],
-  [21, 'mb2', 'srv2', false],
-  [22, 'ram2', 'mb2', false],
-  [30, 'cable', 'Shelf', false],
-  [31, 'lamp', 'Shelf', false],
+// Each Thing: its number, name, parent's name.
+const SHAPE: [number, string, string | null][] = [
+  [1, 'Home', null],
+  [2, 'Rack', 'Home'],
+  [3, 'Shelf', 'Home'],
+  [10, 'srv1', 'Rack'],
+  [11, 'mb1', 'srv1'],
+  [12, 'cpu1', 'mb1'],
+  [13, 'ram1', 'mb1'],
+  [20, 'srv2', 'Rack'],
+  [21, 'mb2', 'srv2'],
+  [22, 'ram2', 'mb2'],
+  [30, 'cable', 'Shelf'],
+  [31, 'lamp', 'Shelf'],
 ]
-const byName = new Map(SHAPE.map(([n, name, parent, isPlace]) => [name, { n, parent, isPlace }]))
+const byName = new Map(SHAPE.map(([n, name, parent]) => [name, { n, parent }]))
 const stepOf = (name: string): Step => {
   const one = byName.get(name)!
-  return { id: uuid(one.n), name, is_place: one.isPlace }
+  return { id: uuid(one.n), name }
 }
 const pathOf = (name: string): Step[] => {
   const parent = byName.get(name)?.parent
@@ -75,7 +74,6 @@ function thing(name: string) {
     name,
     asset_id: null,
     asset_label: null,
-    is_place: stepOf(name).is_place,
     status: 'owned',
     quantity: 1,
     manufacturer: null,
@@ -120,7 +118,7 @@ const contentsOf = (id: string, limit = 200, cursor?: string) => {
   const more = from + limit < all.length
   return { items, total: all.length, next_cursor: more ? `${from + limit}` : null, has_more: more }
 }
-const PLACES = SHAPE.filter(([, , , isPlace]) => isPlace).map(([, name]) => {
+const PLACES = SHAPE.filter(([, name]) => inside(name).length > 0).map(([, name]) => {
   const path = pathOf(name)
   const count = inside(name).length
   return {

@@ -12,23 +12,16 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ pick: [] }>()
 
-// Taking a Thing out of another Thing (or its slot) is worth a flag; out of a
-// box or a shelf it is just where it was kept.
+// Taking a Thing out of where it is is worth a flag.
 function movesOut(): boolean {
-  const candidate = props.candidate
-  const holder = candidate.thing.path.at(-1)
-  return candidate.will_move && (!!candidate.thing.slot_field_id || !holder?.is_place)
+  return props.candidate.will_move
 }
 </script>
 
 <template>
   <Row :selected="picked" @activate="emit('pick')">
     <template #leading>
-      <ThingThumb
-        :name="candidate.thing.name"
-        :place="candidate.thing.is_place"
-        :cover="candidate.thing.cover"
-      />
+      <ThingThumb :name="candidate.thing.name" :cover="candidate.thing.cover" />
     </template>
     <span class="t-line t-strong">{{ candidate.thing.name }}</span>
     <span class="t-meta">

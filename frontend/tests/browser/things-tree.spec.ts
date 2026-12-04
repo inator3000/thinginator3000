@@ -38,24 +38,18 @@ import ThingsView from '../../src/views/things/ThingsView.vue'
 
 const uuid = (n: number) => `019f0000-0000-7000-8000-${String(n).padStart(12, '0')}`
 const ids = { home: uuid(1), office: uuid(2), rack: uuid(3), closet: uuid(4), garage: uuid(5) }
-const ref = (key: keyof typeof ids, name: string) => ({ id: ids[key], name, is_place: true })
+const ref = (key: keyof typeof ids, name: string) => ({ id: ids[key], name })
 const home = ref('home', 'Home')
 const office = ref('office', 'Office')
 const rack = ref('rack', 'Rack')
 const closet = ref('closet', 'Closet')
-function thing(
-  n: number,
-  name: string,
-  path: { id: string; name: string; is_place: boolean }[],
-  inside = 0,
-) {
+function thing(n: number, name: string, path: { id: string; name: string }[], inside = 0) {
   return {
     id: uuid(100 + n),
     parent_id: path.at(-1)?.id ?? null,
     name,
     asset_id: null,
     asset_label: null,
-    is_place: false,
     status: 'owned',
     quantity: 1,
     manufacturer: 'Supermicro',
@@ -82,7 +76,7 @@ function thing(
 function place(
   key: keyof typeof ids,
   name: string,
-  path: { id: string; name: string; is_place: boolean }[],
+  path: { id: string; name: string }[],
   inside: number,
 ) {
   return {
@@ -278,8 +272,10 @@ describe('the Tree view', () => {
       const ends = ['Home', 'Rack', 'hulk', 'nas', 'Closet'].map((name) =>
         Math.round(box(item(name)?.querySelector('.t-tree__count')).right),
       )
+      // A row that holds Things has the menu (Add inside); one holding none has not.
       expect(item('Rack')?.querySelector('.t-tree__menu button')).not.toBeNull()
-      expect(item('hulk')?.querySelector('.t-tree__menu')).toBeNull()
+      expect(item('hulk')?.querySelector('.t-tree__menu button')).not.toBeNull()
+      expect(item('pve-2')?.querySelector('.t-tree__menu')).toBeNull()
       expect(new Set(ends).size, JSON.stringify(ends)).toBe(1)
       // The menu fits the room every row keeps for it.
       const menu = box(item('Rack')?.querySelector('.t-tree__menu button'))
@@ -294,7 +290,7 @@ describe('the Tree view', () => {
     })
   }
 
-  it("a place's menu adds inside it, and shows a folded chain a level each", async () => {
+  it("a row's menu adds inside it, and shows a folded chain a level each", async () => {
     await page.viewport(1280, 800)
     await open()
     item('Rack')!.querySelector<HTMLButtonElement>('.t-tree__menu button')!.click()
@@ -315,7 +311,7 @@ describe('the Tree view', () => {
     option('Add inside Rack')!.click()
     await settle()
     expect(document.querySelector('dialog[open]')?.textContent).toContain('Add inside Rack')
-    // One way to add on the page: Add thing, its "It is a place" switch for a place.
+    // One way to add on the page: Add thing; there is no Add place.
     const named = (one: Element) => one.getAttribute('aria-label') ?? one.textContent?.trim()
     expect([...document.querySelectorAll('button')].map(named)).not.toContain('Add place')
   })
@@ -473,7 +469,7 @@ describe('the Tree, a page more', () => {
 
   it('leaves the rows on screen where they were when it adds above them', async () => {
     await page.viewport(1280, 800)
-    const shelf = { id: uuid(9), name: 'Shelf', is_place: true }
+    const shelf = { id: uuid(9), name: 'Shelf' }
     const first = [
       thing(1, 'hulk', [home, office, rack], 0),
       ...Array.from({ length: 60 }, (_, n) => thing(200 + n, `box ${n + 10}`, [shelf])),

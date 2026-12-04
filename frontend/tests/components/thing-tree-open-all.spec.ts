@@ -13,12 +13,11 @@ vi.mock('../../src/api/client', async (original) => {
 import type { ThingListItem } from '../../src/api/contracts'
 import ThingTree from '../../src/components/ThingTree.vue'
 
-const step = (id: string, is_place = true) => ({ id, name: id, is_place, status: 'owned' })
-function thing(id: string, path: ReturnType<typeof step>[], inside = 0, is_place = false) {
+const step = (id: string, _holds = true) => ({ id, name: id, status: 'owned' })
+function thing(id: string, path: ReturnType<typeof step>[], inside = 0, _holds = false) {
   return {
     id,
     name: id,
-    is_place,
     status: 'owned',
     path,
     parent_id: path.at(-1)?.id ?? null,

@@ -85,12 +85,10 @@ export function holderSearch(query: string, within: string): string | null {
 }
 
 /** A Thing's path from the top, it last, as the dialog's place takes it. */
-export function holderPath(
-  thing: Pick<ThingListItem, 'id' | 'name' | 'is_place' | 'path'>,
-): ThingRef[] {
+export function holderPath(thing: Pick<ThingListItem, 'id' | 'name' | 'path'>): ThingRef[] {
   return [
-    ...thing.path.map((step) => ({ id: step.id, name: step.name, is_place: step.is_place })),
-    { id: thing.id, name: thing.name, is_place: thing.is_place },
+    ...thing.path.map((step) => ({ id: step.id, name: step.name })),
+    { id: thing.id, name: thing.name },
   ]
 }
 
@@ -100,7 +98,7 @@ function pathTo(id: string, places: PrefillChoices['places']): ThingRef[] {
   const seen = new Set<string>()
   for (let at = byId.get(id); at && !seen.has(at.id); at = byId.get(at.parent_id ?? '')) {
     seen.add(at.id)
-    path.unshift({ id: at.id, name: at.name, is_place: true })
+    path.unshift({ id: at.id, name: at.name })
   }
   return path
 }

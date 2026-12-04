@@ -66,7 +66,7 @@ export type ThingSummary = Component<'ThingSummaryOut'>
 /** A Thing on a path, with its status (a gone one can still hold others). */
 export type ThingPathStep = Component<'ThingPathStepOut'>
 /** A Thing named by reference: a path's step without its status. */
-export type ThingRef = Pick<ThingPathStep, 'id' | 'name' | 'is_place'>
+export type ThingRef = Pick<ThingPathStep, 'id' | 'name'>
 export type ThingStatus = Component<'ThingStatus'>
 export type ChildrenPolicy = Component<'ChildrenPolicy'>
 export type ThingInput = JsonRequest<'/api/things', 'post'>

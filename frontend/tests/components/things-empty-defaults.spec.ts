@@ -27,16 +27,15 @@ import ThingsView from '../../src/views/things/ThingsView.vue'
 interface Stored {
   name: string
   status: 'owned' | 'wanted' | 'gone'
-  is_place: boolean
+  holds: boolean
 }
 
-const thing = ({ name, status, is_place }: Stored) => ({
+const thing = ({ name, status, holds }: Stored) => ({
   id: `019f0000-0000-7000-8000-${name.padStart(12, '0').slice(-12)}`,
   parent_id: null,
   name,
   asset_id: null,
   asset_label: null,
-  is_place,
   status,
   quantity: 1,
   manufacturer: null,
@@ -47,7 +46,7 @@ const thing = ({ name, status, is_place }: Stored) => ({
   warranty_until: null,
   tags: [],
   path: [],
-  children_count: 0,
+  children_count: holds ? 1 : 0,
   slot_field_id: null,
   classes: [],
   missing_required: [],
@@ -56,14 +55,14 @@ const thing = ({ name, status, is_place }: Stored) => ({
 })
 
 const stored: Stored[] = [
-  { name: 'eva-01', status: 'owned', is_place: false },
-  { name: 'lance', status: 'wanted', is_place: false },
-  { name: 'lance-2', status: 'wanted', is_place: false },
-  { name: 'lance-room', status: 'owned', is_place: true },
-  { name: 'lance-depot', status: 'wanted', is_place: true },
+  { name: 'eva-01', status: 'owned', holds: false },
+  { name: 'lance', status: 'wanted', holds: false },
+  { name: 'lance-2', status: 'wanted', holds: false },
+  { name: 'lance-room', status: 'owned', holds: true },
+  { name: 'lance-depot', status: 'wanted', holds: true },
 ]
 
-/** The server, as far as these queries go: `status:`, `is:place`, a leading
+/** The server, as far as these queries go: `status:`, `has:children`, a leading
  * `-`, `key:any` letting go of the terms before it on its key, `sort:` and
  * plain words (in the name). */
 function search(q = ''): Stored[] {
@@ -82,7 +81,7 @@ function search(q = ''): Stored[] {
         ? (one: Stored) => one.name.includes(key as string)
         : key === 'status'
           ? (one: Stored) => (value as string).split('|').includes(one.status)
-          : (one: Stored) => one.is_place
+          : (one: Stored) => one.holds
     filters.push({
       key: value === undefined ? '' : (key as string),
       test: (one) => test(one) !== not,
@@ -113,7 +112,7 @@ let wrapper: ReturnType<typeof mount> | undefined
 
 beforeEach(() => {
   localStorage.clear()
-  api.settings.mockImplementation(settingsWith('status:owned -is:place sort:added:desc'))
+  api.settings.mockImplementation(settingsWith('status:owned -has:children sort:added:desc'))
   api.listThings.mockImplementation(async (query) => respond(query))
 })
 
@@ -183,7 +182,7 @@ describe('a search the default filters to nothing', () => {
     expect(emptyText()).toContain('Try another word, or clear a default filter:')
     expect(lines()).toEqual([
       '2 Wanted or Gone · Show them',
-      '1 place · Show it',
+      '1 outside -has:children · Show it',
       'Search without defaults (4)',
     ])
 
@@ -202,13 +201,13 @@ describe('a search the default filters to nothing', () => {
 
     link('Show it').click()
     await settle()
-    expect(field()?.value).toBe('lance is:any')
+    expect(field()?.value).toBe('lance has:any')
     expect(names()).toEqual(['lance-room'])
 
     await typeInto('lance')
     link('Search without defaults').click()
     await settle()
-    expect(field()?.value).toBe('lance status:any is:any')
+    expect(field()?.value).toBe('lance status:any has:any')
     expect(names()).toEqual(
       expect.arrayContaining(['lance', 'lance-2', 'lance-room', 'lance-depot']),
     )
@@ -225,21 +224,21 @@ describe('a search the default filters to nothing', () => {
 
   it('names only the filters that hide something', async () => {
     await openThings()
-    // Places only: the status filter hides nothing more of them than it shows.
+    // What holds Things only: the status filter hides nothing more of them than it shows.
     await typeInto('room')
 
     expect(names()).toEqual([])
-    expect(lines()).toEqual(['1 place · Show it', 'Search without defaults (1)'])
+    expect(lines()).toEqual(['1 outside -has:children · Show it', 'Search without defaults (1)'])
   })
 
   it('takes the default terms on one key as one filter, as key:any drops them all', async () => {
-    api.settings.mockImplementation(settingsWith('status:owned|gone -status:gone -is:place'))
+    api.settings.mockImplementation(settingsWith('status:owned|gone -status:gone -has:children'))
     await openThings()
     await typeInto('lance')
 
     expect(lines()).toEqual([
       '2 Wanted or Gone · Show them',
-      '1 place · Show it',
+      '1 outside -has:children · Show it',
       'Search without defaults (4)',
     ])
     link('Show them').click()
@@ -250,7 +249,7 @@ describe('a search the default filters to nothing', () => {
   it('offers no "without defaults" beside the one filter there is', async () => {
     api.settings.mockImplementation(settingsWith('status:owned|gone -status:gone'))
     await openThings()
-    await typeInto('lance -is:place')
+    await typeInto('lance -has:children')
 
     expect(lines()).toEqual(['2 Wanted or Gone · Show them'])
   })

@@ -64,7 +64,6 @@ const thing = {
   parent_id: null,
   name: 'Drill',
   asset_id: null,
-  is_place: false,
   status: 'owned',
   quantity: 1,
   manufacturer: null,

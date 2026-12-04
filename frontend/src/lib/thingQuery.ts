@@ -17,26 +17,26 @@ export interface QueryToken {
 export const QUERY_MAX_LENGTH = 500
 
 /** What the Things page searches by before anything is typed, until the
- * workspace sets its own default search: what one owns, without the places. */
-export const DEFAULT_SEARCH = 'status:owned -is:place'
+ * workspace sets its own default search: what one owns. */
+export const DEFAULT_SEARCH = 'status:owned'
 
-/** The Things page's tree of every place, the wanted and gone ones too, as
- * the Places page listed them and the dashboard counts them: what /places
- * and the dashboard's Places card open, searched by alone (the workspace's
- * default search, which may leave places out, is not under it). */
-export const EVERY_PLACE = 'is:place layout:tree'
+/** The Things page's tree of every Thing that holds Things, the wanted and
+ * gone ones too, as the dashboard counts them: what /places and the
+ * dashboard's Places card open, searched by alone (the workspace's default
+ * search is not under it). */
+export const EVERY_HOLDER = 'has:children layout:tree'
 
 /** The keys of one part and what each searches. */
 const QUERY_KEYS: readonly { key: string; detail: string }[] = [
   { key: 'class', detail: 'Things of a class' },
   { key: 'status', detail: 'owned, wanted or gone' },
   { key: 'tag', detail: 'Things with a tag' },
-  { key: 'place', detail: 'Anywhere inside a place; !place: at the top level' },
+  { key: 'place', detail: 'Anywhere inside a thing; !place: at the top level' },
   { key: 'in', detail: 'Anywhere inside a thing: in:"Gaming PC"' },
   { key: 'parent', detail: 'Directly inside: parent:rack; !parent: at the top level' },
   { key: 'list', detail: 'The things of a list: list:"Wish list"' },
-  { key: 'is', detail: 'is:place: the places; is:incomplete: a class misses something' },
-  { key: 'has', detail: 'has:photo, has:children' },
+  { key: 'is', detail: 'is:incomplete: a class misses something' },
+  { key: 'has', detail: 'has:photo; has:children: holds things' },
   { key: 'maintenance', detail: 'maintenance:due (30 days), :overdue; !maintenance' },
   { key: 'name', detail: 'Name has the text' },
   { key: 'maker', detail: 'Manufacturer has the text' },
@@ -205,10 +205,7 @@ function fieldValue(op: string, value: string): boolean {
 }
 
 const STATUSES = ['owned', 'wanted', 'gone'] as const
-const IS_VALUES = [
-  ['place', 'Places'],
-  ['incomplete', 'A class misses a required field or a slot'],
-] as const
+const IS_VALUES = [['incomplete', 'A class misses a required field or a slot']] as const
 const HAS_VALUES = [
   ['photo', 'At least one photo'],
   ['children', 'Something directly inside'],
@@ -771,9 +768,9 @@ export function suggestions(
     if (key === 'tag') return offer(vocabulary.tags, 'Tag')
     if (key === 'place') return offer(vocabulary.places, 'Place')
     if (key === 'list') return offer(vocabulary.lists ?? [], 'List')
-    // Any Thing's name is taken; the places' are the names the page knows.
-    if (key === 'in') return offer(vocabulary.places, 'A place: anywhere inside it')
-    if (key === 'parent') return offer(vocabulary.places, 'A place: directly inside it')
+    // Any Thing's name is taken; those holding Things are the names the page knows.
+    if (key === 'in') return offer(vocabulary.places, 'Anywhere inside it')
+    if (key === 'parent') return offer(vocabulary.places, 'Directly inside it')
     if (key === 'is') return offer(IS_VALUES)
     if (key === 'has') return offer(HAS_VALUES)
     if (key === 'maintenance') return offer(MAINTENANCE_VALUES)
@@ -1035,32 +1032,6 @@ export function withQueryClass(text: string, ref: string | null): string {
   return withQueryTerm(text, 'class', ref)
 }
 
-/** Whether a query keeps places out, only them, or both. */
-export type PlacesShown = 'without' | 'only' | ''
-
-const isPlace = (term: KeyTerm) => unquote(term.raw).toLowerCase() === 'place'
-
-/** What the Places filter shows: `without` for the query's one top-level
- * `-is:place`, `only` for its one `is:place`, else ''. */
-export function queryPlaces(text: string): PlacesShown {
-  const without = topTerms(text, 'is', true).filter(isPlace)
-  const only = topTerms(text, 'is').filter(isPlace)
-  if (without.length === 1 && !only.length) return 'without'
-  if (only.length === 1 && !without.length) return 'only'
-  return ''
-}
-
-/** The query with its top-level `is:place` and `-is:place` taken out and,
- * for `shown`, one put in at the end; the rest stays as typed. */
-export function withQueryPlaces(text: string, shown: PlacesShown): string {
-  const out = withoutTerms(text, [
-    ...topTerms(text, 'is', true).filter(isPlace),
-    ...topTerms(text, 'is').filter(isPlace),
-  ])
-  const term = shown === 'without' ? '-is:place' : shown === 'only' ? 'is:place' : ''
-  return [out, term].filter(Boolean).join(' ')
-}
-
 // -- the default search ------------------------------------------------------
 
 /** The built-in field `section.field` reads in `vocabulary`, as the server
@@ -1138,8 +1109,8 @@ function sideBySide(text: string): string[] {
 /**
  * The query the Things page sends: what is typed, laid over the workspace's
  * default search. A typed term about a key takes the place of the default's
- * terms about it (`status:wanted` of `status:owned`, `is:place` of
- * `-is:place`, `status:any` drops it); the default's other terms stay, first.
+ * terms about it (`status:wanted` of `status:owned`, `status:any` drops
+ * it); the default's other terms stay, first.
  */
 export function withDefaultSearch(
   base: string,
@@ -1158,7 +1129,7 @@ function defaultTermsKept(base: string, typed: string, vocabulary?: QueryVocabul
 }
 
 export interface DefaultFilter {
-  /** The default search's terms as written (`status:owned`, `-is:place`):
+  /** The default search's terms as written (`status:owned`, `tag:home`):
    * those about one key (or keys a term joins) go together, as `key:any`
    * drops every term about its key. */
   terms: string[]
@@ -1222,8 +1193,8 @@ export function withQueryLayout(text: string, layout: Layout | null): string {
 }
 
 /** What `count` Things the default's `terms` hide are: `status:owned` (or
- * `status:owned|gone -status:gone`) hides the Wanted and Gone ones,
- * `-is:place` the places; other terms say they are what hides them. */
+ * `status:owned|gone -status:gone`) hides the Wanted and Gone ones; other
+ * terms say they are what hides them. */
 export function hiddenByLabel(terms: string[], count: number): string {
   const statuses = terms.map((term) => /^(-?)status:([a-z|]+)$/i.exec(term))
   if (statuses.every(Boolean)) {
@@ -1236,11 +1207,6 @@ export function hiddenByLabel(terms: string[], count: number): string {
     if (hidden.length && hidden.length < STATUSES.length)
       return `${count} ${hidden.map((value) => value[0]?.toUpperCase() + value.slice(1)).join(' or ')}`
   }
-  const [term] = terms
-  if (terms.length === 1 && /^-is:place$/i.test(term as string))
-    return `${count} ${count === 1 ? 'place' : 'places'}`
-  if (terms.length === 1 && /^is:place$/i.test(term as string))
-    return `${count} not ${count === 1 ? 'a place' : 'places'}`
   return `${count} outside ${terms.join(' ')}`
 }
 

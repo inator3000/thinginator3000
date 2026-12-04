@@ -33,7 +33,7 @@ export function searchOf(query: LocationQuery): ThingSearch | null {
     const search: ThingSearch = {}
     for (const key of ['q', 'tag', 'class_id', 'parent_id', 'within'] as const)
       if (typeof given[key] === 'string') search[key] = given[key] as string
-    for (const key of ['is_place', 'slotted', 'top_level'] as const)
+    for (const key of ['slotted', 'top_level'] as const)
       if (typeof given[key] === 'boolean') search[key] = given[key] as boolean
     if (Array.isArray(given.status))
       search.status = given.status.filter(

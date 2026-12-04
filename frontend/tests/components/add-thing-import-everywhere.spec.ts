@@ -203,7 +203,7 @@ describe('"Import from a file" in the Add thing dialog', () => {
   it('is not offered in "Add inside", even to an owner', async () => {
     signIn('owner')
     wrapper = mount(ThingFormModal, {
-      props: { show: true, parent: { id: 'p1', name: 'Garage', is_place: true } },
+      props: { show: true, parent: { id: 'p1', name: 'Garage' } },
       attachTo: document.body,
       global: { plugins: [createPinia()] },
     })

@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
     default_currency: 'EUR',
     warranty_soon_days: 30,
     warranty_ended_days: 7,
-    default_search: 'status:owned -is:place',
+    default_search: 'status:owned',
   })),
   listThings: vi.fn(),
   listChildren: vi.fn(async () => ({ parents: [] })),
@@ -45,7 +45,6 @@ const thing = (
   name,
   asset_id: null,
   asset_label: null,
-  is_place: false,
   status: 'owned',
   quantity,
   manufacturer: null,
@@ -178,7 +177,7 @@ describe('sorting the Things list', () => {
   it('starts by name, A to Z, with the box and the address empty', async () => {
     const { router, view } = await open()
     expect(lastAsked()).toMatchObject({
-      q: 'status:owned -is:place',
+      q: 'status:owned',
       sort: 'name',
       direction: 'asc',
     })
@@ -194,7 +193,7 @@ describe('sorting the Things list', () => {
     await pickField(view, 'price')
     await settled()
     expect(box()?.value).toBe('sort:price:desc')
-    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place sort:price:desc' })
+    expect(lastAsked()).toMatchObject({ q: 'status:owned sort:price:desc' })
     expect(router.currentRoute.value.query).toEqual({ q: 'sort:price:desc', default: '1' })
     expect(arrow(view).props('modelValue')).toBe('desc')
 
@@ -206,7 +205,7 @@ describe('sorting the Things list', () => {
     await pickField(view, 'name')
     await settled()
     expect(box()?.value).toBe('')
-    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place' })
+    expect(lastAsked()).toMatchObject({ q: 'status:owned' })
     expect(router.currentRoute.value.query).toEqual({})
   })
 
@@ -217,7 +216,7 @@ describe('sorting the Things list', () => {
     await pickDirection(view, 'asc')
     await settled()
     expect(box()?.value).toBe('lamp sort:price')
-    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place lamp sort:price' })
+    expect(lastAsked()).toMatchObject({ q: 'status:owned lamp sort:price' })
 
     await pickField(view, 'name')
     await pickDirection(view, 'desc')
@@ -237,7 +236,7 @@ describe('sorting the Things list', () => {
 
     const { view } = await open()
     expect(box()?.value).toBe('')
-    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place' })
+    expect(lastAsked()).toMatchObject({ q: 'status:owned' })
     expect(menu(view).props('modelValue')).toBe('name')
   })
 
@@ -261,7 +260,7 @@ describe('sorting the Things list', () => {
   ])('an address from before sort: (%s) opens with the term in the box', async (url, term) => {
     const { router, view } = await open(url)
     expect(box()?.value).toBe(term)
-    expect(lastAsked()?.q).toBe(['status:owned -is:place', term].filter(Boolean).join(' '))
+    expect(lastAsked()?.q).toBe(['status:owned', term].filter(Boolean).join(' '))
     expect(router.currentRoute.value.query).not.toHaveProperty('sort')
     expect(router.currentRoute.value.query).not.toHaveProperty('direction')
     expect(menu(view).props('modelValue')).toBe(term ? term.split(':')[1] : 'name')
@@ -357,7 +356,7 @@ describe('sorting by warranty', () => {
     api.tags.mockResolvedValue([{ name: 'Light' }])
     const { view } = await open('/things?sort=warranty')
     expect(offered(view)).toContain('warranty')
-    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place sort:warranty' })
+    expect(lastAsked()).toMatchObject({ q: 'status:owned sort:warranty' })
     view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
     await flushPromises()
     const tagOptions = view
@@ -463,7 +462,7 @@ describe('sort: in the search', () => {
     await pickDirection(view, 'asc')
     await settled()
     expect(box()?.value).toBe('sort:server.ram')
-    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place sort:server.ram' })
+    expect(lastAsked()).toMatchObject({ q: 'status:owned sort:server.ram' })
     expect(tipTerm(view)).toBe('sort:server.ram')
 
     // A general sort replaces it, the tip gone with Custom.
@@ -487,7 +486,7 @@ describe('sort: in the search', () => {
     await settled()
     expect(box()?.value).toBe('sort:added sort:name:desc lamp')
     expect(lastAsked()).toMatchObject({
-      q: 'status:owned -is:place sort:added sort:name:desc lamp',
+      q: 'status:owned sort:added sort:name:desc lamp',
     })
   })
 
@@ -541,7 +540,7 @@ describe('sort: in the search', () => {
   it('an address from before sort: (?sort=server.ram) opens with the term in the box', async () => {
     const { router } = await open('/things?sort=server.ram&direction=desc')
     expect(box()?.value).toBe('sort:server.ram:desc')
-    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place sort:server.ram:desc' })
+    expect(lastAsked()).toMatchObject({ q: 'status:owned sort:server.ram:desc' })
     expect(lastAsked()).not.toHaveProperty('sort_field')
     expect(router.currentRoute.value.query.sort).toBeUndefined()
   })
@@ -553,7 +552,7 @@ describe('what the page opens on', () => {
 
   it('opens on the default search, the box empty, the address clean, no chips', async () => {
     const { router, view } = await open()
-    expect(api.listThings.mock.calls[0]?.[0]).toMatchObject({ q: 'status:owned -is:place' })
+    expect(api.listThings.mock.calls[0]?.[0]).toMatchObject({ q: 'status:owned' })
     expect(router.currentRoute.value.query).toEqual({})
     expect(box()?.value).toBe('')
     // The filters are said once, by the search; nothing under it repeats them.
@@ -561,29 +560,29 @@ describe('what the page opens on', () => {
     expect(view.text()).not.toContain('No places')
     // The count says the default applies, its query a hover away, its setting a click.
     expect(view.text()).toContain('2 things · default search')
-    expect(hint()?.title).toBe('Default search: status:owned -is:place')
+    expect(hint()?.title).toBe('Default search: status:owned')
     expect(hint()?.getAttribute('href')).toBe('/settings/general#default-search')
   })
 
   it("a typed term about a key replaces the default's term on it; key:any drops it", async () => {
     const { router } = await open()
     await type('lamp')
-    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place lamp' })
+    expect(lastAsked()).toMatchObject({ q: 'status:owned lamp' })
     expect(router.currentRoute.value.query).toMatchObject({ q: 'lamp', default: '1' })
     await type('status:wanted')
-    expect(lastAsked()).toMatchObject({ q: '-is:place status:wanted' })
-    await type('is:place')
-    expect(lastAsked()).toMatchObject({ q: 'status:owned is:place' })
-    await type('status:any is:any')
-    expect(lastAsked()).toMatchObject({ q: 'status:any is:any' })
+    expect(lastAsked()).toMatchObject({ q: 'status:wanted' })
+    await type('has:children')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned has:children' })
+    await type('status:any')
+    expect(lastAsked()).toMatchObject({ q: 'status:any' })
     await type('')
-    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place' })
+    expect(lastAsked()).toMatchObject({ q: 'status:owned' })
     expect(router.currentRoute.value.query).toEqual({})
   })
 
   it('a reload of what was typed over the default searches the same', async () => {
     await open('/things?q=status%3Awanted&default=1')
-    expect(api.listThings.mock.calls[0]?.[0]).toMatchObject({ q: '-is:place status:wanted' })
+    expect(api.listThings.mock.calls[0]?.[0]).toMatchObject({ q: 'status:wanted' })
     expect(box()?.value).toBe('status:wanted')
   })
 
@@ -625,7 +624,7 @@ describe('what the page opens on', () => {
     router.back()
     await new Promise((resolve) => setTimeout(resolve, 50))
     await settled()
-    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place' })
+    expect(lastAsked()).toMatchObject({ q: 'status:owned' })
     expect(box()?.value).toBe('')
   })
 
@@ -650,7 +649,7 @@ describe('what the page opens on', () => {
     place?.vm.$emit('update:modelValue', box)
     await settled()
     // Two places of that name: searched within the one picked, by its id.
-    expect(lastAsked()).toMatchObject({ q: 'status:owned -is:place', within: box })
+    expect(lastAsked()).toMatchObject({ q: 'status:owned', within: box })
     const written = router.currentRoute.value.fullPath
     expect(router.currentRoute.value.query).toMatchObject({ place: box })
 
@@ -658,7 +657,7 @@ describe('what the page opens on', () => {
     wrapper?.unmount()
     await open(written)
     expect(api.listThings.mock.calls[0]?.[0]).toMatchObject({
-      q: 'status:owned -is:place',
+      q: 'status:owned',
       within: box,
     })
   })
@@ -672,21 +671,6 @@ describe('what the page opens on', () => {
     expect(api.listThings.mock.calls[0]?.[0]).toMatchObject({ q: 'tag:lab' })
   })
 
-  it('the Places filter writes -is:place, is:place or neither', async () => {
-    const { view } = await open('/things?q=')
-    view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
-    await flushPromises()
-    const places = (view.element as Element).querySelector<HTMLSelectElement>(
-      'select[aria-label="Places"]',
-    )
-    if (!places) throw new Error('no Places filter')
-    const only = [...places.options].find((option) => option.text === 'Only places')
-    places.value = only?.value ?? ''
-    places.dispatchEvent(new Event('change'))
-    await settled()
-    expect(lastAsked()).toMatchObject({ q: 'is:place' })
-  })
-
   it('over the default, the filters show its terms and clearing one undoes it', async () => {
     const { router, view } = await open()
     view.findComponent(FilterToolbar).vm.$emit('update:showFilters', true)
@@ -697,21 +681,19 @@ describe('what the page opens on', () => {
       const found = select(label)
       return found?.options[found.selectedIndex]?.text
     }
-    expect([shown('Status'), shown('Places')]).toEqual(['Owned', 'Without places'])
+    expect(shown('Status')).toBe('Owned')
     const pick = async (label: string, text: string) => {
       const found = select(label) as HTMLSelectElement
       found.value = [...found.options].find((option) => option.text === text)?.value ?? ''
       found.dispatchEvent(new Event('change'))
       await settled()
     }
-    await pick('Places', 'With places')
-    expect(lastAsked()).toMatchObject({ q: 'status:owned is:any' })
     await pick('Status', 'Any status')
-    expect(lastAsked()).toMatchObject({ q: 'is:any status:any' })
-    expect([shown('Status'), shown('Places')]).toEqual(['Any status', 'With places'])
+    expect(lastAsked()).toMatchObject({ q: 'status:any' })
+    expect(shown('Status')).toBe('Any status')
     expect(router.currentRoute.value.query).toMatchObject({ default: '1' })
     await pick('Status', 'Wanted')
-    expect(lastAsked()).toMatchObject({ q: 'is:any status:wanted' })
+    expect(lastAsked()).toMatchObject({ q: 'status:wanted' })
   })
 })
 

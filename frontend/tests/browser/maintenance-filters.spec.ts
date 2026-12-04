@@ -47,7 +47,7 @@ const entry = (n: number, title: string, thing: string, repeating: boolean) =>
     updated_at: '2026-10-01T10:00:00Z',
     days_left: 7,
     series: null,
-    thing: { id: id(n), name: thing, is_place: false, cover: null },
+    thing: { id: id(n), name: thing, cover: null },
   }) as unknown as WorkspaceMaintenance
 const ENTRIES = [
   entry(1, 'Oil change', 'Car', false),

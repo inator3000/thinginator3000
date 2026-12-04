@@ -12,15 +12,23 @@ import {
 import { requestFailureMessage } from '@inator/ui-kit/api'
 import { api } from '../api/client'
 import type { PlaceNode, ThingRef, ThingSummary } from '../api/contracts'
-import { canHold, placeRows } from '../lib/placePicker'
+import {
+  canHold,
+  placeRows,
+  rankedFound,
+  recentParents,
+  recentRows,
+  rememberParent,
+} from '../lib/placePicker'
 import { queryPhrase } from '../lib/thingQuery'
 import ThingThumb from './ThingThumb.vue'
 import ThingPath from './ThingPath.vue'
 
-// Where a Thing goes: the top level, the place tree, or any Thing or place
-// found by a search, with its whole path. The Move modal and the Add form's
-// "Where it lives" share it. `moving` is the Thing being placed: neither it
-// nor anything inside it is offered.
+// Where a Thing goes: the top level, the Things picked lately, the tree of
+// the Things that hold Things, or any Thing found by a search (the ones
+// picked lately first, then those holding Things), with its whole path. The
+// Move modal and the Add form's "Where it lives" share it. `moving` is the
+// Thing being placed: neither it nor anything inside it is offered.
 const props = defineProps<{
   /** Loads afresh each time it turns true. */
   open: boolean
@@ -39,10 +47,11 @@ const emit = defineEmits<{ pick: [id: string | null, path: ThingRef[]] }>()
 const query = ref('')
 const tree = shallowRef<PlaceNode[]>([])
 const found = shallowRef<ThingSummary[]>([])
-// The places inside `moving` (its first 200): a non-place's places sit under
-// its nearest place in the tree, so the tree alone cannot tell. Past 200 the
-// server refuses the move.
+// The Things holding Things inside `moving` (its first 200), left out of the
+// tree. Past 200 the server refuses the move.
 const inside = shallowRef<ReadonlySet<string>>(new Set())
+// The Things picked lately, the latest first (this device, this workspace).
+const recent = shallowRef<string[]>([])
 const loading = ref(false)
 const loadFailure = ref('')
 let searchTimer: ReturnType<typeof setTimeout> | undefined
@@ -57,7 +66,13 @@ const rows = computed(() => {
   if (props.moving) blocked.add(props.moving)
   return placeRows(tree.value, blocked)
 })
-const results = computed(() => found.value.filter((item) => canHold(item, props.moving ?? null)))
+const recentShown = computed(() => recentRows(rows.value, recent.value))
+const results = computed(() =>
+  rankedFound(
+    found.value.filter((item) => canHold(item, props.moving ?? null)),
+    recent.value,
+  ),
+)
 const count = computed(() => (searching.value ? results.value.length : rows.value.length))
 
 async function load() {
@@ -77,7 +92,7 @@ async function load() {
     }
   } catch (error) {
     if (mine === generation) {
-      loadFailure.value = requestFailureMessage(error, 'Places could not be loaded')
+      loadFailure.value = requestFailureMessage(error, 'Where it can go could not be loaded')
       // Typing it again tries again.
       asked = null
     }
@@ -94,11 +109,12 @@ watch(
     query.value = ''
     found.value = []
     inside.value = new Set()
+    recent.value = recentParents()
     void load()
     const moving = props.moving
     if (!moving) return
     try {
-      const page = await api.listThings({ within: moving, is_place: true, limit: 200 })
+      const page = await api.listThings({ within: moving, q: 'has:children', limit: 200 })
       if (props.moving === moving) inside.value = new Set(page.items.map((item) => item.id))
     } catch {
       // The server refuses a loop anyway.
@@ -119,6 +135,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 const splitting = computed(() => (props.splitHere ?? 0) > 0)
 const closed = (id: string | null) => (id === props.current && !splitting.value) || props.busy
 function pick(id: string | null, path: ThingRef[]) {
+  if (id) rememberParent(id)
   emit('pick', id, path)
 }
 </script>
@@ -127,7 +144,7 @@ function pick(id: string | null, path: ThingRef[]) {
   <div class="t-place-picker">
     <SearchInput
       v-model="query"
-      placeholder="Search a place or thing…"
+      placeholder="Search any thing…"
       aria-label="Search where it goes"
     />
     <InlineNotice v-if="failure || loadFailure" tone="error">{{
@@ -152,10 +169,10 @@ function pick(id: string | null, path: ThingRef[]) {
           v-for="item in results"
           :key="item.id"
           :disabled="closed(item.id)"
-          @activate="pick(item.id, [...item.path, { id: item.id, name: item.name, is_place: item.is_place }])"
+          @activate="pick(item.id, [...item.path, { id: item.id, name: item.name }])"
         >
           <template #leading>
-            <ThingThumb :name="item.name" :place="item.is_place" :cover="item.cover" />
+            <ThingThumb :name="item.name" :cover="item.cover" />
           </template>
           <span class="t-line t-strong">{{ item.name }}</span>
           <span class="t-meta">
@@ -170,14 +187,36 @@ function pick(id: string | null, path: ThingRef[]) {
       </template>
       <template v-else>
         <Row
+          v-for="row in recentShown"
+          :key="`recent:${row.id}`"
+          :disabled="closed(row.id)"
+          @activate="pick(row.id, [...row.path, { id: row.id, name: row.name }])"
+        >
+          <template #leading>
+            <ThingThumb :name="row.name" :cover="row.cover" />
+          </template>
+          <span class="t-line t-strong">{{ row.name }}</span>
+          <span class="t-meta">
+            <ThingPath v-if="row.path.length" :path="row.path" />
+            <span v-else class="t-line">Top level</span>
+          </span>
+          <template #trailing>
+            <ToneChip v-if="row.id === current && splitting" compact tone="brand"
+              >Split {{ splitHere }} here</ToneChip
+            >
+            <ToneChip v-else-if="row.id === current" compact>here now</ToneChip>
+            <ToneChip v-else compact>recent</ToneChip>
+          </template>
+        </Row>
+        <Row
           v-for="row in rows"
           :key="row.id"
           :indent="row.depth"
           :disabled="closed(row.id)"
-          @activate="pick(row.id, [...row.path, { id: row.id, name: row.name, is_place: true }])"
+          @activate="pick(row.id, [...row.path, { id: row.id, name: row.name }])"
         >
           <template #leading>
-            <ThingThumb :name="row.name" :cover="row.cover" place />
+            <ThingThumb :name="row.name" :cover="row.cover" />
           </template>
           <span class="t-line t-strong">{{ row.name }}</span>
           <template v-if="row.id === current" #trailing>
@@ -188,7 +227,9 @@ function pick(id: string | null, path: ThingRef[]) {
       </template>
       <template v-if="!loading && !count && !loadFailure" #empty>
         {{
-          searching ? 'Nothing else matches.' : 'No places yet: search for any thing to put it inside.'
+          searching
+            ? 'Nothing else matches.'
+            : 'Nothing holds things yet: search for any thing to put it inside.'
         }}
       </template>
     </ListSection>

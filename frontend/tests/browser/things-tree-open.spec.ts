@@ -38,31 +38,28 @@ import ThingsView from '../../src/views/things/ThingsView.vue'
 interface Step {
   id: string
   name: string
-  is_place: boolean
 }
 const uuid = (n: number) => `019f0000-0000-7000-8000-${String(n).padStart(12, '0')}`
 // Home › Rack holds two servers, each with parts; Home › Shelf a lamp and a
-// cable. Each Thing: its number, name, parent's name, whether it is a place, price.
-const SHAPE: [number, string, string | null, boolean, number | null][] = [
-  [1, 'Home', null, true, null],
-  [2, 'Rack', 'Home', true, null],
-  [3, 'Shelf', 'Home', true, null],
-  [10, 'srv1', 'Rack', false, 900],
-  [11, 'cpu', 'srv1', false, 300],
-  [12, 'psu', 'srv1', false, 50],
-  [13, 'ssd', 'srv1', false, 120],
-  [20, 'srv2', 'Rack', false, 1500],
-  [21, 'nic', 'srv2', false, 40],
-  [22, 'ram', 'srv2', false, 80],
-  [30, 'cable', 'Shelf', false, 5],
-  [31, 'lamp', 'Shelf', false, 20],
+// cable. Each Thing: its number, name, parent's name, price.
+const SHAPE: [number, string, string | null, number | null][] = [
+  [1, 'Home', null, null],
+  [2, 'Rack', 'Home', null],
+  [3, 'Shelf', 'Home', null],
+  [10, 'srv1', 'Rack', 900],
+  [11, 'cpu', 'srv1', 300],
+  [12, 'psu', 'srv1', 50],
+  [13, 'ssd', 'srv1', 120],
+  [20, 'srv2', 'Rack', 1500],
+  [21, 'nic', 'srv2', 40],
+  [22, 'ram', 'srv2', 80],
+  [30, 'cable', 'Shelf', 5],
+  [31, 'lamp', 'Shelf', 20],
 ]
-const byName = new Map(
-  SHAPE.map(([n, name, parent, isPlace, price]) => [name, { n, parent, isPlace, price }]),
-)
+const byName = new Map(SHAPE.map(([n, name, parent, price]) => [name, { n, parent, price }]))
 const stepOf = (name: string): Step => {
   const one = byName.get(name)!
-  return { id: uuid(one.n), name, is_place: one.isPlace }
+  return { id: uuid(one.n), name }
 }
 const pathOf = (name: string): Step[] => {
   const parent = byName.get(name)?.parent
@@ -79,7 +76,6 @@ function thing(name: string) {
     name,
     asset_id: null,
     asset_label: null,
-    is_place: stepOf(name).is_place,
     status: 'owned',
     quantity: 1,
     manufacturer: null,
@@ -119,7 +115,7 @@ const contentsOf = (id: string, q?: string) => {
   )
   return { items, total: items.length, next_cursor: null, has_more: false }
 }
-const PLACES = SHAPE.filter(([, , , isPlace]) => isPlace).map(([, name]) => {
+const PLACES = SHAPE.filter(([, name]) => inside(name).length > 0).map(([, name]) => {
   const path = pathOf(name)
   const count = inside(name).length
   return {
@@ -492,33 +488,5 @@ describe('the Tree as the sort changes', () => {
       '3 ssd',
       '3 psu',
     ])
-  })
-
-  it('keeps Close all on the places of is:place, Open all showing them in the new order', async () => {
-    await page.viewport(1280, 800)
-    // With is:place the list is the places, in the query's order.
-    const answer = api.listThings.getMockImplementation()!
-    api.listThings.mockImplementation(async (query: { q?: string; parent_id?: string }) =>
-      query.q?.split(' ').includes('is:place')
-        ? {
-            items: sorted([thing('Home'), thing('Rack'), thing('Shelf')], query.q),
-            next_cursor: null,
-            has_more: false,
-            total: 3,
-          }
-        : answer(query),
-    )
-    await open('/things?q=is:place')
-    expect(shape()).toEqual(['1 Home +', '2 Rack', '2 Shelf'])
-    button().click()
-    await settle()
-    await router.push(`/things?q=${encodeURIComponent('is:place sort:name:desc')}`)
-    await settle()
-    expect(shape()).toEqual(['1 Home -'])
-    expect(label()).toBe('Open all')
-    button().click()
-    await settle()
-    expect(shape()).toEqual(['1 Home +', '2 Shelf', '2 Rack'])
-    expect(api.listChildren).not.toHaveBeenCalled()
   })
 })

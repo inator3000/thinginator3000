@@ -108,7 +108,6 @@ function activate(event: MouseEvent) {
     <template #leading>
       <ThingThumb
         :name="thing.name"
-        :place="thing.is_place"
         :cover="thing.cover"
         :dim="gone"
         :size="thumbSize"

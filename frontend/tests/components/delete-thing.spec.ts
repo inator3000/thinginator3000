@@ -25,7 +25,6 @@ const box = {
   name: 'Коробка',
   asset_id: null,
   asset_label: null,
-  is_place: true,
   status: 'owned',
   quantity: 1,
   manufacturer: null,

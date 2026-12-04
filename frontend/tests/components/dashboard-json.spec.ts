@@ -82,7 +82,7 @@ const DEFINITION = {
   cards: [
     {
       kind: 'query',
-      query: 'is:place !place sort:name',
+      query: 'has:children !place sort:name',
       aggregate: 'places',
       field: null,
       top_n: 20,

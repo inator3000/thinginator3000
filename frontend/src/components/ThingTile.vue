@@ -104,7 +104,6 @@ const path = computed(() => pathBelow(props.thing.path, props.within))
       :badge="faceBadge"
       :quantity="thing.quantity"
       :asset-label="thing.asset_label"
-      :place="thing.is_place"
       :note="note"
       :class="{
         't-tile--pick': picking,

@@ -42,7 +42,6 @@ const place = (id: string, name: string) => ({
   thing: {
     id: `019f0000-0000-7000-8000-0000000000${id}`,
     name,
-    is_place: true,
     path: [],
     cover: null,
   } as unknown as ThingSummary,

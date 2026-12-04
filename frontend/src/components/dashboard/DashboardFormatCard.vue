@@ -25,7 +25,7 @@ import { formatMoney } from '../../lib/currency'
 import { defaultCardIcon } from '../../lib/cardIcon'
 import { type Format, thingsLink } from '../../lib/dashboard'
 import { dueChip } from '../../lib/maintenance'
-import { EVERY_PLACE } from '../../lib/thingQuery'
+import { EVERY_HOLDER } from '../../lib/thingQuery'
 import {
   addedText,
   daysUntil,
@@ -160,11 +160,11 @@ const action = computed(() => {
     }
   }
   if (props.format === 'classes') return { label: 'All classes', to: '/classes' }
-  // Places opens the tree of every place, the wanted and gone ones too, as
-  // the Places page did and the Counts group counts them: searched by alone,
-  // as every card's search is.
+  // Places opens the tree of every Thing that holds Things, the wanted and
+  // gone ones too, as the Counts group counts them: searched by alone, as
+  // every card's search is.
   if (props.format === 'places') {
-    return { label: `Open ${props.title}`, to: thingsLink(EVERY_PLACE) }
+    return { label: `Open ${props.title}`, to: thingsLink(EVERY_HOLDER) }
   }
   // Warranties ending opens its search in the workspace's window it lists,
   // Needs attention with is:incomplete: what it counts.

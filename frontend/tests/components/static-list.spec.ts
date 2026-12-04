@@ -163,8 +163,8 @@ describe('a static list', () => {
     it(`as ${view === 'rows' ? 'the tree' : view}, shows where a Thing lives only when it has a place, and its note apart`, async () => {
       const long = 'A long note about this one that says a lot more than two lines of a card hold'
       const rack = [
-        { id: '019f0000-0000-7000-8000-0000000000a1', name: 'Kitchen', is_place: true },
-        { id: '019f0000-0000-7000-8000-0000000000a2', name: 'Rack', is_place: true },
+        { id: '019f0000-0000-7000-8000-0000000000a1', name: 'Kitchen' },
+        { id: '019f0000-0000-7000-8000-0000000000a2', name: 'Rack' },
       ]
       const lens = item('Lens', 0, long)
       api.getList.mockResolvedValue({ ...WISHLIST, view })

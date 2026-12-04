@@ -12,7 +12,7 @@ import ThingHistory from '../../src/components/ThingHistory.vue'
 const SOURCE = '019f0000-0000-7000-8000-0000000000a1'
 const NEW = '019f0000-0000-7000-8000-0000000000a2'
 const GONE = '019f0000-0000-7000-8000-0000000000a3'
-const OFFICE = { id: '019f0000-0000-7000-8000-0000000000b1', name: 'Office', is_place: true }
+const OFFICE = { id: '019f0000-0000-7000-8000-0000000000b1', name: 'Office' }
 const BATTERIES = 'AA batteries'
 
 function entry(id: string, event_type: string, payload: object, linkable: string[]) {
@@ -34,7 +34,7 @@ const into = (thing: string, linkable: string[]) =>
     'split_into',
     {
       count: 3,
-      thing: { id: thing, name: BATTERIES, is_place: false },
+      thing: { id: thing, name: BATTERIES },
       asset_id: 12,
       to: OFFICE,
       quantity: { from: 5, to: 2 },
@@ -46,7 +46,7 @@ const from = entry(
   'split_from',
   {
     count: 3,
-    thing: { id: SOURCE, name: BATTERIES, is_place: false },
+    thing: { id: SOURCE, name: BATTERIES },
     from_asset_id: 4,
     name: BATTERIES,
     asset_id: 12,

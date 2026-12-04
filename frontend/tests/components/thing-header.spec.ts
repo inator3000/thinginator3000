@@ -9,7 +9,7 @@ const KITCHEN = '019f0000-0000-7000-8000-0000000000c1'
 const SHELF = '019f0000-0000-7000-8000-0000000000c2'
 const JACKET = '019f0000-0000-7000-8000-0000000000c3'
 
-type Path = { id: string; name: string; is_place: boolean }[]
+type Path = { id: string; name: string }[]
 
 function thing(path: Path, overrides: Record<string, unknown> = {}) {
   return {
@@ -18,7 +18,6 @@ function thing(path: Path, overrides: Record<string, unknown> = {}) {
     name: 'Winter jacket',
     asset_id: null,
     asset_label: null,
-    is_place: false,
     status: 'owned',
     quantity: 1,
     manufacturer: null,
@@ -108,7 +107,7 @@ const where = (header: Element) => header.querySelector('nav[aria-label="Where i
 
 describe('the Thing page header', () => {
   it('shows the asset label as a chip that copies it, with no naive provider on the page', async () => {
-    const header = await open([{ id: KITCHEN, name: 'Kitchen', is_place: true }], {
+    const header = await open([{ id: KITCHEN, name: 'Kitchen' }], {
       asset_label: '000-005',
     })
     const chip = header.querySelector<HTMLButtonElement>(
@@ -119,8 +118,8 @@ describe('the Thing page header', () => {
 
   it('reads the name first, then where it lives as links up the path', async () => {
     const header = await open([
-      { id: KITCHEN, name: 'Kitchen', is_place: true },
-      { id: SHELF, name: 'Server Shelf', is_place: true },
+      { id: KITCHEN, name: 'Kitchen' },
+      { id: SHELF, name: 'Server Shelf' },
     ])
     const title = header.querySelector('h1')
     const path = where(header)
@@ -144,7 +143,7 @@ describe('the Thing page header', () => {
   })
 
   it('shows no thumbnail or initials badge beside the name', async () => {
-    const header = await open([{ id: KITCHEN, name: 'Kitchen', is_place: true }])
+    const header = await open([{ id: KITCHEN, name: 'Kitchen' }])
     expect(header.querySelector('img')).toBeNull()
     // Nothing before the name: the old badge read "WJ" in front of it.
     expect(header.textContent?.trim()).toMatch(/^Winter jacket/)
@@ -168,7 +167,7 @@ describe('the Thing page header', () => {
 
 describe('the Inside card count', () => {
   it('reads the nested total as "incl. nested"', async () => {
-    await open([], { is_place: true, children_count: 8, descendants_count: 101 })
+    await open([], { children_count: 8, descendants_count: 101 })
     expect(document.body.textContent).toContain('8 · 101 incl. nested')
     expect(document.body.textContent).not.toContain('in all')
   })

@@ -421,11 +421,7 @@ const empty = computed(() => {
         <CardRows v-else>
           <Row v-for="entry in items" :key="entry.id" :to="`/things/${entry.thing.id}`">
             <template #leading>
-              <ThingThumb
-                :name="entry.thing.name"
-                :place="entry.thing.is_place"
-                :cover="entry.thing.cover"
-              />
+              <ThingThumb :name="entry.thing.name" :cover="entry.thing.cover" />
             </template>
             <span class="t-strong t-clamp-2">{{ entry.title }}</span>
             <span class="t-meta t-maint-row__meta">

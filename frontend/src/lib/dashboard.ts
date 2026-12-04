@@ -49,14 +49,14 @@ export const BUILT_IN_CARDS: readonly CardPreset[] = [
   {
     key: 'preset:added',
     title: 'Recently added',
-    query: '-is:place sort:added:desc',
+    query: 'sort:added:desc',
     aggregate: 'tiles',
     topN: 8,
   },
   {
     key: 'preset:places',
     title: 'Places',
-    query: 'is:place !place sort:name',
+    query: 'has:children !place sort:name',
     aggregate: 'places',
     topN: 20,
     icon: 'storage',
@@ -143,29 +143,16 @@ function countsGroup(summary: Dashboard): DashboardCard {
     click_through: true,
     hidden: false,
     tiles: [
-      tile('things', 'Things', '-is:place', summary.things, '+{n} this week', {
+      tile('things', 'Things', '', summary.things, '+{n} this week', {
         note_count: summary.added_last_7_days,
       }),
-      tile('places', 'Places', 'is:place', summary.places, '{n} top level', {
+      tile('places', 'Places', 'has:children', summary.places, '{n} top level', {
         note_count: summary.top_level_places,
       }),
-      tile(
-        'wanted',
-        'Wanted',
-        'status:wanted -is:place',
-        summary.status_counts.wanted,
-        'to get later',
-        {
-          tone: 'brand',
-        },
-      ),
-      tile(
-        'gone',
-        'Gone',
-        'status:gone -is:place',
-        summary.status_counts.gone,
-        'sold, given, thrown',
-      ),
+      tile('wanted', 'Wanted', 'status:wanted', summary.status_counts.wanted, 'to get later', {
+        tone: 'brand',
+      }),
+      tile('gone', 'Gone', 'status:gone', summary.status_counts.gone, 'sold, given, thrown'),
     ],
   }
 }

@@ -15,7 +15,6 @@ function thing(id: string, name: string, extra: Record<string, unknown> = {}) {
     id,
     parent_id: null,
     name,
-    is_place: false,
     status: 'owned',
     quantity: 1,
     manufacturer: null,
@@ -47,10 +46,10 @@ function thing(id: string, name: string, extra: Record<string, unknown> = {}) {
 }
 
 const never = () => new Promise<never>(() => {})
-const garage = thing(GARAGE, 'Garage', { is_place: true })
+const garage = thing(GARAGE, 'Garage', {})
 const drill = thing(DRILL, 'Drill', {
   parent_id: GARAGE,
-  path: [{ id: GARAGE, name: 'Garage', is_place: true }],
+  path: [{ id: GARAGE, name: 'Garage' }],
 })
 const empty = { items: [], next_cursor: null, has_more: false, total: 0 }
 

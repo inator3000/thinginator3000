@@ -41,7 +41,6 @@ const thing = (n: number): ThingSummary =>
     name: `Thing ${n}`,
     asset_id: null,
     asset_label: `000-${String(300 - n)}`,
-    is_place: false,
     status: 'wanted',
     quantity: 1,
     manufacturer: null,

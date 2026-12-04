@@ -108,7 +108,6 @@ const FIELD_LABELS: Record<string, string> = {
   asset_id: 'asset ID',
   notes: 'notes',
   tags: 'tags',
-  is_place: 'place',
   quantity: 'quantity',
   manufacturer: 'manufacturer',
   model: 'model',
@@ -164,7 +163,6 @@ type SlotRef = { id: string; name: string; class?: Ref; parent?: Ref } | null | 
 function value(field: string, raw: unknown): string {
   if (raw === null || raw === undefined || raw === '') return 'none'
   if (field === 'purchased_at' || field === 'warranty_until') return formatDate(String(raw))
-  if (field === 'is_place') return raw ? 'yes' : 'no'
   if (field === 'asset_id') return assetLabel(Number(raw))
   return String(raw)
 }

@@ -287,9 +287,9 @@ const sheetTemplate = computed(() =>
   sheetTemplateSpec(sheetTemplateRef.value, labelArea(format.value), templates.items),
 )
 
-/** A Thing to print, as loaded: what a sheet label and a Niimbot label need, whether it is a place, its cover. */
+/** A Thing to print, as loaded: what a sheet label and a Niimbot label need, how many Things it holds, its cover. */
 type Picked = LabelThing & {
-  is_place?: boolean
+  children_count?: number
   path?: ThingListItem['path']
   cover?: ThingCover | null
 }
@@ -977,11 +977,10 @@ function answerPrinted(printed: boolean) {
                     v-else-if="one.cover"
                     :name="one.name"
                     :cover="one.cover"
-                    :place="one.is_place"
                     :size="36"
                   />
                   <span v-else class="t-labels__glyph">
-                    <Icon :name="one.is_place ? 'places' : 'tag'" />
+                    <Icon name="tag" />
                   </span>
                 </template>
                 <span class="t-labels__copy">
@@ -994,7 +993,7 @@ function answerPrinted(printed: boolean) {
                 </span>
                 <template #actions>
                   <Button
-                    v-if="one.is_place"
+                    v-if="(one.children_count ?? 0) > 0"
                     size="small"
                     variant="quiet"
                     :disabled="adding || niimbotBusy"
