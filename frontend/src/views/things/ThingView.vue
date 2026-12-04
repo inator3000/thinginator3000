@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Button,
@@ -186,6 +186,21 @@ provideThingDrag()
 const side = provideSideColumn()
 // The page's two columns (things.css `.t-cols`); below, one column ending on History.
 const twoColumns = useMediaQuery('(min-width: 1024px)')
+const historyCard = useTemplateRef<InstanceType<typeof ThingHistory>>('historyCard')
+// Moving History's node takes the focus out of it (to <body>): what had it
+// (a tab, Log, an entry's button) gets it back once the card is in its place.
+watch(
+  twoColumns,
+  () => {
+    const root = historyCard.value?.$el as Element | undefined
+    const focused = document.activeElement
+    if (!root || !(focused instanceof HTMLElement) || !root.contains(focused)) return
+    void nextTick(() => {
+      if (focused.isConnected && document.activeElement !== focused) focused.focus()
+    })
+  },
+  { flush: 'pre' },
+)
 const photoShown = computed(() => side.photo.value || !!thing.value?.photos_count)
 const stackShown = computed(() => side.stack.value || !!thing.value?.documents_count)
 
@@ -537,6 +552,7 @@ function afterDelete() {
                kept) so reading and Tab order match the screen. -->
           <Teleport to="#t-history-end" :disabled="twoColumns" defer>
             <ThingHistory
+              ref="historyCard"
               v-model:kind="historyKind"
               :thing-id="thingId"
               :pager="history"

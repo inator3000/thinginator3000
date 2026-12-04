@@ -270,23 +270,27 @@ async function removeConfirmed() {
       </button>
       <AutoLoadMore v-else :pager="rowsPager" />
     </div>
-    <ConfirmDialog
-      v-model:show="confirming"
-      title="Delete this history entry?"
-      content="The thing itself won't change."
-      confirm-label="Delete"
-      tone="danger"
-      @confirm="removeConfirmed"
-      @cancel="asked = null"
-    />
-    <MaintenanceModal
-      v-if="formMade"
-      v-model:show="formOpen"
-      :thing-id="thingId"
-      :entry="formEntry"
-      :mode="formMode"
-      @saved="maintenanceChanged"
-    />
+    <!-- The page moves this card across its one-column breakpoint (ThingView):
+         a dialog moved with it would leave the top layer, so they live on body. -->
+    <Teleport to="body">
+      <ConfirmDialog
+        v-model:show="confirming"
+        title="Delete this history entry?"
+        content="The thing itself won't change."
+        confirm-label="Delete"
+        tone="danger"
+        @confirm="removeConfirmed"
+        @cancel="asked = null"
+      />
+      <MaintenanceModal
+        v-if="formMade"
+        v-model:show="formOpen"
+        :thing-id="thingId"
+        :entry="formEntry"
+        :mode="formMode"
+        @saved="maintenanceChanged"
+      />
+    </Teleport>
   </Card>
 </template>
 

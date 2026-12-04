@@ -245,4 +245,43 @@ describe('the Thing page in one column', () => {
     const history = card('History')
     expect(history.textContent).toContain('Nov 13, 2026')
   })
+
+  // A tablet turned across the desktop width (portrait 820, landscape 1180)
+  // while something in History is in use: the card moves, the rest stays put.
+  for (const [from, to] of [
+    [390, 1280],
+    [1280, 390],
+  ] as const) {
+    it(`keeps History's Log dialog modal and focused from ${from} to ${to}`, async () => {
+      await open(from, 'full')
+      const log = [...card('History').querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Log',
+      )
+      log!.click()
+      await expect.poll(() => document.querySelector('dialog[open]')).toBeTruthy()
+      const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!
+      await expect.poll(() => dialog.contains(document.activeElement)).toBe(true)
+      const inside = document.activeElement
+      await page.viewport(to, 900)
+      await expect
+        .poll(() => card('History').parentElement!.classList.contains('t-cols__main'))
+        .toBe(to === 1280)
+      expect(dialog.open).toBe(true)
+      // Still on the top layer: the page behind stays inert, Escape still cancels.
+      expect(dialog.matches(':modal')).toBe(true)
+      expect(document.activeElement).toBe(inside)
+    })
+
+    it(`keeps the focus on a History tab from ${from} to ${to}`, async () => {
+      await open(from, 'full')
+      const tab = [...card('History').querySelectorAll<HTMLElement>('[role="tab"]')].at(-1)!
+      tab.focus()
+      expect(document.activeElement).toBe(tab)
+      await page.viewport(to, 900)
+      await expect
+        .poll(() => card('History').parentElement!.classList.contains('t-cols__main'))
+        .toBe(to === 1280)
+      await expect.poll(() => document.activeElement).toBe(tab)
+    })
+  }
 })
