@@ -138,7 +138,8 @@ def _thing_ref(value: dict) -> bool:
     if "name" not in value:
         return False
     if "is_place" in value:
-        return value.keys() <= {"id", "name", "is_place"}
+        # A ref's ``is_place`` was a bool; a change of it (``updated``) is a dict.
+        return isinstance(value["is_place"], bool) and value.keys() <= {"id", "name", "is_place"}
     return value.get("status") in THING_STATUSES and value.keys() <= {"id", "name", "status"}
 
 

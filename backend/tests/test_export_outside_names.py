@@ -171,6 +171,28 @@ async def test_imported_history_naming_a_thing_by_no_text_still_exports(
         assert entry["payload"]["to"] == {"name": "another thing", "status": "owned"}
 
 
+async def test_a_change_from_before_0067_is_no_thing_named_outside(api_database, storage) -> None:
+    """Before 0067 one save could rename a Thing and turn it into a place: its
+    ``changes`` held ``name`` and ``is_place`` side by side, each a change."""
+
+    bob = await member(api_database, "bob")
+    changes = {
+        "name": {"from": "Old", "to": "Box"},
+        "is_place": {"from": False, "to": True},
+    }
+    payload = {"fields": ["name", "is_place"], "changes": changes}
+    archive = own_zip(
+        [{"id": "t1", "name": "Box", "events": [{"type": "updated", "payload": payload}]}]
+    )
+    done = await import_own(api_database, bob, archive)
+    assert done["status"] == "done", done
+
+    box = (await things_by_name(bob))["Box"]
+    export = await fetch_export(bob, f"/api/things/{box['id']}/export?hide_outside_names=true")
+    (entry,) = [e for e in export.thing("Box")["events"] if e["type"] == "updated"]
+    assert entry["payload"]["changes"]["name"] == {"from": "Old", "to": "Box"}
+
+
 async def test_a_copy_of_a_thing_outside_carries_neither_its_name_nor_its_number(
     api_database, storage
 ) -> None:
