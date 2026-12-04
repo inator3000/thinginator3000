@@ -190,6 +190,28 @@ describe('at 390px', () => {
   })
 })
 
+describe.each([
+  [360, DEMO_PATH],
+  [520, DEEP_PATH],
+])('at %ipx, with a place showing before the "…"', (width, places) => {
+  it('pressing it hands focus to the first place it held, not to one already showing', async () => {
+    await open(width, places)
+    const line = nav()
+    const shown = [...line.querySelectorAll('a')].map((a) => a.textContent?.trim())
+    expect(
+      line.querySelectorAll('.t-head__step--middle').length,
+      'a middle place shows',
+    ).toBeGreaterThan(0)
+    const fold = line.querySelector('button') as HTMLButtonElement
+    fold.focus()
+    fold.click()
+    await flushPromises()
+    expect(document.activeElement?.textContent?.trim()).toBe(
+      places.find((place) => !shown.includes(place)),
+    )
+  })
+})
+
 describe('after a Move, on the same page', () => {
   const SHALLOW = ['Home', 'Hall', 'Shelf']
   async function moveTo(places: string[]) {
@@ -204,6 +226,22 @@ describe('after a Move, on the same page', () => {
     expect([...nav().querySelectorAll('a')].map((a) => a.textContent?.trim())).toEqual(SHALLOW)
     expect(nav().querySelector('button')).toBeNull()
     expect(lineTops(nav())).toHaveLength(1)
+  })
+
+  it('from one deep place to another, the new path folds on one line', async () => {
+    await open(390, DEEP_PATH)
+    expect(nav().querySelector('button'), 'folded first').not.toBeNull()
+    await moveTo([
+      'Home',
+      'Attic',
+      'Christmas boxes',
+      'Big red box',
+      'Lights bag',
+      'String lights tangle',
+    ])
+    expect(lineTops(nav()), 'one line').toHaveLength(1)
+    expect(nav().scrollWidth).toBeLessThanOrEqual(nav().clientWidth + 0.5)
+    expect(nav().querySelector('button'), 'folded').not.toBeNull()
   })
 
   it('an opened path closes: the new one folds again on one line', async () => {
