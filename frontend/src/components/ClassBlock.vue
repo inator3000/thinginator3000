@@ -6,9 +6,7 @@ import {
   CardContent,
   CardHeader,
   CardRows,
-  Icon,
   icons,
-  InfoTip,
   Row,
   RowTile,
   ToneChip,
@@ -31,10 +29,9 @@ type SlotField = ThingField & { slot: SlotState }
 
 // A field the class has from the class it extends is named alone on its tile:
 // "from Zigbee device" beside every one only repeated the class and cut the
-// names short. Where it comes from is said once for the card, in a tip on the
-// class's name's line (hover, a tap, the keyboard), and on each tile: its tooltip for
-// a mouse, and a line only a screen reader reads (inside a tile; for a button
-// tile, whose label is its own, its description).
+// names short. Where it comes from each tile still says: its tooltip for a
+// mouse, and a short line only a screen reader reads (inside a tile; for a
+// button tile, whose label is its own, its description).
 const uid = useId()
 const originId = (field: ThingField) => `${uid}-from-${field.id}`
 const fromText = (field: ThingField) => (field.from_class ? `from ${field.from_class.name}` : '')
@@ -128,22 +125,6 @@ const shownValues = computed(() =>
   edit.value ? [...filled.value, ...emptyRequired.value, ...emptyOptional.value] : filled.value,
 )
 const groups = computed(() => slotGroups(props.block.fields))
-/** The classes the shown fields come from, each with those fields' names: the header's tip. */
-const origins = computed(() => {
-  const shown = [
-    ...shownValues.value,
-    ...groups.value.shown,
-    ...(edit.value ? groups.value.quiet : []),
-  ]
-  const byClass = new Map<string, { name: string; fields: string[] }>()
-  for (const field of shown) {
-    if (!field.from_class) continue
-    const entry = byClass.get(field.from_class.id) ?? { name: field.from_class.name, fields: [] }
-    entry.fields.push(field.name)
-    byClass.set(field.from_class.id, entry)
-  }
-  return [...byClass.values()]
-})
 // The header says what a required value or slot still lacks; how many are
 // recorded the block itself shows.
 const missingCount = computed(() => props.block.fields.filter((field) => field.missing).length)
@@ -202,24 +183,6 @@ function freeText(field: SlotField): string {
 <template>
   <Card class="c-block">
     <CardHeader :title="block.name" :badge="badge">
-      <!-- The tip of which fields come from which class: at the right end of
-           the name's line (the header's aside), under the name when the line
-           has no room for both, never cut with a long name; read by a screen
-           reader, as the header's icon is not. -->
-      <template v-if="origins.length" #aside
-        ><InfoTip
-          class="c-block__origins"
-          :aria-label="`Fields from ${orList(
-            origins.map((one) => one.name),
-            'and',
-          )}`"
-        >
-          <template #trigger><Icon name="info" :size="15" /></template>
-          <span v-for="one in origins" :key="one.name" class="c-block__origin"
-            ><b>From {{ one.name }}:</b> {{ one.fields.join(', ') }}</span
-          >
-        </InfoTip></template
-      >
       <template v-if="edit || controls" #actions>
         <span ref="actionsEl" class="t-list-controls">
           <template v-if="controls && controlsInHeader">
@@ -523,19 +486,6 @@ function freeText(field: SlotField): string {
 .ik-card__content.c-block__quiet {
   border-top: 1px solid var(--color-border);
   padding-top: var(--ik-card-step);
-}
-/* The header's tip: which fields come from which class. In the header's
-   aside, whose mono face the tip would otherwise take for its prose: the
-   page's face (the kit's body). */
-.c-block__origins {
-  color: var(--color-text-dim);
-  font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-}
-.c-block__origin {
-  display: block;
-}
-.c-block__origin + .c-block__origin {
-  margin-top: 4px;
 }
 /* Read by a screen reader, not drawn: where a tile's field comes from. */
 .c-sr {

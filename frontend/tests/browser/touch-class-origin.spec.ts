@@ -1,15 +1,14 @@
 // A class card on a Thing's page whose class extends another (Light extends
 // Zigbee device): each tile names its own field only, whole, with nothing
-// drawn beside it about where it comes from, and the card says it once in a
-// tip on the class name's line. A mouse opens the tip by hovering it, a phone by a
-// tap (the `chromium-touch` project: a touch screen, nothing that hovers), so
-// the information is there on either.
+// drawn beside it about where it comes from, and no tip or icon on the class
+// name's line about it either (the `chromium-touch` project runs these on a
+// touch screen too).
 import '@inator/ui-kit/style/core.css'
 import '@inator/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import '../../src/styles/things.css'
 import { mount } from '@vue/test-utils'
-import { cdp, page, userEvent } from 'vitest/browser'
+import { cdp, page } from 'vitest/browser'
 import { afterEach, expect, it } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -89,22 +88,6 @@ async function open(width: number, name = 'Light', controls = false) {
   await settle()
 }
 
-// A finger on the screen: CDP's touch events, which the browser turns into a
-// tap. They land on the runner's window, where this page is a frame.
-async function tap(element: HTMLElement) {
-  const frame = window.frameElement?.getBoundingClientRect()
-  const scale = frame ? frame.width / window.innerWidth : 1
-  const box = element.getBoundingClientRect()
-  const point = {
-    x: (frame?.left ?? 0) + (box.left + box.width / 2) * scale,
-    y: (frame?.top ?? 0) + (box.top + box.height / 2) * scale,
-    id: 1,
-  }
-  await cdp().send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
-  await cdp().send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await settle()
-}
-
 /** The text drawn on the card: text in a box of some size, and in no box of none (a 1px one that clips it). */
 function drawn(root: Element): string {
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
@@ -138,77 +121,33 @@ it.each([390, 1280])('at %i a tile names its own field, whole, and nothing more'
   expect(drawn(card)).not.toMatch(/Zigbee/)
 })
 
-/** Whether a finger (or the pointer) at the element's middle lands on it. */
-function reachable(element: HTMLElement): boolean {
-  const box = element.getBoundingClientRect()
-  const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-  return !!hit && element.contains(hit)
-}
-
-const overlap = (a: DOMRect, b: DOMRect) =>
-  a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
-
-async function openTip(trigger: HTMLElement): Promise<HTMLElement | undefined> {
-  if (touchScreen) await tap(trigger)
-  else {
-    await userEvent.hover(trigger)
-    await settle()
-  }
-  return [...document.querySelectorAll<HTMLElement>('[role="tooltip"]')].find(
-    (one) => one.offsetWidth > 0,
-  )
-}
-
-it("says once, in a tip on the class name's line, which fields come from where", async () => {
-  await open(390)
-  const trigger = document.querySelector<HTMLElement>('[aria-label="Fields from Zigbee device"]')!
-  expect(trigger).not.toBeNull()
-  // A screen reader reaches it: nothing around it is hidden from one.
-  expect(trigger.tagName).toBe('BUTTON')
-  expect(trigger.closest('[aria-hidden="true"]')).toBeNull()
-  // On the name's line, after it.
-  const title = document.querySelector('.c-block .ik-card__title')!
-  const [t, n] = [trigger.getBoundingClientRect(), title.getBoundingClientRect()]
-  expect(t.left).toBeGreaterThanOrEqual(n.right)
-  expect(Math.abs(t.top + t.height / 2 - (n.top + n.height / 2))).toBeLessThanOrEqual(4)
-  const tip = await openTip(trigger)
-  expect(tip?.closest('[aria-hidden="true"]')).toBeNull()
-  // Its prose in the page's face, as the card's, not the header aside's mono.
-  const line = tip?.querySelector('.c-block__origin')
-  const face = (element: Element) => getComputedStyle(element).fontFamily.split(',')[0].trim()
-  expect(line && face(line)).toBe(face(document.querySelector('.c-block .t-spec__value')!))
-  expect(line && face(line)).not.toMatch(/Mono/)
-  expect(tip?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-    `From Zigbee device: ${INHERITED.join(', ')}`,
-  )
-})
-
-it('keeps the tip within reach by a long class name, and opens it', async () => {
-  await open(390, 'Smart plug with energy meter and a remote', true)
-  const trigger = document.querySelector<HTMLElement>('[aria-label="Fields from Zigbee device"]')!
-  expect(reachable(trigger)).toBe(true)
-  expect((await openTip(trigger))?.textContent).toContain('From Zigbee device:')
-})
+it.each([390, 1280])(
+  'at %i the card has no tip or icon about where fields come from',
+  async (width) => {
+    await open(width)
+    const card = document.querySelector('.c-block')!
+    const header = card.querySelector('.ik-card__header')!
+    expect(header.querySelector('button')).toBeNull()
+    expect(header.querySelector('svg')).toBeNull()
+    expect(card.querySelector('[aria-label^="Fields from"]')).toBeNull()
+    expect(document.querySelector('[role="tooltip"]')).toBeNull()
+    expect(drawn(header)).toBe('Light')
+  },
+)
 
 // A name a word longer at a time, at a phone's width, with the sort and the
-// view switch: the name is never cut to keep the controls beside it, and the
-// tip's icon stays within reach, clear of the name (beside it, or under it
-// when the line has no room).
-it('at 390 never cuts the name or covers the tip, however long the name', async () => {
+// view switch: the name is never cut to keep the controls beside it.
+it('at 390 never cuts the name, however long the name', async () => {
   const words = 'Smart plug with an energy meter and a remote'.split(' ')
   const wrong: string[] = []
   for (let n = 1; n <= words.length; n++) {
     const name = words.slice(0, n).join(' ')
     await open(390, name, true)
     const title = document.querySelector<HTMLElement>('.c-block .ik-card__title')!
-    const trigger = document.querySelector<HTMLElement>('[aria-label="Fields from Zigbee device"]')!
     const inHeader = !!title
       .closest('.ik-card__header')
       ?.querySelector('[aria-label="Rows or cards"]')
     if (inHeader && title.scrollWidth > title.clientWidth + 1) wrong.push(`${name}: cut`)
-    if (!reachable(trigger)) wrong.push(`${name}: tip out of reach`)
-    if (overlap(trigger.getBoundingClientRect(), title.getBoundingClientRect()))
-      wrong.push(`${name}: tip on the name`)
     wrapper?.unmount()
     wrapper = undefined
     document.body.innerHTML = ''

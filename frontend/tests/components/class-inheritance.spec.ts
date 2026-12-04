@@ -321,17 +321,12 @@ describe("a Thing's class block", () => {
     expect(row.querySelector('.t-strong')?.textContent).toBe('Cooler')
     expect(row.getAttribute('title')).toBe('From Storage')
     expect(read(row)).toMatch(/from Storage/)
-    // The card says it once by the class's name: a tip naming the class.
-    const tip = [...document.body.querySelectorAll('.c-block button')].find(
-      (button) => button.getAttribute('aria-label') === 'Fields from Storage',
-    )
-    expect(tip).toBeDefined()
-    // Not hidden from a screen reader, as a header's icon is.
-    expect(tip?.closest('[aria-hidden="true"]')).toBeNull()
-    // It names every inherited field the card shows: values, the slot with a
-    // Thing in it, and in edit mode the empty slot's tile.
-    expect(
-      document.body.querySelector('.c-block__origin')?.textContent?.replace(/\s+/g, ' ').trim(),
-    ).toBe('From Storage: Capacity, Serial, Cooler, Spare')
+    // The card has no tip about where its fields come from: no button or icon
+    // beside the class's name, no list of fields by class anywhere.
+    const header = document.body.querySelector('.c-block .ik-card__header')!
+    expect(header.querySelector('[aria-label*="Storage"], [title*="Storage"]')).toBeNull()
+    expect(header.querySelector('.ik-info-tip, [aria-haspopup], [aria-describedby]')).toBeNull()
+    expect(header.textContent).not.toMatch(/Storage/)
+    expect(document.body.textContent).not.toMatch(/From Storage:/)
   })
 })
