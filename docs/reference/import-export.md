@@ -23,8 +23,9 @@ Thinginator takes Homebox's collection export: in Homebox 0.27,
 ### Where it starts
 
 - **Settings → General → Contents → Import → Homebox export (.zip)**.
-- **Import from a file** on an empty Things page, and in the **Add thing**
-  dialog opened from Things, the dashboard, Places or a label's page (not from
+- **Import from a file** on an empty Things page.
+- The upload icon beside the × in the **Add thing** dialog's header, when the
+  dialog opens from Things, the dashboard, Places or a label's page (not from
   **Add inside**).
 
 Only the workspace's owners see Import. The import runs on the server:
