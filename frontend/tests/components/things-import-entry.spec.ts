@@ -135,7 +135,7 @@ describe('the Things page and import', () => {
     if (role === 'editor') {
       await press(buttons('Add thing')[0])
       await vi.waitFor(() => expect(openDialog()?.textContent).toContain('Cancel'))
-      expect(openDialog()?.textContent).not.toContain('Import from a file')
+      expect(openDialog()?.querySelector('[aria-label="Import from a file"]')).toBeNull()
     }
   })
 })

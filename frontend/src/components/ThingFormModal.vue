@@ -265,7 +265,9 @@ async function openAdded(event: MouseEvent, requestClose: () => Promise<boolean>
 // goes to the one Thing it makes.
 const canAddAnother = computed(() => !editing.value && !props.initial.asset)
 const ADD_ANOTHER = 'Add and add another'
-// An owner's card stays as wide as it was when Import shared its footer.
+// Cancel, "Add and add another" and Add thing take a wider card than an
+// edit's Cancel and Save.
+const cardSize = computed(() => (canAddAnother.value ? 'medium' : 'compact'))
 
 // A phone's sheet keeps its footer to one row over the keyboard: no Cancel
 // (the ×, a swipe down and Esc close it) and "Add another" short beside
@@ -297,7 +299,7 @@ const saveKeys = useSaveShortcut(
     ref="modal"
     v-model:show="show"
     :title="title"
-    :size="canImport && canAddAnother ? 'medium' : 'compact'"
+    :size="cardSize"
     :busy="saving"
     :dirty="dirty"
     @after-enter="opened"
