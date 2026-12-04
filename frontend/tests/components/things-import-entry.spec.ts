@@ -99,10 +99,12 @@ describe('the Things page and import', () => {
   it('opens the import from the Add thing dialog, which closes first', async () => {
     await openThings('owner')
     await press(buttons('Add thing')[0])
-    await vi.waitFor(() => expect(openDialog()?.textContent).toContain('Import from a file'))
-    const inDialog = [...(openDialog()?.querySelectorAll('button') ?? [])].find(
-      (one) => one.textContent?.trim() === 'Import from a file',
+    await vi.waitFor(() =>
+      expect(openDialog()?.querySelector('[aria-label="Import from a file"]')).toBeTruthy(),
     )
+    const inDialog =
+      openDialog()?.querySelector<HTMLButtonElement>('button[aria-label="Import from a file"]') ??
+      undefined
     await press(inDialog)
     await vi.waitFor(() => expect(openDialog()?.textContent).toContain('What do you import?'))
     expect(document.body.querySelectorAll('dialog[open]')).toHaveLength(1)

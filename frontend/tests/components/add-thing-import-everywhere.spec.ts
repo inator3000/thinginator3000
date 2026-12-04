@@ -97,9 +97,10 @@ async function openPage(path: string, component: object, role: 'owner' | 'editor
 }
 
 const openDialog = () => document.body.querySelector<HTMLElement>('dialog[open]')
+// By its accessible name: Import is an icon in the header, named by its aria-label.
 const inDialog = (label: string) =>
   [...(openDialog()?.querySelectorAll('button') ?? [])].find(
-    (one) => one.textContent?.trim() === label,
+    (one) => (one.getAttribute('aria-label') ?? one.textContent?.trim()) === label,
   )
 
 async function press(label: string) {

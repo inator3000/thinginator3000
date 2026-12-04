@@ -13,8 +13,8 @@ In Homebox 0.27: **Tools → Export**. You get a ZIP with a `manifest.json`
 Only the workspace's **owners** see Import. Open it from:
 
 - **Settings → General → Contents → Import → Homebox export (.zip)**, or
-- **Import from a file** on an empty Things page, or in the Add thing
-  dialog.
+- **Import from a file** on an empty Things page, or the upload icon
+  beside the × in the Add thing dialog's header.
 
 Pick the ZIP. It is uploaded and read on the server (up to 1 GiB by default),
 and a **preview** says what would come in: places, things, photos,

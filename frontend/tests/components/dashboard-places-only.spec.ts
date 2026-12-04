@@ -138,7 +138,9 @@ describe('dashboard with places only', () => {
     ;(document.querySelector('dialog[open]') as HTMLDialogElement).close()
     await flushPromises()
     await press(buttons('Add thing')[0])
-    await vi.waitFor(() => expect(openDialog()?.textContent).toContain('Import from a file'))
+    await vi.waitFor(() =>
+      expect(openDialog()?.querySelector('[aria-label="Import from a file"]')).toBeTruthy(),
+    )
   })
 
   it('gives a viewer of an empty workspace neither Add thing nor the import', async () => {

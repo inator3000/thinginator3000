@@ -7,12 +7,15 @@ import {
   Field,
   FileDropzone,
   FormStack,
+  IK_MOBILE_BREAKPOINT,
+  icons,
   InlineNotice,
   Modal,
   ModalFooter,
   SegmentedPicker,
   TextInput,
   ToggleField,
+  useMediaQuery,
 } from '@inator/ui-kit/v2'
 import type { Thing, ThingRef, ThingStatus } from '../api/contracts'
 import { DOCUMENT_ACCEPT } from '../lib/files'
@@ -212,13 +215,15 @@ function opened() {
 // Many things at once come from a file. Only owners import, and they get
 // "Import from a file" wherever this dialog adds a Thing (Things, the
 // dashboard, a label's page), not in "Add inside", whose place an
-// import would not use. The dialog closes as Cancel closes it (asking first
+// import would not use: an icon in the header beside the ×, out of the
+// footer's row. The dialog closes as Cancel closes it (asking first
 // about what was typed), then the import opens.
 const settings = useSettingsStore()
 const canImport = computed(() => !editing.value && !props.parent && settings.isOwner())
 const importing = ref(false)
-async function importInstead(requestClose: () => Promise<boolean>) {
-  if (await requestClose()) importing.value = true
+const modal = useTemplateRef('modal')
+async function importInstead() {
+  if (await modal.value?.requestClose()) importing.value = true
 }
 // A page that leaves on what an import brought (a label's page, once its Thing
 // exists) waits for this, so the import's summary is read before it goes.
@@ -259,9 +264,13 @@ async function openAdded(event: MouseEvent, requestClose: () => Promise<boolean>
 // keeps the dialog open for the next. Not on a label's page, whose number
 // goes to the one Thing it makes.
 const canAddAnother = computed(() => !editing.value && !props.initial.asset)
-// Import at the left and Cancel, "Add and add another" and Add thing at the
-// right need a wider card to keep Import apart; on a phone the sheet stacks them.
-const footerWide = computed(() => canImport.value && canAddAnother.value)
+const ADD_ANOTHER = 'Add and add another'
+// An owner's card stays as wide as it was when Import shared its footer.
+
+// A phone's sheet keeps its footer to one row over the keyboard: no Cancel
+// (the ×, a swipe down and Esc close it) and "Add another" short beside
+// Add thing. A desktop keeps Cancel and the whole label.
+const phone = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 
 // A wanted Thing is added as one: the button says so, so a wish list's
 // next entry is not added as owned unnoticed.
@@ -285,14 +294,28 @@ const saveKeys = useSaveShortcut(
 
 <template>
   <Modal
+    ref="modal"
     v-model:show="show"
     :title="title"
-    :size="footerWide ? 'medium' : 'compact'"
+    :size="canImport && canAddAnother ? 'medium' : 'compact'"
     :busy="saving"
     :dirty="dirty"
     @after-enter="opened"
     @after-leave="leaving = false"
   >
+    <template v-if="canImport" #header-actions>
+      <Button
+        size="small"
+        variant="quiet"
+        icon-only
+        aria-label="Import from a file"
+        title="Import from a file"
+        :disabled="saving"
+        @click="importInstead()"
+      >
+        <template #icon><icons.upload /></template>
+      </Button>
+    </template>
     <template #default="{ requestClose }">
       <form v-if="rendered" ref="form" class="t-form" @submit.prevent="submit()">
         <FormStack :gap="16">
@@ -477,25 +500,20 @@ const saveKeys = useSaveShortcut(
     </template>
     <template #footer="{ requestClose }">
       <ModalFooter>
-        <!-- At the footer's left edge, apart from Cancel and Add thing (a row of its own on a phone). -->
-        <template v-if="canImport" #meta>
-          <Button variant="quiet" :disabled="saving" @click="importInstead(requestClose)">
-            Import from a file
-          </Button>
-        </template>
-        <Button :disabled="saving" @click="requestClose">Cancel</Button>
+        <Button v-if="!phone" :disabled="saving" @click="requestClose">Cancel</Button>
         <!-- Beside Add thing, the one that also adds and keeps the dialog for the next. -->
         <Button
           v-if="canAddAnother"
+          :aria-label="phone ? ADD_ANOTHER : undefined"
+          :title="phone ? ADD_ANOTHER : undefined"
           :disabled="saving && !pressedAnother"
           :loading="saving && pressedAnother"
           @click="submit(true)"
         >
-          Add and add another
+          {{ phone ? 'Add another' : ADD_ANOTHER }}
         </Button>
         <Button
           ref="saveButton"
-          :class="{ 't-form__primary--alone': canAddAnother }"
           variant="primary"
           :disabled="saving && pressedAnother"
           :loading="saving && !pressedAnother"
@@ -510,16 +528,6 @@ const saveKeys = useSaveShortcut(
   </Modal>
   <ImportModal v-if="canImport || importing" v-model:show="importing" @imported="importDone" />
 </template>
-
-<style>
-/* Workaround until ui-kit#316 (a ModalFooter option for it): on a phone
-   sheet Add thing takes a row of its own, under Import and over Cancel and
-   "Add and add another", whatever the font makes of their widths. Reaches
-   into the kit's footer classes; goes when the kit offers the option. */
-.ik-modal--sheet .ik-modal-footer__actions > .t-form__primary--alone {
-  flex-basis: 100%;
-}
-</style>
 
 <style scoped>
 /* Low-key, under the photos: a text button in the muted ink, not a field. */
