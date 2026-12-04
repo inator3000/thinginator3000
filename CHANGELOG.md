@@ -15,8 +15,8 @@ The first public release, under the [AGPL-3.0](LICENSE).
 ### What it does
 
 - **Things inside things**, without limit: rooms, shelves and boxes are
-  Things marked as places; browse as a tree, cards or a table with your own
-  columns and pins.
+  Things like any other, and any Thing holds others; browse as a tree, cards
+  or a table with your own columns and pins.
 - **Classes** with typed fields (text, number, date, choice, yes/no, link),
   slots with counts, inheritance, names from a template, counted stock, and
   YAML class files.

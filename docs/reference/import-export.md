@@ -47,7 +47,7 @@ and the refusal names the limit it passed in `params.limit`.
 The upload answers a preview, and nothing is imported until an owner starts
 the import. The preview counts:
 
-- places, Things, photos, documents, tags and maintenance entries;
+- Things, photos, documents, tags and maintenance entries;
 - asset ids already taken in the workspace;
 - Things an earlier run already imported;
 - warnings.
@@ -89,7 +89,7 @@ A tag that no imported Thing carries and no other tag sits under is not made.
 
 | Homebox | Thinginator |
 | --- | --- |
-| Location | A place; the parent link is kept |
+| Location | A Thing like any other; the parent link is kept |
 | Item | A Thing in its location |
 | Archived or sold item | Status `gone` |
 | Prices | In the currency picked at the start (the workspace's default when none is picked) |

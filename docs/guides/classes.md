@@ -81,6 +81,11 @@ If "X is a kind of Y" reads true, X extends Y; otherwise give the Thing both
 classes. The [demo](../demo.md)'s radiator valves carry Radiator valve,
 Zigbee device and Battery powered.
 
+Why a Thing is gone is a property too. Its status says only owned, wanted or
+gone; to record a sale, make an ordinary class such as **Sold** (Sold to,
+Sold for, Sold on) and give it to what you sold. `class:sold` then finds
+them, and the demo's sold devices carry it.
+
 ## Names from the class
 
 You can leave a Thing's name empty and let its class's **name template** name

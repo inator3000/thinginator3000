@@ -90,12 +90,12 @@ cards:
     hidden: false
     tiles:
       - label: Things
-        query: '-is:place'
+        query: ''
         aggregate: count
         field: null
         tone: null
         note: +{n} this week
-        note_query: '-is:place added>-7d'
+        note_query: 'added>-7d'
 ```
 
 and as the API takes it, in JSON:
@@ -110,8 +110,8 @@ and as the API takes it, in JSON:
       "field": null, "title": "Tools", "column": "wide", "span": "column", "click_through": true, "hidden": false },
     { "kind": "group", "title": null, "column": "wide", "span": "row", "click_through": true, "hidden": false,
       "tiles": [
-        { "label": "Things", "query": "-is:place", "aggregate": "count", "field": null,
-          "tone": null, "note": "+{n} this week", "note_query": "-is:place added>-7d" }
+        { "label": "Things", "query": "", "aggregate": "count", "field": null,
+          "tone": null, "note": "+{n} this week", "note_query": "added>-7d" }
       ] },
     { "kind": "chart", "query": "", "aggregate": "sum", "field": "price", "by": "bought", "step": "month",
       "steps": 12, "title": "Spend per month", "column": "wide", "span": "column", "click_through": true, "hidden": false }

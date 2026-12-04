@@ -11,9 +11,9 @@ PostgreSQL database.
 ## The ideas it is built on
 
 **Everything is a Thing.** A drill, a box of cables, a shelf and the garage
-are all Things. A Thing marked **It is a place** can hold others, and so can
-any Thing: a PC holds its drives, a box holds its cables. There is no depth
-limit, so where something is reads as a path, `Garage › Rack › Box 3`.
+are all Things, and any Thing can hold others: a room holds a shelf, a PC
+holds its drives, a box holds its cables. There is no depth limit, so where
+something is reads as a path, `Garage › Rack › Box 3`.
 See [Things and places](/guides/things-and-places).
 
 **A Thing has a status:** owned, wanted (on a wishlist, not bought yet) or

@@ -24,8 +24,8 @@ Only the workspace's **owners** see **Import**. Imports are off in the
 3. Pick the ZIP or drop it into the dialog, then press **Upload and preview**.
    Keep the dialog open while it uploads (up to 1 GB by default).
 
-The preview counts what the export holds: places, Things, photos, documents,
-tags and maintenance entries. It also tells you about Things that an earlier
+The preview counts what the export holds: Things (its locations among them),
+photos, documents, tags and maintenance entries. It also tells you about Things that an earlier
 import already brought in, and lists any warnings. Nothing is imported yet;
 **Discard** throws the upload away.
 
@@ -65,8 +65,8 @@ already imported stay: press **Carry on** to import the rest.
 
 | In Homebox | In Thinginator |
 | --- | --- |
-| Location | A place, inside its parent location |
-| Item | A Thing in its place |
+| Location | A Thing, inside its parent location, holding what it held |
+| Item | A Thing in its location |
 | Archived or sold item | A Thing with status **gone** |
 | Labels | Tags, with Homebox's tree, the closest matching icons and the nearest colors |
 | Photos and attachments | Photos and documents, checked and thumbnailed like any upload |

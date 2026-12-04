@@ -6,8 +6,8 @@
 shared instance anyone can use. Its sign-in page comes filled in with the
 shared account (`demo`, password `thinginator3000`): just press **Sign in**.
 
-- It holds a house of 428 Zigbee devices in 26 places on four floors, with
-  classes, nested tags, maintenance that is due, lists and a public wishlist.
+- It holds a house of 428 Zigbee devices on four floors, with classes,
+  nested tags, maintenance that is due, lists and a public wishlist.
 - Uploads, sharing, account changes and administration are off.
   Notifications reach the bell only.
 
@@ -234,12 +234,14 @@ from.
 
 The seed is a house of Zigbee devices:
 
-- 454 Things: 428 devices, 26 places on four floors, and a home server with
-  its Zigbee coordinator and SSD in slots;
-- 15 classes: a kind for each device (Sensor, Remote, Lock, Radiator valve,
+- 454 Things: 428 devices; the house, its four floors, 19 rooms, a network
+  cabinet and a box of spares that hold them, Things like any other; and a
+  home server with its Zigbee coordinator and SSD in slots;
+- 16 classes: a kind for each device (Sensor, Remote, Lock, Radiator valve,
   Light, Smart plug, Switch, Cover, Thermostat, Zigbee coordinator); beside
   it Zigbee device, and Battery powered on the ones that run on batteries;
-  Home server, and SSD extending Storage;
+  Home server, and SSD extending Storage; and Sold, on the devices that
+  were sold, with who bought each, for how much and when;
 - 47 nested tags (protocol, vendor, room);
 - battery changes repeating with their history (some overdue, some due soon)
   and two battery rules (one muted);

@@ -22,7 +22,7 @@ hero:
 features:
   - icon: 📦
     title: Things inside things
-    details: Rooms, shelves and boxes are Things marked as places, without a depth limit. Where a thing is reads as its path, Garage › Rack › Box 3.
+    details: Rooms, shelves and boxes are Things, and any Thing holds others, without a depth limit. Where a thing is reads as its path, Garage › Rack › Box 3.
     link: /guides/things-and-places
   - icon: 🧩
     title: Classes and slots

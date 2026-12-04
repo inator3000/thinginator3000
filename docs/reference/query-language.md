@@ -25,16 +25,15 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 | `class:*`, `!class` | Things with any class, with none |
 | `status:owned`, `status:owned\|wanted` | Things of that status (owned, wanted, gone); `\|` is "either" |
 | `tag:lab`, `tag:*`, `!tag` | Things with the tag (whole name, any case) or with a tag below it (`tag:electronics` finds what is tagged Cables when Cables sits under Electronics), any tag, none |
-| `place:garage` | Things anywhere inside a place whose name has "garage"; `place=garage` for the whole name |
-| `!place`, `place:*` | Things at the top level, inside nothing (`is:place !place`: the top-level places); Things inside something |
+| `place:garage` | Things anywhere inside a Thing whose name has "garage"; `place=garage` for the whole name |
+| `!place`, `place:*` | Things at the top level, inside nothing (`has:children !place`: the top-level Things that hold Things); Things inside something |
 | `list:"Wish list"`, `list=gifts` | The Things of the list of that name, whole, any case: a static list's items, or what a dynamic list's search and filters find now; `-list:gifts` the rest |
-| `in:"Gaming PC"`, `in=rack` | Things anywhere inside a Thing whose name has the text (`=`: is the whole name), place or not, however deep (below) |
+| `in:"Gaming PC"`, `in=rack` | Things anywhere inside a Thing whose name has the text (`=`: is the whole name), however deep (below) |
 | `parent:rack`, `parent="rack 2"` | Things directly inside a Thing of that name (one level, not deeper) |
 | `!parent`, `parent:*` | At the top level, inside nothing; inside something (the same as `!place` and `place:*`) |
-| `is:place`, `-is:place` | The places themselves; every Thing that is not a place |
 | `is:incomplete`, `-is:incomplete` | Things a class of theirs asks for what they lack: a required field left empty, or a slot with fewer Things in it than its minimum (what the dashboard's Needs attention counts); the rest |
 | `has:photo`, `-has:photo` | Things with at least one photo (a document is no photo); without one |
-| `has:children`, `-has:children` | Things with something directly inside them (in a slot or not); with nothing inside |
+| `has:children`, `-has:children` | Things with something directly inside them (in a slot or not): the rooms, shelves and boxes that hold Things; with nothing inside |
 | `maintenance:due` | Things with maintenance planned for a day at most 30 days from today, or one already passed (what Maintenance due and the Maintenance page's "30 days" count) |
 | `maintenance:overdue` | Things with maintenance planned for a day that has passed |
 | `maintenance:*`, `!maintenance` | Things with any maintenance planned (a day or none), with none |
@@ -55,15 +54,13 @@ field says ROG. Quote a phrase to match it as one piece: `"rack 2"`.
 | `price>1000eur`, `price<500usd`, `price:100..500eur` | In that currency alone (any case); without one, the amount in any currency |
 
 `class`, `status`, `tag`, `is`, `has` and `maintenance` also take `a|b|c`
-(`is:place|incomplete`: either).
+(`has:photo|children`: either).
 
-`in:` and `place:` both find what is inside, however deep; `place:` starts
-only from places, `in:` from any Thing: `in:"Gaming PC"` finds the
-motherboard and the RAM on it, which `place:"Gaming PC"` does not (a PC is
-no place). Where the Thing named is a place, the two find the same. The
+`in:` and `place:` find the same: what is inside a Thing of that name,
+however deep (`in:"Gaming PC"` finds the motherboard and the RAM on it). The
 Place filter writes `place=`; `in:` is typed. Neither finds the Thing named
-itself. The suggestions offer the places' names after `in:` and `parent:`;
-any Thing's name is taken.
+itself. The suggestions offer the names of the Things that hold Things after
+`place:`, `in:` and `parent:`; any Thing's name is taken.
 
 Maintenance is planned while nobody has done or skipped it; one with no
 day is planned but never due. Today is your day, as for `today` (the time
@@ -74,10 +71,7 @@ Things only, as `status:owned maintenance:due` does.
 
 `is:incomplete` is the dashboard's Needs attention: its count is what
 `status:owned is:incomplete` finds (the card's own search with
-`is:incomplete`, which its header opens). `is:` is one key, so in the
-search box a typed `is:incomplete` takes the place of the default search's
-`-is:place`, as `is:place` does: write `is:incomplete -is:place` to keep the
-places out.
+`is:incomplete`, which its header opens).
 
 A price is the amount as entered, for one of the Thing (`sort:price`
 orders by the total of its quantity). A plain amount compares in any
@@ -153,21 +147,21 @@ search undoes the workspace's default search for a key (below).
 
 The Things page lays what you type over the workspace's **default search**
 (**Settings → General**; owners and editors change it). It starts as
-`status:owned -is:place`: what you own, without the places.
+`status:owned`: what you own.
 
 - A typed term about a key replaces the default's terms about that key:
-  `status:wanted` replaces `status:owned`, `is:place` replaces `-is:place`,
-  and `status:any` drops it. The default's other terms stay.
+  `status:wanted` replaces `status:owned`, and `status:any` drops it. The
+  default's other terms stay.
 - An empty default searches everything.
 - Saved searches, dynamic lists and links with a query of their own (`?q=`)
   search by that query alone.
 
 When the default filters a typed search down to nothing, the page says what
-each of the default's filters hides ("3 Wanted or Gone · Show them", "1 place
-· Show it", or "Search without defaults" when there are several). Each link
-puts that filter's `key:any` term into the box (`-is:place` is dropped by
-`is:any`). Terms on one key count as one filter; a `sort:` or `layout:` term
-filters nothing and gets no link.
+each of the default's filters hides ("3 Wanted or Gone · Show them", "1
+outside tag:home · Show it", or "Search without defaults" when there are
+several). Each link puts that filter's `key:any` term into the box
+(`tag:home` is dropped by `tag:any`). Terms on one key count as one filter;
+a `sort:` or `layout:` term filters nothing and gets no link.
 
 ## Sorting: `sort:`
 
@@ -480,22 +474,20 @@ the box.
 - **Place** writes `place=` with the place's whole name. A place that shares
   its name with another is searched by its id instead (`?place=<id>`), so only
   the path you picked comes.
-- A `place:` term finds every place whose name holds the value, and shows no
-  place picked.
-- **Places** shows and writes one top-level `-is:place` ("Without places") or
-  `is:place` ("Only places").
+- A `place:` term finds what is inside every Thing whose name holds the
+  value, and shows no place picked.
 - Each filter set shows as a chip under the toolbar; its **×** takes the term
   out.
 
 ### The Filters panel
 
-On a desktop the panel has two columns: Class, Status, Places, Place, Tag,
+On a desktop the panel has two columns: Class, Status, Place, Tag,
 Incomplete and Photo; then Price, the four dates and Maintenance. A phone
 shows one column in that order. A window too short for the panel scrolls it.
 
 | Control | Shows and writes |
 | --- | --- |
-| Only: Incomplete | `is:incomplete` (beside `is:place`, which stays) |
+| Only: Incomplete | `is:incomplete` |
 | Photo: Any, With, Without | none, `has:photo`, `-has:photo` (beside `has:children`, which stays); both terms at once, or `has:photo\|children`, show Any |
 | Maintenance | Any, Planned `maintenance:*`, Due in 30 days `maintenance:due`, Overdue `maintenance:overdue`, None planned `!maintenance` |
 | Price From/To | `price:100..500`, `price>=100`, `price<=500` (one term) |
@@ -517,10 +509,7 @@ How the From/To fields read the search:
   its To and the other way round (a Price From over its To comes back down
   to it).
 
-`is:` is one key, so **Incomplete** keeps what **Places** shows: over the
-default search it writes `is:incomplete -is:place`, and when turned off
-again, `is:any` where "With places" was picked. **Reset** takes these out
-too, and the **Filters** button counts each.
+**Reset** takes these out too, and the **Filters** button counts each.
 
 The panel has no control for:
 
@@ -533,7 +522,7 @@ The panel has no control for:
 
 ### What the address says
 
-The page opens on `status:owned -is:place` when its address says nothing of
+The page opens on `status:owned` when its address says nothing of
 what to find: no `q`, `status`, `tag`, `place` or `list`. That address leaves
 the default query out (unless a place is picked by its id, `?place=`). Any
 other query is written in the address, the empty one too (`?q=`, as **All

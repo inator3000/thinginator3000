@@ -8,15 +8,22 @@ you always see where something is as a path: `House › Garage › Rack › Box 
 
 ## Places
 
-A **place** is a Thing marked **It is a place**: a room, a shelf, a box.
-Places hold Things and other places.
+A room, a shelf or a box is a Thing like any other, and any Thing can hold
+Things: the garage holds a rack, the rack holds a PC, the PC holds its drives.
+There is nothing to mark: a Thing becomes a place by having something in it.
 
-Any Thing can hold others (a PC holds its drives), but only places appear in
-the place pickers, the tree and the dashboard's **Places** card. To find
-them, search `is:place`; `-is:place` finds everything else.
+- **Move to** and **Where it lives** offer every Thing. They list the Things
+  you put something in lately first, then the tree of Things that already
+  hold something; search to find any other Thing, an empty room too.
+- The tree and the dashboard's **Places** card show the Things that hold
+  Things. To find them, search `has:children`; `-has:children` finds the
+  rest.
+- A Thing's page lists what is **Inside** it, as rows or cards. Its **⋮**
+  menu has **Add inside**, on any Thing.
 
-A place's page lists what is **Inside** it, as rows or cards. Its menu adds a
-Thing inside it.
+A new Thing shows **Purchase & warranty**, a room as well. Nobody bought the
+garage: remove the block from it as you would any class, and it no longer
+counts as a Thing "without price" in the totals.
 
 ![A place and what is inside it](/screenshots/desktop-place.webp){.shot}
 
@@ -29,13 +36,13 @@ Thing inside it.
      thrown away).
    - **Name**. You can leave it empty when the Thing has a class with a
      [name template](../reference/name-templates.md): the class names it.
-   - **Where it lives**: pick from the place tree, or search every Thing and
-     place by its whole path.
+   - **Where it lives**: pick a Thing you used lately or one from the tree,
+     or search every Thing by its whole path.
    - Its classes, tags, photos and documents, and the fields of its classes.
 3. Press **Add thing**.
 
-The dialog stays open for the next one. The place, classes, status, **It is a
-place**, tags and currency stay filled in; everything else starts empty.
+The dialog stays open for the next one. Where it lives, classes, status, tags
+and currency stay filled in; everything else starts empty.
 
 ::: tip Start from your search
 On the Things page, the form starts from what your search pins down. With
@@ -82,7 +89,8 @@ and tags, photos, documents, maintenance and history.
 
 The **Things** page shows what your search finds in one of three views:
 
-- **Tree**: the matches inside their places, from the top level down.
+- **Tree**: the matches inside the Things that hold them, from the top level
+  down.
   **Close all** and **Open all** fold and unfold every level.
 - **Cards**: a tile per Thing with its cover photo (or its initials).
 - **Table**: the columns you choose, class fields included, with pinned

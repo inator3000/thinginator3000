@@ -34,7 +34,7 @@ The same box takes terms. A few to start with:
 | `class:server ram>=64` | Servers whose RAM field is 64 or more |
 | `tag:lab OR place:garage` | Things tagged lab, or in the garage |
 | `status:wanted` | the wishlist |
-| `is:place` | the places |
+| `has:children` | Things that hold Things: rooms, shelves, boxes |
 | `in:"Gaming PC"` | anything inside a Thing called Gaming PC, at any depth |
 | `warranty<+30d` | warranties that end within 30 days |
 | `bought:2025` | bought in 2025 |
@@ -68,8 +68,7 @@ A search is more than a box on the Things page:
 ## The default search
 
 The default search (**Settings → General**) applies under whatever you type
-on the Things page. It starts as `status:owned -is:place`: what you own,
-without the places.
+on the Things page. It starts as `status:owned`: what you own.
 
 When you type a term about the same key, yours wins: typing `status:wanted`
-or `is:place` replaces that part of the default search.
+replaces that part of the default search.
