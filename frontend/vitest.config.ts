@@ -16,7 +16,7 @@ export default defineConfig({
     restoreMocks: true,
     server: {
       deps: {
-        inline: [/@inator\/ui-kit/, /naive-ui/],
+        inline: [/@inator\/ui-kit/],
       },
     },
   },
