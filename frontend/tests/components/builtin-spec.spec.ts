@@ -58,6 +58,7 @@ describe('the Things table', () => {
       // Price's subtree total stands beside it (not a field of its own).
       'sum(price)',
       'added',
+      'changed',
     ])
     // A field the workspace hides takes its column out.
     expect(pickerOptions(new Map(), ['serial_number']).map((option) => option.key)).not.toContain(
