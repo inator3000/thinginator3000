@@ -59,8 +59,8 @@ fit them.
 1. Add one Thing for all of them, for example **Arctic P12 Pro PST** with
    quantity **15**, and record the purchase once: three packs as a total
    price, with the receipt as a document.
-2. On the server, fill a fan slot and pick that Thing. One of the 15 goes
-   into the slot, and the dialog says so before you confirm.
+2. On the server's page, fill a fan slot and pick that Thing. One of the 15
+   goes into the slot, and the dialog says so before you confirm.
 3. Repeat for every slot.
 
 Each fan that goes into a slot becomes a Thing of its own:
