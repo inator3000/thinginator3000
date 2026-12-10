@@ -54,6 +54,7 @@ _BUILTIN_HEADERS: dict[str, tuple[str, ...]] = {
     "bought": ("Purchase date",),
     "warranty": ("Warranty until",),
     "added": ("Added",),
+    "changed": ("Changed",),
 }
 # Every row has these, after the columns asked for, unless the workspace
 # hides the built-in field one shows (and it was not asked for).
@@ -196,6 +197,8 @@ def _cell(thing: dict, column: Column) -> str:
             return _date(thing["warranty_until"])
         case "added":
             return _date(thing["created_at"].date())
+        case "changed":
+            return _date(thing["updated_at"].date())
     return ""
 
 

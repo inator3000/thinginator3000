@@ -446,6 +446,36 @@ describe('a static list', () => {
     expect(api.updateList).not.toHaveBeenCalled()
   })
 
+  it('offers its own order and the Things page’s sorts; Recently changed starts with the last edited and is kept', async () => {
+    await open()
+    document.querySelector<HTMLElement>('[aria-label^="Sort by"]')?.click()
+    await flushPromises()
+    const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')]
+    expect(options().map((one) => one.textContent?.trim())).toEqual([
+      'Own order',
+      'Name',
+      'Recently added',
+      'Recently changed',
+      'Bought',
+      'Price',
+      'Warranty ends',
+    ])
+    options()
+      .find((one) => one.textContent?.trim() === 'Recently changed')
+      ?.click()
+    await flushPromises()
+    expect(api.listItems).toHaveBeenLastCalledWith('l-wish', {
+      fields: [],
+      sort: 'changed',
+      direction: 'desc',
+    })
+    expect(api.updateList).toHaveBeenCalledWith('l-wish', {
+      sort: 'changed',
+      sort_field: null,
+      direction: 'desc',
+    })
+  })
+
   it('opens a saved search’s address as the Things page with it', async () => {
     api.getList.mockResolvedValue(SEARCH)
     await open('/lists/l-search')

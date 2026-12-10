@@ -40,6 +40,12 @@ with a short note and in an order of its own.
 A list shows its Things as rows, cards or a table with a **Note** column.
 Deleting a Thing takes it out of every list.
 
+The **Sort** menu puts it in its **Own order** (the one you dragged) or in
+any of the Things page's sorts: Name, Recently added, Recently changed (the
+last edited first), Bought, Price and Warranty ends; a table header sorts by
+its column. An owner's or editor's choice is kept with the list for
+everyone; a viewer's lasts while they look.
+
 ![A hand-picked list as cards](/screenshots/desktop-list.webp){.shot}
 
 A list can also have a **description**: plain text up to 2000 characters,

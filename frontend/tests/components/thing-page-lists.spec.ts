@@ -292,4 +292,16 @@ describe('a list sorted in the page', () => {
     expect(names('desc')).toEqual(['Alpha', 'zeta', 'old', 'never'])
     expect(names('asc')).toEqual(['old', 'Alpha', 'zeta', 'never'])
   })
+
+  it('sorts by the last edit as the server does, not by when each was added', () => {
+    const edited = [
+      summary(50, 'first', { updated_at: '2026-12-09T10:00:00Z' }),
+      summary(51, 'second', { updated_at: '2026-12-01T10:00:00Z' }),
+      summary(52, 'third', { updated_at: '2026-12-05T10:00:00Z' }),
+    ] as unknown as ThingSummary[]
+    const names = (direction: 'asc' | 'desc') =>
+      sortThings(edited, 'changed', direction).map((thing) => thing.name)
+    expect(names('desc')).toEqual(['first', 'third', 'second'])
+    expect(names('asc')).toEqual(['second', 'third', 'first'])
+  })
 })

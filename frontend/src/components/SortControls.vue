@@ -1,20 +1,13 @@
 <script setup lang="ts">
 import { SortChip } from '@inator/ui-kit/v2'
 import { computed } from 'vue'
-import type { SortModel } from '../lib/view'
+import { SORT_MENU, type SortModel } from '../lib/view'
 
 const props = defineProps<{ sort: SortModel }>()
 
-const FIELDS: { value: string; label: string; menuLabel: string }[] = [
-  { value: 'name', label: 'Name', menuLabel: 'Name' },
-  { value: 'added', label: 'Added', menuLabel: 'Recently added' },
-  { value: 'bought', label: 'Bought', menuLabel: 'Bought' },
-  { value: 'price', label: 'Price', menuLabel: 'Price' },
-  { value: 'warranty', label: 'Warranty', menuLabel: 'Warranty ends' },
-]
 const chosen = computed(() => props.sort.field.value)
 const offered = computed(() =>
-  FIELDS.filter((field) => props.sort.offered.value.includes(field.value)),
+  SORT_MENU.filter((field) => props.sort.offered.value.includes(field.value)),
 )
 // Any other sort (a class field's, a column's) shows as one more, chosen, row: Custom.
 const custom = computed(() => !offered.value.some((field) => field.value === chosen.value))

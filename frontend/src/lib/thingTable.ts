@@ -51,6 +51,7 @@ const BUILTIN_COLUMNS: Record<string, BuiltinColumn> = {
       ]),
   ),
   added: { label: 'Added', first: 'desc' },
+  changed: { label: 'Changed', first: 'desc' },
 }
 export const DEFAULT_COLUMNS: readonly string[] = ['name', 'class', 'place', 'status', 'quantity']
 /** At most this many columns, and class fields a list asks values of (the server's own limit). */
@@ -412,6 +413,8 @@ export function cellText(
       return formatDate(thing.warranty_until)
     case 'added':
       return formatDate(thing.created_at)
+    case 'changed':
+      return formatDate(thing.updated_at)
   }
   const value = thing.fields[key]
   if (value === null || value === undefined || value === '') return null

@@ -208,6 +208,20 @@ describe('Inside', () => {
     expect(lastInside()).toMatchObject({ sort: 'price', direction: 'desc' })
   })
 
+  it('offers Recently changed, the last edited first, and keeps it for the next visit', async () => {
+    await open()
+    const offered = wrapper?.findComponent(SelectChip).props('options') as { value: string }[]
+    expect(offered.map((one) => one.value)).toContain('changed')
+
+    wrapper?.findComponent(SelectChip).vm.$emit('update:modelValue', 'changed')
+    await flushPromises()
+    expect(lastInside()).toMatchObject({ sort: 'changed', direction: 'desc' })
+
+    wrapper?.unmount()
+    await open()
+    expect(lastInside()).toMatchObject({ sort: 'changed', direction: 'desc' })
+  })
+
   it('shows the gone ones of one Thing only on its page', async () => {
     const thingId = await open()
     goneRow()?.click()

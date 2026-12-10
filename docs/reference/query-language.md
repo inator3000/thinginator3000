@@ -170,7 +170,8 @@ Thing itself.
 
 - `sort:price` sorts from the smallest (earliest, A first); `sort:price:desc`
   from the largest, `sort:price:asc` says the first.
-- The keys: `name`, `added`, `changed`, `bought`, `price` (the total of its quantity),
+- The keys: `name`, `added` (when it was added), `changed` (when it was
+  last edited), `bought`, `price` (the total of its quantity),
   `warranty`, `status`, `quantity` (`qty`), `maker`, `model`, `serial`, `shop`, `asset` (the asset id), `class` (the
   first applied) and `place` (the one it is directly in), or a class field
   named as in a field filter: `sort:server.ram:desc` (a number field as a
@@ -196,7 +197,15 @@ Thing itself.
 
 **On the Things page**, the search is the one truth for the sort:
 
-- The **Sort** menu and its arrow show the first `sort:` term of the search
+- The **Sort** menu offers **Name**, **Recently added**, **Recently
+  changed**, **Bought**, **Price** and **Warranty ends**; Bought and
+  Warranty ends only while the workspace shows those fields. Each starts the
+  way you would look first: names A to Z, the newest added or the last
+  edited first (`sort:changed:desc`), the last bought, the dearest, the
+  warranty that ends soonest. The other sorts (status, quantity, class,
+  place, maker, model, serial, shop, asset id, a class field) come from the
+  table's headers or a typed term.
+- The menu and its arrow show the first `sort:` term of the search
   (the default search's while the box has none; Name A to Z without any). A
   class field's or a column's sort shows as *Custom*, with its term in a tip.
 - Picking a sort, or clicking a table header, writes the term into the box;
@@ -210,7 +219,10 @@ Thing itself.
 ::: details Older links and lists
 An older address's `?sort=price&direction=desc` opens as that term. A dynamic
 list saved sorted by a class field before `sort:` existed (`sort=field`)
-opens with that sort in its search.
+opens with that sort in its search. A list kept with one of the older
+one-way sorts (`created_desc`, `updated_desc`) was moved to `added` or
+`changed`, newest first, when the database was upgraded; the API no longer
+takes those two.
 :::
 
 ## How the list shows: `layout:`

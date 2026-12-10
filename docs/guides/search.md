@@ -43,6 +43,7 @@ The same box takes terms. A few to start with:
 | `maintenance:overdue` | Things with overdue maintenance |
 | `quantity<consumable.keep` | below their own minimum stock |
 | `sort:price layout:table` | sorted by price, shown as a table |
+| `sort:changed:desc` | the last edited first (**Recently changed** in the Sort menu) |
 
 To combine terms:
 

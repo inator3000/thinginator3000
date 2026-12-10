@@ -121,15 +121,25 @@ export function useThingView() {
   return { view }
 }
 
-export type ThingSortField = 'name' | 'added' | 'bought' | 'price' | 'warranty'
+export type ThingSortField = 'name' | 'added' | 'changed' | 'bought' | 'price' | 'warranty'
 export type ThingSortDirection = 'asc' | 'desc'
-const SORT_FIELDS: readonly ThingSortField[] = ['name', 'added', 'bought', 'price', 'warranty']
+/** The Sort menu's fields, in its order, each with the pill's word and the menu's line. */
+export const SORT_MENU: readonly { value: ThingSortField; label: string; menuLabel: string }[] = [
+  { value: 'name', label: 'Name', menuLabel: 'Name' },
+  { value: 'added', label: 'Added', menuLabel: 'Recently added' },
+  { value: 'changed', label: 'Changed', menuLabel: 'Recently changed' },
+  { value: 'bought', label: 'Bought', menuLabel: 'Bought' },
+  { value: 'price', label: 'Price', menuLabel: 'Price' },
+  { value: 'warranty', label: 'Warranty', menuLabel: 'Warranty ends' },
+]
+const SORT_FIELDS: readonly ThingSortField[] = SORT_MENU.map((one) => one.value)
 const SORT_DIRECTIONS: readonly ThingSortDirection[] = ['asc', 'desc']
-// Where a field starts when it is picked: A–Z, the newest, the last bought, the dearest, the one ending
-// soonest.
+// Where a field starts when it is picked: A–Z, the newest, the last edited, the last bought,
+// the dearest, the one ending soonest.
 const NATURAL_DIRECTION: Record<ThingSortField, ThingSortDirection> = {
   name: 'asc',
   added: 'desc',
+  changed: 'desc',
   bought: 'desc',
   price: 'desc',
   warranty: 'asc',
@@ -218,6 +228,8 @@ function sortKey(
 ): { key: SortKey; directions: ThingSortDirection[] } {
   if (field === 'added')
     return { key: [thing.created_at, thing.id], directions: [direction, direction] }
+  if (field === 'changed')
+    return { key: [thing.updated_at, thing.id], directions: [direction, direction] }
   if (field === 'price') {
     const cents = totalCents(thing)
     return {

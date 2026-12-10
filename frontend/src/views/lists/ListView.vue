@@ -64,6 +64,9 @@ import { slotNamesOf, slotOrderOf } from '../../lib/thingTree'
 import { useNamedTitle } from '../../lib/pageTitle'
 import {
   apiSort,
+  naturalDirection,
+  offeredSorts,
+  SORT_MENU,
   savedView,
   shownView,
   sortFigure,
@@ -146,21 +149,20 @@ const slotOrder = computed(() => slotOrderOf(classList.value))
 const thingTree = ref<InstanceType<typeof ThingTree> | null>(null)
 const noteOf = (thing: ListItem['thing']) => notes.value.get(thing.id) ?? ''
 
-const SORTS = [
-  { value: MANUAL, label: 'Own order', menuLabel: 'Own order' },
-  { value: 'name', label: 'Name', menuLabel: 'Name' },
-  { value: 'added', label: 'Added', menuLabel: 'Recently added' },
-  { value: 'price', label: 'Price', menuLabel: 'Price' },
-  { value: 'warranty', label: 'Warranty', menuLabel: 'Warranty ends' },
-]
+// Its own order, then the Things page's Sort menu: less a field the workspace's pages leave out.
+const sorts = computed(() => {
+  const offered: readonly string[] = offeredSorts(hiddenBuiltins.value)
+  return [
+    { value: MANUAL, label: 'Own order', menuLabel: 'Own order' },
+    ...SORT_MENU.filter((one) => offered.includes(one.value)),
+  ]
+})
 const sortOptions = computed(() => {
-  if (SORTS.some((one) => one.value === sortKey.value)) return SORTS
+  if (sorts.value.some((one) => one.value === sortKey.value)) return sorts.value
   // A table column's sort shows as one more, chosen, row.
   const label = tableColumns([sortKey.value], fieldInfo.value)[0]?.label ?? sortKey.value
-  return [...SORTS, { value: sortKey.value, label, menuLabel: label }]
+  return [...sorts.value, { value: sortKey.value, label, menuLabel: label }]
 })
-// Where a sort starts, as on the Things page.
-const FIRST_DIRECTION: Record<string, ThingSortDirection> = { added: 'desc', price: 'desc' }
 
 let itemsAsk = 0
 async function loadItems() {
@@ -265,7 +267,8 @@ function sortTo(key: string, toward: ThingSortDirection) {
   void keep(listSort(key, toward))
 }
 function pickSort(key: string) {
-  sortTo(key, FIRST_DIRECTION[key] ?? 'asc')
+  // Where a sort starts, as on the Things page.
+  sortTo(key, naturalDirection(key))
 }
 
 // Its own order: moved here at once, kept by the server; an order made

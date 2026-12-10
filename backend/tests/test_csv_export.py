@@ -245,6 +245,18 @@ async def test_things_picked_export_in_the_order_picked(api_database) -> None:
     assert status == 404
 
 
+async def test_the_changed_column_is_the_day_of_the_last_edit(api_database) -> None:
+    alice = await member(api_database, "alice")
+    lamp = await alice.thing("Lamp")
+    edited = await alice.ok("PATCH", f"/api/things/{lamp['id']}", {"notes": "new bulb"})
+
+    rows = await _get_rows(alice, columns=["name", "added", "changed"])
+
+    assert [(row["Name"], row["Added"], row["Changed"]) for row in rows] == [
+        ("Lamp", lamp["created_at"][:10], edited["updated_at"][:10])
+    ]
+
+
 async def test_columns_it_does_not_know_are_refused(api_database) -> None:
     alice = await member(api_database, "alice")
 

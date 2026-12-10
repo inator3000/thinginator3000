@@ -201,6 +201,13 @@ describe('sorting the Things list', () => {
     await settled()
     expect(box()?.value).toBe('sort:added:desc')
 
+    // The last edited first.
+    await pickField(view, 'changed')
+    await settled()
+    expect(box()?.value).toBe('sort:changed:desc')
+    expect(lastAsked()).toMatchObject({ q: 'status:owned sort:changed:desc' })
+    expect(arrow(view).props('modelValue')).toBe('desc')
+
     // The order the page has with nothing typed: the box says nothing of it.
     await pickField(view, 'name')
     await settled()
@@ -329,7 +336,7 @@ describe('sorting by warranty', () => {
   it('is not offered while the workspace hides the warranty field', async () => {
     api.builtinClasses.mockResolvedValue(builtins(['warranty_until', 'vendor']))
     const { view } = await open()
-    expect(offered(view)).toEqual(['name', 'added', 'bought', 'price'])
+    expect(offered(view)).toEqual(['name', 'added', 'changed', 'bought', 'price'])
   })
 
   it('a sort: by a hidden warranty still orders the list: the search decides, the menu shows it', async () => {
@@ -337,7 +344,7 @@ describe('sorting by warranty', () => {
     const { view } = await open('/things?sort=warranty&direction=desc&q=lamp')
     expect(box()?.value).toBe('lamp sort:warranty:desc')
     expect(lastAsked()).toMatchObject({ q: 'lamp sort:warranty:desc' })
-    expect(offered(view)).toEqual(['name', 'added', 'bought', 'price', 'warranty'])
+    expect(offered(view)).toEqual(['name', 'added', 'changed', 'bought', 'price', 'warranty'])
     expect(menu(view).props('modelValue')).toBe('warranty')
     // Not one the menu offers while hidden: Custom, its term in the tip.
     const options = menu(view).props('options') as { value: string; label: string }[]
@@ -410,6 +417,7 @@ describe('sorting by the day bought', () => {
     expect(options.map((one) => one.value)).toEqual([
       'name',
       'added',
+      'changed',
       'bought',
       'price',
       'warranty',
@@ -449,6 +457,7 @@ describe('sort: in the search', () => {
     expect(options.map((one) => one.value)).toEqual([
       'name',
       'added',
+      'changed',
       'bought',
       'price',
       'warranty',
@@ -469,7 +478,7 @@ describe('sort: in the search', () => {
     await pickField(view, 'price')
     await settled()
     expect(box()?.value).toBe('sort:price:desc')
-    expect(menu(view).props('options')).toHaveLength(5)
+    expect(menu(view).props('options')).toHaveLength(6)
     expect(tipTerm(view)).toBeUndefined()
   })
 

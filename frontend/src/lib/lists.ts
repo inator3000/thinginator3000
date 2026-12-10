@@ -39,7 +39,7 @@ export interface ThingsState {
 export const MANUAL = 'manual'
 
 // Where a sort starts when a list names no direction, as the server reads it.
-const DESCENDING = new Set(['added', 'price', 'created_desc', 'updated_desc'])
+const DESCENDING = new Set(['added', 'changed', 'price'])
 
 /** A search with a status and a tag that came beside it (an older list or
  * link) written into it as the Status and Tag filters write them: added at
@@ -55,7 +55,6 @@ export function withFilters(q: string, status: string | null, tag: string | null
 /** A list's sort as a page's sort key (`manual` for a static list's own order). */
 function sortKey(list: Pick<ThingList, 'sort' | 'sort_field'>): string {
   if (list.sort === 'field') return list.sort_field ?? 'name'
-  if (list.sort === 'created_desc' || list.sort === 'updated_desc') return 'added'
   return list.sort
 }
 
