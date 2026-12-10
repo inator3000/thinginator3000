@@ -51,6 +51,31 @@ supply, a camera's lens.
   put in a slot moves inside that Thing. For a part you haven't added yet,
   add it first, then pick it.
 
+### Fill slots from a pack
+
+Parts bought together, such as a 5-fan pack, can stay one Thing until you
+fit them.
+
+1. Add one Thing for all of them, for example **Arctic P12 Pro PST** with
+   quantity **15**, and record the purchase once: three packs as a total
+   price, with the receipt as a document.
+2. On the server, fill a fan slot and pick that Thing. One of the 15 goes
+   into the slot, and the dialog says so before you confirm.
+3. Repeat for every slot.
+
+Each fan that goes into a slot becomes a Thing of its own:
+
+- It gets the next free label number, so it can carry its own label.
+- It keeps the same details, warranty date, photos and documents, receipt
+  included.
+- Its purchase is its share of the pack: one fan at the price of one.
+- Its history says which Thing it was split from, and that Thing's history
+  says where it went.
+
+The rest stay together as one Thing with a smaller quantity. To take several
+out somewhere other than a slot, use **Move** and say how many (see
+[Move, split, duplicate and delete](./things-and-places.md#move-split-duplicate-and-delete)).
+
 ## Classes that extend a class
 
 A class can extend one other class: SSD extends Storage.
