@@ -234,6 +234,28 @@ async def test_a_version_1_export_still_imports_without_lists(api_database, stor
     assert await _lists(bob) == {}
 
 
+async def test_an_export_from_before_added_and_changed_keeps_its_lists_order(
+    api_database, storage
+) -> None:
+    bob = await member(api_database, "bob")
+    things = [{"id": "t1", "name": "Lamp"}]
+    # As the export wrote lists sorted the one way these sorts had.
+    lists = {
+        "lists": [
+            {"name": "Edited", "kind": "dynamic", "sort": "updated_desc"},
+            {"name": "Newest", "kind": "static", "sort": "created_desc", "direction": "desc"},
+        ]
+    }
+
+    done = await import_own(api_database, bob, _with_lists(own_zip(things), lists))
+
+    assert done["status"] == "done"
+    assert "list_details" not in {warning["code"] for warning in done["preview"]["warnings"]}
+    found = await _lists(bob)
+    assert (found["Edited"]["sort"], found["Edited"]["direction"]) == ("changed", "desc")
+    assert (found["Newest"]["sort"], found["Newest"]["direction"]) == ("added", "desc")
+
+
 async def test_an_item_whose_thing_is_not_in_the_archive_is_left_out(api_database, storage) -> None:
     bob = await member(api_database, "bob")
     things = [{"id": "t1", "name": "Lamp"}, {"id": "t2", "name": "Desk"}]

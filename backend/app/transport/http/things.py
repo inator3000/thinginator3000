@@ -68,7 +68,6 @@ router = APIRouter(tags=["things"])
     responses=cursor_error_responses(
         error_responses(
             errors.FILTER_CONFLICT,
-            errors.SORT_CONFLICT,
             errors.QUERY_INVALID,
             errors.SORT_FIELD_INVALID,
             errors.FIELDS_INVALID,

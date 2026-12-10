@@ -1179,6 +1179,21 @@ def _read_items(rows: Any, things: set[str], left: _Left) -> list[OwnListItem]:
     return items
 
 
+# The one-way sorts an export made before 0068_sorts_added_changed may keep,
+# as that migration moved the lists the database held: newest first.
+_ONE_WAY_SORTS = {"created_desc": "added", "updated_desc": "changed"}
+
+
+def _sort(raw: dict) -> tuple[Any, Any]:
+    """The list's sort and direction, an older one-way sort read as the
+    migration reads it."""
+
+    sort, direction = raw.get("sort"), raw.get("direction")
+    if isinstance(sort, str) and sort in _ONE_WAY_SORTS and direction in (None, "desc"):
+        return _ONE_WAY_SORTS[sort], "desc"
+    return sort, direction
+
+
 def _settings(raw: dict, kind: Any, name: str, left: _Left) -> ListIn | None:
     """The list's name, kind, search, filters, view, columns and sort, as the
     contract takes them. A sort it refuses becomes the kind's own; a filter or
@@ -1186,15 +1201,16 @@ def _settings(raw: dict, kind: Any, name: str, left: _Left) -> ListIn | None:
 
     cut, joined = left.cut, left.joined
     columns = _read_columns(raw.get("columns"), left)
+    sort, direction = _sort(raw)
     values = {
         "kind": kind,
         "name": name,
         "view": raw.get("view", "rows"),
         "columns": columns,
         "pins": _read_pins(raw.get("pins"), columns, left),
-        "sort": raw.get("sort"),
+        "sort": sort,
         "sort_field": raw.get("sort_field"),
-        "direction": raw.get("direction"),
+        "direction": direction,
     }
     if kind == "dynamic":
         values |= {

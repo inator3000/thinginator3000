@@ -21658,7 +21658,7 @@ export interface operations {
                     "application/json": components["schemas"]["ListItemsOut"];
                 };
             };
-            /** @description Application error: thing.sort_conflict; The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required) */
+            /** @description The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -21667,7 +21667,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "thing.sort_conflict" | "workspace_id_invalid" | "workspace_required";
+                            code: "workspace_id_invalid" | "workspace_required";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -28223,7 +28223,7 @@ export interface operations {
                     "application/json": components["schemas"]["ThingPageOut"];
                 };
             };
-            /** @description Application error: thing.filter_conflict, thing.sort_conflict; The page cursor is invalid or belongs to another listing (cursor_namespace_mismatch, cursor_query_mismatch, cursor_shape_mismatch, cursor_sort_mismatch, cursor_version_mismatch, invalid_cursor); The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required) */
+            /** @description Application error: thing.filter_conflict; The page cursor is invalid or belongs to another listing (cursor_namespace_mismatch, cursor_query_mismatch, cursor_shape_mismatch, cursor_sort_mismatch, cursor_version_mismatch, invalid_cursor); The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -28232,7 +28232,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "cursor_namespace_mismatch" | "cursor_query_mismatch" | "cursor_shape_mismatch" | "cursor_sort_mismatch" | "cursor_version_mismatch" | "invalid_cursor" | "thing.filter_conflict" | "thing.sort_conflict" | "workspace_id_invalid" | "workspace_required";
+                            code: "cursor_namespace_mismatch" | "cursor_query_mismatch" | "cursor_shape_mismatch" | "cursor_sort_mismatch" | "cursor_version_mismatch" | "invalid_cursor" | "thing.filter_conflict" | "workspace_id_invalid" | "workspace_required";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -28544,7 +28544,7 @@ export interface operations {
                     "text/csv": string;
                 };
             };
-            /** @description Application error: thing.filter_conflict, thing.sort_conflict; The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required) */
+            /** @description Application error: thing.filter_conflict; The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -28553,7 +28553,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "thing.filter_conflict" | "thing.sort_conflict" | "workspace_id_invalid" | "workspace_required";
+                            code: "thing.filter_conflict" | "workspace_id_invalid" | "workspace_required";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

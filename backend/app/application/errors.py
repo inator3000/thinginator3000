@@ -20,7 +20,6 @@ MOVE_QUANTITY = "thing.move_quantity"
 HAS_CHILDREN = "thing.has_children"
 SUBTREE_CHANGED = "thing.subtree_changed"
 FILTER_CONFLICT = "thing.filter_conflict"
-SORT_CONFLICT = "thing.sort_conflict"
 EVENT_NOT_FOUND = "thing.event_not_found"
 QUERY_INVALID = "thing.query_invalid"
 SORT_FIELD_INVALID = "thing.sort_field_invalid"
@@ -174,10 +173,6 @@ def tile_query_invalid(
     return InvalidInputError(
         QUERY_INVALID, message, params={"tile": tile, "part": part, "start": start, "end": end}
     )
-
-
-def sort_conflict() -> InvalidInputError:
-    return InvalidInputError(SORT_CONFLICT, "This sort has its direction built in")
 
 
 def sort_field_invalid() -> InvalidInputError:

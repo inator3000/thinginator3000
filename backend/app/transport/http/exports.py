@@ -196,7 +196,6 @@ async def export_thing(
         **error_responses(
             errors.THING_NOT_FOUND,
             errors.FILTER_CONFLICT,
-            errors.SORT_CONFLICT,
             errors.QUERY_INVALID,
             errors.SORT_FIELD_INVALID,
             errors.FIELDS_INVALID,

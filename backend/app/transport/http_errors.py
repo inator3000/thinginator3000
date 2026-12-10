@@ -53,7 +53,6 @@ APPLICATION_ERROR_CATALOG: dict[str, ApplicationErrorHttpSpec] = {
     errors.BULK_EDIT_UNDONE: application_error_http_spec(ErrorKind.CONFLICT),
     errors.BULK_EDIT_CHANGED: application_error_http_spec(ErrorKind.CONFLICT),
     errors.FILTER_CONFLICT: application_error_http_spec(ErrorKind.INVALID_INPUT),
-    errors.SORT_CONFLICT: application_error_http_spec(ErrorKind.INVALID_INPUT),
     errors.QUERY_INVALID: _unprocessable(),
     errors.SORT_FIELD_INVALID: _unprocessable(),
     errors.FIELDS_INVALID: _unprocessable(),

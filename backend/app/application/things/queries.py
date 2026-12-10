@@ -22,7 +22,6 @@ from app.application.errors import (
     fields_invalid,
     filter_conflict,
     query_invalid,
-    sort_conflict,
     sort_field_invalid,
     thing_not_found,
 )
@@ -359,8 +358,6 @@ async def thing_order(
             sort, sort_field = ThingSort(builtin), None
     if sort in columns.COLUMN_SORTS:
         return _column_order(sort, direction or ASC, workspace_id, found)
-    if direction is not None and (sort, direction) not in THING_ORDERS:
-        raise sort_conflict()
     return THING_ORDERS[sort, direction or DEFAULT_DIRECTIONS[sort]]
 
 

@@ -50889,7 +50889,6 @@
                       "properties": {
                         "code": {
                           "enum": [
-                            "thing.sort_conflict",
                             "workspace_id_invalid",
                             "workspace_required"
                           ],
@@ -50935,7 +50934,7 @@
                 }
               }
             },
-            "description": "Application error: thing.sort_conflict; The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required)"
+            "description": "The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces"
           },
           "401": {
             "content": {
@@ -69533,7 +69532,6 @@
                             "cursor_version_mismatch",
                             "invalid_cursor",
                             "thing.filter_conflict",
-                            "thing.sort_conflict",
                             "workspace_id_invalid",
                             "workspace_required"
                           ],
@@ -69579,7 +69577,7 @@
                 }
               }
             },
-            "description": "Application error: thing.filter_conflict, thing.sort_conflict; The page cursor is invalid or belongs to another listing (cursor_namespace_mismatch, cursor_query_mismatch, cursor_shape_mismatch, cursor_sort_mismatch, cursor_version_mismatch, invalid_cursor); The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required)"
+            "description": "Application error: thing.filter_conflict; The page cursor is invalid or belongs to another listing (cursor_namespace_mismatch, cursor_query_mismatch, cursor_shape_mismatch, cursor_sort_mismatch, cursor_version_mismatch, invalid_cursor); The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required)"
           },
           "401": {
             "content": {
@@ -70628,7 +70626,6 @@
                         "code": {
                           "enum": [
                             "thing.filter_conflict",
-                            "thing.sort_conflict",
                             "workspace_id_invalid",
                             "workspace_required"
                           ],
@@ -70674,7 +70671,7 @@
                 }
               }
             },
-            "description": "Application error: thing.filter_conflict, thing.sort_conflict; The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required)"
+            "description": "Application error: thing.filter_conflict; The workspace header is not a workspace ID, or it is missing while the user belongs to several workspaces (workspace_id_invalid, workspace_required)"
           },
           "401": {
             "content": {

@@ -238,7 +238,7 @@ describe('the server says where', () => {
     expect(problem && text.slice(problem.start, problem.end)).toBe('"open')
     expect(
       queryProblem(text, {
-        detail: { code: 'thing.sort_conflict', message: 'x' },
+        detail: { code: 'thing.filter_conflict', message: 'x' },
       }),
     ).toBeNull()
   })

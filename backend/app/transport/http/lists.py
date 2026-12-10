@@ -144,7 +144,6 @@ async def delete_list(
         errors.LIST_NOT_STATIC,
         errors.FIELDS_INVALID,
         errors.SORT_FIELD_INVALID,
-        errors.SORT_CONFLICT,
     ),
 )
 async def list_items(
