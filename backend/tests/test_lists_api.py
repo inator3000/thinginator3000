@@ -108,8 +108,9 @@ async def test_a_list_refuses_a_state_the_things_list_could_not_show(api_databas
     for body in (
         {"name": "x", "sort": "field"},
         {"name": "x", "sort": "name", "sort_field": "server.ram"},
-        # ``GET /things`` refuses this pair (thing.sort_conflict), so no view keeps it.
-        {"name": "x", "sort": "created_desc", "direction": "asc"},
+        # The one-way sorts are gone: ``added`` and ``changed`` go both ways.
+        {"name": "x", "sort": "created_desc"},
+        {"name": "x", "sort": "updated_desc", "direction": "desc"},
         {"name": "x", "columns": ["name", "name"]},
         {"name": "x", "columns": ["server ram"]},
         {"name": "x", "view": "grid"},
@@ -122,7 +123,7 @@ async def test_a_list_refuses_a_state_the_things_list_could_not_show(api_databas
     for patch in (
         {"sort_field": "server.ram"},
         {"direction": "asc"},
-        {"sort": "updated_desc", "direction": "asc"},
+        {"sort": "updated_desc"},
         {"columns": None},
         {"name": None},
     ):
@@ -131,13 +132,12 @@ async def test_a_list_refuses_a_state_the_things_list_could_not_show(api_databas
     kept = await alice.ok(
         "PATCH",
         f"/api/lists/{view['id']}",
-        {"sort": "created_desc", "direction": "desc"},
+        {"sort": "changed", "direction": "asc"},
     )
-    assert (kept["sort"], kept["direction"]) == ("created_desc", "desc")
+    assert (kept["sort"], kept["direction"]) == ("changed", "asc")
     # A sort sent alone drops the direction kept for the sort before it.
-    await alice.ok("PATCH", f"/api/lists/{view['id']}", {"sort": "name", "direction": "asc"})
-    alone = await alice.ok("PATCH", f"/api/lists/{view['id']}", {"sort": "created_desc"})
-    assert (alone["sort"], alone["direction"]) == ("created_desc", None)
+    alone = await alice.ok("PATCH", f"/api/lists/{view['id']}", {"sort": "changed"})
+    assert (alone["sort"], alone["direction"]) == ("changed", None)
 
 
 async def test_a_list_is_not_saved_with_a_search_that_cannot_read(api_database) -> None:

@@ -122,25 +122,35 @@ async def test_each_field_has_a_natural_direction(api_database) -> None:
     assert _names(await _walk(alice, 1, sort="price")) == ["Dear", "Cheap"]
 
 
-async def test_older_sort_values_keep_working(api_database) -> None:
-    alice = await member(api_database, "older")
+async def test_changed_sorts_by_the_last_edit_both_ways(api_database) -> None:
+    alice = await member(api_database, "changed")
     first = await alice.thing("First")
-    await alice.thing("Second")
+    second = await alice.thing("Second")
+    await alice.thing("Third")
+    # Edited after it was added, then the first after it: neither in the order added.
+    await alice.ok("PATCH", f"/api/things/{second['id']}", {"notes": "touched"})
     await alice.ok("PATCH", f"/api/things/{first['id']}", {"notes": "touched"})
+    last_edit = ["First", "Second", "Third"]
 
-    assert _names(await _walk(alice, 1, sort="created_desc")) == ["Second", "First"]
-    assert _names(await _walk(alice, 1, sort="updated_desc")) == ["First", "Second"]
+    # Newest first unless asked otherwise; every page size walks the same order.
+    for limit in (1, 2, 3):
+        assert _names(await _walk(alice, limit, sort="changed")) == last_edit
+        assert _names(await _walk(alice, limit, sort="changed", direction="desc")) == last_edit
+        assert _names(await _walk(alice, limit, sort="changed", direction="asc")) == last_edit[::-1]
+    # Added keeps the order they came in.
+    assert _names(await _walk(alice, 1, sort="added")) == ["Third", "Second", "First"]
 
-    # ``added`` descending is ``created_desc``: a page begun under one goes on under the other.
-    page = await alice.ok("GET", "/api/things", sort="created_desc", limit=1)
-    rest = await alice.ok(
-        "GET", "/api/things", sort="added", direction="desc", cursor=page["next_cursor"]
-    )
-    assert _names(rest["items"]) == ["First"]
+    # An edit moves it to the front of the next walk.
+    await alice.ok("PATCH", f"/api/things/{second['id']}", {"notes": "again"})
+    assert _names(await _walk(alice, 1, sort="changed"))[0] == "Second"
 
+
+async def test_the_one_way_sorts_are_gone(api_database) -> None:
+    alice = await member(api_database, "gone")
+    await alice.thing("Only")
     for sort in ("created_desc", "updated_desc"):
-        status, body, _ = await alice.call("GET", "/api/things", sort=sort, direction="asc")
-        assert status == 400 and body["detail"]["code"] == "thing.sort_conflict"
+        status, _body, _ = await alice.call("GET", "/api/things", sort=sort)
+        assert status == 422, sort
 
 
 async def test_filters_and_search_work_with_every_sort(api_database) -> None:
@@ -240,22 +250,23 @@ TOMORROW = datetime.now(UTC) + timedelta(days=1)
 
 
 @pytest.mark.parametrize(
-    ("sort", "key", "rest"),
+    ("sort", "named", "key", "rest"),
     [
-        ("name", "b", ["cherry"]),
-        ("created_desc", TOMORROW, ["cherry", "apple"]),
-        ("updated_desc", TOMORROW, ["cherry", "apple"]),
+        ("name", "name", "b", ["cherry"]),
+        # Newest first, each under the name its cursors had when it was a sort of its own.
+        ("added", "created_desc", TOMORROW, ["cherry", "apple"]),
+        ("changed", "updated_desc", TOMORROW, ["cherry", "apple"]),
     ],
 )
 async def test_cursors_handed_out_before_directions_keep_working(
-    api_database, sort, key, rest
+    api_database, sort, named, key, rest
 ) -> None:
     alice = await member(api_database, "old")
     await alice.thing("apple")
     await alice.thing("cherry")
 
     # Spelled out on purpose: this is what clients hold from before ``direction``.
-    codec = CursorCodec(namespace="thinginator.things", sort=sort, key_types=(type(key), UUID))
+    codec = CursorCodec(namespace="thinginator.things", sort=named, key_types=(type(key), UUID))
     cursor = codec.encode(
         key,
         UUID(int=0),

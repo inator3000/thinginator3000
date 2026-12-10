@@ -274,7 +274,7 @@ async def test_list_filters_and_pages_through_every_match_once(api_database) -> 
     assert [step["name"] for step in server["path"]] == ["Garage", "Rack"]
     assert server["children_count"] == 2
 
-    for sort in ("name", "created_desc", "updated_desc"):
+    for sort in ("name", "added", "changed"):
         seen, cursor = [], None
         while True:
             page = await alice.ok("GET", "/api/things", sort=sort, limit=3, cursor=cursor)

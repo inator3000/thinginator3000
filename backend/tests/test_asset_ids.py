@@ -66,7 +66,7 @@ async def test_new_things_take_the_next_number_places_too(api_database) -> None:
     assert (await alice.thing("Phone"))["asset_id"] == 41
     assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_label"] == "000-042"
 
-    listed = await alice.ok("GET", "/api/things", sort="created_desc")
+    listed = await alice.ok("GET", "/api/things", sort="added", direction="desc")
     assert [(item["name"], item["asset_label"]) for item in listed["items"]] == [
         ("Phone", "000-041"),
         ("Jacket", "000-040"),

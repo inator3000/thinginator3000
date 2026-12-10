@@ -119,28 +119,29 @@ _BY_WARRANTY = _SortKeys(
     lambda t: (1, date.min, t.id) if t.warranty_until is None else (0, t.warranty_until, t.id),
 )
 
-# Cursors already handed out for ``name`` and ``created_desc`` keep working.
+# Each sort's cursor name is the one it has always had: a page begun before
+# a release goes on after it.
 THING_ORDERS = {
     (ThingSort.NAME, ASC): _order(_BY_NAME, "name", "asc", "asc"),
     (ThingSort.NAME, DESC): _order(_BY_NAME, "name_desc", "desc", "desc"),
     (ThingSort.ADDED, ASC): _order(_BY_CREATED, "created_asc", "asc", "asc"),
     (ThingSort.ADDED, DESC): _order(_BY_CREATED, "created_desc", "desc", "desc"),
+    (ThingSort.CHANGED, ASC): _order(_BY_UPDATED, "updated_asc", "asc", "asc"),
+    (ThingSort.CHANGED, DESC): _order(_BY_UPDATED, "updated_desc", "desc", "desc"),
     (ThingSort.PRICE, ASC): _order(_BY_PRICE, "price_asc", "asc", "asc", "asc"),
     (ThingSort.PRICE, DESC): _order(_BY_PRICE, "price_desc", "asc", "desc", "desc"),
     (ThingSort.WARRANTY, ASC): _order(_BY_WARRANTY, "warranty_asc", "asc", "asc", "asc"),
     (ThingSort.WARRANTY, DESC): _order(_BY_WARRANTY, "warranty_desc", "asc", "desc", "desc"),
-    (ThingSort.CREATED_DESC, DESC): _order(_BY_CREATED, "created_desc", "desc", "desc"),
-    (ThingSort.UPDATED_DESC, DESC): _order(_BY_UPDATED, "updated_desc", "desc", "desc"),
 }
 # What a sort means when the request names no direction.
 DEFAULT_DIRECTIONS = {
     ThingSort.NAME: ASC,
     ThingSort.ADDED: DESC,
+    # The one edited last first.
+    ThingSort.CHANGED: DESC,
     ThingSort.PRICE: DESC,
     # The warranty that ends soonest first.
     ThingSort.WARRANTY: ASC,
-    ThingSort.CREATED_DESC: DESC,
-    ThingSort.UPDATED_DESC: DESC,
 }
 MAINTENANCE_DUE_SHOWN = 8
 # Two rows of the dashboard's tiles at four a row, as the wide column holds them

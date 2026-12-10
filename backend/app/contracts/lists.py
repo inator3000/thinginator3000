@@ -168,13 +168,6 @@ class _ListState(StrictRequestModel):
         return self
 
 
-# The older sorts with their direction built in; the list refuses the other one.
-_BUILT_IN_DIRECTIONS = {
-    ThingSort.CREATED_DESC: SortDirection.DESC,
-    ThingSort.UPDATED_DESC: SortDirection.DESC,
-}
-
-
 def _check_sort(
     sort: ListSort | None, sort_field: str | None, direction: SortDirection | None
 ) -> None:
@@ -188,9 +181,6 @@ def _check_sort(
         sort_field is not None and "." not in sort_field
     ):
         raise ValueError("sort field takes sort_field, a class field as class.field; no other does")
-    built_in = _BUILT_IN_DIRECTIONS.get(sort)
-    if built_in is not None and direction not in (None, built_in):
-        raise ValueError(f"sort {sort.value} sorts {built_in.value} only")
 
 
 class ListIn(_ListState):

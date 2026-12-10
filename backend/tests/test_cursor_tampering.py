@@ -75,7 +75,7 @@ async def test_an_edited_text_key_is_refused(api_database, value: list[str]) -> 
 async def test_an_edited_time_key_is_refused(api_database, value: list[str]) -> None:
     alice = await member(api_database, "alice")
     await _things(alice)
-    for sort in ("added", "created_desc", "updated_desc"):
+    for sort in ("added", "changed"):
         cursor = await _next(alice, "/api/things", sort=sort)
         await _refused(alice, "/api/things", sort=sort, cursor=_forged(cursor, 0, value))
 

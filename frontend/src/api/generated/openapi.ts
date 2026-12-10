@@ -8756,7 +8756,7 @@ export interface components {
          * ThingSort
          * @enum {string}
          */
-        ThingSort: "name" | "added" | "price" | "warranty" | "status" | "quantity" | "maker" | "model" | "serial" | "shop" | "asset" | "bought" | "class" | "place" | "field" | "created_desc" | "updated_desc";
+        ThingSort: "name" | "added" | "changed" | "price" | "warranty" | "status" | "quantity" | "maker" | "model" | "serial" | "shop" | "asset" | "bought" | "class" | "place" | "field";
         /**
          * ThingStatus
          * @enum {string}

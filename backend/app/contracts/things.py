@@ -50,6 +50,8 @@ class BuiltinBlock(StrEnum):
 class ThingSort(StrEnum):
     NAME = "name"
     ADDED = "added"
+    # When it was last edited (``updated_at``).
+    CHANGED = "changed"
     PRICE = "price"
     WARRANTY = "warranty"
     # A table's columns: missing values last in both directions, ties by name.
@@ -65,9 +67,6 @@ class ThingSort(StrEnum):
     PLACE = "place"
     # A class field, named by ``sort_field`` (``server.ram``).
     FIELD = "field"
-    # Older values, each with its direction built in.
-    CREATED_DESC = "created_desc"
-    UPDATED_DESC = "updated_desc"
 
 
 class SortDirection(StrEnum):
