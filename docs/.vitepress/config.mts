@@ -86,6 +86,8 @@ export default defineConfig({
     // TODO(links): add the public repository link once its owner is chosen.
     footer: {
       message: 'Released under the AGPL-3.0 licence.',
+      copyright:
+        'Device pictures in the screenshots: <a href="https://www.zigbee2mqtt.io/supported-devices/">zigbee2mqtt.io</a> (GPL-3.0).',
     },
   },
 })

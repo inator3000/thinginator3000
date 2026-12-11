@@ -27,11 +27,22 @@ in its container image, that comes from elsewhere and keeps its own license.
 - License: MIT, Copyright (c) 2018 Koen Kanters. The full text is in
   `backend/scripts/demo/NOTICE`, which the container image ships beside the seed.
 
-The demo's device pictures are **not** in this repository or its image: a demo
-instance fetches them once, on its own host, from
+The demo's device pictures are **not** in this repository or its image as
+files: a demo instance fetches them once, on its own host, from
 [zigbee2mqtt.io](https://www.zigbee2mqtt.io/supported-devices/), published
 under GPL-3.0, and serves them with a credit and link to it on every page
 (`backend/scripts/demo/NOTICE`).
+
+### Device pictures in the screenshots
+
+- Files: the screenshots in `docs/public/screenshots/` (shown in this README
+  and on the documentation site), taken on an instance loaded with the demo's
+  seed and its picture cache, so they show those device pictures.
+- Upstream: [zigbee2mqtt.io](https://www.zigbee2mqtt.io/supported-devices/)
+  ([source](https://github.com/Koenkk/zigbee2mqtt.io)).
+- License: GPL-3.0, which this repository's AGPL-3.0 is compatible with. The
+  README and the documentation site's footer credit zigbee2mqtt.io beside
+  them.
 
 ## Shipped in the built frontend
 

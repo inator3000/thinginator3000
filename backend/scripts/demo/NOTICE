@@ -30,7 +30,8 @@ whose site and its pictures are published under the GNU General Public
 License v3.0 (https://github.com/Koenkk/zigbee2mqtt.io, LICENSE).
 A demo instance shows each device with the picture zigbee2mqtt.io's device
 page shows for it, unmodified (the app adds its own thumbnail). The pictures
-are not part of this repository, its seed or its container images:
+are not part of this repository's files (its screenshots show some of them;
+THIRD_PARTY_NOTICES.md), its seed or its container images:
 scripts/demo_photos.py fetches them once, on the demo's own host, into a
 cache there (THING_DEMO_PHOTOS_DIR). A demo instance does serve them to its
 visitors, under those terms: its banner names zigbee2mqtt.io, the license

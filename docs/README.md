@@ -39,4 +39,5 @@ npm run docs:build   # static files in docs/.vitepress/dist
 ```
 
 Screenshots live in `public/screenshots/` (WebP, from an instance loaded
-with the demo's seed).
+with the demo's seed and its picture cache, so they show device pictures from
+zigbee2mqtt.io under GPL-3.0; THIRD_PARTY_NOTICES.md at the repository root).

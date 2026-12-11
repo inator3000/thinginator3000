@@ -150,3 +150,22 @@
     display: none;
   }
 }
+
+/* The footer (licence, picture credit) on every page: the default theme shows
+   it only on pages without a sidebar. Beside the sidebar it starts where the
+   content does. */
+body .Layout .VPFooter.has-sidebar {
+  display: block;
+}
+
+@media (min-width: 960px) {
+  body .Layout .VPFooter.has-sidebar {
+    padding-left: calc(var(--vp-sidebar-width) + 32px);
+  }
+}
+
+@media (min-width: 1440px) {
+  body .Layout .VPFooter.has-sidebar {
+    padding-left: calc((100vw - var(--vp-layout-max-width)) / 2 + var(--vp-sidebar-width) + 32px);
+  }
+}

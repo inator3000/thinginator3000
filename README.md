@@ -17,6 +17,8 @@
 
 ![The dashboard](docs/public/screenshots/desktop-dashboard.webp)
 
+<sub>Device pictures in the screenshots: [zigbee2mqtt.io](https://www.zigbee2mqtt.io/supported-devices/) (GPL-3.0).</sub>
+
 ## Quick start
 
 You need Docker with Compose v2 and a PostgreSQL 16+ database with a UTF-8
