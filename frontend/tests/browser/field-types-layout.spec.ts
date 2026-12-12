@@ -3,8 +3,8 @@
 // the app's styles, at a desktop's width and a phone's (390px): nothing runs
 // past the card, an option's box keeps room to read it, its buttons keep a
 // finger's size, and Not set / Yes / No stay on one line.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'

@@ -8,9 +8,9 @@
 // kit's and the app's styles in the order the built app links them.
 import '../../src/styles/things.css'
 import '../../src/styles/tailwind.css'
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
-import { useCursorPager } from '@inator/ui-kit/v2'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
+import { useCursorPager } from '@inator3000/ui-kit/v2'
 import { mount } from '@vue/test-utils'
 import { page } from 'vitest/browser'
 import { afterEach, expect, it } from 'vitest'

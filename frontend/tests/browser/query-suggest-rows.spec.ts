@@ -3,8 +3,8 @@
 // and kept the rest beside theirs, cut short. Where one row needs its hint
 // under its key, every row has it there; where none does, every hint stays
 // beside its key; a key is never cut either way.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { mount } from '@vue/test-utils'
 import { afterEach, expect, it } from 'vitest'

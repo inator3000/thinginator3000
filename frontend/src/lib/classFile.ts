@@ -4,7 +4,7 @@
 // 5 when a class is counted):
 // written and read as YAML by the kit's data-format (loaded with the action,
 // never with the page), sent to the server as JSON.
-import { isApiError } from '@inator/ui-kit/api'
+import { isApiError } from '@inator3000/ui-kit/api'
 import type { ClassFile } from '../api/contracts'
 import type { loadDataFormat } from './dataFormat'
 

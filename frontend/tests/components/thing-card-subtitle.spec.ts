@@ -3,7 +3,7 @@
 // its maker, and the next "Kitchen", its place). A Thing with no place has
 // nothing there: never its maker, its model or anything else in place of it.
 // A tile keeps the line's height, empty, so a grid of them stays even.
-import { useCursorPager } from '@inator/ui-kit/v2'
+import { useCursorPager } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Button, Icon, icons, InlineNotice, useToast } from '@inator/ui-kit/v2'
+import { Button, Icon, icons, InlineNotice, useToast } from '@inator3000/ui-kit/v2'
 import { useNiimbotSettings } from '../lib/niimbot/settings'
 import {
   bluetoothSupported,

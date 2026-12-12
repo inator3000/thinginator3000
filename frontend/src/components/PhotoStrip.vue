@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useTemplateRef } from 'vue'
-import { CardAction, icons, PhotoThumb, useMediaQuery } from '@inator/ui-kit/v2'
+import { CardAction, icons, PhotoThumb, useMediaQuery } from '@inator3000/ui-kit/v2'
 import type { Photo } from '../api/contracts'
 import { images } from '../lib/files'
 import { usePhotoStrip } from '../lib/photoStrip'

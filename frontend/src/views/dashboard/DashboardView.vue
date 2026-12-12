@@ -17,8 +17,8 @@ import {
   useConfirmAction,
   useReorderLists,
   useToast,
-} from '@inator/ui-kit/v2'
-import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
+} from '@inator3000/ui-kit/v2'
+import { isApiError, requestFailureMessage } from '@inator3000/ui-kit/api'
 import { api } from '../../api/client'
 import type {
   Dashboard,

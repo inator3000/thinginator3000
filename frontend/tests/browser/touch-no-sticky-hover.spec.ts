@@ -5,8 +5,8 @@
 // `chromium-touch` project, a phone's context at 390px) a tile's frame stays
 // as it was; a mouse (the plain Chromium) still lights it. And a press the browser turns into a scroll
 // (its pointercancel) does not go on to pick the tile the finger was on.
-import '@inator/ui-kit/style/core.css'
-import { Card, CardContent, useRowSelection, useSelectionMode } from '@inator/ui-kit/v2'
+import '@inator3000/ui-kit/style/core.css'
+import { Card, CardContent, useRowSelection, useSelectionMode } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'

@@ -4,10 +4,10 @@
 // Plain Things, All things, and the page while the lists are still on their
 // way say "Things - Thinginator3000", never a list shown before. The app's
 // title hook runs under the kit's router lifecycle; only the API is replaced.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
-import { installInatorRouterLifecycle } from '@inator/ui-kit/v2'
+import { installInatorRouterLifecycle } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'

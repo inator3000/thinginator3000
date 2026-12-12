@@ -23,7 +23,7 @@ import {
   modalRoute,
   navIcons,
   type GlobalSearchSource,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import App from '../../src/App.vue'
 import { api, type User } from '../../src/api/client'
 import { useAuthStore } from '../../src/stores/auth'

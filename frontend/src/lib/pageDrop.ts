@@ -4,7 +4,7 @@
 // photo nudged with the mouse) is no upload. Kit-worthy: the drop zone belongs
 // in ui-kit next to `isOutsideFileDrag`.
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { isOutsideFileDrag, PHOTO_ACCEPT, trackInPageDrags } from '@inator/ui-kit/v2'
+import { isOutsideFileDrag, PHOTO_ACCEPT, trackInPageDrags } from '@inator3000/ui-kit/v2'
 
 export type DropTarget = 'photos' | 'documents'
 

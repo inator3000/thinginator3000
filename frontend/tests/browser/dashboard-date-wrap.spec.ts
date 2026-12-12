@@ -3,8 +3,8 @@
 // ("Fri, November 20, 2026 · week" / "47"); it now breaks inside the date and
 // keeps "2026 · week 47" together (UI kit 1.82.3). Measured in Chromium with
 // the kit's stylesheet and the page's, on the day it was seen.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'

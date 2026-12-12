@@ -3,11 +3,11 @@
 // the next page is read on its own; a page that adds no row stops the reading
 // on "Load more" rather than walking the whole history. Measured in Chromium,
 // where the page's own scrolling decides when the next page is asked for.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
-import { useCursorPager } from '@inator/ui-kit/v2'
+import { useCursorPager } from '@inator3000/ui-kit/v2'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'

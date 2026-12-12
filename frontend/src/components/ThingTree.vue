@@ -9,7 +9,7 @@ import {
   type PageAutoLoadPager,
   ToneChip,
   useListKeys,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { api } from '../api/client'
 import type { PlaceNode, ThingListItem, ThingRef, ThingStatus } from '../api/contracts'
 import { contentsOrder, foldedChain, listForest, type TreeNode, treeForest } from '../lib/thingTree'

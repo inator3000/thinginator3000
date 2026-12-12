@@ -1,7 +1,7 @@
 // What the Thing page's cards show of a Thing: the filled specs, the empty
 // ones folded away, the purchase line, the warranty, what is inside and
 // the page menu. Pure, so each rule is tested without mounting the page.
-import type { ActionMenuOption } from '@inator/ui-kit/v2'
+import type { ActionMenuOption } from '@inator3000/ui-kit/v2'
 import type { BuiltinBlock, Thing, ThingField, ThingStatus } from '../api/contracts'
 import { isHidden } from './builtin'
 import { orderedBlock } from './builtinFields'

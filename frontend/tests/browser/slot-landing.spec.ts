@@ -2,8 +2,8 @@
 // and the app's styles: the slot shows one dashed box where the Thing will
 // land, the whole slot when its Things are rows, its tiles when they are
 // cards; never two.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'

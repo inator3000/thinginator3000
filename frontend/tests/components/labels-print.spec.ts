@@ -3,7 +3,7 @@
 // Things and places (a place with everything in it, each Thing once), Remove
 // and Clear take them off, and every change is the address's `ids` without
 // loading the labels again.
-import { clearToasts, toasts } from '@inator/ui-kit/v2'
+import { clearToasts, toasts } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'

@@ -7,7 +7,7 @@
 // offers to update the search, which saves the columns into it. A list the
 // page only happens to match is not opened. Its view (Tree, Cards, Table) is
 // its own the same way.
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'

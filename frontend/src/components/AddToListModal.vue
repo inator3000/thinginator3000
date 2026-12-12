@@ -14,7 +14,7 @@ import {
   TextInput,
   requestFailureMessage,
   useConfirmAction,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { api } from '../api/client'
 import type { ThingList, ThingListRef } from '../api/contracts'
 import { byName, takeOutQuestion } from '../lib/lists'

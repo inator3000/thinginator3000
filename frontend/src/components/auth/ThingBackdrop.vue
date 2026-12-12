@@ -6,7 +6,7 @@
   and the phone rule. Strokes are currentColor, the app's brand.
 -->
 <script setup lang="ts">
-import { AuthBackdrop } from '@inator/ui-kit/v2'
+import { AuthBackdrop } from '@inator3000/ui-kit/v2'
 
 // Line glyphs on a 64-unit square.
 const glyphs = [

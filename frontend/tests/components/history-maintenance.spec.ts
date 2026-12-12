@@ -3,7 +3,7 @@
 // notes, on the day it was done. "+ Log" writes one (done, no plan), a filter
 // keeps the maintenance or the changes, and an editor edits or deletes a done
 // entry as maintenance (the entry's own routes), not as a history entry.
-import { ConfirmHost, clearToasts, Toaster, useCursorPager } from '@inator/ui-kit/v2'
+import { ConfirmHost, clearToasts, Toaster, useCursorPager } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, ref } from 'vue'

@@ -17,8 +17,8 @@ import {
   useDiscardGuard,
   useToast,
   type ToastHandle,
-} from '@inator/ui-kit/v2'
-import { apiErrorCode, requestFailureMessage } from '@inator/ui-kit/api'
+} from '@inator3000/ui-kit/v2'
+import { apiErrorCode, requestFailureMessage } from '@inator3000/ui-kit/api'
 import { api } from '../../api/client'
 import { FIELD_TYPE_LABELS, LEAVE_PROMPT, refusalText } from '../../lib/classes'
 import { revealInvalid } from '../../lib/formFocus'

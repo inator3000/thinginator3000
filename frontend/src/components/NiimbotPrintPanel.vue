@@ -13,7 +13,7 @@ import {
   Select,
   requestFailureMessage,
   useToast,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import {
   type Bitmap,
   bitmapPixels,

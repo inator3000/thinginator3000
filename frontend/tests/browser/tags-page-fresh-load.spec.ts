@@ -4,8 +4,8 @@
 // meta text, and the search stands apart from the list. And the same once
 // another page has loaded the Things pages' shared styles (an in-app visit
 // from Things first), so the page looks one way however it was reached.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import '../../src/styles/modals.css'
 import { flushPromises, mount } from '@vue/test-utils'

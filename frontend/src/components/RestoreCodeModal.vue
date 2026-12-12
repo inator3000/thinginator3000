@@ -8,7 +8,7 @@ import {
   Modal,
   ModalFooter,
   TextInput,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { parseCode } from '../lib/reservations'
 
 // "I reserved something": the visitor types the code another browser showed

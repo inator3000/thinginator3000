@@ -3,7 +3,7 @@
 // empty card is one "Add maintenance" row, and a delete asks once, in a dialog.
 // It plans: what was done stands in the Thing's History, not here. A
 // repeating entry can be skipped and its series edited or stopped.
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { h, ref } from 'vue'

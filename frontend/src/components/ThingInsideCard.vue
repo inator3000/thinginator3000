@@ -12,7 +12,7 @@ import {
   InlineNotice,
   Row,
   RowTile,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import type { Thing, ThingSummary } from '../api/contracts'
 import { useEditMode } from '../lib/editMode'
 import { useHeaderFit } from '../lib/headerFit'

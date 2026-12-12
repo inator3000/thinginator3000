@@ -2,7 +2,7 @@
 // Thing goes, what reopening the form starts from, Save's busy and failure
 // states, and the workspace's currency arriving late without overriding a
 // currency the user picked or the caller passed.
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

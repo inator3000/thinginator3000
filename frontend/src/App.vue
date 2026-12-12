@@ -9,8 +9,8 @@ import {
   navIcons,
   PageRouterView,
   provideAccountAvatars,
-} from '@inator/ui-kit/v2'
-import '@inator/ui-kit/style/core.css'
+} from '@inator3000/ui-kit/v2'
+import '@inator3000/ui-kit/style/core.css'
 import AppBell from './components/AppBell.vue'
 import DemoNotice from './components/demo/DemoNotice.vue'
 import { isDemo, loadDemo } from './lib/demo'

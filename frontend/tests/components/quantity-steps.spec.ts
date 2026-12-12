@@ -1,7 +1,7 @@
 // A counted thing's − and + in a list: the count shows at once, one request
 // at a time per thing, the last count pressed is the one saved; a refusal
 // puts back what the server holds and says why, naming the thing.
-import { clearToasts, toasts as toastQueue } from '@inator/ui-kit/v2'
+import { clearToasts, toasts as toastQueue } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, shallowRef } from 'vue'
@@ -12,7 +12,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import QuantitySteps from '../../src/components/QuantitySteps.vue'
 import { useQuantitySteps } from '../../src/lib/quantitySteps'
 

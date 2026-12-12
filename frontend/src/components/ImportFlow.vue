@@ -15,8 +15,8 @@ import {
   Row,
   SegmentedPicker,
   usePolling,
-} from '@inator/ui-kit/v2'
-import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
+} from '@inator3000/ui-kit/v2'
+import { isApiError, requestFailureMessage } from '@inator3000/ui-kit/api'
 import { api } from '../api/client'
 import type { ConflictPolicy, ImportAddition, ImportChoice, ThingImport } from '../api/contracts'
 import { currencyChoices as currencyChoicesFor } from '../lib/currency'

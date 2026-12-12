@@ -7747,6 +7747,8 @@ export interface components {
             email?: string | null;
             /** Invite Code */
             invite_code?: string | null;
+            /** Locale */
+            locale?: string | null;
             /** Password */
             password: string;
             /** Username */

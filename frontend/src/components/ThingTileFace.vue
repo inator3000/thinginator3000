@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { ToneChip } from '@inator/ui-kit/v2'
+import { ToneChip } from '@inator3000/ui-kit/v2'
 import { isSquarePhoto } from '../lib/photos'
 import { quantityMark } from '../lib/things'
 import ThingAvatar from './ThingAvatar.vue'

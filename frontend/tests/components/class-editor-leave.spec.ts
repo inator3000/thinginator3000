@@ -3,7 +3,7 @@
 // a reload or a closed tab; not when nothing was changed. The built-in class
 // page asks the same question.
 import { flushPromises, mount } from '@vue/test-utils'
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'

@@ -29,13 +29,13 @@ import {
   useDiscardGuard,
   useToast,
   type ToastHandle,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import {
   ApiError,
   apiErrorCode,
   isNotFoundFailure,
   requestFailureMessage,
-} from '@inator/ui-kit/api'
+} from '@inator3000/ui-kit/api'
 import { api } from '../../api/client'
 import type { Thing, ThingClass, ThingSummary } from '../../api/contracts'
 import ClassFieldsCard from '../../components/ClassFieldsCard.vue'

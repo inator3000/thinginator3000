@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Button } from '@inator/ui-kit/v2'
-import type { CameraProblem } from '@inator/ui-kit/codes'
+import { Button } from '@inator3000/ui-kit/v2'
+import type { CameraProblem } from '@inator3000/ui-kit/codes'
 import { BROWSERS, PROBLEM_TEXT, PROBLEM_TITLE, thisBrowser } from './cameraHelp'
 import ScanArt from './ScanArt.vue'
 

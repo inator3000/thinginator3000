@@ -29,9 +29,9 @@ import {
   useSelectionMode,
   useStoredChoice,
   useToast,
-} from '@inator/ui-kit/v2'
-import { requestFailureMessage } from '@inator/ui-kit/api'
-import { downloadBlob } from '@inator/ui-kit/runtime'
+} from '@inator3000/ui-kit/v2'
+import { requestFailureMessage } from '@inator3000/ui-kit/api'
+import { downloadBlob } from '@inator3000/ui-kit/runtime'
 import { api } from '../../api/client'
 import type { BuiltinClass, ClassImported, ThingClass } from '../../api/contracts'
 import ClassImportDialog from '../../components/ClassImportDialog.vue'

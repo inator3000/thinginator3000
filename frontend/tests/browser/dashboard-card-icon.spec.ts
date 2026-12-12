@@ -5,8 +5,8 @@
 // does not have as the card's usual icon. On a phone the picker stays on
 // the screen. Icon and Title stand on one line, the picker as tall as the
 // field, at 1280 and 390.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import '../../src/styles/things.css'
 import { flushPromises, mount } from '@vue/test-utils'

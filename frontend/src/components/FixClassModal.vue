@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CardRows, Icon, InlineNotice, Modal, Row, RowTile } from '@inator/ui-kit/v2'
+import { CardRows, Icon, InlineNotice, Modal, Row, RowTile } from '@inator3000/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 
 type ClassRef = NonNullable<Thing['slot']>['accepts_classes'][number]

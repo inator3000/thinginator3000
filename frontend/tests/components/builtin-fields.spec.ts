@@ -2,8 +2,8 @@
 // after the built-in ones, on the Thing page and in the Edit form; hidden
 // built-in fields, gone from both (their values stay); and the built-in
 // class page that edits them.
-import { clearToasts, Toaster } from '@inator/ui-kit/v2'
-import { ApiError } from '@inator/ui-kit/api'
+import { clearToasts, Toaster } from '@inator3000/ui-kit/v2'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

@@ -10,7 +10,7 @@ import {
   Row,
   RowTile,
   useReorder,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { computed, nextTick, ref, useId } from 'vue'
 import type { FieldType, ThingClass } from '../api/contracts'
 import {

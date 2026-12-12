@@ -13,8 +13,8 @@ import {
   requestFailureMessage,
   useToast,
   type IconName,
-} from '@inator/ui-kit/v2'
-import { apiErrorCode } from '@inator/ui-kit/api'
+} from '@inator3000/ui-kit/v2'
+import { apiErrorCode } from '@inator3000/ui-kit/api'
 import { api } from '../api/client'
 import type { Tag, TagColor, TagPatch } from '../api/contracts'
 import { TAG_COLORS } from '../lib/tagLooks'

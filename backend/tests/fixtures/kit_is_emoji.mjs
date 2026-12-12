@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const kit = resolve('node_modules/@inator/ui-kit')
+const kit = resolve('node_modules/@inator3000/ui-kit')
 const { version } = JSON.parse(readFileSync(`${kit}/package.json`, 'utf8'))
 const { isEmoji } = await import(pathToFileURL(`${kit}/dist/v2.js`).href)
 

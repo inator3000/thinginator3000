@@ -63,7 +63,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import { clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { clearToasts, Toaster } from '@inator3000/ui-kit/v2'
 import { h } from 'vue'
 import ThingFormModal from '../../src/components/ThingFormModal.vue'
 

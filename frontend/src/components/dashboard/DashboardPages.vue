@@ -8,9 +8,9 @@ import {
   PageTabs,
   useConfirmAction,
   useToast,
-} from '@inator/ui-kit/v2'
-import { isApiError, requestFailureMessage } from '@inator/ui-kit/api'
-import { downloadBlob } from '@inator/ui-kit/runtime'
+} from '@inator3000/ui-kit/v2'
+import { isApiError, requestFailureMessage } from '@inator3000/ui-kit/api'
+import { downloadBlob } from '@inator3000/ui-kit/runtime'
 import { api, workspaceStore } from '../../api/client'
 import type { DashboardCards, DashboardPage, Dashboards } from '../../api/contracts'
 import { exported, fileName } from '../../lib/dashboardJson'

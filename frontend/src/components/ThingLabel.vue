@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { qrMatrix, qrPath } from '@inator/ui-kit/codes'
+import { qrMatrix, qrPath } from '@inator3000/ui-kit/codes'
 import { LABEL_INSET, labelArea, type LabelFormat } from '../lib/labels'
 import {
   fitText,

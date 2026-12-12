@@ -12,7 +12,7 @@ import {
   requestFailureMessage,
   useConfirmAction,
   useToast,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { api } from '../../api/client'
 import type { WorkspaceInvite } from '../../api/contracts'
 import WorkspaceInviteModal from '../../components/WorkspaceInviteModal.vue'

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, useSlots } from 'vue'
 import { useRouter } from 'vue-router'
-import { Icon, Row, ToneChip } from '@inator/ui-kit/v2'
+import { Icon, Row, ToneChip } from '@inator3000/ui-kit/v2'
 import type { ThingSummary } from '../api/contracts'
 import { useThingDrag } from '../lib/thingDrag'
 import { insideText, pathBelow, quantityMark, STATUS_LABELS } from '../lib/things'

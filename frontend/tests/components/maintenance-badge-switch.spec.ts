@@ -5,7 +5,7 @@
 // when the old workspace's answer comes last. The real App.vue, the real
 // switchWorkspace and the real API client run; only fetch is replaced,
 // answering /maintenance/summary per X-Workspace-ID when it is let go.
-import { installModalRoutes, modalRoute } from '@inator/ui-kit/v2'
+import { installModalRoutes, modalRoute } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, expect, it, vi } from 'vitest'

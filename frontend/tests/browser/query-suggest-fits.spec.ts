@@ -1,8 +1,8 @@
 // The search's suggestions on a phone: what a suggestion writes
 // (`details.serial_number`, a long class field) shows whole, never cut to
 // `details.ser…`; its hint gives way and keeps its whole text as its title.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { mount } from '@vue/test-utils'
 import { afterEach, expect, it } from 'vitest'

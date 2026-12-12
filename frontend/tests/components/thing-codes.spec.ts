@@ -7,14 +7,14 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { qrMatrix, qrPixels } from '@inator/ui-kit/codes'
+import { qrMatrix, qrPixels } from '@inator3000/ui-kit/codes'
 import jsQR from 'jsqr'
 import { readScannedCode, thingCodeUrl } from '../../src/lib/thingCodes'
 import { decodeSvgQr } from './qr-support'
 
 const downloads = vi.hoisted(() => [] as { blob: Blob; name: string }[])
-vi.mock('@inator/ui-kit/runtime', async (original) => ({
-  ...(await original<typeof import('@inator/ui-kit/runtime')>()),
+vi.mock('@inator3000/ui-kit/runtime', async (original) => ({
+  ...(await original<typeof import('@inator3000/ui-kit/runtime')>()),
   downloadBlob: (blob: Blob, name: string) => downloads.push({ blob, name }),
 }))
 

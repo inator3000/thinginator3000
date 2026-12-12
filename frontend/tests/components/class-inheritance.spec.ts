@@ -3,8 +3,8 @@
 // extending it), names the fields its things get from there, and asks before
 // a change that moves its things, with how many; a Thing's page says which
 // fields come from the class extended (in its tooltip: "From Storage").
-import { ConfirmHost } from '@inator/ui-kit/v2'
-import { ApiError } from '@inator/ui-kit/api'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'

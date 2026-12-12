@@ -4,7 +4,7 @@
 // them, and Changes shows them in either mode.
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref, watch } from 'vue'
-import { clearToasts, Toaster, useCursorPager } from '@inator/ui-kit/v2'
+import { clearToasts, Toaster, useCursorPager } from '@inator3000/ui-kit/v2'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HistoryKind, ThingEvent } from '../../src/api/contracts'
 import { provideEditMode } from '../../src/lib/editMode'

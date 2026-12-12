@@ -115,16 +115,56 @@ cp .env.example .env   # and edit it as above, without APP_IMAGE
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
-<!-- TODO(source-build): update once the kits' packages and base images are anonymously readable. -->
+The build installs everything from public registries, with no account,
+token or registry setting:
 
-The build starts from the project's base images (`Dockerfile.dev`) and
-installs two shared packages, `@inator/ui-kit` (npm) and
-`inator-backend-kit` (Python), from the project's package registry. It
-passes registry credentials as Docker build secrets, `REGISTRY_USER` and
-`REGISTRY_PASSWORD` in the environment, and fails without them. Until the
-registry reads anonymously, use the published image.
+- the frontend from npm (`npm ci`), including the shared UI kit
+  [`@inator3000/ui-kit`](https://www.npmjs.com/package/@inator3000/ui-kit);
+- the backend from PyPI (`uv sync --locked`), including the shared backend kit
+  [`inator-backend-kit`](https://pypi.org/project/inator-backend-kit/).
+
+Both are pinned to exact versions and hashes in `frontend/package-lock.json`
+and `backend/uv.lock`.
+
+<!-- TODO(base-images): Dockerfile.dev's builder and runtime base images are still pulled from the project's private registry (gitea.misaka.ai); drop this note once they are published anonymously. -->
+
+::: warning
+The Docker build starts from the project's base images, named at the top of
+`Dockerfile.dev`. Until they are published for anonymous pulls, use the
+published image, or build without Docker as below.
+:::
 
 After a source build, `docker compose logs` and `ps` need only the runtime
 file; an upgrade is a rebuild of the new source with the same command.
+
+### Without Docker
+
+You need Python 3.14 or newer with [uv](https://docs.astral.sh/uv/), Node 26
+with npm, and the PostgreSQL database from the requirements.
+
+```bash
+git clone https://github.com/<owner>/thinginator3000.git && cd thinginator3000
+cp .env.example .env   # and edit it as above, without APP_IMAGE
+
+cd frontend
+npm ci
+npm run build          # writes frontend/dist
+
+cd ../backend
+uv sync --locked --no-dev
+set -a && . ../.env && set +a
+mkdir -p ../data/thing-files ../data/secrets && chmod 700 ../data/secrets
+STATIC_DIR=../frontend/dist \
+  THING_FILES_DIR=../data/thing-files \
+  DATA_ENCRYPTION_KEYRING_FILE=../data/secrets/keyring.json \
+  uv run python -m scripts.entrypoint --host 127.0.0.1 --port 8000
+```
+
+`scripts.entrypoint` migrates the database, then serves the app and its API
+on port 8000. `data/` holds what the image keeps in its volumes: photos and
+documents, and the keyring of encrypted values; back it up with the
+database ([Backup and restore](./backup-and-restore)). Put the [reverse proxy](./reverse-proxy) in front of it as for
+the image, and create the first account as in step 4. To upgrade, check out
+the new release and repeat the steps from `npm ci`.
 
 For development without Docker, see [Development](../reference/development).

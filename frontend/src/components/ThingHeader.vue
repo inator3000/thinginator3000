@@ -12,7 +12,7 @@ import {
   Toggle,
   ToneChip,
   useMediaQuery,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import type { Thing, ThingListRef } from '../api/contracts'
 import { hasContentsValue } from '../lib/contentsValue'
 import { pathText, STATUS_LABELS, STATUS_TONES } from '../lib/things'

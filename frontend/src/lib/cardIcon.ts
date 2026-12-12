@@ -1,4 +1,4 @@
-import type { IconName } from '@inator/ui-kit/v2'
+import type { IconName } from '@inator3000/ui-kit/v2'
 
 // A dashboard card's header icon: its own (`icon` on the card, a name of the
 // kit's icon set or one emoji, drawn by the kit's IconGlyph) or else the one

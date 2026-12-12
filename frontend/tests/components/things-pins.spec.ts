@@ -3,7 +3,7 @@
 // Things page remembers its pins as it does its columns (and the address
 // says them); a saved search keeps its own beside its columns, saved by its
 // Update, and one saved before pins has none, whatever the page's own are.
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'

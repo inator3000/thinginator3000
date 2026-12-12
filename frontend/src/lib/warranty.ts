@@ -1,4 +1,4 @@
-import { addLocalDays, addLocalYears, parseLocalDate, todayKey } from '@inator/ui-kit/v2'
+import { addLocalDays, addLocalYears, parseLocalDate, todayKey } from '@inator3000/ui-kit/v2'
 
 export type DateChoice = { label: string; value: string }
 export type WarrantyChoice = { years: number; label: string; until: string }

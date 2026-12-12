@@ -7,7 +7,7 @@
 // has neither. What the server refuses (a sixth level) is said in the dialog.
 // The page reads and writes the workspace it is of, and drops an answer for
 // one left meanwhile.
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
@@ -20,12 +20,12 @@ vi.mock('../../src/api/client', async (original) => {
   const real = await original<typeof import('../../src/api/client')>()
   return { ...real, api: { ...real.api, ...mocks.api } }
 })
-vi.mock('@inator/ui-kit/v2', async (original) => ({
-  ...(await original<typeof import('@inator/ui-kit/v2')>()),
+vi.mock('@inator3000/ui-kit/v2', async (original) => ({
+  ...(await original<typeof import('@inator3000/ui-kit/v2')>()),
   useToast: () => ({ success: mocks.success, error: vi.fn(), warning: vi.fn() }),
 }))
 
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { workspaceStore } from '../../src/api/client'
 import type { Tag } from '../../src/api/contracts'
 import { resetTagLooks, tagColorCss, tagLook } from '../../src/lib/tagLooks'

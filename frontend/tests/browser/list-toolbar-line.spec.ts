@@ -4,8 +4,8 @@
 // the Things page; in words it dropped under the sort at 390 and 360. The
 // sort pill stands as tall as the view beside it, its text that view's size.
 // Measured in Chromium with the kit's and the app's styles.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

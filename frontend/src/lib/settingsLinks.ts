@@ -1,4 +1,4 @@
-import { type SettingsAnchor, settingsLink } from '@inator/ui-kit/v2'
+import { type SettingsAnchor, settingsLink } from '@inator3000/ui-kit/v2'
 
 // The settings of Settings → General a link can name (its `SettingsRow`'s
 // `anchor`), and the dialog's search finds by name. The keys are stable: a

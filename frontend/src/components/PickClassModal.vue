@@ -9,7 +9,7 @@ import {
   Row,
   SearchInput,
   requestFailureMessage,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { api } from '../api/client'
 import type { ThingClass } from '../api/contracts'
 import { classSummary } from '../lib/classes'

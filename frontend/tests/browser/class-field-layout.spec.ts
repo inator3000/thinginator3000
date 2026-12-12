@@ -5,8 +5,8 @@
 // as a row's icon action is, and in a built-in class's Order card Alt+↑ /
 // Alt+↓ move a field with the focus going along. A slot's Required count
 // shows its digits whole.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'

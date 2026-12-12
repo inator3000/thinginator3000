@@ -7,8 +7,8 @@
 // would do, Thing by Thing (was → will be), and names those it cannot be
 // applied to; Apply sends the same edit, and the toast's Undo puts them all
 // back.
-import { ApiError } from '@inator/ui-kit/api'
-import { ConfirmHost, clearToasts, Toaster, toasts as toastQueue } from '@inator/ui-kit/v2'
+import { ApiError } from '@inator3000/ui-kit/api'
+import { ConfirmHost, clearToasts, Toaster, toasts as toastQueue } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'

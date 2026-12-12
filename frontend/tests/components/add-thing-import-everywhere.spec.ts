@@ -5,7 +5,7 @@
 // end there shows what it brought. Editors get no import; nor does "Add
 // inside", whose place an import would not use.
 import { flushPromises, mount } from '@vue/test-utils'
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'

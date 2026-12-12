@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { type Component, ref } from 'vue'
 import { RouterLink } from 'vue-router'
-import { Button, Icon, icons } from '@inator/ui-kit/v2'
+import { Button, Icon, icons } from '@inator3000/ui-kit/v2'
 import type { EventKind, TitlePart } from '../lib/thingEvents'
 import '../styles/things.css'
 

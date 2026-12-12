@@ -8,10 +8,10 @@
 // the ⋮ and a finger drags the row after a long press. The server is sent the new order; the drop does not open the
 // Thing. A viewer drags nothing. In Table a row's ↑/↓ is told "position N
 // of M", as in the other views.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
-import { ConfirmHost, REORDER_LONG_PRESS_MS } from '@inator/ui-kit/v2'
+import { ConfirmHost, REORDER_LONG_PRESS_MS } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'

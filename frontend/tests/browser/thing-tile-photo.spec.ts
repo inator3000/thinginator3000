@@ -7,8 +7,8 @@
 // a cut-out (a transparent PNG) sits on the frame's colour. A square photo
 // has the frame's shape and fills it edge to edge (no frame inside
 // the frame). Read off the pixels Chromium paints.
-import '@inator/ui-kit/style/core.css'
-import { Card, CardContent } from '@inator/ui-kit/v2'
+import '@inator3000/ui-kit/style/core.css'
+import { Card, CardContent } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'

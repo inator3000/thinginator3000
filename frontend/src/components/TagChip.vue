@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon, IconGlyph, ToneChip } from '@inator/ui-kit/v2'
+import { Icon, IconGlyph, ToneChip } from '@inator3000/ui-kit/v2'
 import type { TagLook } from '../lib/tagLooks'
 import { tagColorCss, tagLook } from '../lib/tagLooks'
 

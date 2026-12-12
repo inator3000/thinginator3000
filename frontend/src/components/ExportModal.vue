@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Button, FormStack, InlineNotice, Modal, ModalFooter, ToggleField } from '@inator/ui-kit/v2'
-import { requestFailureMessage } from '@inator/ui-kit/api'
-import { downloadBlob } from '@inator/ui-kit/runtime'
+import {
+  Button,
+  FormStack,
+  InlineNotice,
+  Modal,
+  ModalFooter,
+  ToggleField,
+} from '@inator3000/ui-kit/v2'
+import { requestFailureMessage } from '@inator3000/ui-kit/api'
+import { downloadBlob } from '@inator3000/ui-kit/runtime'
 import { api } from '../api/client'
 import type { Thing, ThingListItem } from '../api/contracts'
 import { BULK_MAX } from '../lib/bulk'

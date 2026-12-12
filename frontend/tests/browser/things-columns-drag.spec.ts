@@ -3,10 +3,10 @@
 // (⋮⋮) to its place, a mouse past the dead zone or a finger at once, the
 // arrows staying the keyboard's way. The table and the remembered columns
 // take the new order; a press on a column's name drags nothing.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'

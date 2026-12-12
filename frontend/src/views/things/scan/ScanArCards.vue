@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ScannedCode as SeenCode } from '@inator/ui-kit/codes'
+import type { ScannedCode as SeenCode } from '@inator3000/ui-kit/codes'
 import { cardStyle, cardTitle, type Lookup, lookupLine, moreInside } from './useScan'
 
 // What's inside: a card under each code in view (the scanner's overlay slot),

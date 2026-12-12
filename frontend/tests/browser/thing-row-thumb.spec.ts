@@ -8,8 +8,8 @@
 // avatar at the frame's full size and no frame round it, so the rows line up,
 // and the row is as tall as it was with the kit's 36px avatar. Read off the
 // pixels Chromium paints.
-import '@inator/ui-kit/style/core.css'
-import { Card, CardRows, EntityAvatar, Row } from '@inator/ui-kit/v2'
+import '@inator3000/ui-kit/style/core.css'
+import { Card, CardRows, EntityAvatar, Row } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'

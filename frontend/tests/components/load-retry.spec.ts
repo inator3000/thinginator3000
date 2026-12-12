@@ -1,7 +1,7 @@
 // A page whose content could not be read says so with Try again, as Settings
 // → General does: the reader goes on without reloading the whole app.
-import { ConfirmHost } from '@inator/ui-kit/v2'
-import { ApiError } from '@inator/ui-kit/api'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { type Component, h } from 'vue'

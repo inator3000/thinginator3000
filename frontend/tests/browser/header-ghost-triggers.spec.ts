@@ -5,8 +5,8 @@
 // row or a card keep quiet's frame. Measured in Chromium with the kit's and
 // the app's styles, where Tailwind's preflight also styles every button's
 // border.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

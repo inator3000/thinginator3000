@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type PageAutoLoadPager, usePageAutoLoad } from '@inator/ui-kit/v2'
+import { type PageAutoLoadPager, usePageAutoLoad } from '@inator3000/ui-kit/v2'
 
 // The end of what a node in the Things tree shows of all it holds, when it
 // holds more than a page: the next page loads as this row nears the screen

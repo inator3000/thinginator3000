@@ -1,7 +1,7 @@
 // The label page's stock and template pickers change how the labels look,
 // not which Things they are for: the labels stay on the page and nothing is
 // fetched again.
-import { Select } from '@inator/ui-kit/v2'
+import { Select } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, expect, it, vi } from 'vitest'

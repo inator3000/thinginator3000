@@ -5,7 +5,7 @@
 // address for a reload and the browser's back, and the Class filter writes
 // class:x into the query and shows the one it holds. Plain words still type
 // and search as before: no suggestion takes Enter unless the arrows chose it.
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

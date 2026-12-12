@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button } from '@inator/ui-kit/v2'
+import { Button } from '@inator3000/ui-kit/v2'
 
 // A counted Thing's count with − and + beside it, in a list row: a press is
 // the count it should become; − stops at 0 (out of stock). A press never

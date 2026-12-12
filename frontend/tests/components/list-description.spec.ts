@@ -3,7 +3,7 @@
 // list's page; a viewer only reads it; the list's public link shows it too.
 // Nothing in the text becomes markup. It sits in one row with its first line;
 // longer text opens in place from that row, and stays open or closed per list.
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'

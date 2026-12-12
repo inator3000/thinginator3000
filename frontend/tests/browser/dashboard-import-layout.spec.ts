@@ -3,8 +3,8 @@
 // sideways. On a phone each page's Add / Replace / Skip and Shared / Just me
 // sit under its name; on a desktop beside it. The editor's own text may be
 // wider than the field: CodeMirror scrolls it inside its own scroller.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import '../../src/styles/things.css'
 import { flushPromises, mount } from '@vue/test-utils'

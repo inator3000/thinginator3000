@@ -2,7 +2,7 @@
 // a slot back to Inside, or from one slot to another. The page keeps what is
 // in flight; a slot or the Inside card asks whether it can take it. A touch
 // screen has no drag: the fill sheet lists what is inside instead.
-import { setLiftedDragImage } from '@inator/ui-kit/v2'
+import { setLiftedDragImage } from '@inator3000/ui-kit/v2'
 import { inject, type InjectionKey, provide, type Ref, ref } from 'vue'
 import type { ThingSummary } from '../api/contracts'
 

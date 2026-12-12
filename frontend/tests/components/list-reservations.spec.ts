@@ -4,7 +4,7 @@
 // follows the server's answer. A code typed in, or a recovery link's
 // fragment, brings a visitor's reservations to another browser. The list's
 // owner turns reservations on, sees how many, and clears them.
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'
@@ -27,7 +27,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { workspaceStore } from '../../src/api/client'
 import ShareListModal from '../../src/components/ShareListModal.vue'
 import {

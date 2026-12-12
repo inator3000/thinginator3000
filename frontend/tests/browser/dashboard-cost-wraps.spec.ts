@@ -3,8 +3,8 @@
 // each stays whole inside the card. They once ran past its edge, the last
 // digit cut off, because nothing between the amounts could break. Measured in
 // Chromium with the kit's stylesheet and the card's own.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'

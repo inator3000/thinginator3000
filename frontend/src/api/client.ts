@@ -1,6 +1,10 @@
-import { createInatorApiContext, createKitRoutes, type ApiRequestOptions } from '@inator/ui-kit/api'
-import { createSsoRoutes } from '@inator/ui-kit/v2'
-import { todayKey } from '@inator/ui-kit/v2'
+import {
+  createInatorApiContext,
+  createKitRoutes,
+  type ApiRequestOptions,
+} from '@inator3000/ui-kit/api'
+import { createSsoRoutes } from '@inator3000/ui-kit/v2'
+import { todayKey } from '@inator3000/ui-kit/v2'
 import type {
   LabelTemplate,
   LabelTemplates,

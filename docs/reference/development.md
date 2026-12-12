@@ -2,9 +2,10 @@
 
 The backend is FastAPI on Python 3.14 or newer (CI and the image run 3.15),
 the frontend Vue 3 with Vite on Node 26. Both use two shared packages,
-`inator-backend-kit` and `@inator/ui-kit`, and the CI workflows come from
-`ci-kit`; see [Install with Docker Compose](../install/docker-compose.md#building-from-source) for where they are
-installed from.
+[`inator-backend-kit`](https://pypi.org/project/inator-backend-kit/) from PyPI
+and [`@inator3000/ui-kit`](https://www.npmjs.com/package/@inator3000/ui-kit)
+from npm, which install with no account or registry setting; the CI workflows
+come from `ci-kit`. See [Building from source](../install/docker-compose.md#building-from-source).
 
 ## Running it locally
 

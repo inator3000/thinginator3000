@@ -2,8 +2,8 @@
 // "Always shown: totals use it". That reason must read as text, at 4.5:1 on
 // its row, though the row itself is shown as one that cannot change.
 // Measured in Chromium with the kit's and the app's styles.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

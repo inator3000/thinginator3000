@@ -8,7 +8,7 @@ import {
   Modal,
   ModalFooter,
   TextInput,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 
 // Settings → a workspace → Delete: everything in it goes for every member,
 // so the name is typed out first (the server compares it too).

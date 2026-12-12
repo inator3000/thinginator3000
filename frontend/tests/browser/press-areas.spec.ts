@@ -2,8 +2,8 @@
 // "+ Add documents" in the Thing form and a public list's "Where to buy". Each
 // is drawn under 24px tall, as the line it stands in asks; what answers a
 // press reaches 24px or more. Measured in Chromium by where a press lands.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Icon } from '@inator/ui-kit/v2'
+import { Icon } from '@inator3000/ui-kit/v2'
 
 // Laid over a card while files are dragged over the page: the card takes them,
 // stronger under the pointer; a full card says so, quietly. Kit-worthy, with

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Button } from '@inator/ui-kit/v2'
+import { Button } from '@inator3000/ui-kit/v2'
 import { formatCode, recoveryLink } from '../lib/reservations'
 
 // A visitor's recovery code for one public list: the key their browser keeps

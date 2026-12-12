@@ -3,10 +3,10 @@
 // words, a glyph of its own. It once stood there alone on a phone, a bare
 // switch among the buttons, and then beside a pencil that was also the Edit
 // button's. Its name for a screen reader is "Edit mode" either way.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
-import { icons } from '@inator/ui-kit/v2'
+import { icons } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it } from 'vitest'

@@ -2,8 +2,8 @@
 // width: the input is as wide as the Name input above it, a long example name
 // wraps inside the card instead of widening the page, and the token list a `{`
 // opens lies right under the input, as wide as it.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

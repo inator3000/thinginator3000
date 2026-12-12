@@ -3,15 +3,7 @@
 FROM gitea.misaka.ai/inator3000/python-builder:3.15.2-uv0.13.7-r15@sha256:1f9e6291738b1b182c2fd43429644147ebf4f8f4604296c49341956f4ec38569 AS backend-base
 WORKDIR /app/backend
 COPY --link=true backend/pyproject.toml backend/uv.lock backend/.python-version ./
-RUN --mount=type=secret,id=registry_user,required=true \
-    --mount=type=secret,id=registry_password,required=true \
-    set -eu; \
-    UV_INDEX_INATOR_USERNAME="$(cat /run/secrets/registry_user)"; \
-    UV_INDEX_INATOR_PASSWORD="$(cat /run/secrets/registry_password)"; \
-    test -n "${UV_INDEX_INATOR_USERNAME}"; test -n "${UV_INDEX_INATOR_PASSWORD}"; \
-    export UV_INDEX_INATOR_USERNAME UV_INDEX_INATOR_PASSWORD; \
-    uv sync --no-dev --locked --no-cache; \
-    unset UV_INDEX_INATOR_USERNAME UV_INDEX_INATOR_PASSWORD
+RUN uv sync --no-dev --locked --no-cache
 
 FROM backend-base AS openapi-export
 COPY backend/app/ app/
@@ -22,19 +14,10 @@ RUN .venv/bin/python -m scripts.export_openapi --output /tmp/openapi.json
 FROM gitea.misaka.ai/inator3000/node-builder:26.13.1-npm12.0.2-r10@sha256:951565a094b3017a00a818fc5b3f2d7dcea6f23d2114c40913e86805dfb6a36b AS frontend
 WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
-RUN --mount=type=secret,id=registry_password,required=true \
-    set -eu; \
+RUN set -eu; \
     test "$(node --version)" = "v26.13.1"; \
     test "$(npm --version)" = "12.0.2"; \
-    registry_password="$(cat /run/secrets/registry_password)"; \
-    test -n "${registry_password}"; \
-    npm_config="$(mktemp)"; trap 'rm -f "${npm_config}"' EXIT; chmod 600 "${npm_config}"; \
-    printf '%s\n' \
-      '@inator:registry=https://gitea.misaka.ai/api/packages/inator3000/npm/' \
-      "//gitea.misaka.ai/api/packages/inator3000/npm/:_authToken=${registry_password}" \
-      > "${npm_config}"; \
-    unset registry_password; \
-    NPM_CONFIG_USERCONFIG="${npm_config}" npm ci --ignore-scripts
+    npm ci --ignore-scripts
 COPY frontend/ ./
 COPY .ci/frontend-tooling.json /app/.ci/frontend-tooling.json
 COPY docs/openapi.json /app/docs/openapi.json
@@ -46,15 +29,7 @@ RUN npm run test:node \
  && npm run build
 
 FROM backend-base AS backend-test
-RUN --mount=type=secret,id=registry_user,required=true \
-    --mount=type=secret,id=registry_password,required=true \
-    set -eu; \
-    UV_INDEX_INATOR_USERNAME="$(cat /run/secrets/registry_user)"; \
-    UV_INDEX_INATOR_PASSWORD="$(cat /run/secrets/registry_password)"; \
-    test -n "${UV_INDEX_INATOR_USERNAME}"; test -n "${UV_INDEX_INATOR_PASSWORD}"; \
-    export UV_INDEX_INATOR_USERNAME UV_INDEX_INATOR_PASSWORD; \
-    uv sync --extra dev --locked --no-cache; \
-    unset UV_INDEX_INATOR_USERNAME UV_INDEX_INATOR_PASSWORD
+RUN uv sync --extra dev --locked --no-cache
 COPY backend/app/ app/
 COPY backend/db/ db/
 COPY backend/scripts/ scripts/

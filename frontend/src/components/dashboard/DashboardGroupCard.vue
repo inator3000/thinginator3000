@@ -7,7 +7,7 @@ import {
   MetricCard,
   MetricGrid,
   resolveIcon,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import type { DashboardTile } from '../../api/contracts'
 import { thingsLink, tileMeta, tileValue } from '../../lib/dashboard'
 

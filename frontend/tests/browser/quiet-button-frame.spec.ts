@@ -4,10 +4,10 @@
 // button keeps its size, and an icon-only one (a row's ⋮) has none.
 // Measured in Chromium with the kit's stylesheet and the app's, where
 // Tailwind's preflight also styles every button's border.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
-import { Button } from '@inator/ui-kit/v2'
+import { Button } from '@inator3000/ui-kit/v2'
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'

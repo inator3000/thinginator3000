@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { Button, Icon, InlineNotice, Loading, SearchInput } from '@inator/ui-kit/v2'
-import { requestFailureMessage } from '@inator/ui-kit/api'
+import { Button, Icon, InlineNotice, Loading, SearchInput } from '@inator3000/ui-kit/v2'
+import { requestFailureMessage } from '@inator3000/ui-kit/api'
 import { api } from '../api/client'
 import type { ThingListItem } from '../api/contracts'
 import ThingPath from './ThingPath.vue'

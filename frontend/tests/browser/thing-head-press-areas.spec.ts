@@ -3,8 +3,8 @@
 // centred on it (WCAG 2.5.8's circle), so none takes another's: the chips'
 // press areas once reached up over the crumbs' and left "Garage" 20px, and
 // 15.5px beside a list chip. Measured in Chromium by where a press lands.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

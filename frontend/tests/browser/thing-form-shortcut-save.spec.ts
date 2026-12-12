@@ -5,11 +5,11 @@
 // named in the notice under the form, whether the form or the server found
 // it. Run in Chromium, where focus, `:focus-visible` and the native <dialog>
 // behave as they do for the user.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
-import { ApiError } from '@inator/ui-kit/api'
-import { installInputModality, installSubmitShortcut } from '@inator/ui-kit/v2'
+import { ApiError } from '@inator3000/ui-kit/api'
+import { installInputModality, installSubmitShortcut } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { defineComponent, h, ref } from 'vue'

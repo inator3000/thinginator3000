@@ -8,7 +8,7 @@
 // and Windows at 125% showed Cost, Cancel and Save jump a pixel.
 // A new entry's Repeat row stays in both states, so the same holds with
 // Repeat off and with Repeat on.
-import '@inator/ui-kit/style/core.css'
+import '@inator3000/ui-kit/style/core.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it } from 'vitest'

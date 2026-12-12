@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, useTemplateRef, watchEffect } from 'vue'
-import { Button, Modal, ModalFooter, Progress, useToast } from '@inator/ui-kit/v2'
+import { Button, Modal, ModalFooter, Progress, useToast } from '@inator3000/ui-kit/v2'
 import { renderCalibration } from '../lib/niimbot/calibration'
 import { bitmapPixels, loadLabelFonts, offsetLabel } from '../lib/niimbot/label'
 import {

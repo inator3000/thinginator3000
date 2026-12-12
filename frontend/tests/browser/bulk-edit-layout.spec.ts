@@ -2,8 +2,8 @@
 // never scrolls sideways, each field's Set / Clear stand on its row beside
 // its name, a value typed after Set takes the row's width, and the preview's
 // was → will be lines wrap inside the dialog.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import '../../src/styles/things.css'
 import '../../src/styles/modals.css'

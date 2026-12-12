@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { Button, Field, InlineNotice, NumberInput, TextInput } from '@inator/ui-kit/v2'
+import { Button, Field, InlineNotice, NumberInput, TextInput } from '@inator3000/ui-kit/v2'
 import type { PublicThing } from '../api/contracts'
 import RecoveryCode from './RecoveryCode.vue'
 

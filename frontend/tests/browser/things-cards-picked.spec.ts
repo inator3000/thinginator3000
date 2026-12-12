@@ -4,15 +4,15 @@
 // top of it and never take it away (of five picked cards the one
 // last clicked showed a tinted fill and no border). Measured in Chromium
 // with the kit's and the app's styles, on a desktop and on a 390px phone.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { installInputModality } from '@inator/ui-kit/v2'
+import { installInputModality } from '@inator3000/ui-kit/v2'
 
 const api = vi.hoisted(() => ({
   // The workspace's default search, as a workspace starts with it.

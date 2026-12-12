@@ -6,7 +6,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { useCursorPager } from '@inator/ui-kit/v2'
+import { useCursorPager } from '@inator3000/ui-kit/v2'
 import { afterEach, expect, it } from 'vitest'
 import type { ThingEvent } from '../../src/api/contracts'
 import ThingHistory from '../../src/components/ThingHistory.vue'

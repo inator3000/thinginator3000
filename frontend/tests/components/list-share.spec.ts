@@ -3,7 +3,7 @@
 // page marks a shared list for every member, a viewer included, who gets
 // no way to read the link. The link's page shows the list without the app's
 // frame, and a link that opens nothing says so.
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'
@@ -24,7 +24,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { workspaceStore } from '../../src/api/client'
 import ListsView from '../../src/views/lists/ListsView.vue'
 import PublicListView from '../../src/views/lists/PublicListView.vue'

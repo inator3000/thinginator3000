@@ -10,7 +10,7 @@
 // Find a label alike. Scan several's selection is kept on the server (a
 // fake one here, `server`): there again after a reload, on another device,
 // and what another device scans shows up while the page is in view.
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

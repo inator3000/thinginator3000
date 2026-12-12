@@ -1,4 +1,4 @@
-import { isNotFoundFailure } from '@inator/ui-kit/api'
+import { isNotFoundFailure } from '@inator3000/ui-kit/api'
 import { workspaceStore } from '../api/client'
 
 // The Labels page's "To print", remembered on this device for each

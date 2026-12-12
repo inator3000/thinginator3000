@@ -14,12 +14,12 @@ const mocks = vi.hoisted(() => {
   return { fetcher, success: vi.fn(), error: vi.fn() }
 })
 
-vi.mock('@inator/ui-kit/v2', async (original) => ({
-  ...(await original<typeof import('@inator/ui-kit/v2')>()),
+vi.mock('@inator3000/ui-kit/v2', async (original) => ({
+  ...(await original<typeof import('@inator3000/ui-kit/v2')>()),
   useToast: () => ({ success: mocks.success, error: mocks.error }),
 }))
 
-import { installModalRoutes, modalRoute } from '@inator/ui-kit/v2'
+import { installModalRoutes, modalRoute } from '@inator3000/ui-kit/v2'
 import { setTokensFromResponse, type User } from '../../src/api/client'
 import JoinWorkspace from '../../src/components/JoinWorkspace.vue'
 import { useAuthStore } from '../../src/stores/auth'

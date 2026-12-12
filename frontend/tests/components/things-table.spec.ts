@@ -7,7 +7,7 @@
 // checked while the page shows exactly that, and
 // owners and editors save the page as a view (columns kept) or into the one
 // picked; a viewer only uses them.
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'

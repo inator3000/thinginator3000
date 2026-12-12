@@ -3,8 +3,8 @@
 // total wrap in their tile or row instead of ending in "…", which in view
 // mode left no way to read them but the edit form. At 1280 and 390, in
 // Chromium with the kit's stylesheet and the page's own.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'

@@ -3,7 +3,7 @@
 // setup code, closed), and /reset-password sends the code from the admin's
 // link with the new password to POST /api/auth/password-reset. In Chromium,
 // with the kit's stylesheet; the API is answered here.
-import '@inator/ui-kit/style/core.css'
+import '@inator3000/ui-kit/style/core.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'

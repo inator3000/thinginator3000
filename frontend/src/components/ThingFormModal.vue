@@ -15,7 +15,7 @@ import {
   SegmentedPicker,
   TextInput,
   useMediaQuery,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import type { Thing, ThingRef, ThingStatus } from '../api/contracts'
 import { DOCUMENT_ACCEPT } from '../lib/files'
 import { revealInvalid, useFormFocus } from '../lib/formFocus'

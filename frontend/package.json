@@ -16,12 +16,12 @@
     "build": "vite build",
     "typecheck": "vue-tsc -b",
     "knip": "knip",
-    "lint": "biome lint --config-path=node_modules/@inator/ui-kit/lint src tests",
+    "lint": "biome lint --config-path=node_modules/@inator3000/ui-kit/lint src tests",
     "audit": "node ${CI_KIT_ROOT:-../../ci-kit}/scripts/npm_audit_gate.mjs --audit-level=low",
     "preview": "vite preview"
   },
   "dependencies": {
-    "@inator/ui-kit": "3.0.0",
+    "@inator3000/ui-kit": "3.3.0",
     "@mmote/niimbluelib": "0.49.1",
     "jsqr": "^1.4.0",
     "lean-qr": "^2.7.4",

@@ -5,7 +5,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
-import { Modal } from '@inator/ui-kit/v2'
+import { Modal } from '@inator3000/ui-kit/v2'
 import type { ThingRef } from '../../src/api/contracts'
 
 const api = vi.hoisted(() => ({

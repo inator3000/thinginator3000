@@ -5,13 +5,13 @@
 // pull down in the Settings sheet (drawn inside the pane) does not pull the
 // page under it to refresh. On a desktop the sidebar still lists all five.
 // In Chromium, with the kit's stylesheet; the API is answered here.
-import '@inator/ui-kit/style/core.css'
+import '@inator3000/ui-kit/style/core.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { h } from 'vue'
-import { installModalRoutes, modalRoute } from '@inator/ui-kit/v2'
+import { installModalRoutes, modalRoute } from '@inator3000/ui-kit/v2'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'
 
 const mocks = vi.hoisted(() => {

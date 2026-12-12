@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { isApiError } from '@inator/ui-kit/api'
+import { isApiError } from '@inator3000/ui-kit/api'
 import {
   JoinWorkspaceDialog,
   type JoinWorkspaceStatus,
   requestFailureMessage,
   useModalRoute,
   useToast,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { api } from '../api/client'
 import type { WorkspaceInvitePreview } from '../api/contracts'
 import { ROLE_LABELS, switchWorkspace } from '../lib/workspaces'

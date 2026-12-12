@@ -3,8 +3,8 @@
 // counts in one column whether or not a row has a menu, "+N not matching"
 // where its siblings' names start, a place's menu, Open all in
 // one request, and a page more that leaves the rows on screen where they were.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

@@ -2,7 +2,7 @@
 // place: the bill of materials): everything inside it at any depth, with the
 // Things table's columns as last chosen, each one's path, and what the owned
 // ones cost, saved under the name the server gives.
-import { ActionMenu, ConfirmHost, clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { ActionMenu, ConfirmHost, clearToasts, Toaster } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'
@@ -63,8 +63,8 @@ const api = vi.hoisted(() => ({
   maintenance: vi.fn(),
   exportThingsCsv: vi.fn(),
 }))
-vi.mock('@inator/ui-kit/runtime', async (original) => {
-  const real = await original<typeof import('@inator/ui-kit/runtime')>()
+vi.mock('@inator3000/ui-kit/runtime', async (original) => {
+  const real = await original<typeof import('@inator3000/ui-kit/runtime')>()
   return { ...real, downloadBlob: vi.fn() }
 })
 vi.mock('../../src/api/client', async (original) => {
@@ -72,7 +72,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import { downloadBlob } from '@inator/ui-kit/runtime'
+import { downloadBlob } from '@inator3000/ui-kit/runtime'
 import { workspaceStore } from '../../src/api/client'
 import ThingHeader from '../../src/components/ThingHeader.vue'
 import { thingMenu } from '../../src/lib/thingSpecs'

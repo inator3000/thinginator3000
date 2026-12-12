@@ -2,7 +2,7 @@
 // default keeps them (moved up to the parent); "Delete them too" deletes the
 // subtree; a Thing without children sends no policy at all. Reopening starts
 // over: the last pick and the last failure do not carry into the next ask.
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'

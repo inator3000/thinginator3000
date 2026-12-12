@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Button, Card, CardAction, CardContent, CardHeader, icons } from '@inator/ui-kit/v2'
+import { Button, Card, CardAction, CardContent, CardHeader, icons } from '@inator3000/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import type { ThingFormFocus } from '../lib/thingForm'
 import { detailSpecs, firstFocus, shownSpecs } from '../lib/thingSpecs'

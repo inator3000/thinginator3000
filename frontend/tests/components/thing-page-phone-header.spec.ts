@@ -2,7 +2,7 @@
 // and the ⋮. Move and Edit are rows of the ⋮ there, and each still opens its
 // dialog; on a wider screen they stay buttons beside the ⋮, which has no Edit.
 // A viewer on a phone gets no switch, no ⋮ and no Edit.
-import { clearToasts } from '@inator/ui-kit/v2'
+import { clearToasts } from '@inator3000/ui-kit/v2'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 

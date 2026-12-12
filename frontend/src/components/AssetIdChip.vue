@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useToast } from '@inator/ui-kit/v2'
+import { useToast } from '@inator3000/ui-kit/v2'
 
 // The asset label as a chip in the Thing header; a tap copies it and says so
 // through the kit's v2 toasts, so the page has one toast column (the kit's

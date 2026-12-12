@@ -13,7 +13,7 @@ import {
   SegmentedPicker,
   ToneChip,
   requestFailureMessage,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { api } from '../../api/client'
 import type { Dashboards, DashboardsDefinition } from '../../api/contracts'
 import { type Problem, refused } from '../../lib/dashboardJson'
@@ -51,7 +51,7 @@ const TONE = { add: 'success', replace: 'warning', skip: 'neutral' } as const
 const WORD = { add: 'New page', replace: 'Replaces yours', skip: 'Skipped' }
 
 const CodeEditor = defineAsyncComponent({
-  loader: () => import('@inator/ui-kit/code-editor').then((module) => module.CodeEditor),
+  loader: () => import('@inator3000/ui-kit/code-editor').then((module) => module.CodeEditor),
   loadingComponent: Loading,
 })
 

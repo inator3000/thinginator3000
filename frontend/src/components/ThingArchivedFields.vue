@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Button, Icon, InlineNotice, useConfirmAction, useToast } from '@inator/ui-kit/v2'
+import { Button, Icon, InlineNotice, useConfirmAction, useToast } from '@inator3000/ui-kit/v2'
 import { api } from '../api/client'
 import type { ArchivedValue, Thing } from '../api/contracts'
 import { useCanEdit } from '../lib/editMode'

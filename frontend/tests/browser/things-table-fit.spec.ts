@@ -6,8 +6,8 @@
 // above the selection bar while selecting), the page has nothing left to
 // scroll, and the rows scroll inside the table. In Chromium with the kit's
 // and the app's styles; the API is answered here.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'

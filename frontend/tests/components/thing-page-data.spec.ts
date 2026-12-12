@@ -2,7 +2,7 @@
 // Thing while an answer for the previous one is on its way: the answer must
 // not land on the next Thing's page, whether or not the next reload arrives.
 import { flushPromises, mount } from '@vue/test-utils'
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, ref } from 'vue'
 

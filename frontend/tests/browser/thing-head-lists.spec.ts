@@ -3,8 +3,8 @@
 // line of its own under the chips. A long list name is cut inside its chip,
 // the whole of it in the chip's title, and on a phone the chips wrap within
 // the header. In Chromium with the kit's and the app's styles.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

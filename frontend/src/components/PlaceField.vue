@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Button, Modal } from '@inator/ui-kit/v2'
+import { Button, Modal } from '@inator3000/ui-kit/v2'
 import type { ThingRef } from '../api/contracts'
 import PlacePicker from './PlacePicker.vue'
 import ThingPath from './ThingPath.vue'

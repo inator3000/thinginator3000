@@ -4,8 +4,8 @@
 // made or changed in a dialog with the Things page's search box and a live
 // count of what it finds; Things' "Create maintenance rule…" opens one with
 // the page's search. A viewer only looks.
-import { ApiError } from '@inator/ui-kit/api'
-import { clearToasts, toasts as toastQueue } from '@inator/ui-kit/v2'
+import { ApiError } from '@inator3000/ui-kit/api'
+import { clearToasts, toasts as toastQueue } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'

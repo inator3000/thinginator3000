@@ -4,7 +4,7 @@
 // on Inside only when no slot holds any. A slot's Things follow the sort as
 // Inside's do, in the order the server sorts Inside by, and show the same
 // figure beside each.
-import { SelectChip } from '@inator/ui-kit/v2'
+import { SelectChip } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'

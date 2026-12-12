@@ -7,7 +7,7 @@
 // The count shown is kept here (`count`), not only on the row: a list's rows
 // are often not deeply reactive. A row read again (a new object) shows its own.
 import { reactive, toRaw } from 'vue'
-import { useToast } from '@inator/ui-kit/v2'
+import { useToast } from '@inator3000/ui-kit/v2'
 import { api } from '../api/client'
 import { saveFailureMessage } from './saveFailure'
 

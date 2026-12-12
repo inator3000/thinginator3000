@@ -1,7 +1,7 @@
 // The Things page's view switch (Tree · Cards, Rows elsewhere) draws each
 // view as what it shows: Tree is the kit's tree glyph (nested rows), not the
 // map pin of Places it used to borrow, and no two segments look alike.
-import { icons } from '@inator/ui-kit/v2'
+import { icons } from '@inator3000/ui-kit/v2'
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 import { h } from 'vue'

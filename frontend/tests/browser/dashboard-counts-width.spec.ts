@@ -4,8 +4,8 @@
 // thirds as wide as on the page. And a card dragged by its handle
 // goes into the other column. Measured in Chromium with the kit's
 // stylesheet and the page's own.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

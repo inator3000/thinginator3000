@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Icon } from '@inator/ui-kit/v2'
+import { Icon } from '@inator3000/ui-kit/v2'
 import { linkParts } from '../lib/links'
 
 // A link field's value on the Thing page: the site alone ("amazon.de", no

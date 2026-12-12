@@ -4,8 +4,8 @@
 // headers move nothing under them, and a class card whose header carries the
 // slots' sort and view toggles is as tall as a card's header without them.
 // (Each pencil's size and look: thing-card-pencil-size.spec.ts.)
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, type mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'

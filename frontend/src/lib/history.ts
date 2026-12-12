@@ -1,4 +1,4 @@
-import { addLocalDays, todayKey } from '@inator/ui-kit/v2'
+import { addLocalDays, todayKey } from '@inator3000/ui-kit/v2'
 import type { MaintenanceEntry, ThingEvent } from '../api/contracts'
 import {
   describeEvent,

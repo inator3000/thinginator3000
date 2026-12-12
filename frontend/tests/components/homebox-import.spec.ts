@@ -4,7 +4,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { useDateTimePreferences } from '@inator/ui-kit/v2'
+import { useDateTimePreferences } from '@inator3000/ui-kit/v2'
 import type { ThingEvent, ThingImport } from '../../src/api/contracts'
 
 const api = vi.hoisted(() => ({
@@ -21,7 +21,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import ImportFlow from '../../src/components/ImportFlow.vue'
 import ImportModal from '../../src/components/ImportModal.vue'
 import { countsText, progressPercent } from '../../src/lib/imports'

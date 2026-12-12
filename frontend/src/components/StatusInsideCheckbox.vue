@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Checkbox } from '@inator/ui-kit/v2'
+import { Checkbox } from '@inator3000/ui-kit/v2'
 import type { ThingStatus } from '../api/contracts'
 import { insideQuestion } from '../lib/statusInside'
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { icons, SegmentedPicker } from '@inator/ui-kit/v2'
+import { icons, SegmentedPicker } from '@inator3000/ui-kit/v2'
 import { computed } from 'vue'
 import type { ThingView } from '../lib/view'
 

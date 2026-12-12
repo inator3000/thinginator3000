@@ -1,6 +1,6 @@
 // How the Things list is sorted: the query's `sort:` terms, which the toolbar's
 // two controls show and write, as the filters do theirs (docs/reference/query-language.md).
-import { ComboBox, FilterToolbar, SelectChip, SortDirectionButton } from '@inator/ui-kit/v2'
+import { ComboBox, FilterToolbar, SelectChip, SortDirectionButton } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

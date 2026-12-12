@@ -4,7 +4,7 @@
 // ↑/↓ pick one, Enter or Tab puts it in, Escape closes the list. The list is
 // a panel over the page, as wide as the field: nothing moves around it.
 import { computed, nextTick, ref, useId, useTemplateRef } from 'vue'
-import { TextInput, useAnchoredPopover } from '@inator/ui-kit/v2'
+import { TextInput, useAnchoredPopover } from '@inator3000/ui-kit/v2'
 import { TEMPLATE_MAX_LENGTH, tokenKey } from '../lib/nameTemplates'
 
 const model = defineModel<string>({ required: true })

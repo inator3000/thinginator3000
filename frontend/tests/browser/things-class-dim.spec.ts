@@ -1,10 +1,10 @@
 // The Things table under a search for one class, in Chromium with the kit's
 // and the app's styles: Class stays, each cell its classes as applied, the
 // searched one (every row's) drawn dimmer than the Thing's others.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'

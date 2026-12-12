@@ -4,8 +4,8 @@
 // The tiles of a row are one height, a long name or a note or not, and they
 // stand together in one card, as on the list page. Run in
 // Chromium: the native <dialog> gives the focus back, happy-dom does not.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

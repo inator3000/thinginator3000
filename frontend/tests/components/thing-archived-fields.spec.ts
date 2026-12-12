@@ -2,7 +2,7 @@
 // line; opened, each reads name → value with when and why, Restore where a
 // field of the Thing takes it back (asking first when that field holds a
 // value), Delete after a confirm. History says what was archived and restored.
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'

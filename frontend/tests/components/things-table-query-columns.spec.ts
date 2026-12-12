@@ -7,7 +7,7 @@
 // ("Hidden: all Owned"); turned on there it shows, remembered. Class is not
 // fixed by `class:server` (a Thing may have others): it stays, the searched
 // class dimmed in each cell.
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'

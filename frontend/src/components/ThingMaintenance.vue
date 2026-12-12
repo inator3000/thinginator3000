@@ -17,8 +17,8 @@ import {
   ToneChip,
   useConfirmAction,
   useScopedLoader,
-} from '@inator/ui-kit/v2'
-import { requestFailureMessage } from '@inator/ui-kit/api'
+} from '@inator3000/ui-kit/v2'
+import { requestFailureMessage } from '@inator3000/ui-kit/api'
 import { api } from '../api/client'
 import type { MaintenanceEntry, MaintenanceSeries, MaintenanceSpent } from '../api/contracts'
 import { useCanEdit, useEditMode } from '../lib/editMode'

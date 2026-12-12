@@ -8,11 +8,11 @@
 // Tab goes through a row, then its pencil, then its bin, each ringed, and the
 // pencil and the bin ask what they should. Widths: the Thing page's side card
 // (340), a phone's (362) and the wide main column (720).
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
-import { ConfirmHost, useCursorPager } from '@inator/ui-kit/v2'
+import { ConfirmHost, useCursorPager } from '@inator3000/ui-kit/v2'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'

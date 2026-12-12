@@ -18,7 +18,7 @@ import {
   useTemplateRef,
   watch,
 } from 'vue'
-import { Icon, InfoTip, TextInput, useAnchoredPopover } from '@inator/ui-kit/v2'
+import { Icon, InfoTip, TextInput, useAnchoredPopover } from '@inator3000/ui-kit/v2'
 import {
   QUERY_MAX_LENGTH,
   type QueryProblem,

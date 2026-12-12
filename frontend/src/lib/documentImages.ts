@@ -1,4 +1,4 @@
-import type { AuthedImages } from '@inator/ui-kit/v2'
+import type { AuthedImages } from '@inator3000/ui-kit/v2'
 
 // A document's picture in the image viewer. The server proves every file's
 // type at upload, refuses SVG and HTML and serves downloads with `nosniff` and

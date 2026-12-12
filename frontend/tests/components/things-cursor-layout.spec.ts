@@ -23,7 +23,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { workspaceStore } from '../../src/api/client'
 import ThingsView from '../../src/views/things/ThingsView.vue'
 

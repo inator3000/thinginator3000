@@ -11,7 +11,7 @@ import {
   NumberInput,
   SegmentedPicker,
   Select,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { NIIMBOT_LABEL_SIZES, pastThePrinthead } from '../lib/niimbot/label'
 import { useCodeWorkspace } from '../lib/codeWorkspace'
 import { connectedPrinter, niimbot } from '../lib/niimbot/session'

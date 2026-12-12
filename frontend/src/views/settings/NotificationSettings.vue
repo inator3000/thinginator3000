@@ -6,7 +6,7 @@ import {
   SettingsGroup,
   SettingsHeadParts,
   usePushNotifications,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { transport } from '../../api/client'
 
 // Settings → Notifications: this device's Web Push and the account's devices,

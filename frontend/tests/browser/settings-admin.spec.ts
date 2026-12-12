@@ -3,8 +3,8 @@
 // /api/admin even by its URL. Invites follow what the admin allowed
 // (can_create) and show a hashed invite masked with Thinginator's prefix. In
 // Chromium, with the kit's stylesheet; the API is answered here.
-import '@inator/ui-kit/style/core.css'
-import { installModalRoutes, modalRoute } from '@inator/ui-kit/v2'
+import '@inator3000/ui-kit/style/core.css'
+import { installModalRoutes, modalRoute } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'

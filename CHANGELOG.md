@@ -55,6 +55,21 @@ The first public release, under the [AGPL-3.0](LICENSE).
 - Settings in the environment; every one is in
   [docs/install/configuration.md](docs/install/configuration.md). New in the reference: the
   six `THING_PUBLIC_*` limits for public list links.
+- Building from source needs no account anywhere: the shared kits are
+  public and MIT-licensed, `@inator3000/ui-kit` 3.3.0 from npm (formerly
+  `@inator/ui-kit` 3.0.0 on the project's own registry) and
+  `inator-backend-kit` 2.30.3 from PyPI (from 2.28.0). `npm ci` and
+  `uv sync --locked` read only registry.npmjs.org and pypi.org, and the
+  image build passes no registry token. Steps, with or without Docker:
+  [docs/install/docker-compose.md](docs/install/docker-compose.md#building-from-source).
+  The Docker build still starts from the project's base images, which are
+  not yet public.
+- Accounts from the command line: create one, set a forgotten password or
+  list them inside the app container
+  ([docs/administration/accounts.md](docs/administration/accounts.md#from-the-command-line)).
+- `POST /api/auth/register` takes an optional `locale` (a BCP 47 tag); a new
+  account starts with it, or with the browser's language and time zone, so
+  its first notices already use its date format.
 - Backup and restore as one procedure:
   [docs/install/backup-and-restore.md](docs/install/backup-and-restore.md).
 - API reference at `/docs`, `/redoc` and `/openapi.json`; tokens in

@@ -15,9 +15,9 @@ import {
   TextInput,
   ToneChip,
   useMediaQuery,
-} from '@inator/ui-kit/v2'
-import { CodeScanner } from '@inator/ui-kit/codes'
-import '@inator/ui-kit/codes.css'
+} from '@inator3000/ui-kit/v2'
+import { CodeScanner } from '@inator3000/ui-kit/codes'
+import '@inator3000/ui-kit/codes.css'
 import ThingRow from '../../components/ThingRow.vue'
 import ThingsSelectionBar from '../../components/ThingsSelectionBar.vue'
 import CameraTrouble from './scan/CameraTrouble.vue'

@@ -17,7 +17,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, tags: mocks.tags } }
 })
 
-import { AppScaffold, type GlobalSearchSource } from '@inator/ui-kit/v2'
+import { AppScaffold, type GlobalSearchSource } from '@inator3000/ui-kit/v2'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from '../../src/App.vue'
 import type { User } from '../../src/api/client'

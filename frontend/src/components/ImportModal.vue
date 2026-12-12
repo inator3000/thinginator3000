@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch, type Component } from 'vue'
-import { Card, CardRows, Icon, icons, Modal, Row } from '@inator/ui-kit/v2'
+import { Card, CardRows, Icon, icons, Modal, Row } from '@inator3000/ui-kit/v2'
 import { api } from '../api/client'
 import ImportFlow from './ImportFlow.vue'
 import '../styles/things.css'

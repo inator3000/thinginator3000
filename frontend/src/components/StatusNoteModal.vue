@@ -8,7 +8,7 @@ import {
   Modal,
   ModalFooter,
   TextInput,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import type { ThingStatus } from '../api/contracts'
 import { STATUS_LABELS, STATUS_NOTE_MAX, statusNotePlaceholder } from '../lib/things'
 import StatusInsideCheckbox from './StatusInsideCheckbox.vue'

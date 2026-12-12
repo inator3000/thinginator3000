@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Button, Card, CardContent, CardHeader, Icon } from '@inator/ui-kit/v2'
+import { Button, Card, CardContent, CardHeader, Icon } from '@inator3000/ui-kit/v2'
 import { cardTitle, type Lookup, lookupLine } from './useScan'
 
 // A read code while it is looked up, or one that found no Thing (a Thing

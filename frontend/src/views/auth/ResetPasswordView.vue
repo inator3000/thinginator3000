@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ResetPasswordPage } from '@inator/ui-kit/v2'
+import { ResetPasswordPage } from '@inator3000/ui-kit/v2'
 import { kit } from '../../api/client'
 import ThingBackdrop from '../../components/auth/ThingBackdrop.vue'
 </script>

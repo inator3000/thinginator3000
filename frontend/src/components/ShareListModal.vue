@@ -14,8 +14,8 @@ import {
   requestFailureMessage,
   useConfirmAction,
   useToast,
-} from '@inator/ui-kit/v2'
-import { isApiError } from '@inator/ui-kit/api'
+} from '@inator3000/ui-kit/v2'
+import { isApiError } from '@inator3000/ui-kit/api'
 import { api } from '../api/client'
 import type { ListReservations, ListShare, ReservationMode, ThingList } from '../api/contracts'
 import { publicListLink } from '../lib/lists'

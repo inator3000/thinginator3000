@@ -1,4 +1,4 @@
-import { requestFailureMessage } from '@inator/ui-kit/api'
+import { requestFailureMessage } from '@inator3000/ui-kit/api'
 import type { BulkResult } from '../api/contracts'
 
 // The bulk routes take at most this many Things a request; more go in turns.

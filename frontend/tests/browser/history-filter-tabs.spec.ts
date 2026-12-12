@@ -5,11 +5,11 @@
 // inside the card, and in edit mode its pencil and bin stand inside it too. The
 // Maintenance card's notes are one line, cut short. Measured in Chromium with
 // the kit's stylesheet, in the Thing page's side card (340) and on a phone (362).
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
-import { useCursorPager } from '@inator/ui-kit/v2'
+import { useCursorPager } from '@inator3000/ui-kit/v2'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { userEvent } from 'vitest/browser'

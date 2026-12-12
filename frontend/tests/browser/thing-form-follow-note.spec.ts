@@ -4,8 +4,8 @@
 // without the line has its own (side by side with its neighbour on a wide
 // screen), and nothing in the dialog runs off its side. Run in Chromium,
 // where the kit's grid and the text's wrapping are what the user sees.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

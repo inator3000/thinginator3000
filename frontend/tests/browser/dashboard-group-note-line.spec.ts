@@ -1,8 +1,8 @@
 // A group of tiles: each tile's Note and "Counted for {n}" stand side by side
 // on a wide screen. Note's hint takes two lines and the other field has none,
 // yet the two inputs stand level, as one row of a form. In Chromium, laid out.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'

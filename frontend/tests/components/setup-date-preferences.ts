@@ -3,7 +3,7 @@
 // Settings → Account → Preferences) is `24 Oct 2026` and 24h. Auto would
 // follow the runner's locale (Oct 24, 2026 and 3:05 PM in en-US). Set in
 // memory, so a spec that clears localStorage keeps it.
-import { useDateTimePreferences } from '@inator/ui-kit/v2'
+import { useDateTimePreferences } from '@inator3000/ui-kit/v2'
 
 const { date, time } = useDateTimePreferences()
 date.value = 'named'

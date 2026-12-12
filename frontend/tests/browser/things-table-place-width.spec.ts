@@ -2,8 +2,8 @@
 // with a long name must not widen the Place column until Status and Qty are
 // past the card's edge. The path gives way at its outer places, as on a card,
 // and its whole text stays in the title.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { mount } from '@vue/test-utils'
 import { afterEach, expect, it } from 'vitest'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { Card, CardAction, Icon, icons } from '@inator/ui-kit/v2'
+import { Card, CardAction, Icon, icons } from '@inator3000/ui-kit/v2'
 import LinkedText from './LinkedText.vue'
 
 // A list's own text (a delivery address, a date), on its page and on its

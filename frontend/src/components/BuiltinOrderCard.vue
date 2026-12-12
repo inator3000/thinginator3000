@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref, useId } from 'vue'
-import { ActionMenu, Card, CardHeader, Icon, ToneChip, useReorder } from '@inator/ui-kit/v2'
+import { ActionMenu, Card, CardHeader, Icon, ToneChip, useReorder } from '@inator3000/ui-kit/v2'
 import type { DraftPlace } from '../lib/builtin'
 import { FIELD_TYPE_LABELS } from '../lib/classes'
 

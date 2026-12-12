@@ -23,7 +23,7 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 
-import { useDateTimePreferences } from '@inator/ui-kit/v2'
+import { useDateTimePreferences } from '@inator3000/ui-kit/v2'
 import { workspaceStore } from '../../src/api/client'
 import DashboardView from '../../src/views/dashboard/DashboardView.vue'
 import { builtin, cardsBody, dashboardsBody } from './dashboard-support'

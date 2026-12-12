@@ -2,7 +2,7 @@
 // to its count; the other tabs, which list changes too, do not.
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, ref } from 'vue'
-import { useCursorPager } from '@inator/ui-kit/v2'
+import { useCursorPager } from '@inator3000/ui-kit/v2'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { HistoryKind, MaintenanceSpent, ThingEvent } from '../../src/api/contracts'
 import ThingHistory from '../../src/components/ThingHistory.vue'

@@ -4,8 +4,8 @@
 // (000-451, Owned, Home server, €84.89 inside) on three. Now the places
 // between fold into a "…" button that names them and opens the whole path,
 // and the chips scroll sideways in their order. Measured in Chromium.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

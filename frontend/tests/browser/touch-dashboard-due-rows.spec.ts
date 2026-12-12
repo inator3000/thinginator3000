@@ -7,8 +7,8 @@
 // 51px) and is on top, inside the row, when shown; on a touch screen it is
 // always there, beside the text and not over it. Measured in Chromium with
 // the kit's stylesheet and the page's own, with a mouse and with touch.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import '../../src/styles/things.css'
 import { flushPromises, mount } from '@vue/test-utils'

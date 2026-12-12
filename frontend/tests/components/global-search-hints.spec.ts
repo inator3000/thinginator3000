@@ -1,5 +1,5 @@
-import type { GlobalSearchContext, GlobalSearchSource } from '@inator/ui-kit/v2'
-import { menuItem } from '@inator/ui-kit/v2'
+import type { GlobalSearchContext, GlobalSearchSource } from '@inator3000/ui-kit/v2'
+import { menuItem } from '@inator3000/ui-kit/v2'
 import { describe, expect, it, vi } from 'vitest'
 
 // The "/" dialog's sources as thinginator wires them: the Things language's

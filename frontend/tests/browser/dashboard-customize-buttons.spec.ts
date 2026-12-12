@@ -7,8 +7,8 @@
 // edge, under Customize. A viewer customizes too but has no Add thing:
 // Customize stood last, so Done does, and Add card stands before it.
 // Measured in Chromium with the kit's stylesheet and the page's.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'

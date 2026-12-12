@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath, URL } from 'node:url'
-import { inatorBundleBudget, inatorPushServiceWorker } from '@inator/ui-kit/vite'
+import { inatorBundleBudget, inatorPushServiceWorker } from '@inator3000/ui-kit/vite'
 import tooling from '../.ci/frontend-tooling.json'
 
 // The shared ui-kit is intentionally one cached application-shell chunk; the
@@ -53,7 +53,7 @@ export default defineConfig({
             // one CSS file.
             initialGroup(
               'ui-kit-shell',
-              /node_modules[\\/]@inator[\\/]ui-kit[\\/](?!.*\.css$)/,
+              /node_modules[\\/]@inator3000[\\/]ui-kit[\\/](?!.*\.css$)/,
               60,
             ),
             // The kit's code field (CodeMirror and what it needs) and the
@@ -80,7 +80,7 @@ export default defineConfig({
             // component a lazy view imports would join the initial load.
             {
               name: 'vendor',
-              test: /node_modules[\\/](?!@inator[\\/]ui-kit[\\/])/,
+              test: /node_modules[\\/](?!@inator3000[\\/]ui-kit[\\/])/,
               priority: 10,
             },
           ],

@@ -1,4 +1,4 @@
-import { apiErrorCode } from '@inator/ui-kit/api'
+import { apiErrorCode } from '@inator3000/ui-kit/api'
 import type { BulkSearchResult } from '../api/contracts'
 
 /**

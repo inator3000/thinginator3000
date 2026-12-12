@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { EntityAvatar } from '@inator/ui-kit/v2'
+import { EntityAvatar } from '@inator3000/ui-kit/v2'
 
 // A class's or a Thing's initials; a Thing's
 // photo goes in ThingThumb.

@@ -1,4 +1,4 @@
-import { downloadBlob } from '@inator/ui-kit/runtime'
+import { downloadBlob } from '@inator3000/ui-kit/runtime'
 import { attachmentName } from './imports'
 
 /** A CSV export's response saved as the file its headers name. */

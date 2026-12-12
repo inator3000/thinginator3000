@@ -4,8 +4,8 @@
 // same entries (the panel closed); the search works without opening the panel;
 // Reset clears the filters and keeps what is typed. On a phone the search and
 // the funnel share the first line. In Chromium with the kit's and the app's styles.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

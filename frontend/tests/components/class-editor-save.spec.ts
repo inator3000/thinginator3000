@@ -2,8 +2,8 @@
 // first marked field comes into view, its error with it, and takes focus, so
 // Save never looks as if it did nothing. And how slots work is behind an ⓘ
 // beside Fields, not a long notice beside the form.
-import { clearToasts, Toaster } from '@inator/ui-kit/v2'
-import { ApiError } from '@inator/ui-kit/api'
+import { clearToasts, Toaster } from '@inator3000/ui-kit/v2'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'

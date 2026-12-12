@@ -11,7 +11,7 @@ import {
   Select,
   TextInput,
   ToggleField,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import type { FieldType } from '../api/contracts'
 import {
   CONVERTING_TYPES,

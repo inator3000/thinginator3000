@@ -1,8 +1,8 @@
 // The Thing page's data: the Thing, what is inside it and its history, and
 // how a save, a status change or a file change brings them up to date.
 import { ref, watch, type Ref } from 'vue'
-import { useCursorPager, useScopedLoader } from '@inator/ui-kit/v2'
-import { isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
+import { useCursorPager, useScopedLoader } from '@inator3000/ui-kit/v2'
+import { isNotFoundFailure, requestFailureMessage } from '@inator3000/ui-kit/api'
 import { api } from '../api/client'
 import type { HistoryKind, Thing, ThingEvent, ThingStatus, ThingSummary } from '../api/contracts'
 import { useStoredSort } from './view'

@@ -1,7 +1,7 @@
 // Delete on a Thing's page after the server refused a count that had changed:
 // the dialog read the new one, and it is still the one asked about (and sent)
 // after Cancel and ⋮ → Delete again, not the number the page first loaded.
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

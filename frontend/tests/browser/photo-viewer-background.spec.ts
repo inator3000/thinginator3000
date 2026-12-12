@@ -2,10 +2,10 @@
 // colour, around the photo on a desktop and behind it on a phone, not the
 // kit's near-black; its controls keep a border that stands out on it.
 // Read off the colours Chromium computes with the app's stylesheets.
-import '@inator/ui-kit/style/core.css'
+import '@inator3000/ui-kit/style/core.css'
 import '../../src/styles/tailwind.css'
 import '../../src/styles/modals.css'
-import { PhotoViewer, type PhotoViewerItem } from '@inator/ui-kit/v2'
+import { PhotoViewer, type PhotoViewerItem } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it } from 'vitest'
 import { page } from 'vitest/browser'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { PageShell } from '@inator/ui-kit/v2'
+import { PageShell } from '@inator3000/ui-kit/v2'
 import { useAuthStore } from '../../stores/auth'
 import { useSettingsStore } from '../../stores/settings'
 import WorkspaceTags from './WorkspaceTags.vue'

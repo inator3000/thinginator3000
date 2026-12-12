@@ -3,7 +3,7 @@
 // different set arriving (Print labels on the Things page, a link) asks
 // whether to add it, replace the list with it or keep the list. Each row
 // opens its Thing.
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'

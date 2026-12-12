@@ -7,8 +7,8 @@
 // stays plain text, with no button, Tab stop or tooltip. A class's values
 // are tiles too and are cut the same way. In Chromium with the kit's
 // stylesheet and the page's own.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'

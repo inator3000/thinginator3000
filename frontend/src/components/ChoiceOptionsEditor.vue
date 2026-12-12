@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
-import { Button, Field, Icon, TextInput } from '@inator/ui-kit/v2'
+import { Button, Field, Icon, TextInput } from '@inator3000/ui-kit/v2'
 import { emptyOption, OPTION_LENGTH, OPTIONS_MAX, type OptionDraft } from '../lib/classes'
 
 /** A choice field's options in the class editor: one line each, in the order

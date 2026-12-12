@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { Button, Checkbox, FormStack, Modal, ModalFooter } from '@inator/ui-kit/v2'
+import { Button, Checkbox, FormStack, Modal, ModalFooter } from '@inator3000/ui-kit/v2'
 import type { ThingClass } from '../api/contracts'
 
 /** Asks before a save deletes fields Things have values in, or sit in. The

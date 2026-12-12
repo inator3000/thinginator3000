@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ComboBox, Field, FormSection, FormStack, TextArea } from '@inator/ui-kit/v2'
+import { ComboBox, Field, FormSection, FormStack, TextArea } from '@inator3000/ui-kit/v2'
 import type { ThingDraft } from '../lib/thingForm'
 
 // The Thing form's Notes & tags block, which every Thing has; it fills the form's draft.

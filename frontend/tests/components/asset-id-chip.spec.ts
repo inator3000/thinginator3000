@@ -2,7 +2,7 @@
 // so through the kit's v2 toasts (one toast column on the page), and says
 // when the clipboard refused.
 import { flushPromises, mount } from '@vue/test-utils'
-import { clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { clearToasts, Toaster } from '@inator3000/ui-kit/v2'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import AssetIdChip from '../../src/components/AssetIdChip.vue'

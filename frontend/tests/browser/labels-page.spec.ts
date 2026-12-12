@@ -7,10 +7,10 @@
 // count. Test label previews and prints a calibration label for the size; a
 // browser without Web Bluetooth says so in the card; a 390 phone and a 1280
 // screen keep the page their width, nothing in it cut at the edge.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
-import { clearToasts, ConfirmHost, toasts } from '@inator/ui-kit/v2'
+import { clearToasts, ConfirmHost, toasts } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -116,7 +116,7 @@ vi.mock('@mmote/niimbluelib', async (original) => ({
   NiimbotBluetoothClient: printer.FakeClient,
 }))
 
-import { CodeEditor } from '@inator/ui-kit/code-editor'
+import { CodeEditor } from '@inator3000/ui-kit/code-editor'
 import { PrintError } from '@mmote/niimbluelib'
 import { transport, workspaceStore } from '../../src/api/client'
 import { clearImageCache } from '../../src/lib/files'

@@ -3,11 +3,11 @@
 // its name, and its row is no shorter than one that has an asset label, ×2
 // or a "wanted" chip on that line. A tile keeps its line's height the same
 // way. Measured in Chromium with the kit's and the app's styles.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import '../../src/styles/things.css'
-import { Card, CardRows } from '@inator/ui-kit/v2'
+import { Card, CardRows } from '@inator3000/ui-kit/v2'
 import { mount } from '@vue/test-utils'
 import { afterEach, expect, it } from 'vitest'
 import { h } from 'vue'

@@ -2,8 +2,8 @@
 // keyboard down the first, then the second), one in the phone's sheet; its
 // From/To pairs side by side within the panel, and a date field's calendar,
 // a popup of its own, picked from without the panel closing under it.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

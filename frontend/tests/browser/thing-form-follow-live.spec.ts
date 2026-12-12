@@ -3,8 +3,8 @@
 // its value (no grey 0 standing in for one); clicking into Threads changes
 // nothing; typing into it stops it following, and Cores no longer moves it.
 // Run in Chromium, with real keystrokes into the kit's inputs.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

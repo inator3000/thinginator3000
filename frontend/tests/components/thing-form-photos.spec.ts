@@ -2,7 +2,7 @@
 // opens one in the image viewer, Remove takes one off (the tile says so, Undo
 // brings it back) and only Save deletes it, after the Thing's own changes;
 // Cancel forgets it. More photos go in from the same field, added on Save.
-import { clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { clearToasts, Toaster } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { h, ref } from 'vue'

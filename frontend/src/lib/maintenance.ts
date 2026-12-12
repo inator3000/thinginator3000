@@ -1,4 +1,4 @@
-import { todayKey } from '@inator/ui-kit/v2'
+import { todayKey } from '@inator3000/ui-kit/v2'
 import type {
   MaintenanceEntry,
   MaintenanceScheduled,

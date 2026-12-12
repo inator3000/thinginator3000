@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { defineAsyncComponent, ref } from 'vue'
-import { Button, Loading } from '@inator/ui-kit/v2'
+import { Button, Loading } from '@inator3000/ui-kit/v2'
 
 // Dashboard pages or classes as YAML text: the kit's code field (its syntax
 // in colour, blocks folded from the gutter, line numbers), loaded only when
@@ -14,7 +14,7 @@ defineProps<{
 const text = defineModel<string>({ required: true })
 
 const CodeEditor = defineAsyncComponent({
-  loader: () => import('@inator/ui-kit/code-editor').then((module) => module.CodeEditor),
+  loader: () => import('@inator3000/ui-kit/code-editor').then((module) => module.CodeEditor),
   loadingComponent: Loading,
 })
 

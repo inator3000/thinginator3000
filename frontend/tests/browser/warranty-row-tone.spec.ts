@@ -2,7 +2,7 @@
 // success with time left, warning when it ends soon, the muted text once it
 // has ended. The "until" day under it is muted whatever the tone.
 // Read off the colours Chromium computes with the app's stylesheets.
-import '@inator/ui-kit/style/core.css'
+import '@inator3000/ui-kit/style/core.css'
 import '../../src/styles/tailwind.css'
 import '../../src/styles/things.css'
 import { mount } from '@vue/test-utils'

@@ -4,7 +4,7 @@
 // about it); none where the workspace leaves either out. The chips are the
 // kit's quick picks: a press fills the date, the chip holding it shows pressed.
 import { flushPromises, mount } from '@vue/test-utils'
-import { useDateTimePreferences } from '@inator/ui-kit/v2'
+import { useDateTimePreferences } from '@inator3000/ui-kit/v2'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { h, reactive } from 'vue'
 import ThingFormPurchase from '../../src/components/ThingFormPurchase.vue'

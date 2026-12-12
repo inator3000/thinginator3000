@@ -51,7 +51,7 @@ build time:
 
 | Package | License |
 | --- | --- |
-| `@inator/ui-kit` | published with the kit (see below) |
+| `@inator3000/ui-kit` (shared UI kit, see below) | MIT |
 | `@mmote/niimbluelib` (Niimbot printer protocol) | MIT |
 | `jsqr` (QR code reading) | Apache-2.0 |
 | `lean-qr` (QR code drawing) | MIT |
@@ -67,14 +67,14 @@ CodeMirror and Lezer packages of the text editor (`@codemirror/*`,
 `eventemitter3`, `@capacitor/core` and `@capacitor-community/bluetooth-le`
 (MIT) and `tslib` (0BSD).
 
-`@inator/ui-kit` ships the **Inter** and **JetBrains Mono** variable fonts,
+`@inator3000/ui-kit` ships the **Inter** and **JetBrains Mono** variable fonts,
 which their authors publish under the SIL Open Font License 1.1; the app uses
 them for its interface and for printed labels.
 
-<!-- TODO(kit-license): name the kits' license here (MIT proposed) once ui-kit and backend-kit
-     publish it with a LICENSE file, and repin to that version. -->
-`@inator/ui-kit` and `inator-backend-kit` are this project's shared kits.
-Their license is published with each kit.
+`@inator3000/ui-kit` (3.3.0, from npm) and `inator-backend-kit` (2.30.3,
+from PyPI) are this project's shared kits, both under the MIT License, whose
+text ships in each package. The UI kit's own notices for its fonts and icons
+are in its `THIRD_PARTY_NOTICES.md`.
 
 ## Backend dependencies
 

@@ -9,13 +9,13 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { DefinitionTooLarge } from '../../src/api/client'
-import { ConfirmHost, clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { ConfirmHost, clearToasts, Toaster } from '@inator3000/ui-kit/v2'
 import type { DashboardCard, DashboardPage } from '../../src/api/contracts'
 import { builtin, cardsBody, countsGroup } from './dashboard-support'
 import { codeField, codeText, writeCode } from './code-field'
-import { parseData } from '@inator/ui-kit/data-format'
+import { parseData } from '@inator3000/ui-kit/data-format'
 import { pressSaveKey } from './save-key'
 import { asRole, type Role } from './workspace-role'
 
@@ -48,8 +48,8 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 const runtime = vi.hoisted(() => ({ downloadBlob: vi.fn() }))
-vi.mock('@inator/ui-kit/runtime', async (original) => ({
-  ...(await original<typeof import('@inator/ui-kit/runtime')>()),
+vi.mock('@inator3000/ui-kit/runtime', async (original) => ({
+  ...(await original<typeof import('@inator3000/ui-kit/runtime')>()),
   ...runtime,
 }))
 

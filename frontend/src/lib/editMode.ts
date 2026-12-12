@@ -1,5 +1,5 @@
 import { computed, inject, type InjectionKey, type Ref, provide, ref } from 'vue'
-import { useStoredChoice } from '@inator/ui-kit/v2'
+import { useStoredChoice } from '@inator3000/ui-kit/v2'
 
 // The Thing page reads most of the time and is edited now and then: in view
 // mode a card shows what is recorded and nothing else (no pencil, no empty

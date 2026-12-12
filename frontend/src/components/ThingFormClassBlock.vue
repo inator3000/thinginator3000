@@ -7,7 +7,7 @@ import {
   Icon,
   icons,
   InfoTip,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import type { FormClass } from '../lib/thingFormBlocks'
 import ClassFieldInput from './ClassFieldInput.vue'
 

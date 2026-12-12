@@ -2,7 +2,7 @@
 // chosen here, else the defaults. Following a link (the menu's Things, Back,
 // a shared address) shows that address's columns and never overwrites the
 // remembered choice; only a choice made on the page is remembered.
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'

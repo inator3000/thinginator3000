@@ -5,8 +5,8 @@
 // no ring around them: the slot chip was once framed on hover
 // where a tag only lightens. The ring is the keyboard's focus alone. In
 // Chromium with the kit's stylesheet and the app's.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

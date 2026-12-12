@@ -5,8 +5,8 @@
 // column beside it: the demo's "Home Assistant server" read its path on two
 // lines ("Home › First floor ›" / "Study › Network cabinet") in a 196px
 // column of a 334px header. Measured in Chromium.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

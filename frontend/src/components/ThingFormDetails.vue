@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Field, FormGrid, FormSection, NumberInput, TextInput } from '@inator/ui-kit/v2'
+import { Field, FormGrid, FormSection, NumberInput, TextInput } from '@inator3000/ui-kit/v2'
 import { clearedText } from '../lib/builtin'
 import { orderedBlock } from '../lib/builtinFields'
 import type { ThingDraft } from '../lib/thingForm'

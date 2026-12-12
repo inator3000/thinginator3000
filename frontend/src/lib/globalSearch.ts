@@ -5,7 +5,7 @@ import {
   type GlobalSearchToken,
   type NavEntry,
   navSearchSource,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { searchRequest } from '../api/client'
 import type { BuiltinClass, PlaceNode, Tag, ThingClass, ThingList } from '../api/contracts'
 import {

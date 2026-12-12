@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ActionMenu, type ActionMenuOption, Button, Icon } from '@inator/ui-kit/v2'
+import { ActionMenu, type ActionMenuOption, Button, Icon } from '@inator3000/ui-kit/v2'
 import type { DashboardCard } from '../../api/contracts'
 import { cardTitle } from '../../lib/dashboard'
 import DashboardChartCard from './DashboardChartCard.vue'

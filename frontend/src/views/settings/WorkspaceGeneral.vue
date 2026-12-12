@@ -15,8 +15,8 @@ import {
   useMediaQuery,
   useToast,
   workspaceAvatarPath,
-} from '@inator/ui-kit/v2'
-import { isApiError } from '@inator/ui-kit/api'
+} from '@inator3000/ui-kit/v2'
+import { isApiError } from '@inator3000/ui-kit/api'
 import { api, transport, workspaceStore } from '../../api/client'
 import type { WorkspaceDetail } from '../../api/contracts'
 import DeleteWorkspaceModal from '../../components/DeleteWorkspaceModal.vue'

@@ -9,7 +9,7 @@ import {
   QuickChips,
   type QuickChipOption,
   TextInput,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { clearedText } from '../lib/builtin'
 import { orderedBlock } from '../lib/builtinFields'
 import { api } from '../api/client'

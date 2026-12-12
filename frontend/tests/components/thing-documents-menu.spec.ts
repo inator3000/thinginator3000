@@ -5,7 +5,7 @@
 // allowlisted raster type: SVG is rasterized, never inlined. The ⋮ menu is a separate control: opening it, renaming
 // or deleting never downloads. Delete
 // asks once, in a dialog that names the file.
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThingDocument } from '../../src/api/contracts'
@@ -32,8 +32,8 @@ vi.mock('../../src/api/client', async (original) => {
   return { ...real, api: { ...real.api, ...api } }
 })
 const runtime = vi.hoisted(() => ({ downloadBlob: vi.fn() }))
-vi.mock('@inator/ui-kit/runtime', async (original) => ({
-  ...(await original<typeof import('@inator/ui-kit/runtime')>()),
+vi.mock('@inator3000/ui-kit/runtime', async (original) => ({
+  ...(await original<typeof import('@inator3000/ui-kit/runtime')>()),
   ...runtime,
 }))
 

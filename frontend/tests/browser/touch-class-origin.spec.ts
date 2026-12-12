@@ -3,8 +3,8 @@
 // drawn beside it about where it comes from, and no tip or icon on the class
 // name's line about it either (the `chromium-touch` project runs these on a
 // touch screen too).
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import '../../src/styles/things.css'
 import { mount } from '@vue/test-utils'

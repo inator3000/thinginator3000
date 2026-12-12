@@ -5,8 +5,8 @@
 // workspace's Add blank code on the server, so no device prints them again;
 // Things still take them (print blanks, then add Things, each taking the
 // next printed code).
-import { ApiError } from '@inator/ui-kit/api'
-import { clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { ApiError } from '@inator3000/ui-kit/api'
+import { clearToasts, Toaster } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'

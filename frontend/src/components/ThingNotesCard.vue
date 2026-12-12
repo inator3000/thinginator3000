@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
-import { Card, CardAction, CardContent, CardEmpty, CardHeader, icons } from '@inator/ui-kit/v2'
+import { Card, CardAction, CardContent, CardEmpty, CardHeader, icons } from '@inator3000/ui-kit/v2'
 import type { Thing } from '../api/contracts'
 import { loadTagLooks } from '../lib/tagLooks'
 import TagChip from './TagChip.vue'

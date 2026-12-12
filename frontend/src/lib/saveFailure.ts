@@ -4,7 +4,7 @@
 // since backend-kit sends the same code to an editor at an owner-only route.
 // Here the only such refusal is a viewer's change (owner-only actions answer
 // `workspace.owner_required`), so a viewer is told that.
-import { requestFailureMessage } from '@inator/ui-kit/api'
+import { requestFailureMessage } from '@inator3000/ui-kit/api'
 
 /** What a viewer of the workspace is told when a change is refused for their role. */
 export const READ_ONLY_TEXT = 'You can view this workspace but not edit it.'

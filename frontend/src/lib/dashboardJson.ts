@@ -1,4 +1,4 @@
-import { isApiError } from '@inator/ui-kit/api'
+import { isApiError } from '@inator3000/ui-kit/api'
 import type { DashboardsDefinition } from '../api/contracts'
 
 // A page as data (`{ name, cards }`), or all of them (`{ pages: [{ id?,

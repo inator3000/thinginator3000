@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from 'vue'
-import { requestFailureMessage } from '@inator/ui-kit/api'
+import { requestFailureMessage } from '@inator3000/ui-kit/api'
 import {
   Button,
   Checkbox,
@@ -14,7 +14,7 @@ import {
   ModalFooter,
   SegmentedPicker,
   TextInput,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { api } from '../api/client'
 import type { Purchase, PurchaseSaved, ThingDocument } from '../api/contracts'
 import { currencyChoices as currencyChoicesFor } from '../lib/currency'

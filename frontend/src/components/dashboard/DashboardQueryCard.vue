@@ -12,7 +12,7 @@ import {
   IconGlyph,
   icons,
   Row,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import type { DashboardCardResult } from '../../api/contracts'
 import {
   type Aggregate,

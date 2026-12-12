@@ -1,5 +1,5 @@
 // Files added to a Thing's card one at a time, as many as it has room for.
-import { requestFailureMessage } from '@inator/ui-kit/api'
+import { requestFailureMessage } from '@inator3000/ui-kit/api'
 
 /** Sends each file that fits in turn, saying how far it got; returns the files
  * that went in and what did not ("Only 2 more photos fit.", "a.pdf: too large"). */

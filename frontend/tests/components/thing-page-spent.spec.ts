@@ -1,6 +1,6 @@
 // On a Thing's page, what its done maintenance cost is said by History's
 // Maintenance tab, not by the Maintenance card, which lists only the plan.
-import { clearToasts } from '@inator/ui-kit/v2'
+import { clearToasts } from '@inator3000/ui-kit/v2'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 

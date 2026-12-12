@@ -16,7 +16,7 @@ import {
   TextInput,
   ToneChip,
   requestFailureMessage,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { api } from '../api/client'
 import { BOOLEAN_OPTIONS, fieldValueText } from '../lib/fieldValues'
 import type {

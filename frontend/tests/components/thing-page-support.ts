@@ -1,6 +1,6 @@
 // A Thing's page mounted at /things/:id over a mocked API, for the specs of
 // what the page offers and does.
-import { Toaster } from '@inator/ui-kit/v2'
+import { Toaster } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import type { Mock } from 'vitest'

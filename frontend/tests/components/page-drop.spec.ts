@@ -4,7 +4,7 @@
 // nudged with the mouse) is no upload. An image pasted on the page becomes a
 // photo, unless the paste goes into text or a dialog is open.
 import { flushPromises, mount } from '@vue/test-utils'
-import { clearToasts, Toaster } from '@inator/ui-kit/v2'
+import { clearToasts, Toaster } from '@inator3000/ui-kit/v2'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type Router } from 'vue-router'

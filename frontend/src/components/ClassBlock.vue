@@ -10,7 +10,7 @@ import {
   Row,
   RowTile,
   ToneChip,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import type { AppliedClass, SlotState, ThingField } from '../api/contracts'
 import { orList, slotCount, slotGroups, valueText } from '../lib/classes'
 import { useEditMode } from '../lib/editMode'

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Button, Icon } from '@inator/ui-kit/v2'
+import { Button, Icon } from '@inator3000/ui-kit/v2'
 import { scannerSoundOn, setScannerSound } from '../../../lib/scannerSound'
 
 // Scan several's sound switch: a speaker among the page header's actions,

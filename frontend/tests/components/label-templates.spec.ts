@@ -2,7 +2,7 @@
 // server checks it, the first problem named by its line; the Thing's fields
 // put into its text; and the template a print starts with for a label size
 // or a sheet stock.
-import { parseData, locateKey, lineAt, stringifyData } from '@inator/ui-kit/data-format'
+import { parseData, locateKey, lineAt, stringifyData } from '@inator3000/ui-kit/data-format'
 import { describe, expect, it } from 'vitest'
 import { builtinTemplate } from '../../src/lib/niimbot/builtins'
 import {

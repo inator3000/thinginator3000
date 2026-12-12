@@ -7,8 +7,8 @@
 // filled per Thing, the place on it only where the template names it; a
 // stock starts with the template last picked for it in the workspace (kept
 // by the server). On screen the sheets fit a phone.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

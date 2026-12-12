@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SortChip } from '@inator/ui-kit/v2'
+import { SortChip } from '@inator3000/ui-kit/v2'
 import { computed } from 'vue'
 import { SORT_MENU, type SortModel } from '../lib/view'
 

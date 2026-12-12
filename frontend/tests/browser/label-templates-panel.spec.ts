@@ -10,12 +10,12 @@
 // from one not typed in does not ask; a viewer changes nothing. "3 per
 // label" shows three slots in its row and its editor, and a repeat out of
 // range is named at its line.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
-import { ApiError } from '@inator/ui-kit/api'
-import { CodeEditor } from '@inator/ui-kit/code-editor'
-import { clearToasts, ConfirmHost } from '@inator/ui-kit/v2'
+import { ApiError } from '@inator3000/ui-kit/api'
+import { CodeEditor } from '@inator3000/ui-kit/code-editor'
+import { clearToasts, ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'

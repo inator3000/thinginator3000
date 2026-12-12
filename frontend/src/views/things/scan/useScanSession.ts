@@ -1,6 +1,6 @@
 import { ref } from 'vue'
-import { ApiError, apiErrorCode } from '@inator/ui-kit/api'
-import { usePolling } from '@inator/ui-kit/v2'
+import { ApiError, apiErrorCode } from '@inator3000/ui-kit/api'
+import { usePolling } from '@inator3000/ui-kit/v2'
 import { api } from '../../../api/client'
 import type { ScanSession, ThingListItem } from '../../../api/contracts'
 

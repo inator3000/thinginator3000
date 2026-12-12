@@ -3,7 +3,7 @@
 // Linux has no native one, so the fallback the Scan page uses on iOS reads
 // it), opens the label in the right workspace: today's link with its
 // workspace in the path, the link without one, and a printed label's old one.
-import { createCodeDetector, qrPng } from '@inator/ui-kit/codes'
+import { createCodeDetector, qrPng } from '@inator3000/ui-kit/codes'
 import { expect, it } from 'vitest'
 import { readScannedCode } from '../../src/lib/thingCodes'
 

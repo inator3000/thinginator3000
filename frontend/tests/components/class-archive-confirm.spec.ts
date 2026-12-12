@@ -2,8 +2,8 @@
 // new type cannot hold asks to archive them and, agreed, saves again saying
 // so; removing a field in use or deleting the class keeps the values archived
 // unless "Delete archived values" is ticked.
-import { ConfirmHost } from '@inator/ui-kit/v2'
-import { ApiError } from '@inator/ui-kit/api'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'

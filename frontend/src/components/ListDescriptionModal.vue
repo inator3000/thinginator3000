@@ -8,7 +8,7 @@ import {
   ModalFooter,
   TextArea,
   requestFailureMessage,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 
 // A list's description: plain text, at most 2000 characters (the server's
 // limit), its lines kept. Saving it empty takes it away. `save` does the

@@ -3,7 +3,7 @@
 // has none, gains one), a chart, a group with a heading. Without one, or
 // with a name the app does not have, each draws what it drew before.
 import { flushPromises, mount } from '@vue/test-utils'
-import { IconGlyph } from '@inator/ui-kit/v2'
+import { IconGlyph } from '@inator3000/ui-kit/v2'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'

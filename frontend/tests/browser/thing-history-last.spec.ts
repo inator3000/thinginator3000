@@ -5,8 +5,8 @@
 // Thing with a long history put what it cost and its warranty far down.
 // On a desktop History stays the main column's last card, beside the side
 // column. Measured in Chromium with the app's styles.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'

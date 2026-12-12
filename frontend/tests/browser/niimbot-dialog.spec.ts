@@ -10,10 +10,10 @@
 // by the server), a viewer's pick kept for the visit only. "3 per label"
 // prints three Things a label, each copy in a slot of its own, the last
 // label's spare slots blank, and says what did not print by Thing.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
-import { clearToasts, ConfirmHost, toasts } from '@inator/ui-kit/v2'
+import { clearToasts, ConfirmHost, toasts } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

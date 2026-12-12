@@ -4,7 +4,7 @@
 // dialog open where the user is working; closing it lands on the Things page
 // at the address it had. The real App.vue (its Settings dialog and the page
 // under it), the real ThingsView and the real settings store run.
-import { installModalRoutes, modalRoute } from '@inator/ui-kit/v2'
+import { installModalRoutes, modalRoute } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'

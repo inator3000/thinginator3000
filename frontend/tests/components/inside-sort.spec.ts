@@ -1,7 +1,7 @@
 // A Thing page's Inside: sorted as picked (one choice for every Thing's page,
 // remembered by the browser), the gone Things left out behind a "Show N gone"
 // row at the end, and a heading that still counts them all.
-import { SelectChip } from '@inator/ui-kit/v2'
+import { SelectChip } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'

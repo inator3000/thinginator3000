@@ -8,7 +8,7 @@ import {
   ModalFooter,
   Select,
   ToggleField,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import {
   FIELD_TYPE_LABELS,
   type FieldDraft,

@@ -1,4 +1,4 @@
-import { type ColumnPickerOption, type DataTableColumn, pinnedOrder } from '@inator/ui-kit/v2'
+import { type ColumnPickerOption, type DataTableColumn, pinnedOrder } from '@inator3000/ui-kit/v2'
 import { computed, ref, watch } from 'vue'
 import { type LocationQueryRaw, useRoute, useRouter } from 'vue-router'
 import { workspaceStore } from '../api/client'

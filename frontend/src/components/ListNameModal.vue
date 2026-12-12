@@ -8,7 +8,7 @@ import {
   ModalFooter,
   TextInput,
   requestFailureMessage,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 
 // A list's name (or a dashboard page's): for a new one, or another one for
 // it. `save` does the request; the dialog stays open with its failure until

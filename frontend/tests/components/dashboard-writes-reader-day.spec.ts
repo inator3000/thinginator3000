@@ -6,7 +6,7 @@
  * browser's.
  */
 
-import { useDateTimePreferences } from '@inator/ui-kit/v2'
+import { useDateTimePreferences } from '@inator3000/ui-kit/v2'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const mocks = vi.hoisted(() => {

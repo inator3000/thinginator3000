@@ -3,8 +3,8 @@
 // stays with that letter: the outer places once shrank as one text, cut
 // anywhere in it, and a line read "Garage › …    › eva-02", an ellipsis alone
 // between two separators with the blank the cut left after it.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import '../../src/styles/things.css'
 import { mount } from '@vue/test-utils'

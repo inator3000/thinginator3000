@@ -7,8 +7,8 @@
 // behind the dialog. Mark done's Done also stays where the focus goes back
 // to: it read the entry as a spinner that could not hold the focus, and
 // after Escape the focus was at the top of the page, not on the row.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import '../../src/styles/things.css'
 import { flushPromises, mount } from '@vue/test-utils'

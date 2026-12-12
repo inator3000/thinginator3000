@@ -6,8 +6,8 @@
 // not be removed, with its reason. On a phone it is a sheet over the whole
 // screen with the sections as a list, a section's screen with one way back.
 // In Chromium, with the kit's stylesheet; the API is answered here.
-import '@inator/ui-kit/style/core.css'
-import { installModalRoutes, modalRoute } from '@inator/ui-kit/v2'
+import '@inator3000/ui-kit/style/core.css'
+import { installModalRoutes, modalRoute } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'

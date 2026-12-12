@@ -5,7 +5,7 @@ import {
   installModalRoutes,
   modalRoute,
   NotFoundPage,
-} from '@inator/ui-kit/v2'
+} from '@inator3000/ui-kit/v2'
 import { APP_TITLE, pageTitle } from './lib/pageTitle'
 import { EVERY_HOLDER } from './lib/thingQuery'
 import { useAuthStore } from './stores/auth'

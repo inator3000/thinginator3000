@@ -17,7 +17,7 @@ import {
   thingWarranty,
 } from '../../src/lib/thingSpecs'
 import { placePathOptions } from '../../src/lib/things'
-import type { ActionMenuOption } from '@inator/ui-kit/v2'
+import type { ActionMenuOption } from '@inator3000/ui-kit/v2'
 
 function thing(overrides: Partial<Thing> = {}): Thing {
   return {

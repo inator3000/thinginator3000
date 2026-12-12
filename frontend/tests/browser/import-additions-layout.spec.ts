@@ -1,8 +1,8 @@
 // Import → Thinginator export, in Chromium: what each class and field it
 // would add carries is whole on a phone, the choice under it at its start;
 // on a desktop the choice stands beside it.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import '../../src/styles/modals.css'
 import { flushPromises, mount } from '@vue/test-utils'

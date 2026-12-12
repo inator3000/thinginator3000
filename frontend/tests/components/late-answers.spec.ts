@@ -2,7 +2,7 @@
 // before leaving the Things list does not follow to the next page; the class
 // editor shows the class in the address, not one that answered late.
 import { flushPromises, mount } from '@vue/test-utils'
-import { clearToasts, ConfirmHost, Toaster } from '@inator/ui-kit/v2'
+import { clearToasts, ConfirmHost, Toaster } from '@inator3000/ui-kit/v2'
 import { createPinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'

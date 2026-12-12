@@ -15,8 +15,8 @@ import {
   useConfirmAction,
   useDiscardGuard,
   useToast,
-} from '@inator/ui-kit/v2'
-import { isApiError } from '@inator/ui-kit/api'
+} from '@inator3000/ui-kit/v2'
+import { isApiError } from '@inator3000/ui-kit/api'
 import { api } from '../api/client'
 import type { LabelTemplate } from '../api/contracts'
 import { loadDataFormat } from '../lib/dataFormat'
@@ -91,7 +91,7 @@ const printSettings = useNiimbotSettings()
 const size = computed<LabelMm>(() => props.size ?? printSettings.size.value)
 
 const CodeEditor = defineAsyncComponent({
-  loader: () => import('@inator/ui-kit/code-editor').then((module) => module.CodeEditor),
+  loader: () => import('@inator3000/ui-kit/code-editor').then((module) => module.CodeEditor),
   loadingComponent: Loading,
 })
 

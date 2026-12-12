@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ToggleField } from '@inator/ui-kit/v2'
+import { ToggleField } from '@inator3000/ui-kit/v2'
 
 // The QR / label dialog's and the label page's Include workspace switch
 // (lib/codeWorkspace.ts), with what each way does to the scanned link.

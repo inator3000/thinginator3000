@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
-import { DateInput, Field, SegmentedPicker, Select, TextInput } from '@inator/ui-kit/v2'
+import { DateInput, Field, SegmentedPicker, Select, TextInput } from '@inator3000/ui-kit/v2'
 import { BOOLEAN_OPTIONS } from '../lib/fieldValues'
 import { linkError } from '../lib/links'
 import { type BlockField, fieldLabel, followNote } from '../lib/thingFormBlocks'

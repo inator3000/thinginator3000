@@ -10,8 +10,8 @@ import {
   Row,
   SearchInput,
   ToneChip,
-} from '@inator/ui-kit/v2'
-import { requestFailureMessage } from '@inator/ui-kit/api'
+} from '@inator3000/ui-kit/v2'
+import { requestFailureMessage } from '@inator3000/ui-kit/api'
 import { api } from '../api/client'
 import type { BuiltinBlock, Thing, ThingClass } from '../api/contracts'
 import { BUILTIN_NAMES, builtinSummary, hiddenBuiltins } from '../lib/builtin'

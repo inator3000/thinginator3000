@@ -2,7 +2,7 @@
 // opens its list (a static one on its own page, a saved search as the
 // Things page with it); owners and editors make a new list, which is a
 // static one, and rename or delete one; a viewer only opens them.
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { h } from 'vue'

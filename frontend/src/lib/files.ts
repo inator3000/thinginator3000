@@ -1,4 +1,4 @@
-import { createAuthedImages, formatBytes, PHOTO_ACCEPT } from '@inator/ui-kit/v2'
+import { createAuthedImages, formatBytes, PHOTO_ACCEPT } from '@inator3000/ui-kit/v2'
 import { transport } from '../api/client'
 
 // Photos answer only with the API's credentials, which an <img src> cannot

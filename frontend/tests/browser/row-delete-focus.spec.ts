@@ -4,8 +4,8 @@
 // last row went), or to the card's heading when no row is left. Cancel puts
 // it back on the ⋮ that asked. Run in Chromium, where focus and the native
 // <dialog> behave as they do for the user.
-import '@inator/ui-kit/style/core.css'
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import '@inator3000/ui-kit/style/core.css'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { h } from 'vue'

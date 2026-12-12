@@ -5,8 +5,8 @@
 // without a question, and so do they when an edit was undone (a format
 // picked and picked back). In Chromium: a real Escape on the native dialog, a
 // real click on its backdrop.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'

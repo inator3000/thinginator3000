@@ -3,8 +3,8 @@
 // holds a change, and the one request Save sends (a new Thing's photos and
 // documents follow it).
 import { computed, ref, watch, type Ref } from 'vue'
-import { isApiError, isNotFoundFailure, requestFailureMessage } from '@inator/ui-kit/api'
-import { useToast } from '@inator/ui-kit/v2'
+import { isApiError, isNotFoundFailure, requestFailureMessage } from '@inator3000/ui-kit/api'
+import { useToast } from '@inator3000/ui-kit/v2'
 import { api } from '../api/client'
 import type { BuiltinBlock, Thing, ThingClass, ThingRef } from '../api/contracts'
 import { hiddenColumns as builtinHiddenColumns, withoutBlocks } from './builtin'

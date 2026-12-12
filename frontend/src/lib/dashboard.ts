@@ -1,4 +1,4 @@
-import type { IconName } from '@inator/ui-kit/v2'
+import type { IconName } from '@inator3000/ui-kit/v2'
 import type { Dashboard, DashboardCard, DashboardCardResult, DashboardTile } from '../api/contracts'
 import { formatMoney } from './currency'
 

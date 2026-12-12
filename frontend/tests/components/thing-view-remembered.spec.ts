@@ -4,7 +4,7 @@
 // view of its own (it has a table and a tree a Thing's page has not), and
 // neither page's choice changes the other's. A `?view=` in an address — a
 // shared link, or Back to a page that had one — is shown, never remembered.
-import { ConfirmHost, Toaster } from '@inator/ui-kit/v2'
+import { ConfirmHost, Toaster } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

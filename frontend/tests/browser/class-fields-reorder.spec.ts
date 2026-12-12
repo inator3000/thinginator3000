@@ -4,8 +4,8 @@
 // field (its name in it) and drop it past the rows whose middles the pointer
 // crossed, a mouse and a finger alike; on a focused handle ↑ and ↓ move it
 // one place and focus stays on it. The order is the one the class saves.
-import '@inator/ui-kit/style/core.css'
-import '@inator/ui-kit/v2.css'
+import '@inator3000/ui-kit/style/core.css'
+import '@inator3000/ui-kit/v2.css'
 import '../../src/styles/tailwind.css'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'

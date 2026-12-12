@@ -2,7 +2,7 @@
 // the class. When another number carries it by then the server refuses (409
 // class.use_changed): the dialog then says the new number, and the next
 // Delete sends it, instead of being refused again on the old one.
-import { ApiError } from '@inator/ui-kit/api'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { afterEach, expect, it, vi } from 'vitest'

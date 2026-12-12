@@ -1,4 +1,4 @@
-import type { CameraProblem } from '@inator/ui-kit/codes'
+import type { CameraProblem } from '@inator3000/ui-kit/codes'
 
 // What a camera problem means and what to do about it, in this browser's own
 // words: where its camera permission lives. The first browser that matches

@@ -7,8 +7,8 @@
 // takes more than one), and a viewer just reads it. In edit mode the
 // quantity steps by one from its tile: shown at once, put back if refused.
 // A Save the role refuses says so in plain words, in view and focused.
-import { clearToasts } from '@inator/ui-kit/v2'
-import { ApiError } from '@inator/ui-kit/api'
+import { clearToasts } from '@inator3000/ui-kit/v2'
+import { ApiError } from '@inator3000/ui-kit/api'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 

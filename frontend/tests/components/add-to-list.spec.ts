@@ -2,7 +2,7 @@
 // each of them (never a saved search), Add with the note written, Remove
 // once it is in, and a new list made there takes it at once. The header
 // names the lists it is in, each a link to its page.
-import { ConfirmHost } from '@inator/ui-kit/v2'
+import { ConfirmHost } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { defineComponent, h, ref } from 'vue'

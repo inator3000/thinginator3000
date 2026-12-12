@@ -3,7 +3,7 @@
 // zone, which moves a stamped moment to that zone's day. A pure date (bought,
 // warranty) stays the day it names in every zone.
 // vitest.config.ts pins TZ=Europe/Kyiv (UTC+2 in November).
-import { useDateTimePreferences } from '@inator/ui-kit/v2'
+import { useDateTimePreferences } from '@inator3000/ui-kit/v2'
 import { afterEach, expect, it, vi } from 'vitest'
 import { rowWhen } from '../../src/lib/history'
 import { dayKey } from '../../src/lib/maintenance'

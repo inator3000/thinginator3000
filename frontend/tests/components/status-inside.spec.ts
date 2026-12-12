@@ -4,7 +4,7 @@
 // remembered); ticked, the change says so (`status_inside`, bulk `inside`) and
 // the server marks them in the same transaction. Not asked when nothing inside
 // would change. Their History entries say which Thing they went with.
-import { ConfirmHost, SegmentedPicker } from '@inator/ui-kit/v2'
+import { ConfirmHost, SegmentedPicker } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'

@@ -49,6 +49,47 @@ You can't do these to your own account.
 - who may create invites: admins only, or everyone;
 - the [single sign-on](./sso.md) settings, with a **Test** button.
 
+### From the command line
+
+The server's administrator can create accounts and set passwords in the app
+container, from the directory with `docker-compose.yml`. This also works when
+the only admin has lost their password. `docker compose exec` skips the
+image's entrypoint, so run the app's own Python as the app's user:
+
+```bash
+# Create an account; --admin makes it an admin
+docker compose exec --user 10001:10001 app /app/backend/.venv/bin/python \
+  -m inator_backend_kit.accounts app.main:auth create --username casey [--admin]
+
+# Give an account a new password
+docker compose exec --user 10001:10001 app /app/backend/.venv/bin/python \
+  -m inator_backend_kit.accounts app.main:auth set-password --username casey
+
+# List the accounts: username, admin or -, created (UTC)
+docker compose exec --user 10001:10001 app /app/backend/.venv/bin/python \
+  -m inator_backend_kit.accounts app.main:auth list
+```
+
+- **create** follows the **Register** page's rules for names and passwords,
+  without an invite whatever the registration mode. On a server with no
+  account yet it makes the admin, and `BOOTSTRAP_CODE` stops working.
+- **set-password** does what a reset link does: the account is signed out
+  everywhere.
+
+The password is asked twice and not shown; it is never an option on the
+command line, where the process list and the shell history would keep it.
+A script pipes it in instead, with `-T` and `--password-stdin`:
+
+```bash
+printf '%s\n' "$NEW_PASSWORD" | docker compose exec -T --user 10001:10001 app \
+  /app/backend/.venv/bin/python -m inator_backend_kit.accounts app.main:auth \
+  set-password --username casey --password-stdin
+```
+
+Each refusal has its own exit status: 3 the name is taken, 4 no such
+account, 5 the name or password breaks the rules, 6 the database can't be
+reached.
+
 ## Workspaces
 
 Each account has its own personal workspace. Switch between your workspaces
