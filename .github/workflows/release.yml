@@ -17,8 +17,9 @@
 # 3. This workflow checks that the tag names a commit on main and the version
 #    in backend/pyproject.toml, builds the image from the tag with the
 #    Dockerfile and stage the Gitea deploy builds (Dockerfile.dev, its last
-#    stage `runtime`) for linux/amd64, pushes `X.Y.Z` (and `latest` for a
-#    release that is not a prerelease), checks the pushed image, attests its
+#    stage `runtime`) for linux/amd64, pushes `X.Y.Z` (and `latest` when it
+#    is the newest release that is not a prerelease), checks the pushed
+#    image, attests its
 #    provenance and makes the release. It runs no tests: they ran on Gitea
 #    against the same commit. The build stays here because the attestation
 #    states that this workflow built the image from this commit.
@@ -30,8 +31,9 @@
 # GitHub starts no run for a push of more than three tags at once (a first
 # sync of the repository), so a tag can also be published by hand: Actions →
 # "Release" → Run workflow, with the tag chosen under "Use workflow from".
-# A run for a tag that is already published pushes the same tags again and
-# replaces the release's files.
+# A run for a tag that is already published pushes its version again (a new
+# build, so a new digest) and replaces the release's files; `latest` and the
+# release marked latest move only for the newest final tag.
 name: Release
 
 on:
@@ -101,15 +103,25 @@ jobs:
           fi
           prerelease=false
           case "$version" in *-*) prerelease=true ;; esac
+          # `latest` names the newest final release: a run for an older tag
+          # (by hand, after a newer one) leaves it where it is.
+          newest="$(git tag -l 'v*' --sort=-v:refname | grep -v -- - | head -n 1 || true)"
+          latest=false
+          if [ "$prerelease" = false ] && [ "$tag" = "$newest" ]; then
+            latest=true
+          fi
           tags="$IMAGE:$version"
-          if [ "$prerelease" = false ]; then
+          if [ "$latest" = true ]; then
             tags="$tags"$'\n'"$IMAGE:latest"
+          elif [ "$prerelease" = false ]; then
+            echo "::notice::$tag is not the newest final tag ($newest): latest stays"
           fi
           {
             echo "tag=$tag"
             echo "version=$version"
             echo "revision=$(git rev-parse HEAD)"
             echo "prerelease=$prerelease"
+            echo "latest=$latest"
             echo "image-tags<<EOF"
             echo "$tags"
             echo "EOF"
@@ -186,8 +198,10 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
-      # The release notes are the version's CHANGELOG section. GitHub renames
-      # an asset that starts with a dot, so .env.example goes as env.example.
+      # The release notes are the version's CHANGELOG section, its relative
+      # links pointed at the tag's tree (a release page resolves them against
+      # nothing). GitHub renames an asset that starts with a dot, so
+      # .env.example goes as env.example.
       - name: Make the GitHub release
         shell: bash
         env:
@@ -196,6 +210,7 @@ jobs:
           TAG: ${{ steps.release.outputs.tag }}
           VERSION: ${{ steps.release.outputs.version }}
           PRERELEASE: ${{ steps.release.outputs.prerelease }}
+          LATEST: ${{ steps.release.outputs.latest }}
           DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -euo pipefail
@@ -208,7 +223,8 @@ jobs:
             index($0, heading) == 1 { found = 1; next }
             found && /^## / { exit }
             found { print }
-          ' CHANGELOG.md > "$notes"
+          ' CHANGELOG.md \
+            | sed -E "s#\]\(([^)#:/][^):]*)\)#](https://github.com/$GH_REPO/blob/$TAG/\1)#g" > "$notes"
           if ! grep -q '[^[:space:]]' "$notes"; then
             echo "::error::CHANGELOG.md has no section for $VERSION"
             exit 1
@@ -225,7 +241,8 @@ jobs:
           else
             flags=(--verify-tag --title "Thinginator3000 $VERSION" --notes-file "$notes")
             if [ "$PRERELEASE" = true ]; then
-              flags+=(--prerelease --latest=false)
+              flags+=(--prerelease)
             fi
+            flags+=("--latest=$LATEST")
             gh release create "$TAG" "${flags[@]}" "$assets/docker-compose.yml" "$assets/env.example"
           fi
