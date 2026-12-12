@@ -16,9 +16,10 @@ name: Mirror to GitHub
 # .github/workflows/ starts the image release on GitHub, so it is pushed only
 # once both of this repository's gates are green on that commit:
 # - release-ready: the pull request's `checks / release-ready (pull_request)`
-#   status, or, for a commit that has none (every commit from before the
-#   history rewrite), the `release-ready` job of a checks run dispatched on it
-#   (Actions > checks > Run workflow, or the API), which posts no status;
+#   status; or, only for a commit from before the history rewrite (an
+#   ancestor of rewrite_tip, whose old SHA passed that gate), the
+#   `release-ready` job of a checks run dispatched on it (Actions > checks >
+#   Run workflow), which posts no status and does not run the release gate;
 # - `deploy / deploy (push)`: the commit was deployed to production, from main
 #   or from the tag (the status cannot tell the two apart).
 # A gate still running holds the tag with a notice until the next run. A gate
@@ -70,6 +71,9 @@ jobs:
           repo="${GITHUB_REPOSITORY##*/}"
           github_url="https://github.com/inator3000/$repo.git"
           github_api="https://api.github.com/repos/inator3000/$repo"
+          # main after the attribution-only history rewrite of 2026-12-12: commits up
+          # to it lost their pull request statuses with their old SHAs.
+          rewrite_tip=0680e50dae28e009c6bbcc6c2911fd47dbc6fa52
 
           if [ -z "${MIRROR_TOKEN:-}" ]; then
             echo "::notice::XGITHUB_MIRROR_TOKEN is not set; nothing mirrored"
@@ -117,7 +121,9 @@ jobs:
           git push --no-verify "$github_url" "refs/remotes/origin/main:refs/heads/main"
 
           gate() {  # gate <commit>: "success", "<release-ready>,<deploy>" states, or "unreadable"
-            python3 - "$1" <<'PY'
+            local rewritten=0
+            git merge-base --is-ancestor "$1" "$rewrite_tip" 2>/dev/null && rewritten=1
+            python3 - "$1" "$rewritten" <<'PY'
           import json, os, sys, urllib.request
           api = os.environ["GITEA_API"] + "/repos/" + os.environ["GITHUB_REPOSITORY"]
           sha = sys.argv[1]
@@ -130,8 +136,11 @@ jobs:
               found = {s.get("context", ""): (s.get("status") or s.get("state") or "none") for s in statuses}
               ready = found.get("checks / release-ready (pull_request)", "none")
               deploy = found.get("deploy / deploy (push)", "none")
-              if ready != "success":
-                  # A dispatched checks run posts no commit status: read its release-ready job instead.
+              if ready != "success" and sys.argv[2] == "1":
+                  # Only for a commit from before the rewrite: its tree passed the pull
+                  # request gate (release gate included) under its old SHA. A checks run
+                  # dispatched on it posts no status and skips the release gate, so its
+                  # release-ready job counts here and nowhere else.
                   runs = get("/actions/runs?head_sha=" + sha + "&limit=50").get("workflow_runs") or []
                   for run in runs:
                       if not str(run.get("path", "")).startswith("ci.yml@"):
@@ -150,9 +159,19 @@ jobs:
           PY
           }
 
-          # Proves early that the run can read the gate, even when no tag needs it.
-          if [ "$(gate "$main_sha")" = unreadable ]; then
-            echo "::warning::cannot read commit statuses from $GITEA_API; v* tags that need the gates will not be mirrored"
+          # Proves early that the run can read both APIs the gate uses.
+          if ! python3 - "$main_sha" <<'PY'
+          import json, os, sys, urllib.request
+          api = os.environ["GITEA_API"] + "/repos/" + os.environ["GITHUB_REPOSITORY"]
+          for path in ("/commits/" + sys.argv[1] + "/status?limit=1", "/actions/runs?head_sha=" + sys.argv[1] + "&limit=1"):
+              req = urllib.request.Request(api + path, headers={"Authorization": "token " + os.environ["GITEA_TOKEN"]})
+              try:
+                  json.load(urllib.request.urlopen(req, timeout=30))
+              except Exception:
+                  sys.exit(1)
+          PY
+          then
+            echo "::warning::cannot read commit statuses or Actions runs from $GITEA_API; v* tags that need the gates will not be mirrored"
           fi
 
           declare -A on_github=()
@@ -184,6 +203,9 @@ jobs:
                     # history rewrite: dispatch the checks workflow on it).
                     echo "::error::tag $tag not mirrored: gates on $commit are $state (release-ready,deploy)"
                     failed=1
+                    ;;
+                  ,unreadable,)
+                    echo "::warning::tag $tag held: the gates on $commit could not be read"
                     ;;
                   *)
                     echo "::notice::tag $tag held until both gates are green on $commit (now $state)"
