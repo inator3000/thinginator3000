@@ -16,7 +16,7 @@ The first public release, under the [AGPL-3.0](LICENSE).
 
 - **Things inside things**, without limit: rooms, shelves and boxes are
   Things like any other, and any Thing holds others; browse as a tree, cards
-  or a table with your own columns and pins.
+  or a table with your own columns, sorts and pins.
 - **Classes** with typed fields (text, number, date, choice, yes/no, link),
   slots with counts, inheritance, names from a template, counted stock, and
   YAML class files.
@@ -50,8 +50,13 @@ The first public release, under the [AGPL-3.0](LICENSE).
 
 ### Running it yourself
 
-- A published container image (see [docs/install/docker-compose.md](docs/install/docker-compose.md)), run
+- A published container image, `ghcr.io/inator3000/thinginator3000:1.0.0`
+  (see [docs/install/docker-compose.md](docs/install/docker-compose.md)), run
   with Compose next to your own PostgreSQL 16+ database with a UTF-8 locale.
+  GitHub Actions builds it from the `v1.0.0` tag with a build provenance
+  attestation (`gh attestation verify
+  oci://ghcr.io/inator3000/thinginator3000:1.0.0 --owner inator3000`); the
+  GitHub release carries the tag's `docker-compose.yml` and `.env.example`.
 - Settings in the environment; every one is in
   [docs/install/configuration.md](docs/install/configuration.md). New in the reference: the
   six `THING_PUBLIC_*` limits for public list links.
@@ -62,8 +67,9 @@ The first public release, under the [AGPL-3.0](LICENSE).
   `uv sync --locked` read only registry.npmjs.org and pypi.org, and the
   image build passes no registry token. Steps, with or without Docker:
   [docs/install/docker-compose.md](docs/install/docker-compose.md#building-from-source).
-  The Docker build still starts from the project's base images, which are
-  not yet public.
+  The Docker build starts from the project's base images on GitHub's
+  registry (`ghcr.io/inator3000/python-builder`, `node-builder` and
+  `python-runtime`), pinned by digest, so it needs no login either.
 - Accounts from the command line: create one, set a forgotten password or
   list them inside the app container
   ([docs/administration/accounts.md](docs/administration/accounts.md#from-the-command-line)).
@@ -80,12 +86,60 @@ The first public release, under the [AGPL-3.0](LICENSE).
   schedule to a seed of Zigbee devices (with their pictures, fetched once on
   the demo's host), uploads, sharing and account changes refused
   ([docs/demo.md](docs/demo.md)).
+- The documentation as a site (VitePress, `docs/`): install, guides,
+  administration and reference, with screenshots of the demo's data (device
+  pictures from zigbee2mqtt.io, GPL-3.0, credited in
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). The classes guide shows
+  kinds and properties side by side and how to fill slots from a pack: one
+  Thing of 15, each slot splitting one off.
+
+### Since the notes before 1.0.0
+
+For an install that ran a build from before the release; the notes up to
+then are in [docs/history/CHANGELOG-pre-1.0.md](docs/history/CHANGELOG-pre-1.0.md).
+
+- **No place flag.** A room, a shelf or a box is a Thing like any other, and
+  any Thing holds others. Migration `0067_drop_is_place` drops
+  `things.is_place`; every Thing keeps its parent. The search loses
+  `is:place`: a stored search of plain terms side by side is rewritten
+  (`is:place` becomes `has:children`, `-is:place` goes), any other one that
+  names it is logged by table and id and no longer reads until it is edited.
+  The places are the Things that hold Things (the search's Has things inside,
+  the Places tile and card). `is:` takes `incomplete` only. The own export no
+  longer writes `is_place`, and Homebox locations import as plain Things.
+  The demo's seed has an ordinary class Sold (Sold to, Sold for, Sold on) on
+  two sold devices instead of a built-in reason.
+- **Sort by Changed.** The Sort menu offers Recently changed, a list's menu
+  is the Things page's, and the table has a Changed column. `sort=changed`
+  sorts by the last change both ways, as `added` does by the date added.
+  The one-way `created_desc` and `updated_desc` go: migration
+  `0068_sorts_added_changed` sorts every list kept with one of them by
+  `added` or `changed`, newest first, and an own export from before it
+  imports them so. `thing.sort_conflict` goes with them.
+- **Recently added** shows 8 Things by default, two rows of four where the
+  wide column holds four; migration `0066_recently_added_eight` moves the
+  cards in a column still at the old default of 10. A card across the row
+  keeps 10 (two whole rows of five there), and so does any other number.
+- A slot's Fill dialog only picks an existing Thing: its half-finished New
+  thing mode goes. A new part is added first, then picked.
+- On a phone a Thing's page keeps its header to one line each for the path
+  (folding into "…") and the chips (scrolling), and shows History last; Add
+  thing's footer is one row, with Import as an icon in its header.
+- A class card's fields name only themselves; the class a field comes from
+  is in its tooltip.
+- The shared kits come from npm and PyPI (above), and the base images are
+  rebuilt on Debian's OpenSSL 3.5.10 and glibc 2.41-12+deb13u6 updates.
 
 ### Upgrading
 
 - **From an install built before 1.0.0:** back up the database,
   `thing-files` and the `data-encryption-keys` volume, then start 1.0.0 on
   them. It migrates the database on start; no setting has to change. To
-  move from a source build to the published image, set `APP_IMAGE` to the
-  1.0.0 image. See [docs/install/upgrading.md](docs/install/upgrading.md).
+  move from a source build to the published image, set `APP_IMAGE` to
+  `ghcr.io/inator3000/thinginator3000:1.0.0`. See
+  [docs/install/upgrading.md](docs/install/upgrading.md).
+- **API clients written before 1.0.0:** `is_place` is gone from requests
+  (sent, it is refused with 422 like any unknown field) and responses, and
+  `sort=created_desc` / `updated_desc` are refused; use
+  `sort=added&direction=desc` and `sort=changed&direction=desc`.
 - **New installs:** follow [docs/install/docker-compose.md](docs/install/docker-compose.md).

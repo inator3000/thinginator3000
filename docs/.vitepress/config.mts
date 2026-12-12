@@ -83,9 +83,10 @@ export default defineConfig({
         ],
       },
     ],
-    // TODO(links): add the public repository link once its owner is chosen.
+    socialLinks: [{ icon: 'github', link: 'https://github.com/inator3000/thinginator3000' }],
     footer: {
-      message: 'Released under the AGPL-3.0 licence.',
+      message:
+        'Released under the AGPL-3.0 licence. Source, releases and changelog on <a href="https://github.com/inator3000/thinginator3000">GitHub</a>.',
       copyright:
         'Device pictures in the screenshots: <a href="https://www.zigbee2mqtt.io/supported-devices/">zigbee2mqtt.io</a> (GPL-3.0).',
     },

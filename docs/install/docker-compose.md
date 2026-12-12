@@ -10,21 +10,19 @@ an empty PostgreSQL 16+ database with a UTF-8 locale.
 
 ## 1. Get the Compose file
 
-<!-- TODO(image): replace ghcr.io/<owner>/thinginator3000 and raw.githubusercontent.com/<owner>/... with the final public paths. -->
-
 Put `docker-compose.yml` and `.env.example` (saved as `.env`) from the
 release tag in a directory of their own:
 
 ```bash
 mkdir thinginator && cd thinginator
-curl -LO https://raw.githubusercontent.com/<owner>/thinginator3000/1.0.0/docker-compose.yml
-curl -L -o .env https://raw.githubusercontent.com/<owner>/thinginator3000/1.0.0/.env.example
+curl -LO https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.0/docker-compose.yml
+curl -L -o .env https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.0/.env.example
 ```
 
 ## 2. Fill in `.env`
 
 ```dotenv
-APP_IMAGE=ghcr.io/<owner>/thinginator3000:1.0.0
+APP_IMAGE=ghcr.io/inator3000/thinginator3000:1.0.0
 DATABASE_URL=postgresql+asyncpg://thinginator:secret@db.example.lan:5432/thinginator
 JWT_SECRET=          # openssl rand -hex 32
 BOOTSTRAP_CODE=      # openssl rand -hex 16; the first account registers with it
@@ -110,7 +108,7 @@ The default `docker-compose.yml` only runs an image. A source build adds
 `docker-compose.build.yml`:
 
 ```bash
-git clone https://github.com/<owner>/thinginator3000.git && cd thinginator3000
+git clone https://github.com/inator3000/thinginator3000.git && cd thinginator3000
 cp .env.example .env   # and edit it as above, without APP_IMAGE
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
@@ -121,18 +119,13 @@ token or registry setting:
 - the frontend from npm (`npm ci`), including the shared UI kit
   [`@inator3000/ui-kit`](https://www.npmjs.com/package/@inator3000/ui-kit);
 - the backend from PyPI (`uv sync --locked`), including the shared backend kit
-  [`inator-backend-kit`](https://pypi.org/project/inator-backend-kit/).
+  [`inator-backend-kit`](https://pypi.org/project/inator-backend-kit/);
+- the base images from GitHub's registry (`ghcr.io/inator3000/python-builder`,
+  `node-builder` and `python-runtime`), named at the top of `Dockerfile.dev`.
 
-Both are pinned to exact versions and hashes in `frontend/package-lock.json`
-and `backend/uv.lock`.
-
-<!-- TODO(base-images): Dockerfile.dev's builder and runtime base images are still pulled from the project's private registry (gitea.misaka.ai); drop this note once they are published anonymously. -->
-
-::: warning
-The Docker build starts from the project's base images, named at the top of
-`Dockerfile.dev`. Until they are published for anonymous pulls, use the
-published image, or build without Docker as below.
-:::
+The packages are pinned to exact versions and hashes in
+`frontend/package-lock.json` and `backend/uv.lock`, the base images to their
+digests.
 
 After a source build, `docker compose logs` and `ps` need only the runtime
 file; an upgrade is a rebuild of the new source with the same command.
@@ -143,7 +136,7 @@ You need Python 3.14 or newer with [uv](https://docs.astral.sh/uv/), Node 26
 with npm, and the PostgreSQL database from the requirements.
 
 ```bash
-git clone https://github.com/<owner>/thinginator3000.git && cd thinginator3000
+git clone https://github.com/inator3000/thinginator3000.git && cd thinginator3000
 cp .env.example .env   # and edit it as above, without APP_IMAGE
 
 cd frontend

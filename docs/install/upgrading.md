@@ -1,20 +1,17 @@
 # Upgrading
 
-Releases are tagged `X.Y.Z`; each has a section in the repository's
-`CHANGELOG.md`. Read the sections between your version and the new one
-before you upgrade, above all their **Upgrading** notes. `/api/version` says
-which version runs.
-
-<!-- TODO(links): link CHANGELOG.md in the public repository once its owner is chosen. -->
+Releases are tagged `vX.Y.Z` and published as the image
+`ghcr.io/inator3000/thinginator3000:X.Y.Z`. Each has a section in the
+[changelog](https://github.com/inator3000/thinginator3000/blob/main/CHANGELOG.md):
+read the sections between your version and the new one before you upgrade,
+above all their **Upgrading** notes. `/api/version` says which version runs.
 
 ## With the published image
-
-<!-- TODO(image): replace ghcr.io/<owner>/thinginator3000 with the final public image path. -->
 
 1. **Back up** the database, `thing-files` and the keys
    ([Backup and restore](./backup-and-restore.md#backup)).
 2. Set the new tag in `.env`:
-   `APP_IMAGE=ghcr.io/<owner>/thinginator3000:1.0.1`. Compare
+   `APP_IMAGE=ghcr.io/inator3000/thinginator3000:1.0.1`. Compare
    `docker-compose.yml` and `.env.example` with those of the new tag and take
    over what changed.
 3. Pull and restart:

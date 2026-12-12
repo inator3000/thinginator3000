@@ -82,7 +82,30 @@ locked production deploy.
 
 A `<version>` tag (`X.Y.Z` or `X.Y.Z-rc.N`, optionally with a `v` prefix) on
 the deployed tip of `main` is deployed like a push, so `/api/version` reports
-the exact version.
+the exact version; the commits after it report `X.Y.Z+<commits>.g<sha>`.
+
+A public release is a `vX.Y.Z` tag (`vX.Y.Z-rc.N` for a prerelease) on such a
+commit, with `version` in `backend/pyproject.toml` set to the same `X.Y.Z`, a
+`## X.Y.Z` section in `CHANGELOG.md`, and the install page's download links
+and image tag naming the new version. On GitHub,
+`.github/workflows/release.yml` then:
+
+1. checks that the tag names a commit on `main` and the version in
+   `pyproject.toml`;
+2. builds the `runtime` stage of `Dockerfile.dev` for linux/amd64, as the
+   deploy does, and pushes `ghcr.io/inator3000/thinginator3000:X.Y.Z` (and
+   `latest`, unless it is a prerelease);
+3. checks that the pushed image reports the version, and attests its build
+   provenance;
+4. makes the GitHub release, with the changelog section as its notes and the
+   tag's `docker-compose.yml` and `.env.example` (as `env.example`).
+
+It runs no tests: every check ran on Gitea against the same commit. Anyone
+can check an image against the attestation:
+
+```bash
+gh attestation verify oci://ghcr.io/inator3000/thinginator3000:1.0.0 --owner inator3000
+```
 
 ## Code format
 

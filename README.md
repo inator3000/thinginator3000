@@ -24,13 +24,12 @@
 You need Docker with Compose v2 and a PostgreSQL 16+ database with a UTF-8
 locale.
 
-<!-- TODO(image): the public image path is not final. Replace <owner> here and in docs/install/ once the release workflow publishes it. -->
-
 ```bash
 mkdir thinginator && cd thinginator
-curl -LO https://raw.githubusercontent.com/<owner>/thinginator3000/1.0.0/docker-compose.yml
-curl -L -o .env https://raw.githubusercontent.com/<owner>/thinginator3000/1.0.0/.env.example
-# set APP_IMAGE, DATABASE_URL, JWT_SECRET, BOOTSTRAP_CODE and BROWSER_SESSION_PUBLIC_ORIGIN in .env
+curl -LO https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.0/docker-compose.yml
+curl -L -o .env https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.0/.env.example
+# in .env: APP_IMAGE=ghcr.io/inator3000/thinginator3000:1.0.0, DATABASE_URL,
+# JWT_SECRET, BOOTSTRAP_CODE and BROWSER_SESSION_PUBLIC_ORIGIN
 docker compose up -d
 ```
 
