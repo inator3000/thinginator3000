@@ -14,9 +14,16 @@ name: Mirror to GitHub
 # Tags follow Gitea exactly: new and moved tags are force-pushed, tags deleted on
 # Gitea are deleted on GitHub. One exception: a v* tag whose commit carries
 # .github/workflows/ starts the image release on GitHub, so it is pushed only
-# once both of this repository's gates are green on that commit: the pull
-# request's `checks / release-ready (pull_request)` and the production
-# `deploy / deploy (push)`. Until then the run leaves it for later.
+# once both of this repository's gates are green on that commit:
+# - release-ready: the pull request's `checks / release-ready (pull_request)`
+#   status, or, for a commit that has none (every commit from before the
+#   history rewrite), the `release-ready` job of a checks run dispatched on it
+#   (Actions > checks > Run workflow, or the API), which posts no status;
+# - `deploy / deploy (push)`: the commit was deployed to production, from main
+#   or from the tag (the status cannot tell the two apart).
+# A gate still running holds the tag with a notice until the next run. A gate
+# that failed, or a deployed commit that no checks run covers, fails the run
+# with an error and the tag stays off GitHub.
 #
 # Secret: organisation Actions secret XGITHUB_MIRROR_TOKEN, a fine-grained
 # GitHub token for the inator3000 repositories with Contents: write (push) and
@@ -34,6 +41,8 @@ on:
 
 permissions:
   contents: read
+  # The tag gate reads a dispatched checks run's jobs through the Actions API.
+  actions: read
 
 concurrency:
   group: mirror-github-${{ gitea.repository }}
@@ -107,30 +116,43 @@ jobs:
           # main: a plain push; a diverged GitHub main stops the run.
           git push --no-verify "$github_url" "refs/remotes/origin/main:refs/heads/main"
 
-          gate() {  # gate <commit>: "success" when both gates are green, else their states, or "unreadable"
-            local answer
-            answer="$(curl -sS --config - "$GITEA_API/repos/$GITHUB_REPOSITORY/commits/$1/status?limit=50" 2>/dev/null <<EOF || true
-          header = "Authorization: token $GITEA_TOKEN"
-          EOF
-            )"
-            printf '%s' "$answer" | python3 -c '
-          import json, sys
+          gate() {  # gate <commit>: "success", "<release-ready>,<deploy>" states, or "unreadable"
+            python3 - "$1" <<'PY'
+          import json, os, sys, urllib.request
+          api = os.environ["GITEA_API"] + "/repos/" + os.environ["GITHUB_REPOSITORY"]
+          sha = sys.argv[1]
+          def get(path):
+              req = urllib.request.Request(api + path, headers={"Authorization": "token " + os.environ["GITEA_TOKEN"]})
+              with urllib.request.urlopen(req, timeout=30) as answer:
+                  return json.load(answer)
           try:
-              data = json.load(sys.stdin)
-          except ValueError:
-              data = None
-          if not isinstance(data, dict) or "statuses" not in data:
+              statuses = get("/commits/" + sha + "/status?limit=50").get("statuses") or []
+              found = {s.get("context", ""): (s.get("status") or s.get("state") or "none") for s in statuses}
+              ready = found.get("checks / release-ready (pull_request)", "none")
+              deploy = found.get("deploy / deploy (push)", "none")
+              if ready != "success":
+                  # A dispatched checks run posts no commit status: read its release-ready job instead.
+                  runs = get("/actions/runs?head_sha=" + sha + "&limit=50").get("workflow_runs") or []
+                  for run in runs:
+                      if not str(run.get("path", "")).startswith("ci.yml@"):
+                          continue
+                      if run.get("status") != "completed":
+                          ready = "pending" if ready == "none" else ready
+                          continue
+                      jobs = get("/actions/runs/" + str(run["id"]) + "/jobs?limit=100").get("jobs") or []
+                      if any(j.get("name") == "release-ready" and j.get("conclusion") == "success" for j in jobs):
+                          ready = "success"
+                          break
+          except Exception:
               print("unreadable")
-          else:
-              found = {s.get("context", ""): (s.get("status") or s.get("state") or "none") for s in data["statuses"] or []}
-              need = ("checks / release-ready (pull_request)", "deploy / deploy (push)")
-              states = [found.get(c, "none") for c in need]
-              print("success" if all(s == "success" for s in states) else ",".join(states))'
+              sys.exit(0)
+          print("success" if ready == deploy == "success" else ready + "," + deploy)
+          PY
           }
 
           # Proves early that the run can read the gate, even when no tag needs it.
           if [ "$(gate "$main_sha")" = unreadable ]; then
-            echo "::warning::cannot read commit statuses from $GITEA_API; v* tags that need the gates will be held"
+            echo "::warning::cannot read commit statuses from $GITEA_API; v* tags that need the gates will not be mirrored"
           fi
 
           declare -A on_github=()
@@ -141,6 +163,7 @@ jobs:
 
           refspecs=()
           held=0
+          failed=0
           declare -A on_gitea=()
           while read -r tag object; do
             on_gitea["$tag"]=1
@@ -154,7 +177,18 @@ jobs:
               state="$(gate "$commit")"
               if [ "$state" != success ]; then
                 held=$((held + 1))
-                echo "::notice::tag $tag held until both gates are green on $commit (now $state)"
+                case ",$state," in
+                  *,failure,* | *,error,* | ,none,success, )
+                    # Cannot turn green by waiting: a failed gate, or a deployed
+                    # commit that no checks run covers (a commit from before the
+                    # history rewrite: dispatch the checks workflow on it).
+                    echo "::error::tag $tag not mirrored: gates on $commit are $state (release-ready,deploy)"
+                    failed=1
+                    ;;
+                  *)
+                    echo "::notice::tag $tag held until both gates are green on $commit (now $state)"
+                    ;;
+                esac
                 continue
               fi
             fi
@@ -173,3 +207,4 @@ jobs:
             git push --no-verify "$github_url" "${refspecs[@]}"
           fi
           echo "mirrored main $main_sha; tag refs: ${#on_gitea[@]} on Gitea, $((${#refspecs[@]} - deleted)) pushed, $deleted deleted, $held held"
+          exit "$failed"
