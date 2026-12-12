@@ -1,10 +1,10 @@
 """The demo's device pictures: ``scripts.demo_photos`` fetches each once into
 a cache, politely; ``scripts.demo_reset`` only ever reads that cache.
 
-Misaka 2026-12-03: device pictures from zigbee2mqtt.io, fetched on the demo's
-host once into a persistent cache; the hourly resets never ask zigbee2mqtt.io
-again, a missing picture is skipped, the pictures enter on the server's side
-(uploads stay off) and are never committed."""
+The pictures come from zigbee2mqtt.io, fetched on the demo's host once into a
+persistent cache; the hourly resets never ask zigbee2mqtt.io again, a missing
+picture is skipped, the pictures enter on the server's side (uploads stay off)
+and are never committed."""
 
 from __future__ import annotations
 

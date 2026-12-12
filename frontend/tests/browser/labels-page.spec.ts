@@ -853,7 +853,7 @@ describe('the Labels page', () => {
       })
       const count = dialog.querySelector<HTMLInputElement>('[data-testid="labels-blanks-count"]')!
       await userEvent.fill(count, '')
-      // Typed key by key, as Misaka's 324324234: only digits, and no more than 499 has.
+      // Typed key by key, like a fumbled 324324234: only digits, and no more than 499 has.
       await userEvent.type(count, '8x4.3-324')
       expect(count.value).toBe('843')
       await userEvent.tab()
