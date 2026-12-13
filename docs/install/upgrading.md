@@ -58,10 +58,14 @@ shared one). The app refuses those on a database with workspaces unless
 An install built from source before 1.0.0 upgrades like any other: back up,
 then start 1.0.0 on the same database, `thing-files` and
 `data-encryption-keys` volume, and it migrates on start. Point `APP_IMAGE`
-at the published image (or keep building from source). Nothing in `.env`
-needs to change; the six `THING_PUBLIC_*` limits for public list links are
-new in the reference ([Configuration](configuration.md#public-list-links))
-and keep their defaults when unset.
+at the published image, or keep building from source with `APP_IMAGE` set to
+a local name such as `thinginator3000:local`: unset, the build is now named
+after the published image, and a later `docker compose pull` would replace
+it ([Building from source](docker-compose.md#building-from-source)). Nothing
+else in `.env` needs to change; the six `THING_PUBLIC_*` limits for public
+list links are new in the reference
+([Configuration](configuration.md#public-list-links)) and keep their
+defaults when unset.
 
 If the start stops with `thing-files contains a hard-linked file`, the file
 store has links an older build made; see

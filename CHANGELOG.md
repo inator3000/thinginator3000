@@ -136,9 +136,12 @@ then are in [docs/history/CHANGELOG-pre-1.0.md](docs/history/CHANGELOG-pre-1.0.m
 
 - **From an install built before 1.0.0:** back up the database,
   `thing-files` and the `data-encryption-keys` volume, then start 1.0.0 on
-  them. It migrates the database on start; no setting has to change. To
-  move from a source build to the published image, set `APP_IMAGE` to
-  `ghcr.io/inator3000/thinginator3000:1.0.0`. See
+  them. It migrates the database on start. To move from a source build to
+  the published image, set `APP_IMAGE` to
+  `ghcr.io/inator3000/thinginator3000:1.0.0`; to keep building from source,
+  set it to a local name such as `thinginator3000:local`, or a later
+  `docker compose pull` replaces the build with the published image. No
+  other setting has to change. See
   [docs/install/upgrading.md](docs/install/upgrading.md).
 - **API clients written before 1.0.0:** `is_place` is gone from requests
   (sent, it is refused with 422 like any unknown field) and responses, and
