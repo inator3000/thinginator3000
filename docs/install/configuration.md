@@ -42,7 +42,7 @@ its own table in [Single sign-on](../administration/sso.md).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `APP_IMAGE` | the project's registry, `:latest` | The image Compose runs; pin a release tag |
+| `APP_IMAGE` | `ghcr.io/inator3000/thinginator3000:latest` | The image Compose runs; pin a release tag. For a source build, a local name such as `thinginator3000:local` ([Building from source](./docker-compose.md#building-from-source)) |
 | `APP_BIND_ADDRESS` | `127.0.0.1` | Host address of the published port 9000 |
 | `APP_RESTART_POLICY` | `unless-stopped` | Compose restart policy |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1,172.16.0.0/12` | Proxies whose `X-Forwarded-For` is trusted; narrow it to yours |

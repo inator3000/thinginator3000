@@ -109,9 +109,13 @@ The default `docker-compose.yml` only runs an image. A source build adds
 
 ```bash
 git clone https://github.com/inator3000/thinginator3000.git && cd thinginator3000
-cp .env.example .env   # and edit it as above, without APP_IMAGE
+cp .env.example .env   # and edit it as above, with APP_IMAGE=thinginator3000:local
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
+
+`APP_IMAGE` names the image the build makes. Give it a local name such as
+`thinginator3000:local`: without it, the build is named after the published
+image, and a later `docker compose pull` would replace your build with it.
 
 The build installs everything from public registries, with no account,
 token or registry setting:

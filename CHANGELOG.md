@@ -57,6 +57,8 @@ The first public release, under the [AGPL-3.0](LICENSE).
   attestation (`gh attestation verify
   oci://ghcr.io/inator3000/thinginator3000:1.0.0 --owner inator3000`); the
   GitHub release carries the tag's `docker-compose.yml` and `.env.example`.
+  With `APP_IMAGE` unset, `docker-compose.yml` runs
+  `ghcr.io/inator3000/thinginator3000:latest`.
 - Settings in the environment; every one is in
   [docs/install/configuration.md](docs/install/configuration.md). New in the reference: the
   six `THING_PUBLIC_*` limits for public list links.
