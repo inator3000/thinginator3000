@@ -108,6 +108,15 @@ can check an image against the attestation:
 gh attestation verify oci://ghcr.io/inator3000/thinginator3000:1.0.0 --owner inator3000
 ```
 
+The [public demo](../demo.md) runs the latest release, not `main`: the
+image GitHub's release marked latest, pulled from ghcr.io like any user's,
+with that release's `docker-compose.yml`. Before each hourly reset its host
+asks GitHub for the latest release and moves to it when it is new, so a
+release reaches the demo at the first full hour after `release.yml` has
+published it, and the reset then loads that version's seed. A change merged
+to `main` shows on the demo only with the next release. The documentation
+site follows `main`.
+
 ## Code format
 
 Formatting rules live in `ci-kit`: Ruff 0.16.8 for Python and

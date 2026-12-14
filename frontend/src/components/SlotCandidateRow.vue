@@ -21,7 +21,9 @@ const quantity = computed(() => props.candidate.thing.quantity ?? 1)
 // How many, as the Things list marks it ("×14").
 const quantityText = computed(() => (quantity.value > 1 ? quantityMark(quantity.value) : ''))
 // Of several, one is split off into the slot and the rest stay: nothing moves
-// as a whole. Of one, taking it out of where it is is worth a flag.
+// as a whole. Of one, taking it out of where it is is worth a flag. So
+// "takes one" is in the kit's info tone and "will move" in its amber warning:
+// side by side in one list, the two must not read as the same note.
 const takesOne = computed(() => quantity.value > 1)
 const movesOut = computed(() => !takesOne.value && props.candidate.will_move)
 </script>
@@ -41,7 +43,7 @@ const movesOut = computed(() => !takesOne.value && props.candidate.will_move)
       <span v-if="candidate.slot_name" class="f-cand__slot" :title="candidate.slot_name"
         >· {{ candidate.slot_name }}</span
       >
-      <ToneChip v-if="takesOne" tone="warning" compact>
+      <ToneChip v-if="takesOne" tone="info" compact>
         <span aria-hidden="true">takes one</span>
         <span class="f-cand__spoken">One of {{ quantity }} goes into {{ slotName }}</span>
       </ToneChip>

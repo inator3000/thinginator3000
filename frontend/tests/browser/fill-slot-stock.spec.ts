@@ -151,4 +151,21 @@ describe.each([390, 1280])('at %i', (width) => {
     expect(slot.left - at.right).toBeGreaterThanOrEqual(0)
     expect(slot.left - at.right).toBeLessThan(12)
   })
+
+  it('"takes one" is in a tone of its own, not the amber of "will move"', async () => {
+    const { rows } = await open(width)
+    const [pack, single] = rows
+    const takesOne = pack.querySelector<HTMLElement>('.ik-chip')!
+    const willMove = single.querySelector<HTMLElement>('.ik-chip')!
+    const tone = (chip: HTMLElement) =>
+      [...chip.classList].find((c) => /^ik-chip--(?!compact)/.test(c))
+    expect(tone(willMove)).toBe('ik-chip--warning')
+    expect(tone(takesOne)).toBeTruthy()
+    expect(tone(takesOne)).not.toBe(tone(willMove))
+    // The tone's token resolves to another colour in this theme too.
+    const ink = (chip: HTMLElement) =>
+      getComputedStyle(chip).getPropertyValue('--ik-chip-tone').trim()
+    expect(ink(takesOne)).not.toBe('')
+    expect(ink(takesOne)).not.toBe(ink(willMove))
+  })
 })

@@ -6,6 +6,11 @@
 shared instance anyone can use. Its sign-in page comes filled in with the
 shared account (`demo`, password `thinginator3000`): just press **Sign in**.
 
+It runs the latest release, the same image [the install](install/quick-start.md)
+gives you, and moves to a new release within the hour it is published. What
+is merged since then, and listed under **Unreleased** in the changelog,
+reaches it with the next release.
+
 - It holds a house of 428 Zigbee devices on four floors, with classes,
   nested tags, maintenance that is due, lists and a public wishlist.
 - Uploads, sharing, account changes and administration are off.
