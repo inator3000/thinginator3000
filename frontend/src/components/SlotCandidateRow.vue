@@ -1,21 +1,29 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { Row, ToneChip } from '@inator3000/ui-kit/v2'
 import type { SlotCandidate } from '../api/contracts'
+import { quantityMark } from '../lib/things'
 import ThingThumb from './ThingThumb.vue'
 import ThingPath from './ThingPath.vue'
 
-// One Thing the fill sheet offers: its name, where it is, whether filling
-// moves it, and whether it is the one picked (the kit's row draws the check).
+// One Thing the fill sheet offers: its name, how many, where it is (and the
+// slot it fills there), what filling does to it, and whether it is the one
+// picked (the kit's row draws the check).
 const props = defineProps<{
   candidate: SlotCandidate
   picked: boolean
+  /** The slot being filled ("Fans"), said to a screen reader with "takes one". */
+  slotName: string
 }>()
 const emit = defineEmits<{ pick: [] }>()
 
-// Taking a Thing out of where it is is worth a flag.
-function movesOut(): boolean {
-  return props.candidate.will_move
-}
+const quantity = computed(() => props.candidate.thing.quantity ?? 1)
+// How many, as the Things list marks it ("×14").
+const quantityText = computed(() => (quantity.value > 1 ? quantityMark(quantity.value) : ''))
+// Of several, one is split off into the slot and the rest stay: nothing moves
+// as a whole. Of one, taking it out of where it is is worth a flag.
+const takesOne = computed(() => quantity.value > 1)
+const movesOut = computed(() => !takesOne.value && props.candidate.will_move)
 </script>
 
 <template>
@@ -24,10 +32,44 @@ function movesOut(): boolean {
       <ThingThumb :name="candidate.thing.name" :cover="candidate.thing.cover" />
     </template>
     <span class="t-line t-strong">{{ candidate.thing.name }}</span>
-    <span class="t-meta">
+    <span class="t-meta" :class="{ 'f-cand__meta--slot': candidate.slot_name }">
+      <span v-if="quantityText" class="t-mono t-dim" :title="`Quantity: ${quantity}`">{{
+        quantityText
+      }}</span>
       <ThingPath v-if="candidate.thing.path.length" :path="candidate.thing.path" prefix="in" />
       <span v-else class="t-line">Top level</span>
-      <ToneChip v-if="movesOut()" tone="warning" compact>will move</ToneChip>
+      <span v-if="candidate.slot_name" class="f-cand__slot" :title="candidate.slot_name"
+        >· {{ candidate.slot_name }}</span
+      >
+      <ToneChip v-if="takesOne" tone="warning" compact>
+        <span aria-hidden="true">takes one</span>
+        <span class="f-cand__spoken">One of {{ quantity }} goes into {{ slotName }}</span>
+      </ToneChip>
+      <ToneChip v-else-if="movesOut" tone="warning" compact>will move</ToneChip>
     </span>
   </Row>
 </template>
+
+<style scoped>
+/* The path as wide as it is, so the slot it fills follows it ("in EVA-04 ·
+   Fans"), and the slot takes the rest of the line, as the path does alone. */
+.f-cand__meta--slot > .t-path {
+  flex: 0 1 auto;
+}
+.f-cand__slot {
+  flex: 1 1 40px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Words for a screen reader only. */
+.f-cand__spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+</style>

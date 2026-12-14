@@ -8,7 +8,7 @@ from __future__ import annotations
 from uuid import UUID
 
 from inator_backend_kit.context import OperationContext
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -16,7 +16,7 @@ from app.application.things import presenters, tree
 from app.application.things.queries import get_owned_thing, text_matches
 from app.application.things.slots import slot_field
 from app.contracts.things import ThingStatus
-from db.models import Thing, ThingClassLink, ThingFieldValue, ThingSlotOverride
+from db.models import ClassField, Thing, ThingClassLink, ThingFieldValue, ThingSlotOverride
 
 CANDIDATES_PER_GROUP = 50
 
@@ -31,7 +31,12 @@ async def candidates(
     """Things that could fill a slot: those loose inside the Thing first (no
     move, only the slot), then those of any accepted class, then the rest.
     The Thing itself, the Things it sits in, and those already in this slot
-    are left out."""
+    are left out.
+
+    In each group the stock comes first: a Thing of several (a pack, one of
+    which is split off), then those in no slot, and last those in another
+    Thing's slot, which filling takes out of it; then by name. The order is
+    the query's, so a group cut at ``CANDIDATES_PER_GROUP`` keeps the stock."""
 
     workspace_id = workspace.workspace_id
     thing = await get_owned_thing(db, workspace_id, thing_id)
@@ -69,7 +74,12 @@ async def candidates(
             (
                 await db.execute(
                     statement.options(selectinload(Thing.tags))
-                    .order_by(Thing.name_key, Thing.id)
+                    .order_by(
+                        case((Thing.quantity > 1, 0), else_=1),
+                        case((Thing.slot_field_id.is_(None), 0), else_=1),
+                        Thing.name_key,
+                        Thing.id,
+                    )
                     .limit(CANDIDATES_PER_GROUP)
                 )
             ).scalars()
@@ -86,12 +96,27 @@ async def candidates(
         summary["id"]: summary
         for summary in await presenters.summaries(db, workspace_id, inside + accepted + others)
     }
+    slot_ids = {c.slot_field_id for c in inside + accepted + others if c.slot_field_id}
+    slot_names: dict[UUID, str] = {}
+    if slot_ids:
+        slot_names = dict(
+            (
+                await db.execute(
+                    select(ClassField.id, ClassField.name).where(
+                        ClassField.workspace_id == workspace_id, ClassField.id.in_(slot_ids)
+                    )
+                )
+            ).all()
+        )
 
     def out(candidate: Thing) -> dict:
         stays = candidate.parent_id == thing.id and candidate.slot_field_id is None
         return {
             "thing": summaries[candidate.id],
             "will_move": candidate.parent_id is not None and not stays,
+            "slot_name": slot_names.get(candidate.slot_field_id)
+            if candidate.slot_field_id
+            else None,
         }
 
     return {

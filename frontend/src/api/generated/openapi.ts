@@ -7926,6 +7926,8 @@ export interface components {
         };
         /** SlotCandidateOut */
         SlotCandidateOut: {
+            /** Slot Name */
+            slot_name: string | null;
             thing: components["schemas"]["ThingSummaryOut"];
             /** Will Move */
             will_move: boolean;

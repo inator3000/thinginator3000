@@ -674,6 +674,8 @@ class SlotCandidateOut(StrictResponseModel):
     thing: ThingSummaryOut
     # It sits in another Thing or another slot now: filling moves it.
     will_move: bool
+    # The slot of its parent it fills now ("Fans"), ``None`` when it is in none.
+    slot_name: str | None
 
 
 class SlotCandidatesOut(StrictResponseModel):

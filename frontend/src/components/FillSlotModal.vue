@@ -171,6 +171,7 @@ async function install() {
             :key="candidate.thing.id"
             :candidate="candidate"
             :picked="picked?.thing.id === candidate.thing.id"
+            :slot-name="field.name"
             @pick="pick(candidate, isAccepted(candidate))"
           />
         </ListSection>
@@ -189,6 +190,7 @@ async function install() {
               :key="candidate.thing.id"
               :candidate="candidate"
               :picked="picked?.thing.id === candidate.thing.id"
+              :slot-name="field.name"
               @pick="pick(candidate, true)"
             />
           </template>
@@ -208,6 +210,7 @@ async function install() {
               :key="candidate.thing.id"
               :candidate="candidate"
               :picked="picked?.thing.id === candidate.thing.id"
+              :slot-name="field.name"
               @pick="pick(candidate, !accepts.length)"
             />
           </template>

@@ -50,6 +50,9 @@ supply, a camera's lens.
 - You fill slots from the Thing's page by picking a Thing you have. A Thing
   put in a slot moves inside that Thing. For a part you haven't added yet,
   add it first, then pick it.
+- The list offers your stock first: Things of several, then loose ones.
+  Things already in another Thing's slot come last, marked **will move**,
+  with the slot they are in.
 
 ### Fill slots from a pack
 
@@ -59,8 +62,9 @@ fit them.
 1. Add one Thing for all of them, for example **Arctic P12 Pro PST** with
    quantity **15**, and record the purchase once: three packs as a total
    price, with the receipt as a document.
-2. On the server's page, fill a fan slot and pick that Thing. One of the 15
-   goes into the slot, and the dialog says so before you confirm.
+2. On the server's page, fill a fan slot and pick that Thing. It leads the
+   list, marked **×15** and **takes one**: one of the 15 goes into the slot,
+   and the dialog says so before you confirm.
 3. Repeat for every slot.
 
 Each fan that goes into a slot becomes a Thing of its own:
