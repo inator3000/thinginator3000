@@ -569,10 +569,11 @@ async def test_candidates_list_the_accepted_class_first_and_flag_moves(api_datab
     assert [(x["thing"]["name"], x["will_move"]) for x in found["inside"]] == [
         ("Loose DIMM", False)
     ]
+    # Loose ones first; the one in eva-03's slot, which filling takes out, last.
     assert [(x["thing"]["name"], x["will_move"]) for x in found["accepted"]] == [
-        ("Other DIMM", True),
         ("Spare DIMM", False),
         ("Запасна планка", False),
+        ("Other DIMM", True),
     ]
     # Not itself, not the rack it is in, not what already fills the slot.
     assert [x["thing"]["name"] for x in found["others"]] == ["Cable", "eva-03"]
