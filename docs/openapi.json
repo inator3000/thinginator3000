@@ -20218,6 +20218,69 @@
             },
             "description": "The access token is missing, invalid or expired, or its session has ended"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "origin_not_allowed"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "params": {
+                              "additionalProperties": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source)"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -20452,6 +20515,70 @@
             },
             "description": "Validation Error"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "login_rate_limited"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too many sign-in attempts from this client; retry after the Retry-After delay",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the next attempt can be accepted",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
           "503": {
             "content": {
               "application/json": {
@@ -20624,7 +20751,8 @@
                           "properties": {
                             "code": {
                               "enum": [
-                                "account_disabled"
+                                "account_disabled",
+                                "origin_not_allowed"
                               ],
                               "type": "string"
                             },
@@ -20670,7 +20798,7 @@
                 }
               }
             },
-            "description": "The Origin header is missing or names an origin the server does not allow; The account is disabled"
+            "description": "The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source); The account is disabled"
           },
           "408": {
             "content": {
@@ -20949,7 +21077,52 @@
                 "schema": {
                   "properties": {
                     "detail": {
-                      "type": "string"
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "origin_not_allowed"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "params": {
+                              "additionalProperties": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "type": "object"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -20959,7 +21132,7 @@
                 }
               }
             },
-            "description": "The Origin header is missing or names an origin the server does not allow"
+            "description": "The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source)"
           },
           "503": {
             "content": {
@@ -21741,6 +21914,69 @@
             },
             "description": "The access token is missing, invalid or expired, or its session has ended"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "origin_not_allowed"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "params": {
+                              "additionalProperties": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source)"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -21974,6 +22210,70 @@
               }
             },
             "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "login_rate_limited"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too many sign-in attempts from this client; retry after the Retry-After delay",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the next attempt can be accepted",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "502": {
             "content": {
@@ -22332,6 +22632,7 @@
                           "properties": {
                             "code": {
                               "enum": [
+                                "origin_not_allowed",
                                 "password_change_requires_browser_session"
                               ],
                               "type": "string"
@@ -22378,7 +22679,7 @@
                 }
               }
             },
-            "description": "Only a signed-in browser session can change the password; The Origin header is missing or names an origin the server does not allow"
+            "description": "Only a signed-in browser session can change the password; The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source)"
           },
           "408": {
             "content": {
@@ -22774,7 +23075,52 @@
                 "schema": {
                   "properties": {
                     "detail": {
-                      "type": "string"
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "origin_not_allowed"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "params": {
+                              "additionalProperties": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "type": "object"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -22784,7 +23130,7 @@
                 }
               }
             },
-            "description": "The Origin header is missing or names an origin the server does not allow"
+            "description": "The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source)"
           },
           "408": {
             "content": {
@@ -23194,6 +23540,69 @@
             },
             "description": "The access token is missing, invalid or expired, or its session has ended"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "origin_not_allowed"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "params": {
+                              "additionalProperties": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source)"
+          },
           "408": {
             "content": {
               "application/json": {
@@ -23371,6 +23780,70 @@
               }
             },
             "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "login_rate_limited"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Too many sign-in attempts from this client; retry after the Retry-After delay",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds until the next attempt can be accepted",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "503": {
             "content": {
@@ -23735,7 +24208,52 @@
                 "schema": {
                   "properties": {
                     "detail": {
-                      "type": "string"
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "origin_not_allowed"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "params": {
+                              "additionalProperties": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "type": "object"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -23745,7 +24263,7 @@
                 }
               }
             },
-            "description": "The Origin header is missing or names an origin the server does not allow"
+            "description": "The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source)"
           },
           "429": {
             "content": {
@@ -23946,6 +24464,7 @@
                           "properties": {
                             "code": {
                               "enum": [
+                                "origin_not_allowed",
                                 "registration_closed"
                               ],
                               "type": "string"
@@ -23992,7 +24511,7 @@
                 }
               }
             },
-            "description": "Registration is closed on this instance; The Origin header is missing or names an origin the server does not allow"
+            "description": "Registration is closed on this instance; The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source)"
           },
           "408": {
             "content": {
@@ -24486,7 +25005,52 @@
                 "schema": {
                   "properties": {
                     "detail": {
-                      "type": "string"
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "code": {
+                              "enum": [
+                                "origin_not_allowed"
+                              ],
+                              "type": "string"
+                            },
+                            "message": {
+                              "type": "string"
+                            },
+                            "params": {
+                              "additionalProperties": {
+                                "anyOf": [
+                                  {
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "boolean"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "code",
+                            "message"
+                          ],
+                          "type": "object"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -24496,7 +25060,7 @@
                 }
               }
             },
-            "description": "The Origin header is missing or names an origin the server does not allow"
+            "description": "The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source)"
           },
           "503": {
             "content": {
@@ -24789,6 +25353,7 @@
                           "properties": {
                             "code": {
                               "enum": [
+                                "origin_not_allowed",
                                 "sessions_require_browser_session"
                               ],
                               "type": "string"
@@ -24835,7 +25400,7 @@
                 }
               }
             },
-            "description": "Only a signed-in browser session can see or end sessions; The Origin header is missing or names an origin the server does not allow"
+            "description": "Only a signed-in browser session can see or end sessions; The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source)"
           },
           "503": {
             "content": {
@@ -24971,6 +25536,7 @@
                           "properties": {
                             "code": {
                               "enum": [
+                                "origin_not_allowed",
                                 "sessions_require_browser_session"
                               ],
                               "type": "string"
@@ -25017,7 +25583,7 @@
                 }
               }
             },
-            "description": "Only a signed-in browser session can see or end sessions; The Origin header is missing or names an origin the server does not allow"
+            "description": "Only a signed-in browser session can see or end sessions; The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source)"
           },
           "404": {
             "content": {

@@ -47,8 +47,9 @@ running app:
 :::
 
 ::: details With PostgreSQL in Compose
-If PostgreSQL runs beside the app through the
-[Compose override](./requirements.md#no-postgresql-yet), it is reachable only
+If PostgreSQL runs beside the app
+([`docker-compose.postgres.yml`](./requirements.md#no-postgresql-yet), the
+setup script's default), it is reachable only
 from the Compose network, so dump it inside its container:
 
 ```bash

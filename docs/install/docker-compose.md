@@ -3,6 +3,12 @@
 This page takes you from an empty directory to a running app and its first
 account, in four steps.
 
+::: tip The setup script does these steps for you
+[Quick start](./quick-start): `install.sh` asks for the address, the port,
+the photo directory and the database, generates the secrets, writes the
+files, starts the app and creates the first account.
+:::
+
 ::: info Before you start
 Check the [requirements](./requirements): you need Docker with Compose v2 and
 an empty PostgreSQL 16+ database with a UTF-8 locale.
@@ -30,8 +36,8 @@ BROWSER_SESSION_PUBLIC_ORIGIN=https://things.example.com
 ```
 
 - `DATABASE_URL`: `postgresql+asyncpg://<user>:<password>@<host>:5432/<database>`.
-  With no PostgreSQL of your own, a Compose override runs one beside the app
-  ([No PostgreSQL yet](./requirements#no-postgresql-yet)); the host is then `db`.
+  With no PostgreSQL of your own, `docker-compose.postgres.yml` runs one beside
+  the app ([No PostgreSQL yet](./requirements#no-postgresql-yet)); the host is then `db`.
 - `JWT_SECRET`: at least 32 bytes (`openssl rand -hex 32`), or the app
   refuses to start. It also signs public list links: a new secret ends them
   (see [Lists](../guides/lists)).
@@ -50,8 +56,8 @@ docker compose up -d
 docker compose logs -f app   # migrations run, then "Application startup complete"
 ```
 
-The app is then on **port 9000** of the host, bound to `127.0.0.1`
-(`APP_BIND_ADDRESS`). `/api/ready` answers 200 once it is up. Put a
+The app is then on **port 9000** of the host (`APP_PORT` changes it), bound
+to `127.0.0.1` (`APP_BIND_ADDRESS`). `/api/ready` answers 200 once it is up. Put a
 [reverse proxy](./reverse-proxy) with HTTPS in front of it.
 
 ::: details What happens on start
@@ -79,6 +85,10 @@ no users yet: set BOOTSTRAP_CODE in the environment to the code the first accoun
 
 Neither the code nor a setup link is ever written to the logs.
 
+You can also create the first account without the web page, with the
+[account command](../administration/accounts#from-the-command-line); the
+setup script does it that way.
+
 Next, invite the people you share with, or open registration:
 [Accounts and workspaces](../administration/accounts). To sign in through
 Authentik or another OpenID Connect provider, see
@@ -97,7 +107,8 @@ BROWSER_SESSION_ALLOW_INSECURE=1
 
 ::: warning
 The origin must be exactly the address in the browser's address bar, port
-included, or sign-in fails. Public HTTP origins are refused at start: only
+included, or sign-in fails; list any other address people open, such as a
+second LAN address, in `BROWSER_SESSION_ALLOWED_ORIGINS`. Public HTTP origins are refused at start: only
 local and LAN hosts are accepted in this mode. The camera and Bluetooth
 printing don't work without HTTPS.
 :::

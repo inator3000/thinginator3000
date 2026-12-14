@@ -20,7 +20,7 @@ export default defineConfig({
     search: { provider: 'local' },
     outline: { level: [2, 3] },
     nav: [
-      { text: 'Install', link: '/install/requirements', activeMatch: '^/install/' },
+      { text: 'Install', link: '/install/quick-start', activeMatch: '^/install/' },
       { text: 'Guides', link: '/guides/things-and-places', activeMatch: '^/guides/' },
       { text: 'Administration', link: '/administration/accounts', activeMatch: '^/administration/' },
       { text: 'Reference', link: '/reference/query-language', activeMatch: '^/reference/' },
@@ -38,6 +38,7 @@ export default defineConfig({
       {
         text: 'Install',
         items: [
+          { text: 'Quick start (setup script)', link: '/install/quick-start' },
           { text: 'Requirements', link: '/install/requirements' },
           { text: 'Docker Compose', link: '/install/docker-compose' },
           { text: 'Configuration', link: '/install/configuration' },

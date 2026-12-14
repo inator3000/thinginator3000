@@ -33,6 +33,7 @@ A value the app cannot use stops the start, and the log names the variable.
 | `JWT_REFRESH_TTL_DAYS` | `30` | Days a sign-in lasts |
 | `JWT_ALGORITHM` | `HS256` | `HS384` or `HS512` are accepted too |
 | `BROWSER_SESSION_ALLOW_INSECURE` | unset | `1` allows a plain-HTTP origin on a local or LAN host |
+| `BROWSER_SESSION_ALLOWED_ORIGINS` | unset | Other addresses people open, comma-separated, such as `http://10.0.0.5:9000,http://things.local:9000`. Each is checked like `BROWSER_SESSION_PUBLIC_ORIGIN` and keeps its own sign-in; the links the app makes and single sign-on use the main address. A page opened at an address in neither cannot sign in, and says which address to open |
 | `CORS_ORIGINS` | unset | Comma-separated origins allowed to call the API from another origin. The web app needs none |
 
 Single sign-on (`OIDC_*`, `PASSWORD_LOGIN`, `PASSWORD_LOGIN_BREAK_GLASS`) has
@@ -43,7 +44,8 @@ its own table in [Single sign-on](../administration/sso.md).
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `APP_IMAGE` | `ghcr.io/inator3000/thinginator3000:latest` | The image Compose runs; pin a release tag. For a source build, a local name such as `thinginator3000:local` ([Building from source](./docker-compose.md#building-from-source)) |
-| `APP_BIND_ADDRESS` | `127.0.0.1` | Host address of the published port 9000 |
+| `APP_BIND_ADDRESS` | `127.0.0.1` | Host address of the published port |
+| `APP_PORT` | `9000` | The published host port |
 | `APP_RESTART_POLICY` | `unless-stopped` | Compose restart policy |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1,172.16.0.0/12` | Proxies whose `X-Forwarded-For` is trusted; narrow it to yours |
 | `ENABLE_API_DOCS` | on | `0` turns off Swagger UI (`/docs`) and ReDoc (`/redoc`); `/openapi.json` is always served |
@@ -57,6 +59,8 @@ its own table in [Single sign-on](../administration/sso.md).
 | `MIGRATION_CONNECT_INTERVAL_SECONDS` | `2` | Seconds between those tries |
 | `MIGRATION_LOCK_TIMEOUT_SECONDS` | `300` | How long a start waits for another start's migration lock |
 | `MIGRATION_STATEMENT_LOCK_TIMEOUT_SECONDS` | unset | A shorter wait for each statement's table lock; a blocked migration then fails (rolled back) sooner |
+| `COMPOSE_FILE` | unset | Compose's own setting: `docker-compose.yml:docker-compose.postgres.yml` runs the [bundled PostgreSQL](./requirements.md#no-postgresql-yet) too |
+| `POSTGRES_PASSWORD` | unset | The bundled PostgreSQL's password. The database keeps the one it was created with: a new value locks the app out |
 | `DB_POOL_SIZE` | `5` | Connections in the app's pool |
 | `DB_MAX_OVERFLOW` | `5` | Extra connections on demand |
 | `DB_STATEMENT_TIMEOUT_SECONDS` | `30` | PostgreSQL cancels a longer statement; `0` keeps the server's setting |

@@ -21,8 +21,27 @@
 
 ## Quick start
 
-You need Docker with Compose v2 and a PostgreSQL 16+ database with a UTF-8
-locale.
+You need Docker with Compose v2. In an empty directory, download the setup
+script and run it:
+
+```bash
+mkdir thinginator && cd thinginator
+curl -fsSLO https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.0/install.sh
+sh install.sh
+```
+
+You can [read the script on GitHub](https://github.com/inator3000/thinginator3000/blob/v1.0.0/install.sh)
+before you run it.
+
+The script asks for the address, the port, the photo directory and the
+database (PostgreSQL beside the app, or your own server), writes `.env` and
+`docker-compose.yml`, starts the app and creates the first account with the
+app's [account command](https://thing.inator3000.app/administration/accounts#from-the-command-line)
+(the same command resets a forgotten password). See
+[Quick start](https://thing.inator3000.app/install/quick-start).
+
+To set the app up by hand instead (you need a PostgreSQL 16+ database with a
+UTF-8 locale, or the bundled one):
 
 ```bash
 mkdir thinginator && cd thinginator
@@ -33,10 +52,10 @@ curl -L -o .env https://raw.githubusercontent.com/inator3000/thinginator3000/v1.
 docker compose up -d
 ```
 
-Then follow [Install with Docker Compose](docs/install/docker-compose.md)
+and follow [Install with Docker Compose](docs/install/docker-compose.md)
 for the first account and the reverse proxy. Everything else is in the
-[documentation](docs/README.md), also as a site:
-`cd docs && npm ci && npm run docs:build`.
+[documentation](https://thing.inator3000.app), whose source is in
+[docs/](docs/README.md).
 
 ## License
 

@@ -10833,6 +10833,24 @@ export interface operations {
                     };
                 };
             };
+            /** @description The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "origin_not_allowed";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
             /** @description Application error: identity_not_found */
             404: {
                 headers: {
@@ -10914,6 +10932,26 @@ export interface operations {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
+            /** @description Too many sign-in attempts from this client; retry after the Retry-After delay */
+            429: {
+                headers: {
+                    /** @description Seconds until the next attempt can be accepted */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "login_rate_limited";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
             /** @description The database is busy; retry after the Retry-After delay */
             503: {
                 headers: {
@@ -10976,7 +11014,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description The Origin header is missing or names an origin the server does not allow; The account is disabled */
+            /** @description The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source); The account is disabled */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10985,7 +11023,7 @@ export interface operations {
                     "application/json": {
                         detail: string | {
                             /** @enum {string} */
-                            code: "account_disabled";
+                            code: "account_disabled" | "origin_not_allowed";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -11099,14 +11137,21 @@ export interface operations {
                     "application/json": components["schemas"]["_LogoutOut"];
                 };
             };
-            /** @description The Origin header is missing or names an origin the server does not allow */
+            /** @description The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source) */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        detail: string;
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "origin_not_allowed";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
                     };
                 };
             };
@@ -11458,6 +11503,24 @@ export interface operations {
                     };
                 };
             };
+            /** @description The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "origin_not_allowed";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
             /** @description Application error: sso_not_configured */
             404: {
                 headers: {
@@ -11537,6 +11600,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many sign-in attempts from this client; retry after the Retry-After delay */
+            429: {
+                headers: {
+                    /** @description Seconds until the next attempt can be accepted */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "login_rate_limited";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
                 };
             };
             /** @description Application error: sso_provider_error */
@@ -11679,7 +11762,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Only a signed-in browser session can change the password; The Origin header is missing or names an origin the server does not allow */
+            /** @description Only a signed-in browser session can change the password; The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -11688,7 +11771,7 @@ export interface operations {
                     "application/json": {
                         detail: string | {
                             /** @enum {string} */
-                            code: "password_change_requires_browser_session";
+                            code: "origin_not_allowed" | "password_change_requires_browser_session";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -11831,14 +11914,21 @@ export interface operations {
                     };
                 };
             };
-            /** @description The Origin header is missing or names an origin the server does not allow */
+            /** @description The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source) */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        detail: string;
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "origin_not_allowed";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
                     };
                 };
             };
@@ -11989,6 +12079,24 @@ export interface operations {
                     };
                 };
             };
+            /** @description The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "origin_not_allowed";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
             /** @description The request body was not received in time */
             408: {
                 headers: {
@@ -12050,6 +12158,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many sign-in attempts from this client; retry after the Retry-After delay */
+            429: {
+                headers: {
+                    /** @description Seconds until the next attempt can be accepted */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "login_rate_limited";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
                 };
             };
             /** @description The database is busy; retry after the Retry-After delay */
@@ -12205,14 +12333,21 @@ export interface operations {
                     };
                 };
             };
-            /** @description The Origin header is missing or names an origin the server does not allow */
+            /** @description The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source) */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        detail: string;
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "origin_not_allowed";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
                     };
                 };
             };
@@ -12291,7 +12426,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Registration is closed on this instance; The Origin header is missing or names an origin the server does not allow */
+            /** @description Registration is closed on this instance; The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12300,7 +12435,7 @@ export interface operations {
                     "application/json": {
                         detail: string | {
                             /** @enum {string} */
-                            code: "registration_closed";
+                            code: "origin_not_allowed" | "registration_closed";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -12492,14 +12627,21 @@ export interface operations {
                     };
                 };
             };
-            /** @description The Origin header is missing or names an origin the server does not allow */
+            /** @description The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source) */
             403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        detail: string;
+                        detail: string | {
+                            /** @enum {string} */
+                            code: "origin_not_allowed";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
                     };
                 };
             };
@@ -12623,7 +12765,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Only a signed-in browser session can see or end sessions; The Origin header is missing or names an origin the server does not allow */
+            /** @description Only a signed-in browser session can see or end sessions; The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12632,7 +12774,7 @@ export interface operations {
                     "application/json": {
                         detail: string | {
                             /** @enum {string} */
-                            code: "sessions_require_browser_session";
+                            code: "origin_not_allowed" | "sessions_require_browser_session";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
@@ -12694,7 +12836,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Only a signed-in browser session can see or end sessions; The Origin header is missing or names an origin the server does not allow */
+            /** @description Only a signed-in browser session can see or end sessions; The Origin header is missing; The Origin header names an origin the server does not allow; params give the browser's origin (null when it does not parse), the app's address (expected_origin) and whether that address is configured or derived from the request (source) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -12703,7 +12845,7 @@ export interface operations {
                     "application/json": {
                         detail: string | {
                             /** @enum {string} */
-                            code: "sessions_require_browser_session";
+                            code: "origin_not_allowed" | "sessions_require_browser_session";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

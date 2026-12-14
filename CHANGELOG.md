@@ -52,20 +52,45 @@ The first public release, under the [AGPL-3.0](LICENSE).
 
 - A published container image, `ghcr.io/inator3000/thinginator3000:1.0.0`
   (see [docs/install/docker-compose.md](docs/install/docker-compose.md)), run
-  with Compose next to your own PostgreSQL 16+ database with a UTF-8 locale.
+  with Compose next to your own PostgreSQL 16+ database with a UTF-8 locale,
+  or with PostgreSQL beside it (`docker-compose.postgres.yml`).
   GitHub Actions builds it from the `v1.0.0` tag with a build provenance
   attestation (`gh attestation verify
   oci://ghcr.io/inator3000/thinginator3000:1.0.0 --owner inator3000`); the
-  GitHub release carries the tag's `docker-compose.yml` and `.env.example`.
-  With `APP_IMAGE` unset, `docker-compose.yml` runs
+  GitHub release carries the tag's `docker-compose.yml`,
+  `docker-compose.postgres.yml`, `.env.example` (as `env.example`) and
+  `install.sh`. With `APP_IMAGE` unset, `docker-compose.yml` runs
   `ghcr.io/inator3000/thinginator3000:latest`.
+- **Setup script.** `install.sh` in the repository root (and on the release)
+  sets up an install in a directory of its own and needs only Docker with
+  Compose v2: it asks for the address people open (and any other
+  addresses), the listen address and port, the photo and document directory
+  and the database, PostgreSQL beside the app (the default) or your own. It
+  generates `JWT_SECRET`, `BOOTSTRAP_CODE` and the database password without
+  printing them, writes `.env` (mode 600) from `.env.example` and the
+  Compose files from the release, starts the app, waits for `/api/ready`,
+  creates the first account with the account command (the password on
+  stdin) and takes the setup code out of `.env`. Run again, it shows the
+  settings and changes only what you ask, keeping the secrets and the data.
+  `--yes` takes every answer from options and `THING_*` variables;
+  `--no-start` only writes the files. The script is inator-backend-kit's
+  shared one, made from `install.toml` (`backend/tests/test_install_script.py`
+  fails on a stale copy). Docs: Install → Quick start; the README's quick
+  start uses it.
+- **Port and more than one address.** `APP_PORT` moves the published host
+  port (9000 by default). `BROWSER_SESSION_ALLOWED_ORIGINS` lists other
+  addresses people open, comma-separated, such as a second LAN address;
+  `BROWSER_SESSION_PUBLIC_ORIGIN` stays the one address the app's links and
+  single sign-on use, and each address keeps its own sign-in. A browser
+  request from an address in neither gets a coded `origin_not_allowed`
+  refusal that names the app's address, logged once.
 - Settings in the environment; every one is in
   [docs/install/configuration.md](docs/install/configuration.md). New in the reference: the
   six `THING_PUBLIC_*` limits for public list links.
 - Building from source needs no account anywhere: the shared kits are
   public and MIT-licensed, `@inator3000/ui-kit` 3.3.0 from npm (formerly
   `@inator/ui-kit` 3.0.0 on the project's own registry) and
-  `inator-backend-kit` 2.30.3 from PyPI (from 2.28.0). `npm ci` and
+  `inator-backend-kit` 2.33.0 from PyPI (from 2.28.0). `npm ci` and
   `uv sync --locked` read only registry.npmjs.org and pypi.org, and the
   image build passes no registry token. Steps, with or without Docker:
   [docs/install/docker-compose.md](docs/install/docker-compose.md#building-from-source).
@@ -147,4 +172,6 @@ then are in [docs/history/CHANGELOG-pre-1.0.md](docs/history/CHANGELOG-pre-1.0.m
   (sent, it is refused with 422 like any unknown field) and responses, and
   `sort=created_desc` / `updated_desc` are refused; use
   `sort=added&direction=desc` and `sort=changed&direction=desc`.
-- **New installs:** follow [docs/install/docker-compose.md](docs/install/docker-compose.md).
+- **New installs:** run the setup script
+  ([docs/install/quick-start.md](docs/install/quick-start.md)), or follow
+  [docs/install/docker-compose.md](docs/install/docker-compose.md).

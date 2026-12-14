@@ -12,8 +12,9 @@ Before you start, check that you have:
 | About **1 GiB of memory** | The app container's Compose limit |
 
 The Compose file runs no database. Either create an empty database on your
-own PostgreSQL ([below](#the-database)), or run one next to the app with the
-[Compose override](#no-postgresql-yet).
+own PostgreSQL ([below](#the-database)), or run one next to the app with
+[`docker-compose.postgres.yml`](#no-postgresql-yet), as the
+[setup script](./quick-start) does by default.
 
 ::: warning Not the C locale
 The app refuses to migrate or start on a database created with the `C` or
@@ -44,53 +45,29 @@ To move a database created with the `C` or `POSIX` locale:
 ### No PostgreSQL yet
 
 Without a PostgreSQL server of your own, Compose can run one beside the app.
-Save this as `docker-compose.override.yml` next to `docker-compose.yml`
-(Compose reads both):
+The [setup script](./quick-start) does this by default. To set it up by
+hand, save `docker-compose.postgres.yml` from the release tag next to
+`docker-compose.yml`:
 
-```yaml
-services:
-  db:
-    image: postgres:18
-    environment:
-      POSTGRES_USER: thinginator
-      POSTGRES_DB: thinginator
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-    volumes:
-      # PostgreSQL 18 images keep their data below /var/lib/postgresql
-      # (in a directory per major version): mount that, not …/data.
-      - pgdata:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U thinginator -d thinginator"]
-      interval: 5s
-      timeout: 5s
-      retries: 20
-    shm_size: 256m
-    restart: unless-stopped
-  app:
-    depends_on: &db
-      db:
-        condition: service_healthy
-  # The one-off migration steps (AUTO_MIGRATE=0, see Upgrading) need it too.
-  migrate:
-    depends_on: *db
-  migration-preflight:
-    depends_on: *db
-
-volumes:
-  pgdata:
+```bash
+curl -LO https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.0/docker-compose.postgres.yml
 ```
 
-and in `.env`, one password (`openssl rand -hex 24`) in both places:
+<<< @/../docker-compose.postgres.yml
+
+Then add to `.env`, with one password (`openssl rand -hex 24`) in both
+places, so that Compose reads both files:
 
 ```dotenv
+COMPOSE_FILE=docker-compose.yml:docker-compose.postgres.yml
 POSTGRES_PASSWORD=<the password>
 DATABASE_URL=postgresql+asyncpg://thinginator:<the password>@db:5432/thinginator
 ```
 
 The image creates the role and the database on its first start, with the
-`en_US.utf8` locale the app needs. The database lives in the `pgdata` Docker
-volume and is reachable only from the Compose network. The public demo runs
-this way.
+`en_US.utf8` locale the app needs, and keeps that password: a new
+`POSTGRES_PASSWORD` later locks the app out. The database lives in the
+`pgdata` Docker volume and is reachable only from the Compose network.
 
 ::: tip Backups
 With this setup the database dump and restore run inside its container. The

@@ -11,7 +11,7 @@ hero:
   actions:
     - theme: brand
       text: Get started
-      link: /install/requirements
+      link: /install/quick-start
     - theme: alt
       text: Try the demo
       link: https://demo.thing.inator3000.app

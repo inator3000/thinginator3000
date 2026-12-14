@@ -218,6 +218,8 @@ jobs:
           mkdir -p "$assets"
           cp docker-compose.yml "$assets/docker-compose.yml"
           cp .env.example "$assets/env.example"
+          cp docker-compose.postgres.yml "$assets/docker-compose.postgres.yml"
+          cp install.sh "$assets/install.sh"
           notes="$RUNNER_TEMP/notes.md"
           awk -v heading="## $VERSION " '
             index($0, heading) == 1 { found = 1; next }
@@ -232,17 +234,17 @@ jobs:
           {
             echo
             echo "Image: \`$IMAGE:$VERSION\` (\`$IMAGE@$DIGEST\`)."
-            echo "Install: save \`env.example\` as \`.env\` next to \`docker-compose.yml\`;"
-            echo "see docs/install/docker-compose.md."
+            echo "Install: run \`install.sh\`, or save \`env.example\` as \`.env\` next to"
+            echo "\`docker-compose.yml\`; see https://thing.inator3000.app/install/quick-start."
           } >> "$notes"
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release edit "$TAG" --notes-file "$notes"
-            gh release upload "$TAG" --clobber "$assets/docker-compose.yml" "$assets/env.example"
+            gh release upload "$TAG" --clobber "$assets"/*
           else
             flags=(--verify-tag --title "Thinginator3000 $VERSION" --notes-file "$notes")
             if [ "$PRERELEASE" = true ]; then
               flags+=(--prerelease)
             fi
             flags+=("--latest=$LATEST")
-            gh release create "$TAG" "${flags[@]}" "$assets/docker-compose.yml" "$assets/env.example"
+            gh release create "$TAG" "${flags[@]}" "$assets"/*
           fi

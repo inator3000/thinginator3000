@@ -5,7 +5,8 @@ This directory is the source of the documentation site, built with
 fine here too:
 
 - [Overview](overview.md), [Demo](demo.md), [FAQ](faq.md)
-- Install: [requirements](install/requirements.md),
+- Install: [quick start with the setup script](install/quick-start.md),
+  [requirements](install/requirements.md),
   [Docker Compose](install/docker-compose.md),
   [configuration](install/configuration.md),
   [reverse proxy](install/reverse-proxy.md),

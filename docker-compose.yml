@@ -28,7 +28,8 @@ services:
   app:
     <<: *runtime
     ports:
-      - "${APP_BIND_ADDRESS:-127.0.0.1}:9000:8000"
+      # APP_PORT moves the host port (install.sh asks for it).
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-9000}:8000"
     # The image runs as 10001:10001. Compose starts only its small launcher
     # as root, with these four capabilities, so it can hand the file store's
     # mount (root-owned when Docker has just created it) to 10001:10001; the
@@ -52,6 +53,9 @@ services:
       AUTO_MIGRATE: ${AUTO_MIGRATE:-1}
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1,172.16.0.0/12}
       BROWSER_SESSION_PUBLIC_ORIGIN: ${BROWSER_SESSION_PUBLIC_ORIGIN:?set BROWSER_SESSION_PUBLIC_ORIGIN in .env}
+      # BROWSER_SESSION_ALLOWED_ORIGINS (other addresses) and
+      # BROWSER_SESSION_ALLOW_INSECURE reach the app from .env (env_file above),
+      # only when they are set there.
     healthcheck:
       # Runs as the container's root user: drop to the API's identity first.
       test:
