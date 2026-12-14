@@ -43,12 +43,17 @@ const movesOut = computed(() => !takesOne.value && props.candidate.will_move)
       <span v-if="candidate.slot_name" class="f-cand__slot" :title="candidate.slot_name"
         >· {{ candidate.slot_name }}</span
       >
+    </span>
+    <!-- What picking it does, at the row's end before the kit's check and on
+         its middle, not down on the meta line: the name and the meta line
+         take the rest of the row and are cut short of it. -->
+    <template v-if="takesOne || movesOut" #trailing>
       <ToneChip v-if="takesOne" tone="info" compact>
         <span aria-hidden="true">takes one</span>
         <span class="f-cand__spoken">One of {{ quantity }} goes into {{ slotName }}</span>
       </ToneChip>
-      <ToneChip v-else-if="movesOut" tone="warning" compact>will move</ToneChip>
-    </span>
+      <ToneChip v-else tone="warning" compact>will move</ToneChip>
+    </template>
   </Row>
 </template>
 

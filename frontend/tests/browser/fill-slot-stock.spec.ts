@@ -26,10 +26,16 @@ const FAN = { id: '019f0000-0000-7000-8000-0000000000c1', name: 'Fan' }
 const FANS = '019f0000-0000-7000-8000-0000000000d3'
 const EVA04 = { id: '019f0000-0000-7000-8000-0000000000a4', name: 'EVA-04' }
 
-function summary(id: string, name: string, quantity: number, inEva04: boolean) {
+function summary(
+  id: string,
+  name: string,
+  quantity: number,
+  inEva04: boolean,
+  path: { id: string; name: string }[] = inEva04 ? [EVA04] : [],
+) {
   return {
     id,
-    parent_id: inEva04 ? EVA04.id : null,
+    parent_id: path.length ? path[path.length - 1].id : null,
     name,
     asset_id: null,
     asset_label: null,
@@ -38,7 +44,7 @@ function summary(id: string, name: string, quantity: number, inEva04: boolean) {
     manufacturer: 'Arctic',
     model: 'P12 Pro',
     tags: [],
-    path: inEva04 ? [EVA04] : [],
+    path,
     children_count: 0,
     slot_field_id: inEva04 ? FANS : null,
     classes: [FAN],
@@ -55,23 +61,25 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
-async function open(width: number) {
+const STOCK = [
+  {
+    thing: summary('019f0000-0000-7000-8000-000000000001', 'Arctic P12 Pro PST', 14, false),
+    will_move: false,
+    slot_name: null,
+  },
+  {
+    thing: summary('019f0000-0000-7000-8000-000000000002', 'Arctic P12 Pro', 1, true),
+    will_move: true,
+    slot_name: 'Fans',
+  },
+]
+
+async function open(width: number, accepted: unknown[] = STOCK) {
   await page.viewport(width, 844)
   api.slotCandidates.mockResolvedValue({
     accepts_classes: [FAN],
     inside: [],
-    accepted: [
-      {
-        thing: summary('019f0000-0000-7000-8000-000000000001', 'Arctic P12 Pro PST', 14, false),
-        will_move: false,
-        slot_name: null,
-      },
-      {
-        thing: summary('019f0000-0000-7000-8000-000000000002', 'Arctic P12 Pro', 1, true),
-        will_move: true,
-        slot_name: 'Fans',
-      },
-    ],
+    accepted,
     others: [],
   })
   wrapper = mount(FillSlotModal, {
@@ -95,7 +103,7 @@ async function open(width: number) {
   const dialog = document.querySelector<HTMLElement>('dialog[open]')
   if (!dialog) throw new Error('no dialog')
   const rows = [...dialog.querySelectorAll<HTMLElement>('[data-group="accepted"] .t-meta')].map(
-    (meta) => meta.parentElement as HTMLElement,
+    (meta) => meta.closest<HTMLElement>('.ik-row') as HTMLElement,
   )
   return { dialog, rows }
 }
@@ -167,5 +175,103 @@ describe.each([390, 1280])('at %i', (width) => {
       getComputedStyle(chip).getPropertyValue('--ik-chip-tone').trim()
     expect(ink(takesOne)).not.toBe('')
     expect(ink(takesOne)).not.toBe(ink(willMove))
+  })
+})
+
+/** The vertical middle of an element, in CSS pixels. */
+const middle = (el: Element) => {
+  const r = el.getBoundingClientRect()
+  return r.top + r.height / 2
+}
+
+// The chip says what picking the row does, so it stands with the row's check
+// at its end, on the check's middle: not down on the meta line under the name.
+describe.each([390, 1280])('the chip at %i', (width) => {
+  it.each([
+    ['takes one', 0],
+    ['will move', 1],
+  ])('"%s" is centred on the row\'s check', async (_word, index) => {
+    const { rows } = await open(width)
+    const row = rows[index]
+    const chip = row.querySelector<HTMLElement>('.ik-chip')!
+    const check = row.querySelector<HTMLElement>('.ik-row__check')!
+    expect(Math.abs(middle(chip) - middle(check))).toBeLessThanOrEqual(1)
+    // Before the check, on its line, and clear of the name and the meta line.
+    expect(chip.getBoundingClientRect().right).toBeLessThanOrEqual(
+      check.getBoundingClientRect().left,
+    )
+    const meta = row.querySelector<HTMLElement>('.t-meta')!
+    expect(meta.contains(chip)).toBe(false)
+    expect(meta.getBoundingClientRect().right).toBeLessThanOrEqual(
+      chip.getBoundingClientRect().left,
+    )
+  })
+})
+
+// On a phone the chip has its own column at the row's end. The name and the
+// meta line take the rest: a name like the fans' still shows whole beside
+// the chip, a longer one is cut with "…" short of it, and the meta line
+// ("×14 · in … · slot") is cut inside the same room, the count kept whole.
+describe.each([360, 390])('a long row at %i', (width) => {
+  const deep = [
+    { id: '019f0000-0000-7000-8000-0000000000b1', name: 'Server room, rack two' },
+    { id: '019f0000-0000-7000-8000-0000000000b2', name: 'Upper shelf' },
+    EVA04,
+  ]
+  const LONG = [
+    {
+      thing: summary('019f0000-0000-7000-8000-000000000003', 'Arctic P12 Pro PST', 14, true, deep),
+      will_move: false,
+      slot_name: 'Front intake fans, left bank',
+    },
+    {
+      thing: summary(
+        '019f0000-0000-7000-8000-000000000004',
+        'Noctua NF-A12x25 PWM chromax.black.swap, the quiet ones from the old build',
+        1,
+        true,
+        deep,
+      ),
+      will_move: true,
+      slot_name: 'Front intake fans, left bank',
+    },
+  ]
+
+  it('keeps the name and the meta line in their room, cut with "…"', async () => {
+    const { rows } = await open(width, LONG)
+    for (const row of rows) {
+      const chip = row.querySelector<HTMLElement>('.ik-chip')!
+      const name = row.querySelector<HTMLElement>('.t-strong')!
+      const meta = row.querySelector<HTMLElement>('.t-meta')!
+      const slot = row.querySelector<HTMLElement>('.f-cand__slot')!
+      const chipLeft = chip.getBoundingClientRect().left
+      // The chip whole, on one line.
+      expect(chip.scrollWidth).toBeLessThanOrEqual(chip.clientWidth + 1)
+      expect(chip.getBoundingClientRect().height).toBeLessThan(24)
+      // Name and meta line end before the chip, and nothing in the meta
+      // line spills out of it.
+      for (const line of [name, meta]) {
+        expect(line.getBoundingClientRect().right, line.className).toBeLessThanOrEqual(chipLeft)
+      }
+      expect(meta.scrollWidth, 'meta line').toBeLessThanOrEqual(meta.clientWidth + 1)
+      for (const part of meta.children) {
+        expect(part.getBoundingClientRect().right, part.textContent ?? '').toBeLessThanOrEqual(
+          meta.getBoundingClientRect().right + 0.5,
+        )
+      }
+      // The slot's name is what gives way, cut with "…".
+      expect(slot.scrollWidth).toBeGreaterThan(slot.clientWidth)
+      expect(getComputedStyle(slot).textOverflow).toBe('ellipsis')
+    }
+    const [pack, long] = rows
+    // The fans' name is short enough to show whole beside "takes one".
+    const packName = pack.querySelector<HTMLElement>('.t-strong')!
+    expect(packName.scrollWidth).toBeLessThanOrEqual(packName.clientWidth)
+    shownWhole(pack, '×14')
+    // The long one is cut, and still has most of the row.
+    const longName = long.querySelector<HTMLElement>('.t-strong')!
+    expect(longName.scrollWidth).toBeGreaterThan(longName.clientWidth)
+    expect(getComputedStyle(longName).textOverflow).toBe('ellipsis')
+    expect(longName.clientWidth).toBeGreaterThan(long.getBoundingClientRect().width / 2 - 40)
   })
 })
