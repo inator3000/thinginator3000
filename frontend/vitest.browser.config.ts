@@ -1,6 +1,7 @@
 import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
 import { playwright } from '@vitest/browser-playwright'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 // A screen at Windows' 125% (and 150% browser zoom on it) is a Chromium
@@ -33,6 +34,28 @@ const touch = {
   fileParallelism: false,
 }
 
+// A desktop's LCD: Chromium draws text subpixel (fontconfig's RGB stripes),
+// where headless it draws greyscale and a layer that loses subpixel text
+// looks no different. For the spec that says the shell's text is drawn the
+// same on every page; the other instances leave it out.
+const LCD_SPECS = ['tests/browser/shell-sidebar-text.spec.ts']
+const lcd = {
+  browser: 'chromium' as const,
+  name: 'chromium-lcd',
+  include: LCD_SPECS,
+  exclude: ['**/node_modules/**'],
+  provider: playwright({
+    launchOptions: {
+      env: {
+        ...process.env,
+        FONTCONFIG_FILE: fileURLToPath(
+          new URL('./tests/browser/subpixel-fonts.conf', import.meta.url),
+        ),
+      },
+    },
+  }),
+}
+
 // What happy-dom cannot answer: how a component is painted. These specs run
 // in Chromium with the kit's stylesheet and the components' own styles, so
 // they can look at the pixels (a photo shown whole, the surface behind a
@@ -43,12 +66,13 @@ export default defineConfig({
   plugins: [vue(), tailwindcss()],
   test: {
     include: ['tests/browser/**/*.spec.ts'],
+    exclude: LCD_SPECS,
     restoreMocks: true,
     browser: {
       enabled: true,
       headless: true,
       provider: playwright(),
-      instances: [{ browser: 'chromium' }, scaled(1.25), scaled(1.875), touch],
+      instances: [{ browser: 'chromium' }, scaled(1.25), scaled(1.875), touch, lcd],
       viewport: { width: 800, height: 600 },
       screenshotFailures: false,
     },
