@@ -58,6 +58,9 @@ const movesOut = computed(() => !takesOne.value && props.candidate.will_move)
 }
 .f-cand__slot {
   flex: 1 1 40px;
+  /* The "·" as far from the path as from the slot's name: the row's 8px gap
+     less the 4px of the space after it. */
+  margin-left: -4px;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
