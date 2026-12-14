@@ -12,8 +12,8 @@ Changes before 1.0.0 are in
 
 - Filling a slot offers your stock first: in each group a Thing of several
   leads, marked with its quantity ("×14") and **takes one**, then loose
-  Things; Things in another Thing's slot come last, with that slot's name
-  ("in EVA-04 · Fans"). The slot candidates API returns them in that order
+  Things; a single Thing in another Thing's slot comes last, with that
+  slot's name ("in EVA-04 · Fans"). The slot candidates API returns them in that order
   and adds `slot_name` to each candidate.
 
 ## 1.0.0 — 2026-12-14

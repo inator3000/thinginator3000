@@ -51,8 +51,8 @@ supply, a camera's lens.
   put in a slot moves inside that Thing. For a part you haven't added yet,
   add it first, then pick it.
 - The list offers your stock first: Things of several, then loose ones.
-  Things already in another Thing's slot come last, marked **will move**,
-  with the slot they are in.
+  A single Thing already in another Thing's slot comes last, marked
+  **will move**, with the slot it is in.
 
 ### Fill slots from a pack
 

@@ -34,8 +34,9 @@ async def candidates(
     are left out.
 
     In each group the stock comes first: a Thing of several (a pack, one of
-    which is split off), then those in no slot, and last those in another
-    Thing's slot, which filling takes out of it; then by name. The order is
+    which is split off, even from another slot: nothing moves out whole),
+    then those in no slot, and last single Things in another Thing's slot,
+    which filling takes out of it; then by name. The order is
     the query's, so a group cut at ``CANDIDATES_PER_GROUP`` keeps the stock."""
 
     workspace_id = workspace.workspace_id
