@@ -8,7 +8,7 @@ incompatible API change is called out under **Upgrading**.
 Changes before 1.0.0 are in
 [docs/history/CHANGELOG-pre-1.0.md](docs/history/CHANGELOG-pre-1.0.md).
 
-## 1.0.0 — 2026-12-12
+## 1.0.0 — 2026-12-14
 
 The first public release, under the [AGPL-3.0](LICENSE).
 
