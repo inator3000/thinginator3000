@@ -41,7 +41,7 @@ app's [account command](https://thing.inator3000.app/administration/accounts#fro
 [Quick start](https://thing.inator3000.app/install/quick-start).
 
 To set the app up by hand instead (you need a PostgreSQL 16+ database with a
-UTF-8 locale, or the bundled one):
+UTF-8 locale, or the bundled one: [No PostgreSQL yet](https://thing.inator3000.app/install/requirements#no-postgresql-yet)):
 
 ```bash
 mkdir thinginator && cd thinginator
