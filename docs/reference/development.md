@@ -98,7 +98,8 @@ and image tag naming the new version. On GitHub,
 3. checks that the pushed image reports the version, and attests its build
    provenance;
 4. makes the GitHub release, with the changelog section as its notes and the
-   tag's `docker-compose.yml` and `.env.example` (as `env.example`).
+   tag's `install.sh`, `docker-compose.yml`, `docker-compose.postgres.yml`
+   and `.env.example` (as `env.example`).
 
 It runs no tests: every check ran on Gitea against the same commit. Anyone
 can check an image against the attestation:
