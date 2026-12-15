@@ -16,6 +16,10 @@ Changes before 1.0.0 are in
   Things; a single Thing in another Thing's slot comes last, with that
   slot's name ("in EVA-04 · Fans"). The slot candidates API returns them in that order
   and adds `slot_name` to each candidate.
+- The sidebar's text (the menu, the account and the version and "built by"
+  under it) looks the same on every page. On a desktop with subpixel text,
+  pages with photo tiles drew it thinner and duller than Lists did
+  (`@inator3000/ui-kit` 3.5.1).
 
 ## 1.0.0 — 2026-12-14
 
