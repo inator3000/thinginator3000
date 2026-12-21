@@ -110,6 +110,7 @@ afterEach(() => {
   tokenList = []
   userExtra = {}
   sessionStorage.clear()
+  localStorage.clear()
   document.body.innerHTML = ''
 })
 

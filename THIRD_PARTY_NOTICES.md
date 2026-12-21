@@ -71,7 +71,7 @@ CodeMirror and Lezer packages of the text editor (`@codemirror/*`,
 which their authors publish under the SIL Open Font License 1.1; the app uses
 them for its interface and for printed labels.
 
-`@inator3000/ui-kit` (3.5.1, from npm) and `inator-backend-kit` (2.30.3,
+`@inator3000/ui-kit` (3.6.0, from npm) and `inator-backend-kit` (2.30.3,
 from PyPI) are this project's shared kits, both under the MIT License, whose
 text ships in each package. The UI kit's own notices for its fonts and icons
 are in its `THIRD_PARTY_NOTICES.md`.

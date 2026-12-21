@@ -44,6 +44,7 @@ afterEach(() => {
   wrapper = undefined
   document.body.innerHTML = ''
   sessionStorage.clear()
+  localStorage.clear()
 })
 
 const badge = () =>

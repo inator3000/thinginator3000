@@ -227,6 +227,7 @@ describe('the app frame', () => {
     afterEach(() => {
       vi.restoreAllMocks()
       sessionStorage.clear()
+      localStorage.clear()
     })
 
     it('switches the workspace in place and starts over on the Dashboard', async () => {

@@ -38,6 +38,7 @@ let wrapper: ReturnType<typeof mount> | undefined
 
 beforeEach(async () => {
   sessionStorage.clear()
+  localStorage.clear()
   pinia = createPinia()
   setActivePinia(pinia)
   mocks.fetcher.mockReset()
