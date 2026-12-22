@@ -4,7 +4,7 @@
 is next reset and the shared account the sign-in page offers. ``DemoGuard``
 refuses, while the demo is on, what a shared account open to anyone must not
 do: uploads (photos, documents, imports, pictures), changes to the account
-itself, invites and members, API tokens, deleting a workspace, the instance's
+itself, invites and members, public links, API tokens, deleting a workspace, the instance's
 administration and notifications that leave the server. Everything else works
 as it does anywhere. The server is the guard; the app's controls only say so
 in advance.
@@ -32,6 +32,7 @@ _MESSAGES = {
     "account": "The demo's shared account can't be changed: no new accounts, passwords, emails, "
     "pictures or sign-in settings.",
     "sharing": "Invites and members are off in this demo.",
+    "links": "Public links can't be made or changed in this demo; its Wishlist has one to try.",
     "tokens": "API tokens are off in this demo.",
     "workspace_delete": "Workspaces can't be deleted in this demo; its data is reset on a schedule.",
     "admin": "The instance's administration is off in this demo.",
@@ -63,6 +64,9 @@ _RULES: tuple[tuple[frozenset[str], re.Pattern[str], str], ...] = tuple(
         ("POST DELETE", rf"/api/workspaces/{_ID}/invites(/{_ID})?", "sharing"),
         ("POST", rf"/api/workspace-invites/{_ID}/accept", "sharing"),
         ("PATCH DELETE", rf"/api/workspaces/{_ID}/members/{_ID}", "sharing"),
+        # A page anyone can open, on the demo's own address.
+        ("PUT DELETE", rf"/api/lists/{_ID}/share", "links"),
+        ("POST", rf"/api/lists/{_ID}/share/regenerate", "links"),
         ("POST", r"/api/tokens", "tokens"),
         ("DELETE", rf"/api/workspaces/{_ID}", "workspace_delete"),
         ("GET HEAD POST PUT PATCH DELETE", r"/api/admin(/.*)?", "admin"),

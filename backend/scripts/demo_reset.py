@@ -38,6 +38,7 @@ from calendar import monthrange
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -93,6 +94,8 @@ class _Loader:
     bought: dict[str, int] = field(default_factory=dict)
     # The device's cached picture, added to the Thing just made (model, id).
     photo: Callable[[str, str], Awaitable[None]] | None = None
+    # A list's public link, made on the server's side: the demo refuses it.
+    share: Callable[[str], Awaitable[None]] | None = None
 
     async def send(self, method: str, path: str, body: Any = None) -> Any:
         response = await self.client.request(method, path, json=body)
@@ -288,8 +291,8 @@ class _Loader:
                     f"/api/lists/{made['id']}/items",
                     {"thing_id": self.ids[key], "note": one.get("notes", {}).get(key)},
                 )
-            if one.get("share"):
-                await self.send("PUT", f"/api/lists/{made['id']}/share")
+            if one.get("share") and self.share is not None:
+                await self.share(made["id"])
         for template in seed["label_templates"]:
             await self.send("POST", "/api/label-templates", {"definition": template})
 
@@ -480,6 +483,7 @@ async def reset(
             client,
             now.date(),
             photo=_Photos(sessions, store, photos, account) if _room_for(photos, store) else None,
+            share=partial(_share, sessions, account),
         )
         await loader.load(seed)
     await _date_history(sessions, loader, now)
@@ -492,6 +496,19 @@ async def reset(
         "lists": len(seed["lists"]),
         "photos": loader.photo.count if isinstance(loader.photo, _Photos) else 0,
     }
+
+
+async def _share(sessions, account: tuple[Any, UUID], list_id: str) -> None:
+    """Turns the list's public link on, as its owner does anywhere else."""
+
+    from inator_backend_kit.context import OperationContext
+
+    from app.application.lists import shares
+    from app.transport.dependencies import SECURITY, mutation_uow_factory
+
+    owner = OperationContext(actor_id=account[0], workspace_id=account[1], role="owner")
+    async with sessions() as db:
+        await shares.share_on(UUID(list_id), owner, db, mutation_uow_factory(db), SECURITY.secret)
 
 
 def _room_for(photos: Path | None, store) -> bool:

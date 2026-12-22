@@ -19,7 +19,7 @@ import pytest
 from sqlalchemy import make_url, text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from app.contracts.asset_ids import asset_label, parse_asset_id
+from app.contracts.asset_ids import MAX_ASSET_ID, asset_label, parse_asset_id
 from db.models import WorkspaceMembership
 from tests.app_http import app_request_raw
 from tests.databases import database_bundle
@@ -428,3 +428,11 @@ async def test_migration_numbers_existing_things_in_the_order_they_were_added(
         (True, "second (a place)", 2),
         (True, "third", 3),
     ]
+
+
+async def test_after_the_last_number_there_is_no_next_one(api_database) -> None:
+    alice = await member(api_database, "assetlast")
+    await alice.thing("Nearly", asset_id=MAX_ASSET_ID - 1)
+    assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"] == MAX_ASSET_ID
+    await alice.thing("Last", asset_id=MAX_ASSET_ID)
+    assert (await alice.ok("GET", "/api/things/asset-ids/next"))["asset_id"] is None

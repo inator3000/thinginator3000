@@ -45,11 +45,18 @@ Each device turns notifications on for itself.
 
 The digest is off until you turn it on. Once a day, at the time you pick
 (09:00 by default, in the time zone from **Settings → Preferences**), it sends
-one notification per workspace that has something overdue or due today, for
-example "2 overdue, 1 due today". It opens the Maintenance page.
+one notification for each workspace where:
 
-The digest also tells you, once, when a rule newly finds a Thing. Each day's
+- something is overdue or due today, or
+- a rule that is not muted finds a Thing, whether or not it is new.
+
+For example: "2 overdue, 1 due today, 5 matching rules (1 new)". A Thing that
+several rules find counts once. It opens the Maintenance page, and each day's
 digest replaces the one before.
+
+While a rule goes on finding a Thing, the digest comes every day.
+[Snooze or ignore the Thing, or mute the rule](./maintenance.md#snooze-ignore-or-mute)
+to stop that.
 
 ## For the server's operator
 

@@ -209,6 +209,20 @@ async def test_the_digest_counts_the_rules_things_and_the_new_ones(api_database)
     assert last["body"] == "2 overdue, 3 matching rules"
 
 
+async def test_the_digest_counts_a_thing_two_rules_find_once(api_database) -> None:
+    alice = await member(api_database, "rule-notice-two")
+    await alice.ok("PUT", "/api/account/maintenance-digest", {"enabled": True, "send_at": "09:00"})
+    sims = await _sims(alice)
+    await sims.add("Expired", -2)
+    await sims.add("Today", 0)
+    for name, q in (("Soon", "sim.expiry<+60d"), ("Now", "class:SIM sim.expiry<+7d")):
+        await alice.ok("POST", RULES, {"name": name, "q": q})
+    sender = FakeSender()
+    await _look(api_database, sender)
+    [digest_sent] = [one for one in sender.sent if one["tag"].startswith("maintenance:")]
+    assert digest_sent["body"] == "1 overdue, 1 due today, 2 matching rules (2 new)"
+
+
 async def test_a_rule_finding_nothing_sends_no_digest(api_database) -> None:
     alice = await member(api_database, "rule-notice-quiet")
     await alice.ok("PUT", "/api/account/maintenance-digest", {"enabled": True, "send_at": "09:00"})

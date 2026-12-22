@@ -26,6 +26,7 @@ vi.mock('../../src/api/client', async (original) => {
 
 import { ApiError } from '@inator3000/ui-kit/api'
 import { workspaceStore } from '../../src/api/client'
+import { DEMO_LINKS_OFF, demo } from '../../src/lib/demo'
 import ListsView from '../../src/views/lists/ListsView.vue'
 import PublicListView from '../../src/views/lists/PublicListView.vue'
 
@@ -83,6 +84,7 @@ afterEach(() => {
   wrapper?.unmount()
   wrapper = undefined
   workspaceStore.clear()
+  demo.value = null
   document.body.innerHTML = ''
   for (const meta of document.head.querySelectorAll('meta')) meta.remove()
 })
@@ -115,6 +117,23 @@ describe('the share dialog', () => {
     await flushPromises()
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/l/${TOKEN}`)
     expect(row('Wishlist')?.textContent).toContain('Shared')
+  })
+
+  it('says in a demo that links are off, and only copies the one there is', async () => {
+    demo.value = { enabled: true, reset_minutes: 60 }
+    api.listShare.mockRejectedValue(missing('list.not_shared'))
+    await open('/lists')
+    await pick('Big servers: list actions', 'Share link')
+    expect(document.querySelector('dialog[open]')?.textContent).toContain(DEMO_LINKS_OFF)
+    expect(topButton('Create link')?.disabled).toBe(true)
+    topButton('Cancel')?.click()
+    await settle()
+
+    api.listShare.mockResolvedValue(share(TOKEN))
+    await pick('Wishlist: list actions', 'Share link')
+    expect(topButton('New link')?.disabled).toBe(true)
+    expect(topButton('Turn off')?.disabled).toBe(true)
+    expect(topButton('Copy link')?.disabled).toBe(false)
   })
 
   it('warns that a saved search link shows what the search finds now', async () => {

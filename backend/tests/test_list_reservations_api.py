@@ -539,3 +539,44 @@ async def test_a_visitor_key_is_ten_crockford_characters() -> None:
     assert reservations.valid_key("ABCDEFGHJK")
     for bad in ("ABCD-EFGH-JK", "abcdefghjk", "ABCDEFGHIK", "ABCDEFGHJ", "ABCDEFGHJKM", None):
         assert not reservations.valid_key(bad), bad
+
+
+async def test_a_surprise_keeps_no_name_even_once_the_owner_asks_to_see(api_database) -> None:
+    alice = await member(api_database, "alice")
+    wishlist, token, things = await _wishlist(alice)
+    page = _by_name(await _page(token))
+    anna, boris = new_key(), new_key()
+    assert (await _reserve(token, page["Lamp"]["ref"], anna, name="Anna"))[0] == 200
+    await alice.ok("PATCH", f"/api/lists/{wishlist['id']}", {"reservations": "surprise"})
+    # A name sent all the same is dropped, and one given while the owner saw
+    # who reserves goes once its reservation is made anew under the surprise.
+    assert (await _reserve(token, page["Drill"]["ref"], boris, name="Boris"))[0] == 200
+    assert (await _reserve(token, page["Lamp"]["ref"], anna, 2, name="Anna"))[0] == 200
+
+    await alice.ok("PATCH", f"/api/lists/{wishlist['id']}", {"reservations": "shown"})
+    held = await alice.ok("GET", f"/api/lists/{wishlist['id']}/reservations")
+    assert sorted((row["thing_id"], row["name"], row["count"]) for row in held["items"]) == sorted(
+        [(things["lamp"]["id"], None, 2), (things["drill"]["id"], None, 1)]
+    )
+
+
+async def test_a_locked_visitor_s_code_works_again_a_minute_later(
+    api_database, monkeypatch
+) -> None:
+    from app.transport.http.public_lists import code_limits
+
+    now = 1_000.0
+    monkeypatch.setattr(code_limits.per_client, "limit", 2)
+    monkeypatch.setattr(code_limits.per_client, "_clock", lambda: now)
+    alice = await member(api_database, "alice")
+    _wishlist_row, token, _ = await _wishlist(alice)
+    anna = new_key()
+    assert (await _reserve(token, _by_name(await _page(token))["Lamp"]["ref"], anna))[0] == 200
+    guesser = f"guesser-{uuid4().hex[:8]}"
+    for _ in range(2):
+        assert (await _restore(token, new_key(), host=guesser))[0] == 404
+        now += 20
+    status, _body, headers = await _restore(token, anna, host=guesser)
+    assert (status, headers["retry-after"]) == (429, "20"), "a minute from the first of them"
+    now += 20
+    assert (await _restore(token, anna, host=guesser))[0] == 200

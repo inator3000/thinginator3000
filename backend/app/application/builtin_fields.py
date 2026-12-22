@@ -102,29 +102,10 @@ def every_field() -> list[BuiltinField]:
     return [item for block in BLOCK_SPECS for item in block.fields]
 
 
-def field_by_key(key: str) -> BuiltinField | None:
-    """The built-in field the search names ``key`` or one of its aliases (any case)."""
-
-    folded = key.casefold()
-    return next(
-        (item for item in every_field() if folded == item.key or folded in item.aliases), None
-    )
-
-
 def alias_keys() -> dict[str, str]:
     """Each alias with the key it stands for: ``{"manufacturer": "maker", "qty": "quantity"…}``."""
 
     return {alias: item.key for item in every_field() for alias in item.aliases}
-
-
-def search_names_text() -> str:
-    """``maker`` (or ``manufacturer``), ``model``…: the keys and their aliases, for the API's docs."""
-
-    parts = []
-    for item in every_field():
-        names = " or ".join(f"``{alias}``" for alias in item.aliases)
-        parts.append(f"``{item.key}``" + (f" (or {names})" if names else ""))
-    return ", ".join(parts)
 
 
 def spec_document() -> dict:

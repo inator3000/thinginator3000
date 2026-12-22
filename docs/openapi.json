@@ -571,17 +571,6 @@
             ],
             "title": "Avatar Sso Label"
           },
-          "avatar_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Avatar Url"
-          },
           "default_workspace_id": {
             "anyOf": [
               {
@@ -650,7 +639,6 @@
           "id",
           "username",
           "is_admin",
-          "avatar_url",
           "locale",
           "email"
         ],
@@ -9514,6 +9502,10 @@
             "title": "Rule Things",
             "type": "integer"
           },
+          "rules_unreadable": {
+            "title": "Rules Unreadable",
+            "type": "integer"
+          },
           "today": {
             "format": "date",
             "title": "Today",
@@ -9524,6 +9516,7 @@
           "overdue",
           "due_soon",
           "rule_things",
+          "rules_unreadable",
           "today"
         ],
         "title": "MaintenanceSummaryOut",
@@ -11298,7 +11291,7 @@
       },
       "QueryProblemOut": {
         "additionalProperties": false,
-        "description": "Why a saved search no longer reads (a class renamed): the message and\nthe span of ``q`` it is about, in Unicode code points, end exclusive.",
+        "description": "Why a saved search no longer reads (a class deleted): the message and\nthe span of ``q`` it is about, in Unicode code points, end exclusive.",
         "properties": {
           "end": {
             "title": "End",
@@ -15442,18 +15435,6 @@
       },
       "UpdateMeIn": {
         "properties": {
-          "avatar_url": {
-            "anyOf": [
-              {
-                "maxLength": 2048,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Avatar Url"
-          },
           "email": {
             "anyOf": [
               {

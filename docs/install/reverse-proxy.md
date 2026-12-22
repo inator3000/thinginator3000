@@ -43,6 +43,12 @@ could then claim any client address. Set `APP_BIND_ADDRESS=0.0.0.0` only for
 an intentional direct or LAN exposure, such as a proxy on another machine.
 :::
 
+The default is meant for a port only this host can reach. Once you open the
+port to a network, name the trusted addresses yourself: `127.0.0.1` when people
+open the app directly, or your proxy's own address. A LAN can use `172.16.x` to
+`172.31.x` addresses too. With the default, any device there could claim any
+client address and so get round the sign-in limits.
+
 ## Caddy
 
 ```text
@@ -83,6 +89,7 @@ address people open, and allow it:
 
 ```dotenv
 APP_BIND_ADDRESS=0.0.0.0
+FORWARDED_ALLOW_IPS=127.0.0.1
 BROWSER_SESSION_PUBLIC_ORIGIN=http://192.168.1.20:9000
 BROWSER_SESSION_ALLOW_INSECURE=1
 ```

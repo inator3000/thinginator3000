@@ -6,11 +6,11 @@ digest has no zone of its own:
 - ``maintenance.due``: an open entry whose day is today;
 - ``maintenance.overdue``: one still open after its day (up to a week back);
 - ``maintenance.rule``: the Things a maintenance rule newly finds, once each
-  (``rules.tell_rules``);
+  (``rules.tell_rules``), and a rule whose search no longer reads, once;
 - ``maintenance.digest``: per workspace, "3 overdue, 2 due today, 5
   matching rules (1 new)", the rules' overdue and due-today Things counted
   in the first two. "Matching rules" is the Rules badge of the Maintenance
-  view switch (``workspace.rule_badge_things``), so a Thing a rule found on
+  view switch (``workspace.rule_badge``), so a Thing a rule found on
   an earlier day is still told each day it matches; "new" is how many of
   them a rule found since the last digest. A day with nothing to tell sends
   no digest.
@@ -43,7 +43,7 @@ from app.application.maintenance.notices import (
     MAINTENANCE_DUE,
     MAINTENANCE_OVERDUE,
 )
-from app.application.maintenance.workspace import rule_badge_things
+from app.application.maintenance.workspace import rule_badge
 from app.contracts.maintenance import MaintenanceDigestIn, MaintenanceDigestOut
 from app.contracts.things import ThingStatus
 from app.ports.persistence import UnitOfWorkFactory
@@ -281,10 +281,10 @@ async def tell_workspace(
         db, notifier, user_id=user_id, workspace_id=workspace_id, today=today, instant=instant
     )
     # The Rules badge: what the rules find now, new or not.
-    matching = await rule_badge_things(db, workspace_id, today, today)
+    matching, _unreadable = await rule_badge(db, workspace_id, today, today)
     # The link opens the entries where there are any, else the rules.
     url = link(workspace_id, overdue) if overdue or due_today else rules.rule_link(workspace_id)
-    overdue, due_today = overdue + rules_overdue, due_today + rules_due_today
+    overdue, due_today = overdue + len(rules_overdue), due_today + len(rules_due_today)
     # A new Thing left out of the badge has an overdue entry: it is in ``overdue``.
     if not (overdue or due_today or matching):
         return False

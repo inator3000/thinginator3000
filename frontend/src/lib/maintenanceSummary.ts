@@ -5,11 +5,11 @@ import { dayKey } from './maintenance'
 /**
  * What needs doing in the active workspace, on the reader's calendar day: the
  * nav's "Maintenance" badge. The overdue entries, and the things the unmuted
- * rules find besides (each thing once, however many rules find it). Read when the app
- * opens, on every route change and after a maintenance change; a failed read
+ * rules find besides (each thing once, however many rules find it), and the
+ * unmuted rules whose search no longer works: they would find nothing without
+ * a word. Read when the app opens, on every route change and after a maintenance change; a failed read
  * keeps the last count. Maintenance's view switch splits it: Upcoming the
- * overdue entries, Rules the things the rules find besides; the two add up
- * to the nav's.
+ * overdue entries, Rules the rest; the two add up to the nav's.
  */
 const overdue = ref(0)
 const ruleThings = ref(0)
@@ -39,7 +39,7 @@ export function refreshMaintenanceSummary(): Promise<void> {
       .then((summary) => {
         if (countedFor !== key) return
         overdue.value = summary.overdue
-        ruleThings.value = summary.rule_things ?? 0
+        ruleThings.value = (summary.rule_things ?? 0) + (summary.rules_unreadable ?? 0)
       })
       .catch(() => undefined)
       .finally(() => {
@@ -59,7 +59,7 @@ export function maintenanceBadge(): string {
 /**
  * The view switch's badges, the nav's count split: Upcoming's the overdue
  * entries, Rules' the things the unmuted rules find that are not overdue
- * already. Nothing at none.
+ * already, and the rules that no longer work. Nothing at none.
  */
 export function maintenanceViewBadges(): { upcoming: string; rules: string } {
   return {

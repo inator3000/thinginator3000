@@ -21,7 +21,7 @@ from inator_backend_kit.http_errors import install_application_error_handler
 from inator_backend_kit.oidc import oidc_config_from_env
 from inator_backend_kit.preferences import preferences_me_extra
 
-from app import config
+from app import access_log, config
 from app.application.accounts.rules import account_row
 from app.application.imports import runner as import_runner
 from app.application.things import auto_names
@@ -117,6 +117,8 @@ PERMISSIONS_POLICY = DEFAULT_INATOR_SPA_PERMISSIONS_POLICY.replace("camera=()", 
 if PERMISSIONS_POLICY == DEFAULT_INATOR_SPA_PERMISSIONS_POLICY:
     raise RuntimeError("the kit's permissions policy no longer turns the camera off as camera=()")
 
+access_log.install()
+
 app = FastAPI(
     title="thinginator3000",
     lifespan=lifespan,
@@ -142,7 +144,8 @@ auth = create_auth_bundle(
     token_model=ApiToken,
     dependencies=_deps,
     token_prefix="thing_",
-    profile_fields=("avatar_url", "locale", "email"),
+    # No ``avatar_url``: a picture is uploaded or comes with single sign-on.
+    profile_fields=("locale", "email"),
     after_register_fn=provision_personal_workspace,
     # The workspaces, the account's picture (``avatar``, and with ``oidc``
     # whether single sign-on brought it: ``avatar_source``,

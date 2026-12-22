@@ -26,13 +26,18 @@ told, and a Thing no longer found (snoozed, ignored, edited) leaves it, so it
 is told of again when it comes back.
 
 A muted rule still shows what it finds, but tells no one: no notification,
-nothing counted in the digest or the nav's badge (``badge_things``). What it
+nothing counted in the digest or the nav's badge (``badge``). What it
 finds meanwhile is kept as told, so unmuting it tells only of what comes
 after.
+
+A search that no longer reads (its class was deleted) finds nothing. An
+unmuted rule with one is counted beside the badge's Things (``badge``), and
+each account is told of it once per search (``_tell_unreadable``).
 """
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Iterator
 from datetime import date, datetime
 from typing import Any
@@ -53,7 +58,7 @@ from app.application.thing_query.sections import TOP_LEVEL, resolve
 from app.application.thing_query.syntax import All, Condition, Node
 from app.application.thing_query.syntax import Any as AnyOf
 from app.application.thing_query.today import search_today
-from app.application.things import presenters
+from app.application.things import presenters, tree
 from app.contracts.maintenance import (
     RULE_THINGS_MAX,
     RULES_MAX,
@@ -204,6 +209,9 @@ async def _read(
     """The rule's search and its condition; raises ``QueryError``."""
 
     query = await thing_query.read(db, workspace_id, text, today=today)
+    if query.node is None:
+        # Every Thing would match. None is saved so; an upgrade left some.
+        raise thing_query.QueryError("This rule has no search", 0, 0)
     return query, query.condition()
 
 
@@ -238,8 +246,16 @@ def _found(rule: MaintenanceRule, condition: ColumnElement[bool], today: date):
 # -- reads -------------------------------------------------------------------
 
 
-async def _owned(db: AsyncSession, workspace_id: UUID, rule_id: UUID) -> MaintenanceRule:
-    rule = await db.get(MaintenanceRule, rule_id)
+async def _owned(
+    db: AsyncSession, workspace_id: UUID, rule_id: UUID, *, for_update: bool = False
+) -> MaintenanceRule:
+    """The workspace's rule. ``for_update``: locked, so that writes to one
+    rule, and to the Things under it, go one at a time; one deleted
+    meanwhile is not found."""
+
+    rule = await db.get(
+        MaintenanceRule, rule_id, with_for_update=for_update, populate_existing=for_update
+    )
     if rule is None or rule.workspace_id != workspace_id:
         raise errors.maintenance_rule_not_found()
     return rule
@@ -404,6 +420,9 @@ async def create_rule(
 ) -> dict:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        # One at a time, so the count holds; and after a rename under way
+        # (``stored_searches``), so the search is checked with the new names.
+        await tree.lock_tree(db, workspace_id)
         held = await db.scalar(
             select(func.count()).where(MaintenanceRule.workspace_id == workspace_id)
         )
@@ -436,7 +455,9 @@ async def update_rule(
 ) -> dict:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        rule = await _owned(db, workspace_id, rule_id)
+        if payload.q is not None:
+            await tree.lock_tree(db, workspace_id)
+        rule = await _owned(db, workspace_id, rule_id, for_update=True)
         if payload.name is not None:
             rule.name = payload.name
         if payload.q is not None and payload.q != rule.q:
@@ -460,7 +481,7 @@ async def delete_rule(
     uow_factory: UnitOfWorkFactory,
 ) -> None:
     async with uow_factory() as uow:
-        rule = await _owned(db, workspace.workspace_id, rule_id)
+        rule = await _owned(db, workspace.workspace_id, rule_id, for_update=True)
         await db.delete(rule)
         await uow.commit()
 
@@ -477,8 +498,9 @@ async def set_thing(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await _owned(db, workspace_id, rule_id)
-        thing = await db.get(Thing, thing_id)
+        await _owned(db, workspace_id, rule_id, for_update=True)
+        # Kept from being deleted until this is saved, not from being edited.
+        thing = await db.get(Thing, thing_id, with_for_update={"read": True, "key_share": True})
         if thing is None or thing.workspace_id != workspace_id:
             raise errors.thing_not_found()
         row = await db.get(MaintenanceRuleThing, (rule_id, thing_id), with_for_update=True)
@@ -525,14 +547,15 @@ async def tell_rules(
     workspace_id: UUID,
     today: date,
     instant: datetime,
-) -> tuple[int, int, set[UUID]]:
+) -> tuple[set[UUID], set[UUID], set[UUID]]:
     """Tells the account of the Things each rule of the workspace newly
     finds, one notification per rule, and forgets the ones it no longer
-    finds. Returns how many the rules find overdue and due today, and the
-    Things they newly find. A muted rule's new Things are kept as told
-    without a word or a count."""
+    finds. Returns the Things the rules find overdue, those due today (and
+    overdue under no rule), and those they newly find. A muted rule's new
+    Things are kept as told without a word or a count."""
 
-    overdue = due_today = 0
+    overdue: set[UUID] = set()
+    due_today: set[UUID] = set()
     new: set[UUID] = set()
     rules = (
         await db.execute(
@@ -544,9 +567,11 @@ async def tell_rules(
     for rule in list(rules):
         try:
             query, condition = await _read(db, workspace_id, rule.q, today)
-        except thing_query.QueryError:
+        except thing_query.QueryError as error:
             # A search that no longer reads finds nothing; told ones are forgotten.
             found: dict[UUID, tuple[str, date | None]] = {}
+            if not rule.muted:
+                await _tell_unreadable(db, notifier, user_id, rule, error, instant)
         else:
             due = due_of(query)
             statement = _found(rule, condition, today).with_only_columns(
@@ -583,12 +608,37 @@ async def tell_rules(
         await db.flush()
         if rule.muted:
             continue
-        overdue += sum(1 for _n, day in found.values() if day is not None and day < today)
-        due_today += sum(1 for _n, day in found.values() if day == today)
+        overdue.update(id_ for id_, (_n, day) in found.items() if day is not None and day < today)
+        due_today.update(id_ for id_, (_n, day) in found.items() if day == today)
         new.update(fresh)
         if fresh:
             await _tell(db, notifier, user_id, workspace_id, rule, fresh, found, today, instant)
-    return overdue, due_today, new
+    return overdue, due_today - overdue, new
+
+
+async def _tell_unreadable(
+    db: AsyncSession,
+    notifier: Notifier,
+    user_id: UUID,
+    rule: MaintenanceRule,
+    error: thing_query.QueryError,
+    instant: datetime,
+) -> None:
+    # The same search is told of once; one edited since and no better, again.
+    search = hashlib.sha256(rule.q.encode()).hexdigest()[:16]
+    await notifier.notify(
+        db,
+        user_id=user_id,
+        event=MAINTENANCE_RULE,
+        title="{rule}",
+        body="This rule no longer works: {problem}",
+        texts={"rule": rule.name, "problem": error.message},
+        url=rule_link(rule.workspace_id, rule.id),
+        dedupe_key=f"rule-unreadable:{rule.id}:{search}",
+        tag=f"maintenance.rule:{rule.id}",
+        workspace_id=rule.workspace_id,
+        now=instant,
+    )
 
 
 async def _tell(
@@ -644,13 +694,14 @@ async def _tell(
     )
 
 
-async def badge_things(db: AsyncSession, workspace_id: UUID, today: date) -> set[UUID]:
+async def badge(db: AsyncSession, workspace_id: UUID, today: date) -> tuple[set[UUID], int]:
     """The Things the workspace's unmuted rules find on ``today``, less each
     rule's snoozed and ignored ones: what the Rules tab lists, each Thing
-    once however many rules find it. A search that no longer reads finds
-    nothing."""
+    once however many rules find it. And how many of those rules have a search
+    that no longer reads, and so find nothing."""
 
     found: set[UUID] = set()
+    unreadable = 0
     rules = (
         await db.execute(
             select(MaintenanceRule).where(
@@ -662,10 +713,11 @@ async def badge_things(db: AsyncSession, workspace_id: UUID, today: date) -> set
         try:
             _query, condition = await _read(db, workspace_id, rule.q, today)
         except thing_query.QueryError:
+            unreadable += 1
             continue
         statement = _found(rule, condition, today).with_only_columns(Thing.id)
         found.update((await db.execute(statement)).scalars())
-    return found
+    return found, unreadable
 
 
 async def has_rules(db: AsyncSession, workspace_id: UUID) -> bool:

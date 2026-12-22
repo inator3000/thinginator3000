@@ -4004,8 +4004,6 @@ export interface components {
             avatar_source: ("upload" | "sso") | null;
             /** Avatar Sso Label */
             avatar_sso_label: string | null;
-            /** Avatar Url */
-            avatar_url: string | null;
             /** Default Workspace Id */
             default_workspace_id: string | null;
             /** Email */
@@ -7128,6 +7126,8 @@ export interface components {
             overdue: number;
             /** Rule Things */
             rule_things: number;
+            /** Rules Unreadable */
+            rules_unreadable: number;
             /**
              * Today
              * Format: date
@@ -7694,7 +7694,7 @@ export interface components {
         };
         /**
          * QueryProblemOut
-         * @description Why a saved search no longer reads (a class renamed): the message and
+         * @description Why a saved search no longer reads (a class deleted): the message and
          *     the span of ``q`` it is about, in Unicode code points, end exclusive.
          */
         QueryProblemOut: {
@@ -9009,8 +9009,6 @@ export interface components {
         };
         /** UpdateMeIn */
         UpdateMeIn: {
-            /** Avatar Url */
-            avatar_url?: string | null;
             /** Email */
             email?: string | null;
             /** Locale */

@@ -22,7 +22,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.application import errors
+from app.application import errors, stored_searches
 from app.application.classes import follow, lineage, queries, state
 from app.application.classes import values as field_values
 from app.application.classes.values import Value
@@ -309,6 +309,7 @@ async def update_class(
         await tree.lock_tree(db, workspace_id)
         cls = await class_links.owned_class(db, workspace_id, class_id)
         check_unchanged(cls.updated_at, payload.updated_at)
+        names = await stored_searches.names_of(db, workspace_id)
         await _name_free(db, workspace_id, payload.name, cls.id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, cls.id)
         parent_id = payload.parent_id if "parent_id" in payload.model_fields_set else cls.parent_id
@@ -340,6 +341,7 @@ async def update_class(
         await auto_names.mark_class_stale(db, workspace_id, [cls.id])
         cls.updated_at = utc_now()
         await flush_name(db)
+        await stored_searches.follow_renames(db, workspace_id, names)
         result = await _result(db, workspace_id, cls.id)
         await uow.commit()
         return result

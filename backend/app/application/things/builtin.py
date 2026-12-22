@@ -23,7 +23,7 @@ from inator_backend_kit.context import OperationContext
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application import builtin_fields, errors
+from app.application import builtin_fields, errors, stored_searches
 from app.application.builtin_fields import BuiltinField
 from app.application.classes import commands as class_commands
 from app.application.classes import follow
@@ -81,10 +81,6 @@ PURCHASE = Block(
 )
 BLOCKS = {block.key: block for block in (DETAILS, PURCHASE)}
 BLOCK_BY_FLAG = {block.flag: block for block in (DETAILS, PURCHASE)}
-
-
-def recorded_purchase(values: dict) -> bool:
-    return bool(PURCHASE.recorded({**values, "currency": None}))
 
 
 def shown_on_create() -> dict:
@@ -203,12 +199,6 @@ async def hide_block(db: AsyncSession, workspace_id: UUID, thing: Thing, block: 
     if handed_on:
         events.append(event(workspace_id, thing.id, "fields_changed", {"changes": handed_on}))
     return events
-
-
-def written_into(block: Block, written: dict) -> bool:
-    """Whether ``written`` (a request's fields) names a column of the block."""
-
-    return any(column in written for column in block.empty)
 
 
 async def fill_shown(db: AsyncSession, workspace_id: UUID, thing: Thing, blocks: list) -> list:
@@ -424,9 +414,11 @@ async def update_builtin(
             db, workspace_id, specs, row.fields if row is not None else ()
         )
         row = await own_row(db, workspace_id, block)
+        names = await stored_searches.names_of(db, workspace_id)
         await class_commands.replace_fields(
             db, workspace_id, row, [spec.as_class_field() for spec in payload.fields]
         )
+        await stored_searches.follow_renames(db, workspace_id, names)
         row.hidden_columns = hidden
         row.updated_at = utc_now()
         await db.flush()

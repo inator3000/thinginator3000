@@ -254,20 +254,17 @@ async def test_a_search_that_does_not_read_is_refused(api_database) -> None:
         assert status == 422, bad
 
 
-async def test_a_rule_whose_class_is_renamed_says_why_it_finds_nothing(api_database) -> None:
-    alice = await member(api_database, "rules-renamed")
+async def test_a_rule_whose_class_is_deleted_says_why_it_finds_nothing(api_database) -> None:
+    alice = await member(api_database, "rules-deleted")
     sims = await _sims(alice)
     await sims.add("Soon", 3)
     rule = await _rule(alice, "sim.expiry<+60d")
-    await alice.edit_class_ok(
-        f"/api/classes/{sims.class_id}",
-        {"name": "Phone SIM", "fields": [{"id": sims.field_id, "name": "Expiry", "type": "date"}]},
-    )
+    await alice.ok("DELETE", f"/api/classes/{sims.class_id}", detach="true")
 
     got = await alice.ok("GET", f"{RULES}/{rule['id']}")
     assert got["matching"] == 0 and got["problem"]["message"]
     assert await _things(alice, rule) == []
-    fixed = await alice.ok("PATCH", f"{RULES}/{rule['id']}", {"q": "phone_sim.expiry<+60d"})
+    fixed = await alice.ok("PATCH", f"{RULES}/{rule['id']}", {"q": "name:soon"})
     assert (fixed["problem"], fixed["matching"]) == (None, 1)
 
 
@@ -365,3 +362,18 @@ async def test_a_workspace_holds_at_most_fifty_rules(api_database) -> None:
         await _rule(alice, "status:owned", name=f"R{n}")
     status, body, _ = await alice.call("POST", RULES, {"name": "One more", "q": "status:owned"})
     assert status == 409 and body["detail"]["code"] == "maintenance.rule_limit_reached"
+
+
+async def test_a_snooze_ends_on_its_day(api_database) -> None:
+    alice = await member(api_database, "rules-snooze-ends")
+    sims = await _sims(alice)
+    soon = await sims.add("Soon", 3)
+    rule = await _rule(alice, "sim.expiry<+60d")
+    path = f"{RULES}/{rule['id']}/things/{soon['id']}"
+    for days, shown in ((1, (_today() + timedelta(days=1)).isoformat()), (0, None)):
+        day = (_today() + timedelta(days=days)).isoformat()
+        await alice.ok("PUT", path, {"ignored": True, "snoozed_until": day})
+        (row,) = await _things(alice, rule, "ignored")
+        assert row["snoozed_until"] == shown, f"snoozed until {day}"
+    await alice.ok("PUT", path, {"snoozed_until": _today().isoformat()})
+    assert await _names(alice, rule) == ["Soon"], "back on its day"

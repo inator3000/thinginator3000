@@ -65,10 +65,25 @@ async def _owned(db: AsyncSession, workspace_id: UUID, template_id: UUID) -> Lab
     )
 
 
+def _answerable(text: str) -> str:
+    """``text`` as a reply can carry it: half a character reads ``?``."""
+
+    return text.encode("utf-8", "replace").decode()
+
+
 def _checked(payload: LabelTemplateIn):
     checked, problems = check_definition(payload.definition)
     if checked is None:
-        raise errors.LabelTemplateInvalid(problems)
+        # A problem names what was sent: an unknown key, an unknown field.
+        raise errors.LabelTemplateInvalid(
+            [
+                (
+                    tuple(_answerable(part) if isinstance(part, str) else part for part in where),
+                    _answerable(message),
+                )
+                for where, message in problems
+            ]
+        )
     return checked
 
 

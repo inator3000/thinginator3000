@@ -169,6 +169,11 @@ async def test_cover_rules(api_database, file_store) -> None:
     assert body["detail"]["code"] == "file.photo_order_mismatch"
     status, body, _ = await alice.call("PUT", f"{path}/order", {"photo_ids": [green, blue, blue]})
     assert status == 422
+    # Every photo is there, one of them twice.
+    status, body, _ = await alice.call(
+        "PUT", f"{path}/order", {"photo_ids": [green, blue, red, blue]}
+    )
+    assert (status, body["detail"]["code"]) == (422, "file.photo_order_mismatch")
 
     # Removing the cover makes the next photo the cover.
     await alice.ok("DELETE", f"{path}/{green}")

@@ -236,9 +236,11 @@ long as a page can be at every limit (`Definition-Max-Bytes` of that `GET`,
 at least 1 MiB).
 
 **All pages.** `GET /dashboards/definition` (`?editable=true` for Edit all
-pages), `PUT /dashboards/definition` with `{read, definition, delete}`
-(`read` is what `GET …?editable=true` gave the editor, `delete` the ids of
-the pages of `read` left out of `definition`, each once; anything else there
+pages), `PUT /dashboards/definition` with
+`{read_digest, definition, delete}`
+(`read_digest` is the `Definition-Digest` header of the `GET …?editable=true`
+that gave the editor the pages, `delete` the ids of the pages read there and
+left out of `definition`, each once; anything else there
 is a `422` at `loc: ["body", "delete"]`) and `POST /dashboards/import-pages`
 with `{definition, pages: [{index, mode: "add" | "replace" | "skip", scope?:
 "shared" | "personal"}]}`: each page of the file (`index`, from 0) once,
