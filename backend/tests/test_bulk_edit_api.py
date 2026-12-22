@@ -704,3 +704,39 @@ async def test_the_statements_an_edit_sends_do_not_grow_with_the_things_it_chang
             await alice.ok("POST", undo_route(body["edit_id"]))
         sent[f"undo{n}"] = len(seen)
     assert sent[4] == sent[16] and sent["undo4"] == sent["undo16"], sent
+
+
+async def test_an_undo_makes_a_tag_deleted_since_again_where_it_was(api_database) -> None:
+    alice = await member(api_database, "undotag")
+
+    async def tags() -> dict[str, dict]:
+        return {tag["name"]: tag for tag in await alice.ok("GET", "/api/things/tags")}
+
+    top = await alice.ok("POST", "/api/things/tags", {"name": "Top"})
+    middle = await alice.ok("POST", "/api/things/tags", {"name": "Middle", "parent_id": top["id"]})
+    low = await alice.ok(
+        "POST",
+        "/api/things/tags",
+        {"name": "A low one", "parent_id": middle["id"], "icon": "star", "color": "red"},
+    )
+    bolt = await alice.thing("Bolt", tags=["A low one", "Middle"])
+    edit = await alice.ok(
+        "POST",
+        "/api/things:bulk-edit",
+        {"ids": [bolt["id"]], "edit": {"remove_tags": ["A low one", "Middle"]}},
+    )
+    await alice.ok("DELETE", f"/api/things/tags/{low['id']}")
+    await alice.ok("DELETE", f"/api/things/tags/{middle['id']}")
+    assert set(await tags()) == {"Top"}
+
+    await alice.ok("POST", f"/api/things:bulk-edit/{edit['edit_id']}/undo")
+
+    now = await tags()
+    assert now["Middle"]["parent_id"] == top["id"]
+    assert (now["A low one"]["parent_id"], now["A low one"]["icon"], now["A low one"]["color"]) == (
+        now["Middle"]["id"],
+        "star",
+        "red",
+    )
+    thing = await alice.ok("GET", f"/api/things/{bolt['id']}")
+    assert sorted(thing["tags"]) == ["A low one", "Middle"]
