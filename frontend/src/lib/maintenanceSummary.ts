@@ -13,12 +13,14 @@ import { dayKey } from './maintenance'
  */
 const overdue = ref(0)
 const ruleThings = ref(0)
-// The workspace the count is for. One read in flight per workspace: a switch
-// while one is out asks the new workspace, and an answer for a workspace left
-// meanwhile is dropped. Another workspace's count is never shown, not even
-// until the new one's answer comes.
+// The workspace the count is for. One read in flight per workspace, and one
+// more after it when asked meanwhile: the one out may have counted before the
+// change that asks. A switch while one is out asks the new workspace, and an
+// answer for a workspace left meanwhile is dropped. Another workspace's count
+// is never shown, not even until the new one's answer comes.
 let countedFor: string | null = null
 const pending = new Map<string, Promise<void>>()
+const next = new Map<string, Promise<void>>()
 
 export function refreshMaintenanceSummary(): Promise<void> {
   const key = String(workspaceStore.activeWorkspaceId ?? '')
@@ -27,26 +29,35 @@ export function refreshMaintenanceSummary(): Promise<void> {
     ruleThings.value = 0
     countedFor = key
   }
-  let read = pending.get(key)
-  if (!read) {
-    // The header is pinned to the key: the kit's retry after a 401's refresh
-    // would otherwise read the active workspace again, which may be another by then.
-    read = api
-      .maintenanceSummary(
-        dayKey(new Date()),
-        key ? { workspace: false, headers: { 'X-Workspace-ID': key } } : {},
-      )
-      .then((summary) => {
-        if (countedFor !== key) return
-        overdue.value = summary.overdue
-        ruleThings.value = summary.rule_things ?? 0
+  const out = pending.get(key)
+  if (out) {
+    let after = next.get(key)
+    if (!after) {
+      after = out.then(() => {
+        next.delete(key)
+        return countedFor === key ? refreshMaintenanceSummary() : undefined
       })
-      .catch(() => undefined)
-      .finally(() => {
-        pending.delete(key)
-      })
-    pending.set(key, read)
+      next.set(key, after)
+    }
+    return after
   }
+  // The header is pinned to the key: the kit's retry after a 401's refresh
+  // would otherwise read the active workspace again, which may be another by then.
+  const read = api
+    .maintenanceSummary(
+      dayKey(new Date()),
+      key ? { workspace: false, headers: { 'X-Workspace-ID': key } } : {},
+    )
+    .then((summary) => {
+      if (countedFor !== key) return
+      overdue.value = summary.overdue
+      ruleThings.value = summary.rule_things ?? 0
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      pending.delete(key)
+    })
+  pending.set(key, read)
   return read
 }
 
