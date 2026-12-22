@@ -169,7 +169,7 @@ async def test_a_thing_with_nothing_inside_is_worth_nothing_but_itself(api_datab
     }
 
 
-async def test_its_own_price_counts_times_its_quantity_everywhere(api_database) -> None:
+async def test_what_was_paid_for_all_of_it_counts_everywhere(api_database) -> None:
     alice = await member(api_database, "alice")
     monitor = await alice.thing("Monitor", price="21999", currency="UAH", quantity=3)
     shelf = await alice.thing("Shelf", price="10", currency="EUR", quantity=2)
@@ -190,12 +190,13 @@ async def test_its_own_price_counts_times_its_quantity_everywhere(api_database) 
         ("UAH", "65997.00", 1),
     ]
 
-    # The price stays what one cost; a new quantity changes only the totals.
+    # The price stays what one cost, and what was paid stays: a new quantity
+    # is the stock, no purchase.
     patched = await alice.ok("PATCH", f"/api/things/{monitor['id']}", {"quantity": 1})
     assert patched["price"] == "21999.00"
-    assert _money(patched["contents_value"]["own"]) == [("UAH", "21999.00", 1)]
+    assert _money(patched["contents_value"]["own"]) == [("UAH", "65997.00", 1)]
     dashboard = await alice.ok("GET", "/api/dashboard")
-    assert _money(dashboard["paid_by_currency"])[1] == ("UAH", "21999.00", 1)
+    assert _money(dashboard["paid_by_currency"])[1] == ("UAH", "65997.00", 1)
 
 
 async def test_the_places_tree_carries_each_holders_whole_contents(api_database) -> None:

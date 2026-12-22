@@ -5328,8 +5328,9 @@ export interface components {
         ConflictPolicy: "renumber" | "skip";
         /**
          * ContentsValueOut
-         * @description What the Things below one Thing cost: owned ones with a price, each
-         *     price times its quantity, per currency, never converted. Each list leads
+         * @description What the Things below one Thing cost: what was paid for the owned ones,
+         *     all their purchases together, per currency, never converted (one with a
+         *     price and no purchase counts it times its quantity). Each list leads
          *     with the Thing's currency (or the workspace's).
          */
         ContentsValueOut: {

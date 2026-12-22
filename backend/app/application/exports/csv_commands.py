@@ -32,7 +32,7 @@ from app.application.classes import state
 from app.application.errors import thing_not_found
 from app.application.exports.csv_table import Table, table
 from app.application.settings.commands import default_currency
-from app.application.things import presenters, queries
+from app.application.things import presenters, queries, value
 from db.models import Thing
 
 # Things read for one chunk of the CSV.
@@ -61,20 +61,26 @@ async def _prepared(
     return table(columns, catalog, hidden), await default_currency(db, workspace_id)
 
 
-def _with_currency(things: list[dict], currency: str) -> list[dict]:
-    """A price that names no currency is in the workspace's."""
+async def _costed(page: dict, workspace_id: UUID, db: AsyncSession, currency: str) -> dict:
+    """The page's Things with what each cost, per currency (``value.costs``);
+    a price that names no currency is in the workspace's."""
 
+    things = page["items"]
+    costs = await value.costs(db, workspace_id, [thing["id"] for thing in things])
     for thing in things:
         if thing["price"] is not None and not thing["currency"]:
             thing["currency"] = currency
-    return things
+            costs[thing["id"]] = costs[thing["id"]] or {
+                currency: thing["price"] * thing["quantity"]
+            }
+        thing["costs"] = costs[thing["id"]]
+    return page
 
 
 async def _paged(
     first: dict,
     more: Callable[[str], Awaitable[dict]],
     db: AsyncSession,
-    currency: str,
 ) -> AsyncIterator[list[dict]]:
     seen: set[UUID] = set()
     page = first
@@ -83,7 +89,7 @@ async def _paged(
     while True:
         items = [item for item in page["items"] if item["id"] not in seen]
         seen.update(item["id"] for item in items)
-        yield _with_currency(items, currency)
+        yield items
         if not page["has_more"] or not page["next_cursor"]:
             return
         with anyio.CancelScope(shield=True):
@@ -107,7 +113,7 @@ async def list_export(
     csv_table, currency = await _prepared(columns, workspace_id, db)
 
     async def read(cursor: str | None) -> dict:
-        return await queries.list_things(
+        page = await queries.list_things(
             **list_query,
             fields=csv_table.field_paths,
             limit=PAGE,
@@ -115,9 +121,10 @@ async def list_export(
             workspace=workspace,
             db=db,
         )
+        return await _costed(page, workspace_id, db, currency)
 
     first = await read(None)
-    return CsvExport(csv_table, _paged(first, read, db, currency), _file_name(stem), currency)
+    return CsvExport(csv_table, _paged(first, read, db), _file_name(stem), currency)
 
 
 async def picked_export(
@@ -142,11 +149,10 @@ async def picked_export(
     things = [found[thing_id] for thing_id in ids]
     items = await presenters.summaries(db, workspace_id, things, csv_table.field_paths)
     page = {"items": items, "has_more": False, "next_cursor": None}
+    await _costed(page, workspace_id, db, currency)
 
     async def nothing_more(_cursor: str) -> dict:
         raise AssertionError("one page")
 
     stem = f"{len(ids)} things" if len(ids) > 1 else things[0].name
-    return CsvExport(
-        csv_table, _paged(page, nothing_more, db, currency), _file_name(stem), currency
-    )
+    return CsvExport(csv_table, _paged(page, nothing_more, db), _file_name(stem), currency)

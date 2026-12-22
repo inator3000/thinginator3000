@@ -4,7 +4,8 @@ The new Thing is the moved part. It takes what a duplicate takes (every
 column but its own, its tags, classes, their values and its slot limits)
 under the same name, with its own quantity, the next free asset id and the
 place and slot the move names; the serial number comes along like every
-other field. Like a duplicate it gets copies of the photos (in their order,
+other field, and so do the purchases of the pieces moved: what both cost is
+what the source did. Like a duplicate it gets copies of the photos (in their order,
 the same cover) and, unlike one, of the documents too: it is the same thing,
 bought together. Each copy is a file of its own (``file_copies``), so deleting
 either Thing later leaves the other's files. Maintenance, what is inside the Thing and its
@@ -55,8 +56,6 @@ async def split_off(
     )
     db.add(moved)
     await db.flush()
-    # The moved part's one purchase: the source's latest, for its count.
-    await purchases.follow_thing(db, moved)
     await copy_rows(db, workspace_id, source.id, moved.id)
     await copy_files(db, workspace_id, source.id, moved.id, copies)
 
@@ -85,6 +84,9 @@ async def split_off(
         into["slot"] = came["slot"] = presenters.field_ref(*slot)
     db.add(event(workspace_id, source.id, "split_into", into))
     db.add(event(workspace_id, moved.id, "split_from", came))
+    # What the moved pieces cost goes with them, and each one's fields that
+    # follow the quantity or the price read its own.
+    await purchases.share(db, source, moved, count)
     if slot is not None:
         db.add(
             event(

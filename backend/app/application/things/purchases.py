@@ -8,8 +8,10 @@ of one, as before. Both are kept in step in the same transaction:
 - the purchase commands below (add, change, delete) show the latest purchase
   (the latest day; one with no day after all dated ones; the newest recorded
   on a tie) and set the Thing's columns from it (``_elect``);
+- a split divides the purchases with the pieces (``share``): what was paid is
+  the sum of the purchases (``value``), so none may be counted twice;
 - every other path that writes the Thing's columns (its form, a bulk edit and
-  its undo, an import, a duplicate, a split) calls ``follow_thing``: the shown
+  its undo, an import, a duplicate) calls ``follow_thing``: the shown
   purchase takes the columns' values, and stays the shown one whatever its
   day becomes, so the next save writes the same purchase. With none shown, a
   value written makes one; every value cleared removes the shown one (the
@@ -471,6 +473,73 @@ async def _owned(
     if row is None:
         raise purchase_not_found()
     return row
+
+
+async def share(db: AsyncSession, source: Thing, moved: Thing, count: int) -> None:
+    """``count`` pieces of ``source`` are ``moved`` now, a Thing split off it
+    with the same columns: their purchases go with them, and both together
+    were paid for what ``source`` was.
+
+    They are taken from the purchase ``source`` shows, then from the latest of
+    the others; it keeps one piece of the one it shows, so both keep their
+    price. Pieces no purchase says (counted up by hand) were at that price:
+    ``moved`` records them so. The caller holds the tree lock and takes the
+    pieces off ``source.quantity`` first."""
+
+    before = {**_sources(source), "quantity": source.quantity + count}
+    rows = await _rows(db, source.workspace_id, source.id)
+    if not rows:
+        await follow_thing(db, moved, [])
+        await _hand_on(db, moved, before)
+        await _hand_on(db, source, before)
+        return
+    shown = next((row for row in rows if row.shown), None)
+    left = count
+    taken: list[ThingPurchase] = []
+    of_shown: ThingPurchase | None = None
+    for row in sorted(rows, key=lambda row: not row.shown):
+        pieces = min(left, row.quantity - 1 if row is shown else row.quantity)
+        unsaid = 0
+        if row is shown:
+            # More pieces than the purchases say and the one it keeps.
+            unsaid = max(0, count - (sum(one.quantity for one in rows) - 1))
+        if not pieces and not unsaid:
+            continue
+        total = None
+        if row.total is not None:
+            total = (Decimal(row.total) * pieces / row.quantity).quantize(
+                CENT, rounding=ROUND_HALF_UP
+            )
+            row.total = Decimal(row.total) - total
+            total += Decimal(source.price or 0) * unsaid
+        taken.append(
+            ThingPurchase(
+                workspace_id=moved.workspace_id,
+                thing_id=moved.id,
+                purchased_at=row.purchased_at,
+                vendor=row.vendor,
+                link=row.link,
+                quantity=pieces + unsaid,
+                total=total,
+                currency=row.currency,
+                created_at=row.created_at,
+            )
+        )
+        if row is shown:
+            of_shown = taken[-1]
+        left -= pieces
+        if pieces == row.quantity:
+            await db.delete(row)
+        else:
+            row.quantity -= pieces
+    db.add_all(taken)
+    await db.flush()
+    if shown is not None:
+        _show(source, shown)
+        # The one it shows is the source's too, where it has pieces of it.
+        await _elect(db, moved, [of_shown] if of_shown is not None else taken)
+    await _hand_on(db, moved, before)
+    await _hand_on(db, source, before)
 
 
 def _sources(thing: Thing) -> dict:

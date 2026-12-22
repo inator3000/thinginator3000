@@ -241,7 +241,10 @@ sends the ones the table shows.
 
 - its place (`Place`, the places above it joined by ` / `: `House / Rack`);
 - status and quantity;
-- price, its total (price × quantity) and currency;
+- price (of one, at the latest purchase), total (what was paid for all of it,
+  its purchases together) and currency. The total is in the row's currency; a
+  purchase in another one is only in the last rows, which have a row per
+  currency;
 - purchase date and warranty end.
 
 A column the workspace hides is in the file only when asked for. A class

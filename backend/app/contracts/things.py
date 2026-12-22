@@ -547,8 +547,9 @@ class CurrencyTotalOut(StrictResponseModel):
 
 
 class ContentsValueOut(StrictResponseModel):
-    """What the Things below one Thing cost: owned ones with a price, each
-    price times its quantity, per currency, never converted. Each list leads
+    """What the Things below one Thing cost: what was paid for the owned ones,
+    all their purchases together, per currency, never converted (one with a
+    price and no purchase counts it times its quantity). Each list leads
     with the Thing's currency (or the workspace's)."""
 
     # What fills its slots, with everything below those parts.
@@ -557,7 +558,7 @@ class ContentsValueOut(StrictResponseModel):
     inside: list[CurrencyTotalOut]
     # ``parts`` and ``inside`` together.
     total: list[CurrencyTotalOut]
-    # Its own price times its quantity (empty when it has none or is not
+    # What was paid for it itself (empty when nothing says or it is not
     # owned).
     own: list[CurrencyTotalOut]
     # ``own`` and ``total`` together.

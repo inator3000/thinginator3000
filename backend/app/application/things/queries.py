@@ -94,14 +94,14 @@ _BY_CREATED = _SortKeys(
 _BY_UPDATED = _SortKeys(
     (Thing.updated_at, Thing.id), (datetime, UUID), lambda t: (t.updated_at, t.id)
 )
-# A price is compared by the Thing's total, in whole cents, whatever its currency:
+# A price is compared by the pieces there are at it, in whole cents, whatever its currency:
 # exact as a cursor value, on PostgreSQL at any size. SQLite, used only by the
 # tests, computes it in floats, so there it is exact up to 2^53 cents.
 # No price: a NULL has no place in a keyset, so those rows rank after all others.
 _BY_PRICE = _SortKeys(
     (
         case((Thing.price.is_(None), 1), else_=0),
-        func.coalesce(func.round(value.cost() * 100, type_=Numeric()), 0),
+        func.coalesce(func.round(value.latest_value() * 100, type_=Numeric()), 0),
         Thing.id,
     ),
     (int, int, UUID),
@@ -980,9 +980,13 @@ async def dashboard(
 
     default = await default_currency(db, workspace_id)
     paid = await db.execute(
-        select(Thing.currency, func.sum(value.cost()), func.count())
-        .where(in_workspace, value.owned(), value.priced())
-        .group_by(Thing.currency)
+        value.with_purchases(
+            select(value.cost_currency(), func.sum(value.cost()), value.counted()).select_from(
+                Thing
+            )
+        )
+        .where(in_workspace, value.owned(), value.costed())
+        .group_by(value.cost_currency())
     )
 
     summaries = await presenters.summaries(

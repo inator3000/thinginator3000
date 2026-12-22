@@ -3,8 +3,8 @@ each search read once for a request, as the Things page reads it) counted,
 added up or averaged by a field, the largest of them by it, the first of
 them in the search's own sort, or in a format (``formats``).
 
-By ``price``: a sum adds what each Thing cost (its price times its quantity,
-as "What it cost" does), an average and a top read the price of one; every
+By ``price``: a sum adds what was paid for each Thing (its purchases, as
+``things.value`` counts them), an average and a top read the price of one; every
 total is per currency, never converted, the default currency first. A top
 by price ranks the Things priced in the default currency and counts the
 others. By a number field (``class.field``): the values of the Things that have one.
@@ -165,17 +165,14 @@ async def card_result(
         return await _top(db, workspace_id, in_list, field, top_n or 0, default_currency, things)
 
     if field.is_price:
-        amount = value.cost() if aggregate == CardAggregate.SUM else Thing.price
-        reduce = func.sum if aggregate == CardAggregate.SUM else func.avg
+        if aggregate == CardAggregate.SUM:
+            return {"things": things, **await _paid(db, in_list, default_currency)}
         rows = await db.execute(
-            select(Thing.currency, reduce(amount), func.count())
+            select(Thing.currency, func.avg(Thing.price), func.count())
             .where(in_list, value.priced())
             .group_by(Thing.currency)
         )
-        lines = [
-            {"currency": line["currency"], "amount": line["total"], "things": line["things"]}
-            for line in value.currency_lines(rows, default_currency)
-        ]
+        lines = _lines(rows, default_currency)
         return {"things": things, "valued": sum(line["things"] for line in lines), "lines": lines}
 
     number = number_of(workspace_id, field)
@@ -191,6 +188,34 @@ async def card_result(
         "amount": plain(amount),
         "unit": field.unit,
     }
+
+
+def _lines(rows, default_currency: str) -> list[dict]:
+    return [
+        {"currency": line["currency"], "amount": line["total"], "things": line["things"]}
+        for line in value.currency_lines(rows, default_currency)
+    ]
+
+
+async def _paid(db: AsyncSession, in_list, default_currency: str) -> dict:
+    """What was paid for the Things, a line per currency, and how many of them
+    have a price: one bought in two currencies is in both lines, once here."""
+
+    currency = value.cost_currency()
+
+    def over(*columns):
+        return value.with_purchases(select(*columns).select_from(Thing)).where(
+            in_list, value.costed()
+        )
+
+    rows = await db.execute(
+        over(currency, func.sum(value.cost()), value.counted()).group_by(currency)
+    )
+    lines = _lines(rows, default_currency)
+    valued = sum(line["things"] for line in lines)
+    if len(lines) > 1:
+        valued = (await db.execute(over(value.counted()))).scalar_one()
+    return {"valued": valued, "lines": lines}
 
 
 async def _top(

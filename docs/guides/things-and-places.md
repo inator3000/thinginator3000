@@ -77,7 +77,9 @@ and tags, photos, documents, maintenance and history.
 
 - **Move** puts the Thing somewhere else. For a Thing of several (quantity 3)
   it asks how many. Moving fewer than all **splits** it: the new Thing gets
-  the next label number and a copy of everything recorded about it.
+  the next label number and a copy of everything recorded about it. Its
+  purchase is its share of the first one's, so the two together cost what the
+  one did.
 - **Duplicate** (in the **⋮** menu) makes a copy beside it, "name (copy)",
   with the next label number. The copy gets the details, purchase, notes,
   tags, classes and their values, photos and documents; not the maintenance,
@@ -120,6 +122,21 @@ Owners and editors can select several Things and act on all of them.
 Each workspace has a default currency (**Settings → General**). A price keeps
 its own currency, and nothing is ever converted.
 
-A price is what one piece cost. Totals, such as the dashboard's **What it
-cost** or the value of what is inside a place, add each owned Thing's price
-times its quantity, one currency at a time.
+A price is what one piece cost, at the latest purchase. **What a Thing cost**
+is what was paid for it: all its purchases together. Ten batteries for €10 in
+October and ten more for €50 in December cost €60, however many are left: using
+some up, or correcting the quantity, takes nothing from what was paid. To
+correct what was paid, edit the purchase.
+
+These all count so, one currency at a time:
+
+- the dashboard's **What it cost** and its spending charts, where each
+  purchase is in the month (week, year) of its own day;
+- the value of what is inside a Thing or a place;
+- the **Price (sum)** column, `sum(price)` in a search, and **Total** in a CSV.
+
+A purchase in another currency is in that currency's total. A Thing with a
+price and no purchase recorded counts its price times its quantity.
+
+The **Price** column and a sort by price are about what you have now: the
+pieces there are, at the price of the latest purchase.

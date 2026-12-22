@@ -229,7 +229,8 @@ export function whenText(iso: string, now: Date = new Date()): string {
   return formatDate(iso)
 }
 
-/** What the Thing cost in all, as the totals count it: its price times its quantity. */
+/** The pieces there are now at the price of one, as a list's Price shows and sorts them.
+ * Not what was paid: that is its purchases (the server's totals). */
 export function thingTotal(thing: Pick<ThingSummary, 'price' | 'currency' | 'quantity'>): string {
   if (thing.price === null) return ''
   return formatMoney(lineTotal(thing.price, thing.quantity), thing.currency)
