@@ -611,7 +611,7 @@ def _notices(
         ),
         (
             "quantity_rounded",
-            "Quantities that are not a whole number of at least 1 were rounded",
+            "Quantities that are not a whole number from 0 to 1,000,000 were changed",
             len(fitted.odd_quantities),
         ),
         (
