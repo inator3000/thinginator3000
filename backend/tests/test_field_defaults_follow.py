@@ -1339,3 +1339,33 @@ async def test_a_block_switched_off_clears_what_follows_its_fields(api_database,
         now = await alice.ok("PATCH", path, {"purchase_shown": False})
 
     assert (_value(now, "Asset", "Cost"), _value(now, "Asset", "Ref")) == (None, None)
+
+
+@pytest.mark.parametrize("how", ["duplicate", "split"])
+async def test_a_value_changed_by_hand_is_one_on_the_copy_too(api_database, how) -> None:
+    alice = await member(api_database, "alice")
+    asset = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Asset",
+            "fields": [{"name": "Cost", "type": "number", "follows": {"column": "price"}}],
+        },
+    )
+    drill = await alice.thing(
+        "Drill",
+        class_ids=[asset["id"]],
+        quantity=3,
+        price="5.00",
+        currency="EUR",
+        field_values=[{"field_id": asset["fields"][0]["id"], "value": "7"}],
+    )
+    path = f"/api/things/{drill['id']}"
+    if how == "duplicate":
+        copy = await alice.ok("POST", f"{path}/duplicate")
+    else:
+        copy = await alice.ok("POST", f"{path}/move", {"parent_id": None, "quantity": 1})
+
+    now = await alice.ok("PATCH", f"/api/things/{copy['id']}", {"price": "9.00"})
+
+    assert _value(now, "Asset", "Cost") == "7"
