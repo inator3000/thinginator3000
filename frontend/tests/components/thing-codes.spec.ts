@@ -111,18 +111,29 @@ describe('a scanned code', () => {
     })
   })
 
-  it('anything else is searched for as text', () => {
-    for (const text of [
-      '4006381333931',
-      'Winter tyres',
-      'https://example.com/product/7',
-      `https://elsewhere.test/things/${ID}`,
-      `https://elsewhere.test/a/${WS}/000-123`,
-    ]) {
+  it('words and numbers are searched for as they are', () => {
+    for (const text of ['4006381333931', 'Winter tyres', 'SYS-5019C-MR', 'шини 205']) {
       expect(readScannedCode(text, ORIGIN)).toEqual({
         kind: 'search',
         text,
         to: `/things?${new URLSearchParams({ q: text })}`,
+      })
+    }
+  })
+
+  // Unquoted, `https:` is a key the search does not have, and it is refused.
+  it('a link or another code is searched for as one text', () => {
+    for (const [text, q] of [
+      ['https://example.com/product/7', '"https://example.com/product/7"'],
+      [`https://elsewhere.test/things/${ID}`, `"https://elsewhere.test/things/${ID}"`],
+      [`https://elsewhere.test/a/${WS}/000-123`, `"https://elsewhere.test/a/${WS}/000-123"`],
+      ['WIFI:S:home;P:a"b;;', '"WIFI:S:home;P:a\\"b;;"'],
+      ['-40C', '"-40C"'],
+    ]) {
+      expect(readScannedCode(text!, ORIGIN)).toEqual({
+        kind: 'search',
+        text,
+        to: `/things?${new URLSearchParams({ q: q! })}`,
       })
     }
   })

@@ -1,4 +1,5 @@
 import { assetLabel, parseAssetId } from './assetIds'
+import { queryPhrase } from './thingQuery'
 
 // What a Thing's QR code says, and what a scanned code is.
 //
@@ -52,6 +53,7 @@ export type ScannedCode =
   | { kind: 'search'; text: string; to: string }
 
 // `/a/000-042`, or ours with its workspace, `/A/<workspace>/000-042`.
+const PLAIN_WORDS = /^[\p{L}\p{N}]+(?:[\s._-]+[\p{L}\p{N}]+)*$/u
 const ASSET_PATH = /^\/a\/(?:([^/]+)\/)?([^/]+)\/?$/i
 const THING_PATH = /^\/things\/([0-9a-f-]{36})\/?$/i
 
@@ -74,7 +76,9 @@ export function readScannedCode(raw: string, origin: string = window.location.or
     const assetId = parseAssetId(text)
     if (assetId) return { kind: 'asset', assetId, workspace: null, to: `/a/${assetLabel(assetId)}` }
   }
-  return { kind: 'search', text, to: `/things?${new URLSearchParams({ q: text })}` }
+  // A link or another code (`WIFI:S:…`) has signs the query language reads as its own.
+  const q = PLAIN_WORDS.test(text) ? text : queryPhrase(text)
+  return { kind: 'search', text, to: `/things?${new URLSearchParams({ q })}` }
 }
 
 // A bare `%` in another site's address is no escape: it is read as it stands.
