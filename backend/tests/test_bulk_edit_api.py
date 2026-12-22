@@ -704,3 +704,47 @@ async def test_the_statements_an_edit_sends_do_not_grow_with_the_things_it_chang
             await alice.ok("POST", undo_route(body["edit_id"]))
         sent[f"undo{n}"] = len(seen)
     assert sent[4] == sent[16] and sent["undo4"] == sent["undo16"], sent
+
+
+async def test_tags_an_edit_adds_stop_at_what_a_thing_can_carry(api_database) -> None:
+    alice = await member(api_database, "edittagsmax")
+    full = await alice.thing("Full", tags=[f"t{n}" for n in range(32)])
+    room = await alice.thing("Room", tags=["t0"])
+    ids = [full["id"], room["id"]]
+    status, body, _ = await alice.call("POST", ROUTE, {"ids": ids, "edit": {"add_tags": ["one"]}})
+    assert (status, body["detail"]["code"]) == (409, "thing.bulk_edit_tags_too_many"), body
+    assert (await get(alice, room))["tags"] == ["t0"], "all of them or none"
+    # One out, one in: still 32.
+    await alice.ok(
+        "POST", ROUTE, {"ids": ids, "edit": {"add_tags": ["one"], "remove_tags": ["t0"]}}
+    )
+    assert len((await get(alice, full))["tags"]) == 32
+
+
+async def test_an_edit_by_search_takes_only_so_many_things(api_database, monkeypatch) -> None:
+    monkeypatch.setattr("app.application.things.bulk_edit.BULK_SEARCH_MAX", 2)
+    alice = await member(api_database, "editsearchmax")
+    for number in range(3):
+        await alice.thing(f"Lamp {number}")
+    edit = {"edit": {"status": "gone"}}
+    three = {"search": {"q": "name:lamp"}, "count": 3, **edit}
+    status, body, _ = await alice.call("POST", ROUTE, three)
+    assert (status, body["detail"]["code"]) == (400, "thing.bulk_too_many"), body
+    await alice.ok("POST", ROUTE, {"search": {"q": 'name:"lamp 1"'}, "count": 1, **edit})
+
+
+async def test_a_thing_deleted_after_the_edit_was_planned_refuses_the_edit_whole(
+    api_database, monkeypatch
+) -> None:
+    alice = await member(api_database, "editdeleted")
+    a, b = await alice.thing("Alpha"), await alice.thing("Beta")
+
+    async def delete_alpha() -> None:
+        await alice.ok("DELETE", f"/api/things/{a['id']}")
+
+    change_before_the_lock(monkeypatch, delete_alpha)
+    status, body, _ = await alice.call(
+        "POST", ROUTE, {"ids": [a["id"], b["id"]], "edit": {"status": "gone"}}
+    )
+    assert (status, body["detail"]["code"]) == (404, "thing.not_found"), body
+    assert (await get(alice, b))["status"] == "owned"

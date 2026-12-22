@@ -607,3 +607,25 @@ async def test_nobody_outside_the_workspace_reaches_a_purchase(api_database) -> 
     # Alice's purchase under Bob's own Thing answers as no purchase at all.
     status, body, _ = await bob.call("PATCH", _path(own, purchase), {"vendor": "x"})
     assert status == 404 and body["detail"]["code"] == "purchase.not_found", body
+
+
+async def test_buying_more_stops_at_the_most_a_thing_can_be(api_database) -> None:
+    alice = await member(api_database, "stockfull")
+    screws = await alice.thing("Screws", quantity=999_998, purchased_at="2026-10-01")
+    bought = {"purchased_at": "2026-10-02", "add_to_stock": True}
+    status, body, _ = await alice.call("POST", _path(screws), {**bought, "quantity": 3})
+    assert (status, body["detail"]["code"]) == (409, "purchase.stock_full")
+    assert (await _thing(alice, screws))["quantity"] == 999_998
+    await alice.ok("POST", _path(screws), {**bought, "quantity": 2})
+    assert (await _thing(alice, screws))["quantity"] == 1_000_000
+
+
+async def test_a_thing_holds_only_so_many_purchases(api_database, monkeypatch) -> None:
+    monkeypatch.setattr("app.application.things.purchases.PURCHASE_MAX", 2)
+    alice = await member(api_database, "purchasemax")
+    screws = await alice.thing("Screws", purchased_at="2026-10-01")
+    bought = {"purchased_at": "2026-10-02", "quantity": 1}
+    await alice.ok("POST", _path(screws), bought)
+    status, body, _ = await alice.call("POST", _path(screws), bought)
+    assert status == 409, body
+    assert len((await alice.ok("GET", _path(screws)))["items"]) == 2

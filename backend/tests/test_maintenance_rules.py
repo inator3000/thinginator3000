@@ -362,3 +362,18 @@ async def test_a_workspace_holds_at_most_fifty_rules(api_database) -> None:
         await _rule(alice, "status:owned", name=f"R{n}")
     status, body, _ = await alice.call("POST", RULES, {"name": "One more", "q": "status:owned"})
     assert status == 409 and body["detail"]["code"] == "maintenance.rule_limit_reached"
+
+
+async def test_a_snooze_ends_on_its_day(api_database) -> None:
+    alice = await member(api_database, "rules-snooze-ends")
+    sims = await _sims(alice)
+    soon = await sims.add("Soon", 3)
+    rule = await _rule(alice, "sim.expiry<+60d")
+    path = f"{RULES}/{rule['id']}/things/{soon['id']}"
+    for days, shown in ((1, (_today() + timedelta(days=1)).isoformat()), (0, None)):
+        day = (_today() + timedelta(days=days)).isoformat()
+        await alice.ok("PUT", path, {"ignored": True, "snoozed_until": day})
+        (row,) = await _things(alice, rule, "ignored")
+        assert row["snoozed_until"] == shown, f"snoozed until {day}"
+    await alice.ok("PUT", path, {"snoozed_until": _today().isoformat()})
+    assert await _names(alice, rule) == ["Soon"], "back on its day"
