@@ -21,7 +21,7 @@ from inator_backend_kit.http_errors import install_application_error_handler
 from inator_backend_kit.oidc import oidc_config_from_env
 from inator_backend_kit.preferences import preferences_me_extra
 
-from app import config
+from app import access_log, config
 from app.application.accounts.rules import account_row
 from app.application.imports import runner as import_runner
 from app.application.things import auto_names
@@ -116,6 +116,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 PERMISSIONS_POLICY = DEFAULT_INATOR_SPA_PERMISSIONS_POLICY.replace("camera=()", "camera=(self)")
 if PERMISSIONS_POLICY == DEFAULT_INATOR_SPA_PERMISSIONS_POLICY:
     raise RuntimeError("the kit's permissions policy no longer turns the camera off as camera=()")
+
+access_log.install()
 
 app = FastAPI(
     title="thinginator3000",
