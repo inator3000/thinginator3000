@@ -21,14 +21,14 @@ release tag in a directory of their own:
 
 ```bash
 mkdir thinginator && cd thinginator
-curl -LO https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.0/docker-compose.yml
-curl -L -o .env https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.0/.env.example
+curl -LO https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.1/docker-compose.yml
+curl -L -o .env https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.1/.env.example
 ```
 
 ## 2. Fill in `.env`
 
 ```dotenv
-APP_IMAGE=ghcr.io/inator3000/thinginator3000:1.0.0
+APP_IMAGE=ghcr.io/inator3000/thinginator3000:1.0.1
 DATABASE_URL=postgresql+asyncpg://thinginator:secret@db.example.lan:5432/thinginator
 JWT_SECRET=          # openssl rand -hex 32
 BOOTSTRAP_CODE=      # openssl rand -hex 16; the first account registers with it

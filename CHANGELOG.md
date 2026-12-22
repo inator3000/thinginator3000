@@ -8,24 +8,158 @@ incompatible API change is called out under **Upgrading**.
 Changes before 1.0.0 are in
 [docs/history/CHANGELOG-pre-1.0.md](docs/history/CHANGELOG-pre-1.0.md).
 
-## Unreleased
+## 1.0.1 — 2026-12-22
 
-- A new tab opens in the workspace you picked last in this browser; before,
-  it opened in your default workspace. Tabs already open stay in theirs.
-  Signing out forgets the pick, and another account never gets it
-  (`@inator3000/ui-kit` 3.6.0).
-- The image is built on a base with Debian's fix for CVE-2026-150246 in
-  `passwd` (High).
-- Filling a slot offers your stock first: in each group a Thing of several
-  leads, marked with its quantity ("×14") and **takes one** (in blue, apart
-  from the amber **will move**; both at the row's end, beside its check), then loose
-  Things; a single Thing in another Thing's slot comes last, with that
-  slot's name ("in EVA-04 · Fans"). The slot candidates API returns them in that order
-  and adds `slot_name` to each candidate.
-- The sidebar's text (the menu, the account and the version and "built by"
-  under it) looks the same on every page. On a desktop with subpixel text,
-  pages with photo tiles drew it thinner and duller than Lists did
-  (`@inator3000/ui-kit` 3.5.1).
+### Upgrading
+
+- **Check your devices.** Settings → Notifications → Devices lists everything
+  that gets your notifications. Before this version, a workspace API token
+  could add a device there. Remove any you don't know.
+- **Check open invites.** Settings → Member invites: a link made by an owner
+  who has since left, or was removed, stays open until it expires. Revoke the
+  ones you don't want. From now on they end by themselves.
+- **Things you split before this version count twice in "What it cost".** The
+  first Thing still has the whole purchase: 15 fans bought, 3 of them split
+  off, and the totals count 18. Open the first Thing's purchase and set its
+  quantity to the pieces that stayed; the price of one is kept.
+- **An export made by 1.0.1 needs 1.0.1 to import it.** Older exports import
+  as before; the preview says that they hold no default values and no links
+  between fields.
+- A field that follows another and was already behind stays behind until the
+  field it follows changes again.
+- Scripts that call the push device or daily digest routes with an API token
+  now get 401. These routes need a signed-in session.
+- A `THING_` setting the app can't use stops the start, and the log names it.
+- On a LAN without a proxy, set `FORWARDED_ALLOW_IPS=127.0.0.1` in `.env`
+  ([Without HTTPS on a LAN](docs/install/reverse-proxy.md#without-https-on-a-lan)).
+
+### Money
+
+- **"What it cost" is what you paid.** The card, the spending charts, the
+  value of what is inside a Thing, `sum(price)` and the CSV's Total add up the
+  recorded purchases, each in its own currency; a chart puts each on its own
+  day. Before, they multiplied the latest price by the quantity, so buying
+  more rewrote past months and using stock up lowered them.
+- Changing a quantity no longer changes what was paid: edit the purchase for
+  that. A Thing with a price and no purchase counts its price times its
+  quantity, as before. The Price column and a sort by price still show what
+  you have now at the latest price.
+- Splitting a Thing divides its purchases between the two.
+- US, Canadian, Australian and other dollars are told apart (`$`, `CA$`, `A$`).
+
+### Security
+
+- A workspace API token can no longer read or change your notification devices
+  or the daily digest.
+- An owner's unused invite links stop working when the owner is removed,
+  leaves, gets another role or has their account disabled.
+- An admin who resets a password can also revoke the account's API tokens
+  (off by default). The `set-password` command has `--revoke-api-tokens`.
+- The limits on sign-in and on public links count an IPv6 network (/64) as one
+  client.
+- The server's log no longer holds public list links, invite codes or search
+  texts.
+- The base image has Debian's fix for CVE-2026-150246 in `passwd`.
+
+### Things and classes
+
+- The tree shows Things deleted, moved, imported or put back by Undo at once,
+  without a reload.
+- Giving a class to everything a search finds fills its default values, linked
+  fields and names, as it does for Things picked one by one.
+- Fields that follow Purchase & warranty change when you record, correct or
+  remove a purchase. Fields that follow another also change when the class
+  editor fills it, when an archived value comes back, and when Purchase &
+  warranty or Details is switched off.
+- Renaming a class, a field or a list updates the rules, lists, dashboard
+  cards and default search that name it.
+- A class carried by tens of thousands of Things can be given a default,
+  extended and deleted.
+- Edit N things takes `149,99` as a price and 0 as a quantity. Its Undo works
+  after you switch workspace, and puts back a deleted tag where it was.
+- A copy, and pieces you split off, remember which fields were set by hand.
+- Filling a slot offers your stock first, then loose Things, and last those
+  that sit in another Thing's slot. The API adds `slot_name` to each candidate.
+- Search: `!tag:*` works over a default search, and Filters shows a filter
+  written in parentheses.
+
+### Export and import
+
+- An export now also holds default values, links between fields, what was set
+  by hand, unused classes and tags, the default classes and each purchase's
+  receipt.
+- An import keeps the purchase a Thing shows, its added and changed dates, and
+  every class and value of a Thing that has many.
+- An odd character in an edited export no longer stops the import.
+- An import no longer adds a field that would clash with one in a related
+  class and keep both from being saved.
+- Default import limits are higher: 32 MiB of JSON, 750,000 objects and
+  arrays, 50,000 files.
+- A CSV of a large list takes about half the time.
+
+### Maintenance
+
+- A rule that no longer works counts in the badge, and you are told once.
+- The daily digest counts a Thing once when several rules find it.
+- A rule an upgrade left without a search no longer finds every Thing.
+- Two people changing one rule at once no longer get an error.
+- The badge counts a change made while it is being read.
+
+### Lists and public links
+
+- A reservation whose answer was lost can be undone, and its code is shown.
+- Visitors can lower their reservation after you lower the quantity.
+- "Keep it a surprise" stores no names. If you switch to "Show me", you see
+  what was reserved meanwhile, not by whom.
+- Opening one list after another no longer shows the first one's name, and
+  quick moves keep the last order.
+
+### Workspaces and accounts
+
+- A link to a Thing, list or class in another of your workspaces says which one
+  and opens it there. One to a workspace you are not in says so.
+- A new tab opens in the workspace you picked last in this browser.
+- Several tabs over plain http no longer sign each other out.
+- Trying again after a new workspace failed to open no longer makes a second
+  one.
+
+### Phone, keyboard and screen reader
+
+- Whatever could not load, a page, a card or a dialog, has a **Try again**
+  button.
+- On a phone, names are readable in a list's table and in the Move dialog.
+- The keyboard keeps its place after Reserve, Customize, a refused sign-in and
+  Add blank. Tab leaves the tree after one row; the arrow keys move in it.
+- Esc in a dialog's search field no longer erases the text; it closes the
+  dialog, which asks first if something is unsaved.
+- Small text and focus rings have more contrast, and buttons and fields say
+  what they are for to a screen reader.
+- Browser tabs and history name the Thing or class.
+
+### Scan, labels and forms
+
+- A label that could not be looked up can be scanned again, and a late answer
+  no longer opens a Thing after you left the page.
+- A scan is no longer lost when another device takes the last Thing out of the
+  scanned list.
+- A long list of labels can be reloaded behind nginx, and a big place says that
+  it holds more. An unprintable character in a label template is named.
+- Mark done and Buy more keep what you typed while the page is loading.
+
+### Installing
+
+- The setup script refuses a public `http://` address, a malformed database URL
+  and a machine that is not amd64, and it stops before it would reuse the
+  database of an earlier install.
+- `~/` in the script's folder answer is your home directory, and exported
+  variables no longer win over `.env`.
+- `?sslmode=` in `DATABASE_URL` works for the app as it did for migrations.
+- `scripts.files_reconcile --delete` removes old import archives when no import
+  is unfinished.
+- The sidebar links to the source and to the licences of the bundled packages;
+  the image carries them too.
+- The guides cover plain http on a LAN and uninstalling, and their search
+  examples work in a new workspace.
 
 ## 1.0.0 — 2026-12-14
 

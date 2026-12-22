@@ -58,7 +58,7 @@ shared one). The app refuses those on a database with workspaces unless
 ## Upgrading an install from before 1.0.0
 
 An install built from source before 1.0.0 upgrades like any other: back up,
-then start 1.0.0 on the same database, `thing-files` and
+then start the new version on the same database, `thing-files` and
 `data-encryption-keys` volume, and it migrates on start. Point `APP_IMAGE`
 at the published image, or keep building from source with `APP_IMAGE` set to
 a local name such as `thinginator3000:local`: unset, the build is now named

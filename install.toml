@@ -4,7 +4,7 @@
 #   uv run --project backend python -m inator_backend_kit.installer render install.toml -o install.sh
 # backend/tests/test_install_script.py fails while install.sh is out of date.
 title = "Thinginator 3000"
-version = "1.0.0"
+version = "1.0.1"
 version_from = "backend/pyproject.toml"
 image_repo = "ghcr.io/inator3000/thinginator3000"
 raw_base = "https://raw.githubusercontent.com/inator3000/thinginator3000"

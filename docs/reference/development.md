@@ -112,7 +112,7 @@ It runs no tests: every check ran on Gitea against the same commit. Anyone
 can check an image against the attestation:
 
 ```bash
-gh attestation verify oci://ghcr.io/inator3000/thinginator3000:1.0.0 --owner inator3000
+gh attestation verify oci://ghcr.io/inator3000/thinginator3000:1.0.1 --owner inator3000
 ```
 
 The [public demo](../demo.md) runs the latest release, not `main`: the

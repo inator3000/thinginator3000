@@ -65,7 +65,7 @@ def test_a_bundled_install_from_this_repository(tmp_path: Path) -> None:
 
     assert stat.S_IMODE((target / ".env").stat().st_mode) == 0o600
     written = _env(target)
-    assert written["APP_IMAGE"] == "ghcr.io/inator3000/thinginator3000:1.0.0"
+    assert written["APP_IMAGE"] == "ghcr.io/inator3000/thinginator3000:1.0.1"
     assert written["APP_PORT"] == "9000"
     assert written["THING_FILES_HOST_DIR"] == "./thing-files"
     for name in written["COMPOSE_FILE"].split(":"):

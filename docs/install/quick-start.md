@@ -11,11 +11,11 @@ To set the app up by hand instead, follow [Docker Compose](./docker-compose).
 
 ```bash
 mkdir thinginator && cd thinginator
-curl -fsSLO https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.0/install.sh
+curl -fsSLO https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.1/install.sh
 sh install.sh
 ```
 
-It is a plain shell script; you can [read it on GitHub](https://github.com/inator3000/thinginator3000/blob/v1.0.0/install.sh)
+It is a plain shell script; you can [read it on GitHub](https://github.com/inator3000/thinginator3000/blob/v1.0.1/install.sh)
 before you run it.
 `curl -fsSL … | sh` works too, but runs the script without keeping a copy you can check.
 
@@ -57,7 +57,7 @@ added to `.env` later; see [Configuration](./configuration).
 | `docker-compose.postgres.yml` | Only with the bundled database: PostgreSQL next to the app, its data in the `pgdata` volume ([Requirements](./requirements#no-postgresql-yet)). `COMPOSE_FILE` in `.env` makes Compose read both files |
 | `.env` | Your answers and the generated secrets: `JWT_SECRET`, `BOOTSTRAP_CODE` and, with the bundled database, `POSTGRES_PASSWORD`. Readable only by you (mode 600). The script never prints a secret |
 
-`APP_IMAGE` is set to `ghcr.io/inator3000/thinginator3000:1.0.0`, the
+`APP_IMAGE` is set to `ghcr.io/inator3000/thinginator3000:1.0.1`, the
 version the script belongs to. Back up the database, the photo and document
 directory and the `data-encryption-keys` volume:
 [Backup and restore](./backup-and-restore).
@@ -99,7 +99,7 @@ THING_ADMIN_PASSWORD='a long password' \
 | `--database bundled\|external` | `THING_DATABASE` | The database |
 | | `THING_DATABASE_URL` | An external database's URL; it implies `external` |
 | `--image IMAGE` | `THING_IMAGE` | Another image or version |
-| `--source DIR\|URL` | `THING_SOURCE` | Where the Compose files and `.env.example` come from (default: the script's checkout, otherwise the `v1.0.0` tag) |
+| `--source DIR\|URL` | `THING_SOURCE` | Where the Compose files and `.env.example` come from (default: the script's checkout, otherwise the `v1.0.1` tag) |
 | `--admin NAME` | `THING_ADMIN` | The first account's username |
 | | `THING_ADMIN_PASSWORD` | Its password |
 | `--dir DIR` | | Write into DIR instead of the script's directory |

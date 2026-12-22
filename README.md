@@ -26,11 +26,11 @@ script and run it:
 
 ```bash
 mkdir thinginator && cd thinginator
-curl -fsSLO https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.0/install.sh
+curl -fsSLO https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.1/install.sh
 sh install.sh
 ```
 
-You can [read the script on GitHub](https://github.com/inator3000/thinginator3000/blob/v1.0.0/install.sh)
+You can [read the script on GitHub](https://github.com/inator3000/thinginator3000/blob/v1.0.1/install.sh)
 before you run it.
 
 The script asks for the address, the port, the photo directory and the
@@ -45,9 +45,9 @@ UTF-8 locale, or the bundled one: [No PostgreSQL yet](https://thing.inator3000.a
 
 ```bash
 mkdir thinginator && cd thinginator
-curl -LO https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.0/docker-compose.yml
-curl -L -o .env https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.0/.env.example
-# in .env: APP_IMAGE=ghcr.io/inator3000/thinginator3000:1.0.0, DATABASE_URL,
+curl -LO https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.1/docker-compose.yml
+curl -L -o .env https://raw.githubusercontent.com/inator3000/thinginator3000/v1.0.1/.env.example
+# in .env: APP_IMAGE=ghcr.io/inator3000/thinginator3000:1.0.1, DATABASE_URL,
 # JWT_SECRET, BOOTSTRAP_CODE and BROWSER_SESSION_PUBLIC_ORIGIN
 docker compose up -d
 ```
