@@ -10,7 +10,9 @@ its name. Only a name the search would read as another (``Node.js box`` beside
 blocks are the workspace's own: into a workspace with Things, a part of another
 one brings only the fields its Things hold a value in, not required, and no
 hidden fields. An empty workspace takes the fields it does not have as they
-are, and the hidden ones if it never changed the block.
+are, and the hidden ones if it never changed the block; there a starter class
+nobody changed gives way to the export's class of its name, and the export's
+default classes for new Things are the workspace's if it has none.
 
 What the import would add (a class, a field of a class or of a block) is the
 preview's ``additions``; the start says, for each, ``add`` (the default),
@@ -52,7 +54,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application.classes import commands as class_commands
-from app.application.classes import follow
+from app.application.classes import follow, starter
 from app.application.classes import state as class_state
 from app.application.classes import values as field_values
 from app.application.errors import InvalidInputError
@@ -75,6 +77,7 @@ from app.application.imports.own_export import (
 from app.application.imports.preview import imported_refs
 from app.application.imports.reading import Notice
 from app.application.imports.run_state import MAX_WARNING_LENGTH, ImportJob, RunProgress
+from app.application.settings import workspace_defaults
 from app.application.thing_query.catalog import ref_key
 from app.application.thing_query.sections import reserved_section
 from app.application.things import auto_names, class_links, purchases
@@ -152,6 +155,8 @@ class _ClassStep:
     name: str
     # The workspace's class of that name; none: a new one.
     row: ThingClass | None
+    # With no ``row``: the untouched starter class of that name it takes the place of.
+    starter: ThingClass | None = None
     # The workspace's class's fields both have, by the export's field.
     same: dict[str, ClassField] = field(default_factory=dict)
     # The fields its class lacks, in the export's order, and why one cannot be
@@ -188,13 +193,53 @@ def _lacking(row: ClassField, spec: OwnField) -> list[str]:
     return [option for option in spec.options if option.casefold() not in have]
 
 
-def _class_steps(classes: list[OwnClass], existing: list[ThingClass]) -> list[_ClassStep]:
-    """Each class of the export: the workspace's class of its name, or a new one.
+def _is_it(row: ThingClass, cls: OwnClass, names: dict[UUID, str], refs: dict[str, str]) -> bool:
+    """``row``, a class with no default, link or parent, is what ``cls`` would be here."""
+
+    theirs = [
+        (item.name, item.type, item.unit, item.required, item.min_count, item.max_count)
+        + tuple(refs.get(ref) for ref in item.accepts_refs)
+        for item in cls.fields
+        if item.default is None and not item.follows
+    ]
+    ours = [
+        (item.name, item.field_type, item.unit, item.required, item.min_count, item.max_count)
+        + tuple(names.get(class_id) for class_id in item.accepts_class_ids)
+        for item in row.fields
+    ]
+    own = (cls.description, cls.name_template, cls.counted, cls.extends)
+    return own == (row.description, None, False, None) and theirs == ours
+
+
+def _starters(classes: list[OwnClass], existing: list[ThingClass], empty: bool) -> set[UUID]:
+    """In a workspace with no Things yet, the starter classes nobody changed:
+    what the export says of a class of that name is what it becomes."""
+
+    if not empty:
+        return set()
+    names = {row.id: row.name for row in existing}
+    refs = {cls.ref: cls.name for cls in classes}
+    by_name = {name_key(cls.name): cls for cls in classes}
+    return {
+        row.id
+        for row in existing
+        if (cls := by_name.get(row.name_key)) is not None
+        and starter.untouched(row, names)
+        and not _is_it(row, cls, names, refs)
+    }
+
+
+def _class_steps(
+    classes: list[OwnClass], existing: list[ThingClass], empty: bool = False
+) -> list[_ClassStep]:
+    """Each class of the export: the workspace's class of its name, or a new one
+    (``empty``: in the place of an untouched starter class of that name).
     A name the search reads as another class's (``Node.js box`` beside ``Node
     js box``), or as a built-in section, gets a number after it: the search
     could not tell the two apart."""
 
     by_key = {ref_key(row.name): row for row in existing}
+    starters = _starters(classes, existing, empty)
     planned: set[str] = set()
     steps: list[_ClassStep] = []
     for cls in classes:
@@ -207,6 +252,9 @@ def _class_steps(classes: list[OwnClass], existing: list[ThingClass]) -> list[_C
             if row is None or row.name_key == name_key(name):
                 break
         planned.add(key)
+        if row is not None and row.id in starters:
+            steps.append(_ClassStep(cls, name, None, starter=row))
+            continue
         step = _ClassStep(cls, name, row)
         if row is not None:
             here = {ref_key(item.name): item for item in row.fields}
@@ -489,7 +537,8 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
     already = await imported_refs(db, workspace_id, [e.import_ref for e in export.entities])
     carried = _carried(export, [e for e in export.entities if e.import_ref not in already])
     existing = await _custom_classes(db, workspace_id)
-    steps = _class_steps(export.classes, existing)
+    empty = await _workspace_is_empty(db, workspace_id)
+    steps = _class_steps(export.classes, existing, empty)
     # The Imported extras the run would send fields to: what each row would
     # find there already is no new room (``extras_reused``).
     earlier = await _earlier_extras(db, workspace_id)
@@ -520,7 +569,6 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
             }
             for spec, why in step.missing
         )
-    empty = await _workspace_is_empty(db, workspace_id)
     held = _held_fields(export)
     rows = await class_state.builtin_rows(db, workspace_id)
     blocks = []
@@ -746,8 +794,29 @@ async def _add_fields(
     return added
 
 
+async def _made_class(db: AsyncSession, workspace_id: UUID, step: _ClassStep) -> ThingClass:
+    """The new class of ``step``, with no field yet: a row of its own, or the
+    starter class's it takes the place of (what names that one now names it)."""
+
+    cls, row = step.cls, step.starter
+    if row is None:
+        row = ThingClass(workspace_id=workspace_id)
+        db.add(row)
+    else:
+        for item in list(row.fields):
+            await db.delete(item)
+    row.name = step.name
+    row.description = cls.description
+    row.name_template = cls.name_template
+    row.counted = cls.counted
+    row.updated_at = utc_now()
+    await db.flush()
+    await db.refresh(row, ["fields"])
+    return row
+
+
 async def _resolve_custom(
-    db: AsyncSession, making: _Making, export: OwnExport, result: dict
+    db: AsyncSession, making: _Making, export: OwnExport, result: dict, empty: bool
 ) -> None:
     plan, choices = making.plan, making.choices
     existing = await _custom_classes(db, making.workspace_id)
@@ -755,7 +824,7 @@ async def _resolve_custom(
     # first: its lists keep meaning that one, whatever name it gets here.
     seen: set[str] = set()
     created: dict[str, ThingClass] = {}
-    for step in _class_steps(export.classes, existing):
+    for step in _class_steps(export.classes, existing, empty):
         cls, name = step.cls, step.name
         first = ref_key(cls.name) not in seen
         seen.add(ref_key(cls.name))
@@ -773,16 +842,7 @@ async def _resolve_custom(
             if choice == EXTRAS:
                 making.extras.extend((name, spec, None, cls.ref) for spec in cls.fields)
                 continue
-            row = ThingClass(
-                workspace_id=making.workspace_id,
-                name=name,
-                description=cls.description,
-                name_template=cls.name_template,
-                counted=cls.counted,
-            )
-            db.add(row)
-            await db.flush()
-            await db.refresh(row, ["fields"])
+            row = await _made_class(db, making.workspace_id, step)
             added = await _add_fields(
                 db, making, row, [(spec, spec.name) for spec in cls.fields], required=True
             )
@@ -1027,8 +1087,8 @@ async def resolve_classes(
 
     choices = Choices.of(job.choices)
     making = _Making(job.workspace_id, ClassPlan(), choices)
-    await _resolve_custom(db, making, export, result)
     empty = await _workspace_is_empty(db, job.workspace_id)
+    await _resolve_custom(db, making, export, result, empty)
     held = _held_fields(export)
     for key, section in export.builtin.items():
         await _resolve_block(db, making, key, section, empty, held)
@@ -1048,6 +1108,9 @@ async def resolve_classes(
     plan.names_kept = {cls.ref for cls in export.classes if cls.names_kept}
     for spec, item in making.made:
         item.set_accepts([plan.classes[ref] for ref in spec.accepts_refs if ref in plan.classes])
+    defaults = [plan.classes[ref] for ref in export.default_classes if ref in plan.classes]
+    if empty and not await workspace_defaults.default_class_ids(db, job.workspace_id):
+        await workspace_defaults.set_default_classes(db, job.workspace_id, defaults)
     for entity in export.entities:
         if entity.slot_ref is not None and entity.parent_ref is not None:
             plan.slotted.setdefault(entity.parent_ref, set()).add(entity.slot_ref)

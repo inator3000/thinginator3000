@@ -2,7 +2,8 @@
 ``lists.json`` and ``files/``.
 
 ``manifest.json`` says what the archive is. ``things.json`` holds the classes
-used, the workspace's built-in classes and the Things, parents before their
+(the whole workspace's export: every one; a part's: those used), the
+workspace's built-in classes and the Things, parents before their
 children, each naming the others by ids that mean something in this export
 only (``t1``, ``c1``, ``f1``): no row id, workspace, user, email or token ever
 leaves. ``lists.json`` (version 2, the whole workspace's export only) holds its
@@ -15,11 +16,12 @@ A Thing's repeating maintenance (version 3) is its ``maintenance_series``,
 each named by an id of that Thing only (``s1``) that its entries' ``series``
 names; a skipped entry has its ``skipped_on``.
 
-``things.json``'s ``tags`` (version 4) are the tags its Things carry and every
-tag above one, parents first, each by its name with the tag it sits under
+``things.json``'s ``tags`` (version 4) are the workspace's (a part's: those its
+Things carry and every tag above one), parents first, each by its name with the tag it sits under
 (``parent``, by name), its ``icon`` and ``color`` when it has them.
 
-A class's field (version 5) has its ``default`` and what it ``follows``: a field
+``default_classes`` (version 5, the whole workspace's export only) are the
+classes a new Thing gets, in order. A class's field (version 5) has its ``default`` and what it ``follows``: a field
 of the export (``{"field": "f3"}``) or one of a Thing's own columns
 (``{"column": "price"}``). A Thing's ``unfollowed`` are the fields changed by
 hand there, which follow no more. Of its ``purchases`` the one its own purchase

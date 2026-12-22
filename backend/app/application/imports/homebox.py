@@ -118,6 +118,8 @@ class HomeboxExport:
     # The tags the Things carry and every tag above one, parents first: where
     # each sits, its icon and colour (``tags.fill_tag_tree`` after the last Thing).
     tag_tree: list[TagSpec] = field(default_factory=list)
+    # Of those, the ones no Thing carries that are made all the same.
+    unused_tags: list[str] = field(default_factory=list)
 
     @property
     def maintenance_count(self) -> int:

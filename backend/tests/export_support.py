@@ -63,6 +63,7 @@ def own_zip(
     files: dict[str, bytes] | None = None,
     manifest: dict | None = None,
     extra_entries: dict[str, bytes] | None = None,
+    extra_things: dict | None = None,
 ) -> bytes:
     """A hand-made Thinginator export: what someone edited, or wrote from nothing."""
 
@@ -84,7 +85,10 @@ def own_zip(
         )
         archive.writestr(
             "things.json",
-            json.dumps({"classes": classes or [], "builtin": builtin or {}, "things": things}),
+            json.dumps(
+                {"classes": classes or [], "builtin": builtin or {}, "things": things}
+                | (extra_things or {})
+            ),
         )
         for name, data in {**(files or {}), **(extra_entries or {})}.items():
             archive.writestr(name, data)

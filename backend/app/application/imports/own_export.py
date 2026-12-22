@@ -122,6 +122,8 @@ THING_VALUES_MAX = 128
 VALUE_MAX = 2000
 # Named in a preview and kept for a run; a household has far fewer.
 CLASSES_MAX = 500
+# Each is placed against the whole tree, in one transaction.
+UNUSED_TAGS_MAX = 2000
 EVENT_PAYLOAD_MAX_BYTES = 64 * 1024
 EVENT_PAYLOAD_MAX_DEPTH = 16
 
@@ -342,6 +344,8 @@ class OwnExport(HomeboxExport):
     export_id: str = ""
     lists: list[OwnList] = field(default_factory=list)
     rules: list[OwnRule] = field(default_factory=list)
+    # The classes a new Thing gets, by their export ids.
+    default_classes: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -369,6 +373,7 @@ class _Left:
     list_items_missing: int = 0
     list_places_missing: int = 0
     rules: int = 0
+    tags: int = 0
     # The export is from before fields' defaults and links were in the file.
     no_defaults: bool = False
 
@@ -398,6 +403,11 @@ class _Left:
             ("text_shortened", "Texts longer than allowed were shortened", len(self.cut)),
             ("text_joined", "Texts on several lines were made one line", len(self.joined)),
             ("tags_capped", "Things with too many tags keep the first ones", len(self.capped)),
+            (
+                "tag_left_out",
+                f"Tags no thing has, past the first {UNUSED_TAGS_MAX}, were left out",
+                self.tags,
+            ),
             ("list_left_out", "Lists that could not be read were left out", self.lists),
             (
                 "rule_left_out",
@@ -1487,7 +1497,9 @@ def read_export(archive: OwnArchive) -> OwnExport:
     ordered, orphans, cyclic = parents_first(entities)
     duplicates = clear_duplicate_asset_ids(ordered)
     carried = [tag for entity in ordered for tag in entity.tags]
-    tag_tree = with_ancestors(carried, _read_tag_tree(document.get("tags"), left))
+    specs = _read_tag_tree(document.get("tags"), left)
+    unused = _unused_tags(specs, carried, left)
+    tag_tree = with_ancestors([*carried, *unused], specs)
     return OwnExport(
         entities=ordered,
         warnings=left.notices(archive, orphans, cyclic, duplicates),
@@ -1501,7 +1513,25 @@ def read_export(archive: OwnArchive) -> OwnExport:
         lists=lists,
         rules=rules,
         tag_tree=tag_tree,
+        unused_tags=unused,
+        default_classes=_read_default_classes(document.get("default_classes"), class_refs, left),
     )
+
+
+def _read_default_classes(rows: Any, classes: set[str], left: _Left) -> list[str]:
+    listed = rows if isinstance(rows, list) else []
+    refs = [ref for ref in map(_ref, listed) if ref in classes]
+    left.details += len(listed) - len(refs) + (rows is not None and not isinstance(rows, list))
+    return list(dict.fromkeys(refs))
+
+
+def _unused_tags(specs: list[TagSpec], carried: list[str], left: _Left) -> list[str]:
+    """The tags the export names that no Thing of it carries."""
+
+    known = {name_key(name) for name in carried}
+    unused = {name_key(spec.name): spec.name for spec in specs if name_key(spec.name) not in known}
+    left.tags += max(len(unused) - UNUSED_TAGS_MAX, 0)
+    return list(unused.values())[:UNUSED_TAGS_MAX]
 
 
 def _drawn_icon(icon: str) -> bool:

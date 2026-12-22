@@ -80,8 +80,9 @@ async def measure(db: AsyncSession, workspace_id: UUID, export: HomeboxExport) -
     wanted_ids = sorted({entity.asset_id for entity in pending if entity.asset_id is not None})
     taken = await _taken_names(db, workspace_id, wanted_ids)
 
-    # The Things' tags and every tag above one of them, which the import makes too.
-    carried = [tag for entity in pending for tag in entity.tags]
+    # The Things' tags, those the export brings besides, and every tag above
+    # one of them, which the import makes too.
+    carried = [tag for entity in pending for tag in entity.tags] + export.unused_tags
     above = [spec.name for spec in with_ancestors(carried, export.tag_tree)]
     tag_keys = sorted({name_key(tag) for tag in [*carried, *above]})
     existing_tags: set[str] = set()

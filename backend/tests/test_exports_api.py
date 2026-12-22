@@ -238,9 +238,14 @@ async def test_an_export_keeps_slot_limits_zero_values_and_what_slots_accept(api
         {"field_values": [{"field_id": meter["fields"][0]["id"], "value": "0"}]},
     )
 
+    # A part of the workspace: the classes its Things need, no other.
+    part = await fetch_export(alice, f"/api/things/{holder['id']}/export")
+    assert {item["name"] for item in part.document["classes"]} == {"Top", "Mid", "Leaf"}
+
     export = await fetch_export(alice)
 
-    assert {item["name"] for item in export.document["classes"]} == {"Top", "Mid", "Leaf", "Meter"}
+    names = {item["name"] for item in export.document["classes"]}
+    assert names == {"Top", "Mid", "Leaf", "Meter", "Unused"}
     exported_top = export.class_named("Top")
     exported_mid = export.class_named("Mid")
     exported_leaf = export.class_named("Leaf")
@@ -558,12 +563,12 @@ async def test_things_picked_export_together_as_one_thing_exports(api_database) 
     assert status == 404 and body["detail"]["code"] == "thing.not_found"
 
 
-async def test_classes_nobody_exported_uses_stay_out(api_database) -> None:
+async def test_classes_no_thing_of_a_part_uses_stay_out_of_it(api_database) -> None:
     alice = await member(api_database, "alice")
     await alice.ok("POST", "/api/classes", {"name": "Unused"})
-    await alice.thing("Plain")
+    plain = await alice.thing("Plain")
 
-    export = await fetch_export(alice)
+    export = await fetch_export(alice, f"/api/things/{plain['id']}/export")
 
     assert export.document["classes"] == []
 

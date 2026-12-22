@@ -28,7 +28,7 @@ from app.application import errors
 from app.application.classes.state import number_text
 from app.application.exports import format as export_format
 from app.application.files.presenters import PHOTO
-from app.application.thing_query.catalog import named_classes, path_class, ref_key
+from app.application.settings import workspace_defaults
 from app.application.things import tags, tree
 from app.application.things.presenters import json_value
 from db.models import (
@@ -212,46 +212,14 @@ class _ClassIds:
     fields: dict[UUID, str]
 
 
-async def _listed_classes(db: AsyncSession, workspace_id: UUID) -> set[str]:
-    """The classes the workspace's lists name in their searches, columns and
-    sort, and its maintenance rules in their searches, by ``ref_key``: a list
-    or rule that names one no Thing carries still reads after the export is
-    imported."""
-
-    rows = await db.execute(
-        select(ThingList.q, ThingList.columns, ThingList.sort_field).where(
-            ThingList.workspace_id == workspace_id
-        )
-    )
-    names: set[str] = set()
-    for q, columns, sort_field in rows:
-        names |= named_classes(q)
-        paths = [*(columns if isinstance(columns, list) else []), sort_field]
-        names.update(name for name in map(path_class, paths) if name is not None)
-    # A maintenance rule's search, read the same way.
-    rules = await db.execute(
-        select(MaintenanceRule.q).where(MaintenanceRule.workspace_id == workspace_id)
-    )
-    for (q,) in rules:
-        names |= named_classes(q)
-    return names
-
-
-async def _classes_used(
-    db: AsyncSession, workspace_id: UUID, ids: list[UUID], listed: set[str]
+async def _classes_out_of(
+    db: AsyncSession, workspace_id: UUID, ids: list[UUID] | None
 ) -> tuple[list[ThingClass], list[ThingClass]]:
-    """The custom classes on these Things and those ``listed`` names, with the
-    classes their slots accept and those whose fields theirs follow (so a slot
-    and a link keep their meaning), and the workspace's built-in rows."""
+    """The workspace's custom classes, and its built-in rows. With ``ids`` (the
+    Things of a part) only those on them, with the classes they extend, those
+    their slots accept and those whose fields theirs follow: a slot and a link
+    keep their meaning."""
 
-    used: set[UUID] = set()
-    for page in _pages(ids):
-        rows = await db.execute(
-            select(ThingClassLink.class_id).where(
-                ThingClassLink.workspace_id == workspace_id, ThingClassLink.thing_id.in_(page)
-            )
-        )
-        used.update(rows.scalars())
     every = list(
         (
             await db.execute(
@@ -262,9 +230,19 @@ async def _classes_used(
             )
         ).scalars()
     )
+    builtin = [row for row in every if row.builtin_key is not None]
     custom = {row.id: row for row in every if row.builtin_key is None}
+    if ids is None:
+        return list(custom.values()), builtin
+    used: set[UUID] = set()
+    for page in _pages(ids):
+        rows = await db.execute(
+            select(ThingClassLink.class_id).where(
+                ThingClassLink.workspace_id == workspace_id, ThingClassLink.thing_id.in_(page)
+            )
+        )
+        used.update(rows.scalars())
     owner = {item.id: row.id for row in custom.values() for item in row.fields}
-    used.update(row.id for row in custom.values() if ref_key(row.name) in listed)
     pending = list(used)
     while pending:
         row = custom.get(pending.pop())
@@ -277,10 +255,7 @@ async def _classes_used(
                 if needed is not None and needed not in used:
                     used.add(needed)
                     pending.append(needed)
-    return (
-        [row for row in custom.values() if row.id in used],
-        [row for row in every if row.builtin_key is not None],
-    )
+    return [row for row in custom.values() if row.id in used], builtin
 
 
 def _class_ids(classes: list[ThingClass], builtin: list[ThingClass]) -> _ClassIds:
@@ -739,9 +714,8 @@ async def read_snapshot(
     ``hide_outside_names``: history names no Thing the export does not hold."""
 
     ordered, inside = await _ordered_ids(db, workspace_id, root_ids, with_contents)
-    # Lists travel with the whole workspace's export only.
-    listed = await _listed_classes(db, workspace_id) if root_ids is None else set()
-    classes, builtin = await _classes_used(db, workspace_id, ordered, listed)
+    whole = root_ids is None
+    classes, builtin = await _classes_out_of(db, workspace_id, None if whole else ordered)
     ids = _class_ids(classes, builtin)
     local_ids = {thing_id: f"t{number}" for number, thing_id in enumerate(ordered, 1)}
     writer = _Writer(
@@ -751,7 +725,10 @@ async def read_snapshot(
         inside=inside if hide_outside_names else None,
     )
     body = io.BytesIO()
-    head = {"classes": _classes_out(classes, ids), "builtin": _builtin_out(builtin, ids)}
+    head: dict = {"classes": _classes_out(classes, ids), "builtin": _builtin_out(builtin, ids)}
+    if whole:
+        defaults = await workspace_defaults.default_class_ids(db, workspace_id)
+        head |= _present({"default_classes": [ids.classes[class_id] for class_id in defaults]})
     body.write(_json(head)[:-1] + b',"things":[')
     first_name = None
     written = 0
@@ -767,15 +744,15 @@ async def read_snapshot(
             written += 1
             if body.tell() > max_json_bytes:
                 raise errors.export_too_large(max_json_bytes)
-    # The Things' tags and every tag above one (version 4): where each sits,
-    # its icon and colour, by name.
+    # Every tag, or a part's: its Things' and those above one (version 4).
+    # Where each sits, its icon and colour, by name.
     tag_tree = [
         _present({"name": spec.name, "parent": spec.parent, "icon": spec.icon, "color": spec.color})
-        for spec in await tags.specs_of(db, workspace_id, sorted(carried))
+        for spec in await tags.specs_of(db, workspace_id, None if whole else sorted(carried))
     ]
     body.write(b'],"tags":' + _json(tag_tree) + b"}")
     things = body.getvalue()
-    lists = await _lists_out(db, workspace_id, local_ids) if root_ids is None else None
+    lists = await _lists_out(db, workspace_id, local_ids) if whole else None
     exported_at = datetime.now(UTC)
     manifest = _json(
         {

@@ -447,8 +447,10 @@ async def test_own_export_and_import_keep_archived_values(api_database) -> None:
         "Capacity": ("500", "class_removed"),
         "Interface": ("SATA", "class_removed"),
     }
-    # Bob's own HDD class takes them back, as Alice's would.
-    theirs = await _hdd(bob)
+    # The HDD class came with them, though no Thing has it: it takes them
+    # back, as Alice's would.
+    (theirs,) = (await bob.ok("GET", "/api/classes"))["items"]
+    assert theirs["name"] == "HDD"
     await bob.ok("POST", f"/api/things/{imported['id']}/classes", {"class_id": theirs["id"]})
     page = await _get(bob, imported)
     assert _values(page, "HDD") == {"Capacity": "500", "Interface": "SATA"}
