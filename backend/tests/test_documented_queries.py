@@ -47,11 +47,12 @@ MADE = {
         {"name": "Serviced", "type": "date"},
         {"name": "Stabilised", "type": "boolean"},
     ],
-    "SIM": [{"name": "Expiry", "type": "date"}],
+    "SIM": [{"name": "Expiry", "type": "date"}, {"name": "Keep", "type": "number"}],
     "Consumable": [
         {"name": "Keep", "type": "number"},
         {"name": "Restock by", "type": "date"},
     ],
+    "Details (2)": [{"name": "RAM", "type": "number"}],
     "Storage": [],
     "Server 2": [],
     "Sold": [],
@@ -62,7 +63,7 @@ MADE_FIELDS = {
     "details": {"name": "Firmware", "type": "text"},
     "purchase": {"name": "Order", "type": "number"},
 }
-MADE_LISTS = ("Wish list", "Gifts", "Tools")
+MADE_LISTS = ("Wish list", "Gifts", "Tools", "Hand tools")
 
 # What the reference names as refused, and a bare field name (`class.field` is how
 # it is written).

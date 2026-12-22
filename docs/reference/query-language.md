@@ -470,8 +470,8 @@ their columns and sort), dashboard cards and tiles, and the default search.
   `sort:sim.expiry`, `sum(sim.cost)` and `quantity<sim.keep` all follow, and
   `sim_tray.depth` or the plain word `sim` stays.
 - A name of several words is written in quotes after `class:` and `list:`, and
-  with `_` before a dot (`memory_module.speed`). `list:a|b` becomes
-  `(list:"Hand tools" OR list:b)`, since a quoted name does not go beside `|`.
+  with `_` before a dot (`memory_module.speed`). `list:tools|gifts` becomes
+  `(list:"Hand tools" OR list:gifts)`, since a quoted name does not go beside `|`.
 - A search that would go past 500 characters keeps the old name, and says that
   it no longer reads.
 - A search in an address you bookmarked or in a file you exported is not the
