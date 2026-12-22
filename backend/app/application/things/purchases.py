@@ -64,7 +64,7 @@ from app.contracts.purchases import (
 )
 from app.contracts.things import QUANTITY_MAX
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import Thing, ThingFile, ThingPurchase
+from db.models import Thing, ThingFile, ThingPurchase, utc_now
 
 CENT = Decimal("0.01")
 # The Thing's columns a purchase gives it; ``price`` is one of it.
@@ -492,12 +492,14 @@ async def _reveal(db: AsyncSession, thing: Thing) -> None:
 async def _hand_on(db: AsyncSession, thing: Thing, before: dict) -> None:
     """The fields that follow a column a purchase command changed (``before``:
     ``_sources`` before it) take its value, as on a save of the Thing's form
-    (``follow.propagate``), and a name its template makes of them follows."""
+    (``follow.propagate``), and a name its template makes of them follows.
+    The Thing is changed now, by a purchase it does not show too."""
 
     changed = [column for column, value in _sources(thing).items() if value != before[column]]
     changes = await follow.propagate(db, thing.workspace_id, thing, columns=changed)
     if changes:
         db.add(event(thing.workspace_id, thing.id, "fields_changed", {"changes": changes}))
+    thing.updated_at = utc_now()
     if changed:
         await auto_names.refresh(db, thing.workspace_id, [thing.id])
 
@@ -574,7 +576,7 @@ async def update_purchase(
         row = await _owned(db, workspace_id, thing.id, purchase_id)
         if "receipt_file_id" in sent:
             await _check_receipt(db, workspace_id, thing.id, payload.receipt_file_id)
-        before = _ref(row)
+        before, receipt_was = _ref(row), row.receipt_file_id
         for field in ("purchased_at", "vendor", "link", "receipt_file_id"):
             if field in sent:
                 setattr(row, field, getattr(payload, field))
@@ -608,7 +610,8 @@ async def update_purchase(
                 )
             )
         await _reveal(db, thing)
-        await _hand_on(db, thing, sources)
+        if changes or row.receipt_file_id != receipt_was:
+            await _hand_on(db, thing, sources)
         result = PurchaseSavedOut(
             purchase=purchase_out(row, await _receipts(db, workspace_id, thing.id)),
             thing_quantity=thing.quantity,

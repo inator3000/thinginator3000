@@ -642,3 +642,42 @@ async def test_a_purchase_recorded_on_a_thing_without_the_block_shows_it_and_sta
     )
     [kept] = (await alice.ok("GET", _path(shelf)))["items"]
     assert (kept["total"], kept["currency"]) == ("10.00", "USD")
+
+
+async def test_an_older_purchase_recorded_changed_or_removed_makes_its_thing_the_last_changed(
+    api_database,
+) -> None:
+    """One that is not the latest changes none of the Thing's own fields; it
+    is an edit of the Thing all the same, as ``sort:changed`` reads it."""
+
+    alice = await member(api_database, "alice")
+    drill = await alice.thing("Drill", purchased_at="2026-05-01", price="5.00", currency="EUR")
+    saw = await alice.thing("Saw")
+
+    async def last_changed() -> str:
+        # The other one first: it leads until the purchase is saved.
+        await alice.ok("PATCH", f"/api/things/{saw['id']}", {"notes": f"n{len(seen)}"})
+        await change()
+        found = await alice.ok("GET", "/api/things", q="sort:changed:desc")
+        return found["items"][0]["name"]
+
+    seen: list[str] = []
+    made: dict = {}
+
+    async def change() -> None:
+        if not seen:
+            made.update(
+                await alice.ok(
+                    "POST",
+                    _path(drill),
+                    {"purchased_at": "2020-01-01", "total": "2.00", "add_to_stock": False},
+                )
+            )
+        elif len(seen) == 1:
+            await alice.ok("PATCH", _path(drill, made["purchase"]), {"total": "3.00"})
+        else:
+            await alice.ok("DELETE", _path(drill, made["purchase"]))
+
+    for _ in range(3):
+        seen.append(await last_changed())
+    assert seen == ["Drill", "Drill", "Drill"]
