@@ -305,7 +305,7 @@ useSideCard(() => answered.value)
             <component :is="kindIcons[documentIcon(document.content_type)]" />
           </RowTile>
         </template>
-        <span class="t-line t-strong">{{ document.name }}</span>
+        <span class="t-strong t-whole">{{ document.name }}</span>
         <span class="t-meta">
           <ToneChip v-if="document.kind" compact>{{
             DOCUMENT_KIND_LABELS[document.kind]

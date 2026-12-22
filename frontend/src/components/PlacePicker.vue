@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import {
+  IK_MOBILE_BREAKPOINT,
   Icon,
   InlineNotice,
   ListSection,
@@ -8,6 +9,7 @@ import {
   Row,
   SearchInput,
   ToneChip,
+  useMediaQuery,
 } from '@inator3000/ui-kit/v2'
 import { requestFailureMessage } from '@inator3000/ui-kit/api'
 import { api } from '../api/client'
@@ -73,6 +75,13 @@ const results = computed(() =>
     recent.value,
   ),
 )
+// A press puts the Thing there, so each name is shown whole (`t-whole`).
+// The tree's indent, a level a step; past the fourth on a phone the steps are
+// small ones, so that a deep place keeps room for its name.
+const narrow = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
+const FULL_STEPS = 4
+const indentOf = (depth: number) =>
+  narrow.value && depth > FULL_STEPS ? FULL_STEPS + (depth - FULL_STEPS) * 0.25 : depth
 const count = computed(() => (searching.value ? results.value.length : rows.value.length))
 
 async function load() {
@@ -174,7 +183,7 @@ function pick(id: string | null, path: ThingRef[]) {
           <template #leading>
             <ThingThumb :name="item.name" :cover="item.cover" />
           </template>
-          <span class="t-line t-strong">{{ item.name }}</span>
+          <span class="t-strong t-whole">{{ item.name }}</span>
           <span class="t-meta">
             <ThingPath v-if="item.path.length" :path="item.path" />
             <span v-else class="t-line">Top level</span>
@@ -195,7 +204,7 @@ function pick(id: string | null, path: ThingRef[]) {
           <template #leading>
             <ThingThumb :name="row.name" :cover="row.cover" />
           </template>
-          <span class="t-line t-strong">{{ row.name }}</span>
+          <span class="t-strong t-whole">{{ row.name }}</span>
           <span class="t-meta">
             <ThingPath v-if="row.path.length" :path="row.path" />
             <span v-else class="t-line">Top level</span>
@@ -211,14 +220,14 @@ function pick(id: string | null, path: ThingRef[]) {
         <Row
           v-for="row in rows"
           :key="row.id"
-          :indent="row.depth"
+          :indent="indentOf(row.depth)"
           :disabled="closed(row.id)"
           @activate="pick(row.id, [...row.path, { id: row.id, name: row.name }])"
         >
           <template #leading>
             <ThingThumb :name="row.name" :cover="row.cover" />
           </template>
-          <span class="t-line t-strong">{{ row.name }}</span>
+          <span class="t-strong t-whole">{{ row.name }}</span>
           <template v-if="row.id === current" #trailing>
             <ToneChip v-if="splitting" compact tone="brand">Split {{ splitHere }} here</ToneChip>
             <ToneChip v-else compact>here now</ToneChip>

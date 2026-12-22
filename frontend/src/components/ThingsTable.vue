@@ -335,6 +335,15 @@ const indexOf = (thing: ThingListItem) => props.items.indexOf(thing)
   display: inline-flex;
   gap: 2px;
 }
+/* A list's table leads with its own order, so its names stand in the kit's cap
+   for a pinned column (26vw): six letters on a phone. As wide there as on the
+   Things page, where the name leads. */
+@media (max-width: 767px) {
+  .t-table :deep(.ik-data-table__fit:has(> .t-table__name)) {
+    /* The lead column's cap there, less a cell's own 24px at the sides. */
+    max-width: calc(min(18rem, 55vw) - 24px);
+  }
+}
 .t-table__name-text {
   display: block;
   overflow: hidden;
