@@ -5,6 +5,7 @@ import {
   installModalRoutes,
   modalRoute,
   NotFoundPage,
+  useToast,
 } from '@inator3000/ui-kit/v2'
 import { APP_TITLE, pageTitle } from './lib/pageTitle'
 import { EVERY_HOLDER } from './lib/thingQuery'
@@ -172,6 +173,15 @@ router.afterEach((to, _from, failure) => {
   const auth = useAuthStore()
   if (id && auth.user?.workspaces.some((one) => String(one.id) === id)) {
     auth.setActiveWorkspace(id)
+  } else if (id && auth.user) {
+    // Not in it: the page opens in the workspace the tab is in, and says so,
+    // as a label's number may be another Thing's here.
+    const here = auth.user.workspaces.find(
+      (one) => String(one.id) === String(auth.activeWorkspaceId),
+    )
+    useToast().warning(
+      `This link is for a workspace you are not in: opened in ${here ? `“${here.name}”` : 'yours'}`,
+    )
   }
   const { workspace: _named, ...query } = to.query
   void router.replace({ path: to.path, query, hash: to.hash })

@@ -24,12 +24,16 @@ const toast = useToast()
 const name = ref('')
 const busy = ref(false)
 const failure = ref('')
+// Made, but not opened yet (the account could not be read again): pressed
+// once more, it opens this one rather than make another.
+const made = ref<Awaited<ReturnType<typeof api.createWorkspace>> | null>(null)
 watch(show, (open) => {
   if (!open) return
   name.value = ''
   failure.value = ''
+  made.value = null
 })
-const dirty = computed(() => !!name.value.trim())
+const dirty = computed(() => !!name.value.trim() && !made.value)
 
 async function create() {
   const wanted = name.value.trim()
@@ -37,7 +41,8 @@ async function create() {
   busy.value = true
   failure.value = ''
   try {
-    const workspace = await api.createWorkspace(wanted)
+    made.value ??= await api.createWorkspace(wanted)
+    const workspace = made.value
     // The new membership has to be known before it can be the active one.
     await auth.refreshMe()
     name.value = ''
@@ -46,7 +51,9 @@ async function create() {
       toast.success(`${workspace.name} created`)
     }
   } catch (error) {
-    failure.value = requestFailureMessage(error, 'The workspace could not be created')
+    failure.value = made.value
+      ? `${made.value.name} was created, but your workspaces could not be loaded. Try again to open it.`
+      : requestFailureMessage(error, 'The workspace could not be created')
   } finally {
     busy.value = false
   }
@@ -62,7 +69,13 @@ async function create() {
           hint="You can rename it later. Things, places and classes start empty."
           :error="failure"
         >
-          <TextInput v-model="name" :maxlength="80" aria-label="Name" autocomplete="off" />
+          <TextInput
+            v-model="name"
+            :maxlength="80"
+            aria-label="Name"
+            autocomplete="off"
+            :disabled="!!made"
+          />
         </Field>
       </FormStack>
     </form>
@@ -70,7 +83,7 @@ async function create() {
       <ModalFooter>
         <Button :disabled="busy" @click="requestClose">Cancel</Button>
         <Button variant="primary" :disabled="!name.trim()" :loading="busy" @click="create">
-          Create and switch
+          {{ made ? 'Switch to it' : 'Create and switch' }}
         </Button>
       </ModalFooter>
     </template>

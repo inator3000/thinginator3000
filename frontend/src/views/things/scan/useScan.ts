@@ -1,10 +1,11 @@
-import { computed, reactive, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, shallowRef } from 'vue'
 import { useRouter } from 'vue-router'
 import type { CameraProblem, ScannedCode as SeenCode } from '@inator3000/ui-kit/codes'
 import { isNotFoundFailure } from '@inator3000/ui-kit/api'
 import { api, workspaceStore } from '../../../api/client'
 import type { Thing, ThingListItem } from '../../../api/contracts'
 import { assetLabel } from '../../../lib/assetIds'
+import { useAuthStore } from '../../../stores/auth'
 import { readScannedCode, type ScannedCode } from '../../../lib/thingCodes'
 import { useScanFeedback } from './scanFeedback'
 import { useScanSession } from './useScanSession'
@@ -26,6 +27,8 @@ export type CameraState = 'starting' | 'live' | CameraProblem
 export interface Lookup {
   state: 'loading' | 'found' | 'missing' | 'elsewhere' | 'failed' | 'text'
   code: ScannedCode
+  /** `elsewhere`: a workspace this account is not in. */
+  stranger?: boolean
   thing?: Thing
   inside?: ThingListItem[]
   insideTotal?: number
@@ -66,6 +69,10 @@ export function useScan(holding: () => boolean = () => false) {
   }
 
   const leaving = ref(false)
+  // Left by another way (a link, Back): a look-up still out opens nothing.
+  onBeforeUnmount(() => {
+    leaving.value = true
+  })
   function go(code: ScannedCode) {
     leaving.value = true
     void router.push(code.to)
@@ -75,7 +82,8 @@ export function useScan(holding: () => boolean = () => false) {
     void router.push(thingPage(thing))
   }
 
-  // Look-ups, one per code, kept for the visit; `settled` once answered.
+  // Look-ups, one per code, kept for the visit; `settled` once answered. One
+  // that failed (no network) is asked again when its code is read again.
   const lookups = reactive(new Map<string, Lookup>())
   const settled = new Map<string, Promise<void>>()
   function lookup(value: string): Lookup {
@@ -87,8 +95,15 @@ export function useScan(holding: () => boolean = () => false) {
     if (code.kind === 'search') entry.state = 'text'
     else if (code.workspace && code.workspace !== String(workspaceStore.activeWorkspaceId ?? '')) {
       entry.state = 'elsewhere'
+      const mine = useAuthStore().user?.workspaces
+      entry.stranger = !!mine && !mine.some((one) => String(one.id) === code.workspace)
     } else settled.set(value, fill(entry, code))
     return entry
+  }
+  function forgetFailed(value: string) {
+    if (lookups.get(value)?.state !== 'failed') return
+    lookups.delete(value)
+    settled.delete(value)
   }
   async function fill(entry: Lookup, code: Exclude<ScannedCode, { kind: 'search' }>) {
     try {
@@ -121,6 +136,7 @@ export function useScan(holding: () => boolean = () => false) {
   // unless a later code has taken its place meanwhile.
   const result = ref<Lookup | null>(null)
   function show(value: string) {
+    forgetFailed(value)
     const entry = lookup(value)
     if (entry.state === 'text') return go(entry.code)
     result.value = entry
@@ -161,6 +177,7 @@ export function useScan(holding: () => boolean = () => false) {
   const took = ref('')
   let reading = 0
   function collect(value: string) {
+    forgetFailed(value)
     const entry = lookup(value)
     const mine = ++reading
     const say = (text: string) => {
@@ -222,7 +239,11 @@ export function useScan(holding: () => boolean = () => false) {
     if (mode.value !== 'look') return
     const now = Date.now()
     const next = new Map(inView.value.map((one) => [one.value, one]))
-    for (const code of codes) next.set(code.value, { value: code.value, box: code.box, seen: now })
+    for (const code of codes) {
+      // Come back into view: a label that could not be looked up is asked again.
+      if (!next.has(code.value)) forgetFailed(code.value)
+      next.set(code.value, { value: code.value, box: code.box, seen: now })
+    }
     inView.value = [...next.values()].filter((one) => now - one.seen <= KEEP_MS)
   }
   const cards = computed(() =>
@@ -306,7 +327,9 @@ export function lookupLine(entry: Lookup): string {
     case 'missing':
       return 'No thing has this label yet'
     case 'elsewhere':
-      return 'In another workspace: tap to open it there'
+      return entry.stranger
+        ? 'In another workspace, one you are not in'
+        : 'In another workspace: tap to open it there'
     case 'failed':
       return 'Could not be looked up: tap to open'
     case 'text':

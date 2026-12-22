@@ -7,6 +7,7 @@ import {
   Button,
   Card,
   CardContent,
+  createLatestRequestGate,
   EmptyState,
   Field,
   FormStack,
@@ -51,6 +52,7 @@ import ThingTile from '../../components/ThingTile.vue'
 import ThingTree from '../../components/ThingTree.vue'
 import ViewToggle from '../../components/ViewToggle.vue'
 import { hiddenColumns } from '../../lib/builtin'
+import { createSerialSaves } from '../../lib/serialSaves'
 import { listPath, listSort, MANUAL, moved, stateOf, takeOutQuestion } from '../../lib/lists'
 import {
   classFieldColumns,
@@ -183,13 +185,22 @@ async function loadItems() {
   }
 }
 
+// The latest list opened wins: one left before it answered is not drawn.
+const listGate = createLatestRequestGate()
 async function load() {
+  const request = listGate.start()
+  if (list.value?.id !== listId.value) {
+    list.value = null
+    items.value = []
+    reservations.value = null
+  }
   loading.value = true
   itemsRead.value = false
   missing.value = false
   failure.value = ''
   try {
     const found = await api.getList(listId.value)
+    if (!request.isCurrent()) return
     // A saved search is the Things page with its search.
     if (found.kind !== 'static') {
       await router.replace(listPath(found))
@@ -206,10 +217,11 @@ async function load() {
     void loadReservations()
     await loadItems()
   } catch (error) {
+    if (!request.isCurrent()) return
     if (isApiError(error) && error.status === 404) missing.value = true
     else failure.value = requestFailureMessage(error, 'The list could not be loaded')
   } finally {
-    loading.value = false
+    if (request.isCurrent()) loading.value = false
   }
 }
 async function loadColumns() {
@@ -239,11 +251,15 @@ watch(
   },
 )
 
+/** The list as a save answered, unless another is open by now. */
+function took(saved: ThingList) {
+  if (list.value?.id === saved.id) list.value = saved
+}
 // What it is shown in is the list's, saved for everyone by its editors.
 async function keep(patch: Parameters<typeof api.updateList>[1]) {
   if (!canEdit || !list.value) return
   try {
-    list.value = await api.updateList(list.value.id, patch)
+    took(await api.updateList(list.value.id, patch))
   } catch (error) {
     toast.error(requestFailureMessage(error, 'The list could not be saved'))
   }
@@ -271,27 +287,40 @@ function pickSort(key: string) {
   sortTo(key, naturalDirection(key))
 }
 
-// Its own order: moved here at once, kept by the server; an order made
-// before someone else changed the list is refused, and the list reloads.
-async function move(from: number, to: number) {
-  if (!list.value || from === to) return
-  const before = items.value
-  const order = moved(before, from, to)
-  items.value = order
+// Its own order: moved here at once, kept by the server, one save at a time,
+// so quick moves end in the last one's order; an order made before someone
+// else changed the list is refused, and the list reloads.
+let kept: string[] = []
+const orderSaves = createSerialSaves<string[]>(async (id, order) => {
   try {
-    await api.reorderList(
-      list.value.id,
-      order.map((item) => item.thing.id),
-    )
+    await api.reorderList(id, order)
+    if (list.value?.id === id) kept = order
+    return true
   } catch (error) {
+    // The moves after this one build on it: they go too.
+    orderSaves.drop(id)
+    const here = list.value?.id === id
     if (isApiError(error) && error.status === 409) {
       toast.error('The list changed meanwhile: here it is as it is now')
-      await loadItems()
+      if (here) await loadItems()
     } else {
-      items.value = before
+      // Back to the order the server has.
+      const place = (item: ListItem) => {
+        const at = kept.indexOf(item.thing.id)
+        return at < 0 ? kept.length : at
+      }
+      if (here) items.value = [...items.value].sort((a, b) => place(a) - place(b))
       toast.error(requestFailureMessage(error, 'The order could not be saved'))
     }
+    return false
   }
+})
+function move(from: number, to: number) {
+  if (!list.value || from === to) return
+  const ids = (all: readonly ListItem[]) => all.map((item) => item.thing.id)
+  if (!orderSaves.busy.value) kept = ids(items.value)
+  items.value = moved(items.value, from, to)
+  orderSaves.save(list.value.id, ids(items.value))
 }
 // Dragged into place with the kit's reorder: a row by its handle, a card
 // (and a row on a phone) anywhere on it (a finger after a long press). The arrows and the ⋮'s
@@ -315,7 +344,7 @@ const rowOrder = useReorder({
     return narrow.value ? undefined : '.ik-reorder-handle'
   },
   label: itemName,
-  onMove: (from, to) => void move(from, to),
+  onMove: move,
 })
 const tilesGrid = ref<HTMLElement | null>(null)
 // The keys over the tiles as the grid lays them out (the ⋮ on each keeps its own Tab stop).
@@ -324,7 +353,7 @@ const tileOrder = useReorder({
   container: tilesGrid,
   enabled: reorderable,
   label: itemName,
-  onMove: (from, to) => void move(from, to),
+  onMove: move,
 })
 // The Table view's rows: moved with their ↑/↓ only (no handle there, so no
 // drag), and told "position N of M" as the other views are.
@@ -334,7 +363,7 @@ const tableOrder = useReorder({
   enabled: reorderable,
   handle: '.ik-reorder-handle',
   label: itemName,
-  onMove: (from, to) => void move(from, to),
+  onMove: move,
 })
 const order = computed(() =>
   view.value === 'cards' ? tileOrder : view.value === 'table' ? tableOrder : rowOrder,
@@ -367,12 +396,9 @@ async function loadReservations() {
     reservations.value = null
     return
   }
-  try {
-    reservations.value = await api.listReservations(current.id)
-  } catch {
-    // The list shows without them; the share dialog says what went wrong.
-    reservations.value = null
-  }
+  // The list shows without them; the share dialog says what went wrong.
+  const held = await api.listReservations(current.id).catch(() => null)
+  if (list.value?.id === current.id) reservations.value = held
 }
 const reservedBy = computed(() => {
   const map = new Map<string, ListReservation[]>()
@@ -438,6 +464,8 @@ async function remove(item: ListItem) {
   const from = list.value
   if (!from) return
   if (!(await confirmAction(takeOutQuestion(item.thing.name, from.name)))) return
+  // The server takes an order only of the Things it has.
+  await orderSaves.idle()
   try {
     // The list asked about, even if the page has gone on to another since.
     await api.removeListItem(from.id, item.thing.id)
@@ -516,13 +544,13 @@ const pageMenu = computed<ActionMenuOption[]>(() => [
 const renaming = ref(false)
 async function rename(name: string) {
   if (!list.value) return
-  list.value = await api.updateList(list.value.id, { name })
+  took(await api.updateList(list.value.id, { name }))
 }
 // The list's own text (a delivery address, a date), for every member and its public link.
 const describing = ref(false)
 async function describe(description: string | null) {
   if (!list.value) return
-  list.value = await api.updateList(list.value.id, { description })
+  took(await api.updateList(list.value.id, { description }))
 }
 const sharing = ref(false)
 function shared(on: boolean) {

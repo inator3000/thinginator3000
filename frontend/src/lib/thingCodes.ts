@@ -61,10 +61,10 @@ export function readScannedCode(raw: string, origin: string = window.location.or
   if (url) {
     const ours = url.origin === origin
     const asset = ASSET_PATH.exec(url.pathname)
-    const inPath = asset?.[1] ? decodeURIComponent(asset[1]).toLowerCase() : null
+    const inPath = asset?.[1] ? decoded(asset[1]).toLowerCase() : null
     const workspace = ours ? (inPath ?? url.searchParams.get('workspace')) : null
     const where = workspace ? `?workspace=${encodeURIComponent(workspace)}` : ''
-    const assetId = asset && (ours || !inPath) ? parseAssetId(decodeURIComponent(asset[2]!)) : null
+    const assetId = asset && (ours || !inPath) ? parseAssetId(decoded(asset[2]!)) : null
     if (assetId) {
       return { kind: 'asset', assetId, workspace, to: `/a/${assetLabel(assetId)}${where}` }
     }
@@ -75,6 +75,15 @@ export function readScannedCode(raw: string, origin: string = window.location.or
     if (assetId) return { kind: 'asset', assetId, workspace: null, to: `/a/${assetLabel(assetId)}` }
   }
   return { kind: 'search', text, to: `/things?${new URLSearchParams({ q: text })}` }
+}
+
+// A bare `%` in another site's address is no escape: it is read as it stands.
+function decoded(part: string): string {
+  try {
+    return decodeURIComponent(part)
+  } catch {
+    return part
+  }
 }
 
 function asUrl(text: string): URL | null {

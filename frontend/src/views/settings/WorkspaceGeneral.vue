@@ -325,8 +325,10 @@ const deleteReason = computed(() => {
 
 /** Out of the workspace in use: the app starts over in the default one. */
 async function gone() {
-  await auth.refreshMe()
-  const next = auth.user?.default_workspace_id ?? auth.user?.workspaces[0]?.id
+  // Left or deleted already: with no answer here the workspaces known do, less this one.
+  await auth.refreshMe().catch(() => undefined)
+  const others = (auth.user?.workspaces ?? []).filter((one) => String(one.id) !== String(props.id))
+  const next = (others.find((one) => one.id === auth.user?.default_workspace_id) ?? others[0])?.id
   if (next) await switchWorkspace(router, auth.setActiveWorkspace, String(next))
   else await router.replace('/settings/account')
 }

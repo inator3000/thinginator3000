@@ -321,9 +321,24 @@ describe('Edit N things', () => {
     expect(toastQueue.find((item) => item.text === 'Edited 2 things')?.duration).toBe(0)
     const loads = api.listThings.mock.calls.length
 
+    // Pressed in another workspace, it is undone in the one it was made in.
+    const edited = String(workspaceStore.activeWorkspaceId)
+    workspaceStore.sync({
+      workspaces: ['elsewhere', edited].map((one) => ({
+        id: one,
+        name: one,
+        kind: 'shared',
+        role: 'owner',
+      })),
+      default_workspace_id: 'elsewhere',
+    } as never)
+    workspaceStore.setActiveWorkspace('elsewhere')
     click(document.querySelector<HTMLElement>('.ik-toast__action'))
     await settle()
-    expect(api.undoBulkEdit).toHaveBeenCalledWith('e1')
+    expect(api.undoBulkEdit).toHaveBeenCalledWith('e1', {
+      workspace: false,
+      headers: { 'X-Workspace-ID': edited },
+    })
     expect(toasts()).toContain('Put back 2 things')
     expect(api.listThings.mock.calls.length).toBeGreaterThan(loads)
   })
@@ -464,21 +479,21 @@ describe('Edit N things', () => {
     expect(toasts()).toContain('Edited 10 things')
   })
 
-  it('takes a quantity only as a whole number from 1 to 1,000,000: anything else holds Preview and says why, on the box', async () => {
+  it('takes a quantity only as a whole number from 0 to 1,000,000: anything else holds Preview and says why, on the box', async () => {
     await editing('amp', 'cable')
     // Another field set too: the quantity alone holds Preview, not an empty edit.
     click(button('Set Status', dialog() ?? document))
     click(button('Set Quantity', dialog() ?? document))
     await flushPromises()
     const preview = () => button('Preview', dialog() ?? document)
-    for (const typed of ['two', '1.5', '0', '-3', '1000001']) {
+    for (const typed of ['two', '1.5', '-3', '1000001']) {
       type(inputOf('Quantity'), typed)
       await flushPromises()
       expect(preview()?.disabled, typed).toBe(true)
       const box = inputOf('Quantity')
       expect(box?.getAttribute('aria-invalid'), typed).toBe('true')
       const said = document.getElementById(box?.getAttribute('aria-describedby') ?? '')
-      expect(said?.textContent, typed).toContain('A whole number from 1 to 1,000,000')
+      expect(said?.textContent, typed).toContain('A whole number from 0 to 1,000,000')
     }
     type(inputOf('Quantity'), ' 1000000 ')
     await flushPromises()

@@ -5,6 +5,7 @@ import {
   Button,
   Checkbox,
   ComboBox,
+  createLatestRequestGate,
   DateInput,
   Field,
   FormGrid,
@@ -57,23 +58,37 @@ const tried = ref(false)
 
 const editing = computed(() => !!props.purchase)
 
+const freshDraft = () =>
+  props.purchase
+    ? editPurchaseDraft(props.purchase, settings.defaultCurrency)
+    : newPurchaseDraft(props.latest ?? null, settings.defaultCurrency)
+const opening = createLatestRequestGate()
+async function readCurrency(opened: { isCurrent: () => boolean }) {
+  await settings.load()
+  // The workspace's currency may come late: only it changes, and only while
+  // the one the form opened with stands.
+  if (!opened.isCurrent() || draft.value.currency !== start.value.currency) return
+  const { currency } = freshDraft()
+  start.value.currency = currency
+  draft.value.currency = currency
+}
+async function readDocuments(opened: { isCurrent: () => boolean }) {
+  documents.value = []
+  const found = await api.documents(props.thingId).catch(() => null)
+  if (found && opened.isCurrent()) documents.value = found.items
+}
 watch(
   show,
-  async (open) => {
+  (open) => {
+    const opened = opening.start()
     if (!open) return
-    await settings.load()
-    const fresh = props.purchase
-      ? editPurchaseDraft(props.purchase, settings.defaultCurrency)
-      : newPurchaseDraft(props.latest ?? null, settings.defaultCurrency)
+    const fresh = freshDraft()
     start.value = { ...fresh }
     draft.value = fresh
     failure.value = ''
     tried.value = false
-    try {
-      documents.value = (await api.documents(props.thingId)).items
-    } catch {
-      documents.value = []
-    }
+    void readCurrency(opened)
+    void readDocuments(opened)
   },
   { immediate: true },
 )

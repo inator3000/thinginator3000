@@ -168,17 +168,57 @@ it('Add holds at most 500 labels, and says the two together were more', async ()
   await labels({ ids: [1000, 1001, 1002].map(id).join(',') })
   button('Add', asking()!)!.click()
   await flushPromises()
-  const ids = String(addressIds()).split(',')
-  expect(ids).toHaveLength(500)
-  expect(ids.at(-1)).toBe(id(1000))
+  expect(remembered()).toHaveLength(500)
+  expect(remembered().at(-1)).toBe(id(1000))
   expect(document.body.textContent).toContain('only the first 500 labels are here')
 })
 
 it('opens bare with at most 500 of a longer list remembered', async () => {
   remember(...Array.from({ length: 501 }, (_, at) => at + 1))
   await labels({})
-  expect(String(addressIds()).split(',')).toHaveLength(500)
+  expect(listed().length).toBeGreaterThan(0)
   expect(remembered()).toHaveLength(500)
+})
+
+it('keeps the address short enough to reload: a long list is the one remembered here', async () => {
+  const many = Array.from({ length: 300 }, (_, at) => at + 1)
+  // nginx refuses a request line past 8 KB.
+  const line = () => router.resolve(router.currentRoute.value).href.length
+  await labels({ ids: many.map(id).join(',') })
+  expect(remembered()).toHaveLength(300)
+  expect(line()).toBeLessThan(8000)
+  expect(api.getThing).toHaveBeenCalledTimes(300)
+  wrapper!.findComponent(LabelsPicker).vm.$emit('add', thing(301))
+  await flushPromises()
+  expect(line()).toBeLessThan(8000)
+  expect(remembered()).toHaveLength(301)
+  expect(api.getThing).toHaveBeenCalledTimes(300)
+
+  // The address as it is now, opened again.
+  const { query } = router.currentRoute.value
+  wrapper!.unmount()
+  await labels(query as Record<string, string>)
+  expect(listed()[0]).toBe('Thing 1')
+  expect(remembered()).toHaveLength(301)
+})
+
+it('a place of more than 500 loads no more than it shows, and says the place holds more', async () => {
+  let asked = 0
+  api.listThings.mockImplementation(async ({ cursor }: { cursor: string | null }) => {
+    asked += 1
+    const from = Number(cursor ?? 1)
+    return {
+      items: Array.from({ length: 200 }, (_, at) => thing(from + at)),
+      has_more: from + 200 < 900,
+      next_cursor: String(from + 200),
+      total: 1000,
+    }
+  })
+  await labels({ within: id(9000) })
+  expect(remembered()).toHaveLength(500)
+  expect(asked).toBeLessThanOrEqual(3)
+  expect(document.body.textContent).toContain('That place holds more')
+  expect(document.body.textContent).not.toContain('Together they are more')
 })
 
 it('offers no Add when the list is full, the Things arriving not fitting', async () => {
@@ -428,7 +468,7 @@ it('shows at most 500 of a longer list another tab remembered', async () => {
   await labels({})
   otherTab(...Array.from({ length: 501 }, (_, at) => at + 1))
   await flushPromises()
-  expect(String(addressIds()).split(',')).toHaveLength(500)
+  expect(remembered()).toHaveLength(500)
 })
 
 it("keeps another tab's change when a Remove here comes before the page shows it", async () => {

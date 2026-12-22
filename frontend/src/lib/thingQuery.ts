@@ -338,13 +338,13 @@ export function tokenize(text: string): QueryToken[] {
     }
     if (char === '!' && !word.startsWith('!=')) {
       push('op', i, i + 1)
-      const key = BANG_KEY.exec(word.slice(1))
+      // `!key:*` is `!key`: its `:*` is one piece, no value of the key.
       const bare = word.slice(1).replace(/:\*$/u, '')
-      if (TOTAL_WHOLE.test(bare)) {
-        push('key', i + 1, i + 1 + bare.length)
-        if (i + 1 + bare.length < end) push('op', i + 1 + bare.length, end)
-      } else if (key) keyTokens(push, i + 1, key)
+      const key = BANG_KEY.exec(bare)
+      if (TOTAL_WHOLE.test(bare)) push('key', i + 1, i + 1 + bare.length)
+      else if (key) keyTokens(push, i + 1, key)
       else push('error', i + 1, end)
+      if (key || TOTAL_WHOLE.test(bare)) push('op', i + 1 + bare.length, end)
       i = end
       continue
     }
@@ -913,6 +913,43 @@ function unquote(value: string): string {
   return value.startsWith('"') ? value.slice(1, -1).replace(/\\(.)/gu, '$1') : value
 }
 
+// A term as its tokens' kinds: `class:server`, `server.ram>=8`, `-has:photo`, `!tag`, `!tag:*`.
+const TERM_KINDS = /^(?:logic )?(?:key (?:dot key )?op value|op key(?: dot key)?(?: op)?)$/
+
+// Refused by the server inside parentheses, even alone in them: not read there.
+const ALONE = ['sort', 'layout']
+
+/**
+ * The query's tokens, spaces left out, and the parentheses around one term
+ * alone, which say nothing (`(class:server)` is `class:server`; `-(…)` and
+ * `(a b)` stay): `outer` has where such a term's own parentheses start and
+ * end, by the start of the term.
+ */
+export function unwrapped(text: string): {
+  tokens: QueryToken[]
+  outer: Map<number, [number, number]>
+} {
+  let tokens = tokenize(text).filter((token) => token.kind !== 'space')
+  const outer = new Map<number, [number, number]>()
+  const is = (token: QueryToken | undefined, char: string) =>
+    token?.kind === 'logic' && text.slice(token.start, token.end) === char
+  for (let open = tokens.length - 1; open >= 0; open -= 1) {
+    if (!is(tokens[open], '(')) continue
+    const close = tokens.findIndex((token, at) => at > open && is(token, ')'))
+    const inside = tokens.slice(open + 1, close)
+    const start = tokens[open] as QueryToken
+    const before = tokens[open - 1]
+    if (close < 0 || !TERM_KINDS.test(inside.map((token) => token.kind).join(' '))) continue
+    if (inside[0]?.kind === 'logic' && !is(inside[0], '-')) continue
+    const named = inside.find((token) => token.kind === 'key') as QueryToken
+    if (ALONE.includes(text.slice(named.start, named.end).toLowerCase())) continue
+    if (is(before, '-') && before?.end === start.start) continue
+    outer.set((inside[0] as QueryToken).start, [start.start, (tokens[close] as QueryToken).end])
+    tokens = [...tokens.slice(0, open), ...inside, ...tokens.slice(close + 1)]
+  }
+  return { tokens, outer }
+}
+
 /** The `<key>:` and `<key>=` terms that stand on their own at the top level:
  * not in a group, not one side of an OR, and not negated (`negated`: negated
  * by one `-`, which the term's span then takes in). */
@@ -922,7 +959,7 @@ export function topTerms(
   negated = false,
   ops: readonly string[] = [':', '='],
 ): KeyTerm[] {
-  const tokens = tokenize(text).filter((token) => token.kind !== 'space')
+  const { tokens, outer } = unwrapped(text)
   const piece = (index: number) => {
     const token = tokens[index]
     return token ? text.slice(token.start, token.end) : ''
@@ -951,7 +988,8 @@ export function topTerms(
     if (!negated && before && before.kind === 'logic' && before.end === token.start) return
     if (piece(first - 1) === 'OR' || piece(index + 3) === 'OR') return
     const start = (tokens[first] as QueryToken).start
-    out.push({ op: piece(index + 1), raw: piece(index + 2), start, end: value.end })
+    const [from, to] = outer.get(start) ?? [start, value.end]
+    out.push({ op: piece(index + 1), raw: piece(index + 2), start: from, end: to })
   })
   return out
 }

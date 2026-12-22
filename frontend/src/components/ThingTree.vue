@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, useSlots, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, useSlots, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ActionMenu,
@@ -64,6 +64,12 @@ const props = withDefaults(
      * page's list. None: by name.
      */
     order?: string
+    /**
+     * Counts what the page did to the Things themselves (a bulk action, its
+     * undo, an import): the list that comes after one finds what was loaded
+     * of the nodes' contents out of date, and it is asked for again.
+     */
+    revision?: number
     /** A hand-picked list: `matches` are the top level, in their order, with nothing above them. */
     roots?: boolean
     /**
@@ -103,6 +109,7 @@ const props = withDefaults(
     appended: () => false,
     search: undefined,
     order: '',
+    revision: 0,
     roots: false,
     browse: false,
     partial: false,
@@ -228,6 +235,12 @@ async function loadSome(ids: string[]) {
       const more = page.has_more && !!page.next_cursor
       const short = more && limit < CONTENTS_PAGE
       if (short) again.push(id)
+      // Asked again: what is drawn stays until as much of it is here.
+      if (more && page.items.length < (atLeast.get(id) ?? 0)) {
+        if (!short) void refill(id, page.items, page.next_cursor as string)
+        continue
+      }
+      atLeast.delete(id)
       contents.set(id, {
         state: 'done',
         items: sortedAs(page.items),
@@ -271,6 +284,70 @@ async function loadMore(id: string) {
     contents.set(id, { ...(contents.get(id) ?? had), loadingMore: false, moreFailed: true })
   }
 }
+// The Things changed (`revision`): what is drawn of the open nodes' contents
+// is asked for again, a request's worth of nodes at a time, and stays drawn
+// until its answer, as long as it was: nothing closes and the page keeps its
+// place. The rest of what came is let go, and loads as it is opened.
+const outdated = new Set<string>()
+// How many of a node's contents were drawn when they were asked for again.
+const atLeast = new Map<string, number>()
+// The open nodes that show all they hold, as last drawn.
+let openNow: string[] = []
+let refreshing = -1
+function outdate() {
+  asked++
+  const shown = new Set(openNow)
+  atLeast.clear()
+  for (const [id, one] of [...contents]) {
+    if (queued.includes(id)) continue
+    if (one.state === 'done' && shown.has(id)) {
+      contents.set(id, { ...one, again: true, next: null, loadingMore: false })
+      outdated.add(id)
+    } else contents.delete(id)
+  }
+}
+async function refreshOpen() {
+  if (refreshing === asked) return
+  const at = asked
+  refreshing = at
+  while (at === asked) {
+    const ids = openNow.filter((id) => outdated.has(id)).slice(0, CONTENTS_BATCH)
+    if (!ids.length) break
+    for (const id of ids) {
+      outdated.delete(id)
+      atLeast.set(id, contents.get(id)?.items.length ?? 0)
+    }
+    await loadSome(ids)
+    // What it brought may close a node, or take it away.
+    await nextTick()
+  }
+  if (refreshing === at) refreshing = -1
+}
+// More than a page of it was drawn: the pages after the first, up to as many.
+async function refill(id: string, first: ThingListItem[], after: string) {
+  const at = asked
+  const items = [...first]
+  let next: string | null = after
+  let total = first.length
+  try {
+    while (next && items.length < (atLeast.get(id) ?? 0)) {
+      const page = await pageOf(id, next)
+      if (at !== asked) return
+      items.push(...page.items)
+      total = page.total
+      next = page.has_more && page.items.length ? (page.next_cursor ?? null) : null
+    }
+    contents.set(id, { state: 'done', items: sortedAs(items), total, next })
+  } catch {
+    if (at !== asked) return
+    contents.set(id, { state: 'failed', items: [], total: 0 })
+  }
+  atLeast.delete(id)
+}
+onBeforeUnmount(() => {
+  asked++
+})
+
 // The kit's auto-load over a node's next pages, one per node, kept.
 const pagers = new Map<string, PageAutoLoadPager>()
 function pagerOf(id: string): PageAutoLoadPager {
@@ -295,6 +372,8 @@ watch(
   () => props.order,
   () => {
     asked++
+    outdated.clear()
+    atLeast.clear()
     const again = [...contents.keys()].filter(
       (id) => contents.get(id)?.state !== 'failed' && !queued.includes(id),
     )
@@ -327,11 +406,16 @@ interface Held {
 const held = reactive(new Map<string, Held>())
 let drawn: string[][] = []
 let listed = props.search
+// A list drawn anew is in, not yet drawn: with a `revision` later than the
+// one drawn last, what was loaded before it is out of date.
+let anew = false
+let revised = props.revision
 watch(
   () => props.matches,
   (now) => {
     if (!props.appended(now)) {
       held.clear()
+      anew = true
       const another = props.search !== undefined && props.search !== listed
       listed = props.search
       if (another) {
@@ -690,10 +774,19 @@ watch(
     drawn = now.flatMap((row) => (row.kind === 'node' ? [row.fold] : []))
     // What the open nodes showing all they hold have not loaded yet:
     // together. Loaded, not asked for: a search after it narrows them again.
+    if (anew && revised !== props.revision) {
+      revised = props.revision
+      outdate()
+    }
+    anew = false
+    openNow = []
     for (const row of now) {
       if (row.kind !== 'node' || !row.open || row.count === 0) continue
-      if (!contents.has(row.node.id) && wants(row.node)) load(row.node.id)
+      if (!wants(row.node)) continue
+      openNow.push(row.node.id)
+      if (!contents.has(row.node.id)) load(row.node.id)
     }
+    if (outdated.size) void refreshOpen()
   },
   { immediate: true },
 )

@@ -36,6 +36,7 @@ import { refreshMaintenanceSummary } from '../../lib/maintenanceSummary'
 import { useQuantitySteps } from '../../lib/quantitySteps'
 import { highlightTokens } from '../../lib/thingQuery'
 import { formatDate } from '../../lib/things'
+import { inThisWorkspace } from '../../lib/workspaces'
 import '../../styles/query-colors.css'
 
 // The Maintenance page's Rules: each rule a card of what its search finds
@@ -104,11 +105,19 @@ async function loadThings(id: string) {
   }
 }
 
+// Only the reading: a change before it is saved, whatever comes of this.
 async function refresh(id: string) {
-  const [rule] = await Promise.all([
+  const read = await Promise.all([
     api.maintenanceRules().then((all) => all.items.find((one) => one.id === id)),
     loadThings(id),
-  ])
+  ]).catch(() => null)
+  if (!read) {
+    toast.error(
+      'Saved, but the rule could not be read again. Reload the page to see it as it is now.',
+    )
+    return
+  }
+  const [rule] = read
   if (!rule) return
   rules.value = rules.value.map((one) => (one.id === id ? rule : one))
   void refreshMaintenanceSummary()
@@ -283,13 +292,15 @@ async function act(rule: MaintenanceRule, item: MaintenanceRuleThing, key: strin
   }
   try {
     await api.setMaintenanceRuleThing(rule.id, item.thing.id, body)
+    // Undo stands after a switch of workspace too: it is asked in this one.
+    const here = inThisWorkspace()
     if (key === 'restore') toast.success(said)
     // A snooze or an ignore takes the thing off this list, so its toast
     // keeps Undo until dismissed.
     else
       toast.success(said, {
         duration: 0,
-        action: { label: 'Undo', run: () => void restore(rule, item) },
+        action: { label: 'Undo', run: () => void restore(rule, item, here) },
       })
     await refresh(rule.id)
   } catch (error) {
@@ -297,12 +308,18 @@ async function act(rule: MaintenanceRule, item: MaintenanceRuleThing, key: strin
   }
 }
 
-async function restore(rule: MaintenanceRule, item: MaintenanceRuleThing) {
+async function restore(
+  rule: MaintenanceRule,
+  item: MaintenanceRuleThing,
+  here: ReturnType<typeof inThisWorkspace>,
+) {
   try {
-    await api.setMaintenanceRuleThing(rule.id, item.thing.id, {
-      snoozed_until: null,
-      ignored: false,
-    })
+    await api.setMaintenanceRuleThing(
+      rule.id,
+      item.thing.id,
+      { snoozed_until: null, ignored: false },
+      here,
+    )
     await refresh(rule.id)
   } catch (error) {
     toast.error(requestFailureMessage(error, 'That could not be undone'))

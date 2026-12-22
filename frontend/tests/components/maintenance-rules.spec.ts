@@ -271,11 +271,46 @@ it('the toast of a snooze or an ignore takes it back with Undo', async () => {
     expect(toast?.action?.label).toBe('Undo')
     toast?.action?.run()
     await flushPromises()
-    expect(api.setMaintenanceRuleThing).toHaveBeenLastCalledWith(rule.id, SIM1, {
-      snoozed_until: null,
-      ignored: false,
-    })
+    expect(api.setMaintenanceRuleThing.mock.lastCall?.slice(0, 3)).toEqual([
+      rule.id,
+      SIM1,
+      { snoozed_until: null, ignored: false },
+    ])
   }
+})
+
+it('Undo after a switch of workspace is asked in the workspace of the rule', async () => {
+  const [home, office] = [{ id: 'w-home' }, { id: 'w-office' }].map((one) => ({
+    ...one,
+    name: one.id,
+    kind: 'shared',
+    role: 'owner',
+  }))
+  await open('/maintenance?view=rules')
+  workspaceStore.sync({ workspaces: [home, office], default_workspace_id: 'w-home' } as never)
+  workspaceStore.setActiveWorkspace('w-home')
+  clearToasts()
+  await rowMenu('SIM 1', 'Ignore')
+  workspaceStore.setActiveWorkspace('w-office')
+  toastQueue.find((item) => item.text.startsWith('SIM 1 ignored'))?.action?.run()
+  await flushPromises()
+  expect(api.setMaintenanceRuleThing.mock.lastCall?.[3]).toEqual({
+    workspace: false,
+    headers: { 'X-Workspace-ID': 'w-home' },
+  })
+})
+
+it('a snooze that was saved is not said to have failed when the reading after it fails', async () => {
+  await open('/maintenance?view=rules')
+  clearToasts()
+  api.maintenanceRules.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  await rowMenu('SIM 1', 'Snooze 7 days')
+  const said = toastQueue.map((item) => item.text)
+  expect(said.some((one) => one.startsWith('SIM 1 snoozed'))).toBe(true)
+  expect(said).toContain(
+    'Saved, but the rule could not be read again. Reload the page to see it as it is now.',
+  )
+  expect(said).toHaveLength(2)
 })
 
 it('the ignored ones are listed apart and can be brought back', async () => {

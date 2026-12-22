@@ -109,11 +109,19 @@ function useBuiltin() {
   layoutEditable.value = false
 }
 
+// Gone from the screen (the workspace was switched as it opened): the pages
+// that answer then are the other workspace's, and none of theirs is asked for.
+let gone = false
+onBeforeUnmount(() => {
+  gone = true
+})
+
 async function loadCards() {
   fallback.value = false
   cardsFailure.value = ''
   try {
     const found = await api.dashboards()
+    if (gone) return
     pages.value = found.dashboards
     canAddShared.value = found.can_add_shared
     const known = (id: unknown) =>
@@ -554,6 +562,7 @@ function cardSaved(saved: DashboardCard) {
 // server takes a layout only with the cards it has.
 async function duplicateCard(card: DashboardCard) {
   if (!card.id) return
+  const openPageId = dashboardId.value
   await layoutSaves.idle()
   try {
     const copy = await api.duplicateDashboardCard(card.id)
@@ -563,8 +572,11 @@ async function duplicateCard(card: DashboardCard) {
       next.splice(next.findIndex((one) => one.key === card.key) + 1, 0, item)
       return next
     }
-    cards.value = after(cards.value, copy)
-    confirmed = after(confirmed, placed(copy))
+    // Another page may be open by now: the copy is on the one it was made on.
+    if (openPageId === dashboardId.value) {
+      cards.value = after(cards.value, copy)
+      confirmed = after(confirmed, placed(copy))
+    }
     toast.success(`A copy of ${cardTitle(card)} is on the dashboard`)
   } catch (error) {
     toast.error(requestFailureMessage(error, 'The card could not be copied'))
@@ -574,6 +586,7 @@ async function duplicateCard(card: DashboardCard) {
 // it: asked first, as deleting a page is. Hide is the way that comes back.
 async function removeCard(card: DashboardCard) {
   if (!card.id) return
+  const openPageId = dashboardId.value
   const shared = pages.value.find((page) => page.id === dashboardId.value)?.scope === 'shared'
   const yes = await confirmAction({
     title: `Remove “${cardTitle(card)}”?`,
@@ -587,8 +600,10 @@ async function removeCard(card: DashboardCard) {
   await layoutSaves.idle()
   try {
     await api.deleteDashboardCard(card.id)
-    cards.value = cards.value.filter((item) => item.key !== card.key)
-    confirmed = confirmed.filter((item) => item.key !== card.key)
+    if (openPageId === dashboardId.value) {
+      cards.value = cards.value.filter((item) => item.key !== card.key)
+      confirmed = confirmed.filter((item) => item.key !== card.key)
+    }
     toast.success(`${cardTitle(card)} is off the dashboard`)
   } catch (error) {
     toast.error(requestFailureMessage(error, 'The card could not be removed'))

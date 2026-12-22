@@ -4,6 +4,7 @@ import { requestFailureMessage } from '@inator3000/ui-kit/api'
 import {
   Button,
   ComboBox,
+  createLatestRequestGate,
   DateInput,
   Field,
   FormGrid,
@@ -106,9 +107,7 @@ const anchorOptions = [
   { label: 'The planned day', value: 'calendar' },
 ]
 
-watch(show, async (open) => {
-  if (!open) return
-  await settings.load()
+function freshDraft(): MaintenanceDraft {
   const currency = settings.defaultCurrency
   const fresh =
     mode.value === 'repeat' && props.series
@@ -119,12 +118,26 @@ watch(show, async (open) => {
           mode.value === 'done' || mode.value === 'log',
         )
   if (mode.value === 'postpone' && !props.entry) fresh.scheduled_on = null
+  return fresh
+}
+const opening = createLatestRequestGate()
+watch(show, async (open) => {
+  const opened = opening.start()
+  if (!open) return
+  const fresh = freshDraft()
   // Closing asks first only once something was typed: marking done's own
   // day is not a change of the user's.
   start.value = { ...fresh, repeat: { ...fresh.repeat } }
   draft.value = fresh
   failure.value = ''
   tried.value = false
+  await settings.load()
+  // The workspace's currency may come late: only it changes, and only while
+  // the one the form opened with stands.
+  if (!opened.isCurrent() || draft.value.currency !== start.value.currency) return
+  const { currency } = freshDraft()
+  start.value.currency = currency
+  draft.value.currency = currency
 })
 
 const title = computed(

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   Button,
   Card,
   CardContent,
+  createLatestRequestGate,
   EmptyState,
   InlineNotice,
   Loading,
@@ -28,7 +29,11 @@ const state = ref<'loading' | 'missing' | 'failed'>('loading')
 const failure = ref('')
 const creating = ref(false)
 
+// The page was left, or shows another label, before the answer came: it is dropped.
+const gate = createLatestRequestGate()
+onBeforeUnmount(gate.invalidate)
 async function resolve() {
+  const request = gate.start()
   state.value = 'loading'
   if (assetId.value === null) {
     state.value = 'missing'
@@ -36,8 +41,10 @@ async function resolve() {
   }
   try {
     const thing = await api.thingByAsset(String(assetId.value))
+    if (!request.isCurrent()) return
     await router.replace(`/things/${thing.id}`)
   } catch (error) {
+    if (!request.isCurrent()) return
     if (isNotFoundFailure(error)) {
       state.value = 'missing'
     } else {

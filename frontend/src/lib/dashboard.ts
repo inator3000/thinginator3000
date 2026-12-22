@@ -40,6 +40,9 @@ export interface CardPreset {
   icon?: IconName
 }
 
+/** What the built-in Places card lists: the top-level Things that hold others. */
+export const PLACES_QUERY = 'has:children !place sort:name'
+
 /**
  * The dashboard's built-in cards, each a search in its format, as a new Home
  * has them (the server's `home`) and Add card offers them. Warranties
@@ -56,7 +59,7 @@ export const BUILT_IN_CARDS: readonly CardPreset[] = [
   {
     key: 'preset:places',
     title: 'Places',
-    query: 'has:children !place sort:name',
+    query: PLACES_QUERY,
     aggregate: 'places',
     topN: 20,
     icon: 'storage',

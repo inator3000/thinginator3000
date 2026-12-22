@@ -4,6 +4,7 @@
 // nothing. The open page's leave question comes first and is asked once: kept
 // edits keep the page and the workspace. The app's own router runs; only the
 // network under it is replaced.
+import { clearToasts, Toaster } from '@inator3000/ui-kit/v2'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, type Pinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -86,6 +87,22 @@ it('stays in the workspace it is in for a workspace the account is not in', asyn
 
   expect(String(auth.activeWorkspaceId)).toBe(home.id)
   expect(router.currentRoute.value.fullPath).toBe('/maintenance?due=7')
+})
+
+it('says that a link is for a workspace the account is not in, and where the page is', async () => {
+  wrapper = mount(
+    { render: () => [h(RouterView), h(Toaster)] },
+    { global: { plugins: [router, pinia] }, attachTo: document.body },
+  )
+  await router.push('/maintenance?due=7&workspace=019f71aa-0000-7000-8000-0000000000ff')
+  await flushPromises()
+
+  expect(document.body.textContent).toContain('a workspace you are not in')
+  expect(document.body.textContent).toContain('“Home”')
+  clearToasts()
+  await router.push(`/maintenance?due=7&workspace=${garage.id}`)
+  await flushPromises()
+  expect(document.body.textContent).not.toContain('a workspace you are not in')
 })
 
 it("switches a tab already on the link's page", async () => {

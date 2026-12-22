@@ -20,14 +20,13 @@ function currencyName(code: string): string {
   }
 }
 
-function currencySymbol(code: string): string {
+function currencySymbol(
+  code: string,
+  currencyDisplay: 'narrowSymbol' | 'symbol' = 'narrowSymbol',
+): string {
   try {
     return (
-      new Intl.NumberFormat(LOCALE, {
-        style: 'currency',
-        currency: code,
-        currencyDisplay: 'narrowSymbol',
-      })
+      new Intl.NumberFormat(LOCALE, { style: 'currency', currency: code, currencyDisplay })
         .formatToParts(0)
         .find((part) => part.type === 'currency')?.value ?? code
     )
@@ -71,7 +70,25 @@ export function currencyChoices(current?: string | null): CurrencyChoice[] {
   ]
 }
 
-/** `₴12,000`, `€399.99`, `$320`: the currency's symbol, cents only when there are any. */
+// Several currencies write one short symbol (`$` in the US, Canada and
+// Australia; `kr` in the Nordics): it stands for the common one alone, the
+// others say whose they are (`CA$`, `A$`, `SEK`).
+let shared: Set<string> | null = null
+function displayOf(code: string): 'narrowSymbol' | 'symbol' {
+  if ((COMMON_CURRENCIES as readonly string[]).includes(code)) return 'narrowSymbol'
+  if (!shared) {
+    const seen = new Set<string>()
+    shared = new Set()
+    for (const one of new Set([...COMMON_CURRENCIES, ...knownCodes()])) {
+      const symbol = currencySymbol(one)
+      if (seen.has(symbol)) shared.add(symbol)
+      seen.add(symbol)
+    }
+  }
+  return shared.has(currencySymbol(code)) ? 'symbol' : 'narrowSymbol'
+}
+
+/** `₴12,000`, `€399.99`, `$320`, `CA$320`: the currency's symbol, cents only when there are any. */
 export function formatMoney(
   amount: string | number | null | undefined,
   currency: string | null | undefined,
@@ -84,7 +101,7 @@ export function formatMoney(
     return new Intl.NumberFormat(LOCALE, {
       style: 'currency',
       currency: currency || 'EUR',
-      currencyDisplay: 'narrowSymbol',
+      currencyDisplay: displayOf(currency || 'EUR'),
       minimumFractionDigits: whole ? 0 : 2,
       maximumFractionDigits: 2,
     }).format(value)

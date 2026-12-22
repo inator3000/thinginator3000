@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { isNavigationFailure, NavigationFailureType, type Router } from 'vue-router'
+import { workspaceStore } from '../api/client'
 import type { WorkspaceContents, WorkspaceRole } from '../api/contracts'
 import { sizeText } from './files'
 
@@ -45,6 +46,16 @@ export function contentsSummary(contents: WorkspaceContents): string {
 /** The link an invite's code makes: open it signed in to join. */
 export function workspaceInviteLink(code: string, origin = window.location.origin): string {
   return `${origin}/join/${encodeURIComponent(code)}`
+}
+
+/**
+ * The request options that keep a request in the workspace that is active
+ * now, for one sent later: a toast's Undo stands while the user goes on to
+ * another workspace.
+ */
+export function inThisWorkspace(): { workspace?: false; headers?: Record<string, string> } {
+  const id = workspaceStore.activeWorkspaceId
+  return id ? { workspace: false, headers: { 'X-Workspace-ID': String(id) } } : {}
 }
 
 /**
