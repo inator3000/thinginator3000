@@ -60,7 +60,7 @@ Everything else works as it does anywhere.
 
 1. Start with an empty database, and set in `.env`:
    - `THING_DEMO=1`;
-   - `BOOTSTRAP_CODE` to anything (the app refuses to start on an empty
+   - `BOOTSTRAP_CODE` to any 16 characters or more (the app refuses to start on an empty
      database without it; once the reset has made the demo account, it is
      ignored);
    - optionally `THING_DEMO_RESET_MINUTES` (see [below](#reset-the-data)).

@@ -12,8 +12,11 @@ come from `ci-kit`. See [Building from source](../install/docker-compose.md#buil
 ```bash
 cd backend
 uv sync --locked --extra dev
+mkdir -p ../data/thing-files ../data/secrets && chmod 700 ../data/secrets
 DATABASE_URL=postgresql+asyncpg://user:password@localhost/thinginator \
-  JWT_SECRET=$(openssl rand -hex 32) BOOTSTRAP_CODE=dev \
+  JWT_SECRET=$(openssl rand -hex 32) BOOTSTRAP_CODE=development-setup-code \
+  THING_FILES_DIR=../data/thing-files \
+  DATA_ENCRYPTION_KEYRING_FILE=../data/secrets/keyring.json \
   BROWSER_SESSION_PUBLIC_ORIGIN=http://localhost:5173 BROWSER_SESSION_ALLOW_INSECURE=1 \
   uv run python -m scripts.entrypoint --port 8000   # migrates, then serves the API
 
@@ -21,6 +24,10 @@ cd ../frontend
 npm ci
 npm run dev   # http://localhost:5173, /api proxied to port 8000
 ```
+
+The setup code (`BOOTSTRAP_CODE`) registers the first account and has at least
+16 characters. `JWT_SECRET` is new on each start here, which signs you out: put
+a fixed one in your shell to stay signed in. `data/` is not in git.
 
 ## Checks
 
