@@ -695,9 +695,12 @@ async function hiddenByDefault(
 // The search the list now shown was asked with ("Select all 312" acts by it).
 const listedSearch = ref<ThingSearch | null>(null)
 
-// After a bulk action the list comes again as long as it was (at most a
-// request's worth), so what failed is still there, picked.
+// After a bulk action the list comes again as long as it was (up to a few
+// requests' worth), so what failed is still there, picked, and the page
+// keeps its place.
 const PAGE = 50
+const MOST_ASKED = 200
+const MOST_REFILLED = 1000
 let refill = PAGE
 // The lists a page more made (its first page has none before it): the tree
 // draws one of them on from what it drew, and any other list anew.
@@ -710,7 +713,8 @@ const pager = useCursorPager<ThingListItem>({
     return merged
   },
   fetchPage: async (cursor, { signal }) => {
-    const limit = cursor ? PAGE : refill
+    const wanted = cursor ? PAGE : refill
+    const limit = Math.min(MOST_ASKED, wanted)
     refill = PAGE
     // The first request already carries the workspace's own default search.
     if (overDefault.value) await settings.load()
@@ -731,7 +735,7 @@ const pager = useCursorPager<ThingListItem>({
     }
     tableFor(q)
     try {
-      const ask = () =>
+      const ask = (from = cursor) =>
         api.listThings(
           {
             q: q || undefined,
@@ -741,7 +745,7 @@ const pager = useCursorPager<ThingListItem>({
             direction: 'asc',
             fields: askedFields(q).length ? askedFields(q) : undefined,
             limit,
-            cursor: cursor ?? undefined,
+            cursor: from ?? undefined,
           },
           { signal },
         )
@@ -758,6 +762,12 @@ const pager = useCursorPager<ThingListItem>({
         q = sentQuery.value
         tableFor(q)
         page = await ask()
+      }
+      while (limit < wanted && page.items.length < wanted && page.has_more && page.next_cursor) {
+        // One that fails ends it here: the rest loads as the list's end nears.
+        const more = await ask(page.next_cursor).catch(() => null)
+        if (!more) break
+        page = { ...more, items: [...page.items, ...more.items] }
       }
       sentProblem.value = null
       // What an action over the whole search sends: the search as asked.
@@ -939,8 +949,7 @@ function bulkFinished(failed: string[]) {
   sel.pickAll(false)
   sel.picked.value = new Set(failed)
   if (!failed.length) selecting.value = false
-  refill = Math.min(200, Math.max(PAGE, items.value.length))
-  void pager.reset()
+  reloadList()
 }
 
 // Edit N things applied: said, with Undo, which puts every one of them back
@@ -972,9 +981,14 @@ async function undoEdit(editId: string) {
   reloadList()
 }
 
-// The search finds another count than the bar said: the list as it is now.
+// How many times the Things were changed from here, or found changed: the
+// tree asks again for what it loaded of their contents.
+const revision = ref(0)
+// The list as it is now, as long as it was, with the places and their counts.
 function reloadList() {
-  refill = Math.min(200, Math.max(PAGE, items.value.length))
+  revision.value++
+  void loadChoices()
+  refill = Math.min(MOST_REFILLED, Math.max(PAGE, items.value.length))
   void pager.reset()
 }
 
@@ -1077,6 +1091,7 @@ watch(
 
 // What an import brought shows at once, with its places and tags in the filters.
 function imported() {
+  revision.value++
   void pager.reset()
   void loadChoices()
 }
@@ -1569,6 +1584,7 @@ onMounted(() => {
           :appended="appended"
           :search="treeSearch"
           :order="treeOrder"
+          :revision="revision"
           @add-inside="addThing"
           @press="treePress"
           @hold="(event, thing) => press(thing, event)"

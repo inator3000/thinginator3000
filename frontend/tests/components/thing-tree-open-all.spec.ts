@@ -385,4 +385,54 @@ describe('the Things tree, many opened at once', () => {
       '3 Could not be loaded · Try again ',
     ])
   })
+
+  it('asks again for what is open after a change, a hundred nodes at a time', async () => {
+    const boxes = Array.from({ length: 250 }, (_, n) => thing(`box${n}`, [], 1))
+    serve((id) => (id.startsWith('box') ? [`in-${id}`] : []))
+    await tree(boxes, { browse: true, revision: 0 })
+    await settled()
+    expect(drawn()).toHaveLength(500)
+    serve((id) => (id.startsWith('box') ? [`new-${id}`] : []))
+    const now = api.listChildren.getMockImplementation()!
+    let out = 0
+    let most = 0
+    const asked: number[] = []
+    api.listChildren.mockImplementation(async (query: { parent_id: string[] }) => {
+      asked.push(query.parent_id.length)
+      most = Math.max(most, ++out)
+      await Promise.resolve()
+      out--
+      return now(query)
+    })
+    await wrapper?.setProps({ revision: 1, matches: [...boxes] })
+    await settled()
+    await settled()
+    expect({ asked, most }).toEqual({ asked: [100, 100, 50], most: 1 })
+    expect(drawn().filter((row) => row.includes('in-box'))).toEqual([])
+    expect(drawn().filter((row) => row.includes('new-box'))).toHaveLength(250)
+  })
+
+  it('keeps a long node as long as it was while it is asked for again', async () => {
+    const parts = Array.from({ length: 450 }, (_, n) => `part${n}`)
+    serve((id) => (id === 'box' ? parts : []))
+    await tree([thing('box', [], 450)], { browse: true, revision: 0 })
+    await settled()
+    items().at(-1)?.click()
+    await settled()
+    expect(drawn()).toHaveLength(1 + 400)
+    serve((id) => (id === 'box' ? parts.filter((name) => name !== 'part7') : []))
+    const lengths = new Set<number>()
+    const listed = api.listThings.getMockImplementation()!
+    api.listThings.mockImplementation(async (query) => {
+      lengths.add(drawn().length)
+      return listed(query)
+    })
+    await wrapper?.setProps({ revision: 1, matches: [thing('box', [], 449)] })
+    await settled()
+    // Its two pages, with all of what was drawn on the screen until both are in.
+    expect([...lengths]).toEqual([401])
+    expect(drawn()).toHaveLength(1 + 400)
+    expect(drawn().some((row) => row === '2 part7 ')).toBe(false)
+    expect(rowsOf(items()).at(-1)).toBe('2 Show 49 more ')
+  })
 })
