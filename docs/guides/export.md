@@ -15,11 +15,24 @@ spreadsheet. Owners and editors can export.
 
 The ZIP holds the Things with their details, classes and values, tags,
 purchases, maintenance and history, and every photo and document as you
-uploaded it. No account, email, token or internal id is in it.
+uploaded it. The whole workspace's export also has every class and tag, the
+default classes for new things, the lists and the maintenance rules. No
+account, email, token or internal id is in it.
 
-::: info Not included
-Public list links and reservations stay behind. An imported list has to be
-shared again by hand.
+::: warning Not included
+These stay in the old workspace, so don't delete it before you have set them
+up again:
+
+- dashboards (export them [as text](../reference/dashboard-yaml.md)) and label
+  templates;
+- the workspace's settings: name and picture, currency, warranty days, default
+  search, and the order of the built-in fields;
+- members and invites, and who made which change;
+- public list links and reservations: share an imported list again by hand;
+- snoozed and ignored maintenance.
+
+The [full list](../reference/import-export.md#what-stays-behind) is in the
+reference.
 :::
 
 ## Import a ZIP
@@ -36,16 +49,22 @@ Only owners can import.
 
 What happens to what's already there:
 
-- A class with the same name and the same fields is reused. Any other comes
-  in as a new class, with a number after its name when the name is taken
-  (`Server (2)`).
+- A class you already have, by its name, is used as it is, and the fields it
+  lacks are **added to it**. Classes you don't have are made.
+- The preview lists every class and field it would add. For each one choose
+  **Add**, **Skip** (its values are left out) or **Imported extras** (kept apart
+  in a class of that name). A field you have with another type or unit goes to
+  Imported extras.
+- Your own classes keep their default values and links between fields.
 - Label numbers already taken go to the next free numbers.
 - Importing the same export again adds nothing.
 
 ## Move a workspace or a whole install
 
-- **One workspace** to another install: export it here, and import it into an
-  empty workspace there.
+- **One workspace** to another install: export it here, and import it into a new
+  workspace there, before you add things to it. Classes keep their default
+  values and links, and new things get the same default classes. Look through
+  what is [not included](#export-a-zip) before you delete the old one.
 - **A whole install** (every workspace and account): use
   [Backup and restore](../install/backup-and-restore.md) instead.
 

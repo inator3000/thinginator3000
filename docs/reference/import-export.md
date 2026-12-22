@@ -1,7 +1,10 @@
 # Import and export
 
-Everything in a workspace can leave it as a ZIP or a CSV file and come back,
-here or in another Thinginator3000. Homebox exports come in the same way.
+A workspace's Things, with everything recorded on them, its classes, tags,
+lists and maintenance rules can leave it as a ZIP and come back, here or in
+another Thinginator3000. [What stays behind](#what-stays-behind) lists the
+rest. A CSV file is for a spreadsheet and goes one way. Homebox exports come
+in the same way as a ZIP.
 
 This page is the technical reference: what the files hold, what the server
 checks and which API calls are behind the buttons. For the steps in the app,
@@ -125,24 +128,35 @@ See [Reverse proxy](../install/reverse-proxy.md).
   minute; past it the answer is 429 with `Retry-After`.
 - The Things picked: up to 200, no lists. One the workspace does not have
   fails the export with 404.
-- A Thing's export carries no lists: a list is the workspace's, and a part
-  of it would hold Things that are not in the export.
+- A part of a workspace (a Thing, the Things picked) carries what its Things
+  need and nothing else: see [What stays behind](#what-stays-behind).
 
 ### What the ZIP holds
 
-**`manifest.json`**: `format` (`thinginator-export`), `version` (4),
+**`manifest.json`**: `format` (`thinginator-export`), `version` (5),
 `export_id`, `exported_at`, `app_version`, `default_currency`.
 
 **`things.json`**:
 
-- `classes`: the classes the exported Things carry (in the whole workspace's
-  export, also those its lists name), and those their slots accept. Each has
-  its name, description and fields with type, unit, required and slot limits.
+- `classes`: every class of the workspace. In the export of a part, the ones
+  its Things carry, those they extend, those their slots accept and those
+  whose fields theirs follow. Each has its `name`, `description`,
+  `name_template`, `counted`, the class it `extends` and its `fields`: type,
+  unit, required, a choice's options, a slot's limits and what it accepts, and
+  since version 5:
+  - `default`: the value a new Thing gets;
+  - `follows`: `{"field": "f3"}` for a field of the export, or
+    `{"column": "price"}` for one of a Thing's own.
 - `builtin`: the workspace's hidden built-in fields and its custom fields.
+- `default_classes` (the whole workspace's export only, since version 5): the
+  classes a new Thing gets, in order.
 - `things`, parents before what they hold. Each has status, quantity, maker,
   model, serial number, purchase, warranty, notes, tags, asset id, classes and
   values, slot and slot limits, which built-in blocks show, photos (the cover
-  first), documents and history, plus:
+  first), documents, history, `created_at` and, since version 5, `updated_at`.
+  Each photo and document has its `added_at` (since version 5). Plus:
+  - `unfollowed` (since version 5): the fields that follow another but were
+    changed by hand on this Thing, and follow no more there.
   - `maintenance_series` (since version 3): repeating maintenance. Each has an
     `id` of the export's own (`s1`), title, notes, cost and currency, `every`
     with its `unit`, `anchor` and `starts_on`.
@@ -150,16 +164,17 @@ See [Reverse proxy](../install/reverse-proxy.md).
     `scheduled_on`, `done_on`, and since version 3 `skipped_on` and the
     `series` it belongs to.
   - `purchases`: each time the Thing was bought, in the order recorded, with
-    `purchased_at`, `vendor`, `link`, `quantity`, `total` and `currency`. The
-    receipt is not named. The Thing's own purchase fields are the latest one.
-- `tags` (since version 4): the Things' tags and every tag above one, parents
-  first. Each has `name` and, when it has them, `parent` (the tag it sits
+    `purchased_at`, `vendor`, `link`, `quantity`, `total` and `currency`. Since
+    version 5 the one the Thing's own purchase fields show is `shown`, and
+    `receipt` names the document that is its receipt, by its `file`.
+- `tags` (since version 4): every tag of the workspace, parents first. In the
+  export of a part, its Things' tags and every tag above one. Each has `name` and, when it has them, `parent` (the tag it sits
   under, by name), `icon` and `color`.
 
 **`lists.json`** (the whole workspace's export only, since version 2): `lists`,
 by name. Each has `name`, `kind`, `view`, `columns`, `sort` and, when set,
-`sort_field`, `direction` and `description` (plain text, at most 2000
-characters).
+`pins` (the columns held at the table's left edge, two at most), `sort_field`,
+`direction` and `description` (plain text, at most 2000 characters).
 
 - A dynamic list adds its search and filters as saved: `q`, `status`, `tag`,
   and `place` (the place's export id, or `null` for a place deleted since,
@@ -168,6 +183,9 @@ characters).
   its `note`.
 - Columns, sort fields and the search name class fields by their names as
   stored (`server.ram`).
+
+The same file has `maintenance_rules` when the workspace has any: each rule's
+`name`, its search `q`, and `muted` when it is.
 
 **`files/`**: each photo's and document's bytes as uploaded. Thumbnails are
 made again on import.
@@ -180,12 +198,35 @@ Things, classes and fields name each other by ids that mean something in that
 export only (`t1`, `c1`, `f1`). No row id, workspace, user, email or token is
 in it; history entries keep their names and values without the ids.
 
-::: info Lists' public links stay behind
-A list's public link and its reservations stay where they were made: neither
-the link, nor who reserved what, nor whether the link takes reservations is in
-the export. A static list comes in with reservations off; its owners share it
-again, and turn reservations on, where it is imported.
-:::
+### What stays behind
+
+An export of the whole workspace does not hold:
+
+- **Who**: members, accounts, invites and API tokens; who added or changed
+  something (after an import, history names whoever ran it).
+- **Dashboards.** They have [an export of their own](./dashboard-yaml.md).
+- **Label templates**, and the highest number printed on a blank label.
+- **The workspace's settings**: its name and picture, default currency, the
+  days a warranty counts as ending soon or ended, and the default search.
+- **The order of the built-in fields** in Details and Purchase & warranty.
+- **Public list links and reservations**: neither the link, nor who reserved
+  what, nor whether the link takes reservations. A static list comes in with
+  reservations off; its owners share it again where it is imported.
+- **Snoozes and ignores** of maintenance rules, and each account's
+  notification settings and devices.
+- **The dates** of classes, tags and lists themselves.
+- **What only the old workspace can use**: the undo of a bulk edit, a scan in
+  progress, notifications, and the record of earlier imports. So the same
+  Homebox export imported again after the move comes in a second time.
+- **What was deleted**: deleted Things and their history.
+
+An export of a part also leaves out the lists, the maintenance rules, the
+default classes, the classes and tags its Things do not need, and where the
+part stood: its top-level Things come in at the top level, or where the import
+puts them.
+
+To move everything, accounts and settings included, use
+[Backup and restore](../install/backup-and-restore.md).
 
 ### Older exports
 
@@ -196,6 +237,12 @@ An import reads every earlier version:
 - an export without `purchases` makes the Thing's purchase fields its one
   purchase; an import adds nothing to the quantity;
 - an export before version 4 has no `tags`: its tags come in at the top level;
+- an export before version 5 says nothing of default values, of what a field
+  follows or of default classes, and the preview says so. Set them here by
+  hand, on the classes before the import or after it. A value that differs
+  from the one its field follows here is kept, as if it was changed by hand.
+  Its Things show the purchase their own fields agree with, their purchases
+  have no receipts, and the dates changed and added are the day of the import;
 - a list without a `description` imports without one.
 
 ### Size
@@ -212,7 +259,8 @@ memory until it is compressed:
 - One export prepares its JSON at a time. Another one that waits more than 30
   seconds gets 503 `export.busy`.
 
-The import's limits do not apply to an export: a backup of a workspace larger
+With the default limits, the export of a workspace of 20,000 Things can be
+imported in one go. The import's limits do not apply to an export: a backup of a workspace larger
 than one import takes is still written. Such an archive is refused by an
 import with the limit it passes named, and can be imported in parts or after
 raising that limit on the importing server.
@@ -233,8 +281,9 @@ parts.
 
 **Columns.** `columns` are the Things table's own, in its order: `name`,
 `class`, `place`, `status`, `quantity`, `maker`, `model`, `serial`, `price`,
-`bought`, `warranty`, `added`, or a class field as the search names it
-(`server.ram`). At most 40; otherwise 422 `thing.columns_invalid`. The app
+`bought`, `warranty`, `added`, `changed`, or a class field as the search names
+it (`server.ram`), alone or summed over what is inside (`sum(server.ram)`). At
+most 40; otherwise 422 `thing.columns_invalid`. The app
 sends the ones the table shows.
 
 **Rows.** Every row starts with its label number and also has:
@@ -254,7 +303,7 @@ is in the workspace's.
 `-` or `@` and is not a plain number gets a leading `'`, so no spreadsheet runs
 it as a formula.
 
-**Consistency.** The file is sent as it is read, 200 Things at a time, each
+**Consistency.** The file is sent as it is read, 1000 Things at a time, each
 page in a transaction of its own: it is not a snapshot. A Thing is in it at
 most once; one that moves back past a page already sent (renamed, under the
 name sort) is left out, of the totals too.
@@ -284,36 +333,68 @@ The export may come from anyone, so everything in it is checked again:
 - texts lose NUL and lone surrogates and are cut to a Thing's bounds;
 - each photo is decoded again through the upload pipeline; a file that fails
   is skipped with a warning;
-- a format `version` above 4 is refused with 422 `import.unsupported_version`;
+- a format `version` above 5 is refused with 422 `import.unsupported_version`;
 - a version 1 export has no lists and imports as before (a `lists.json` in one
   is not read).
 
 ### Classes and fields
 
-The preview lists the classes:
+**A class is matched by its name alone**, in any case. The preview lists each
+class of the export and says whether the workspace has it.
 
-- A class here with the same name and the same fields is used as it is.
-  Fields match by name and type in any case, and by unit to the letter, in any
-  order.
-- Any other class is created. When its name is taken by a class with other
-  fields, or by one whose name the search reads the same (`Node js box` beside
-  `Node.js box`), it gets a number after its name: `Server (2)`.
+| Here | What the import does |
+| --- | --- |
+| No class of that name | Makes the class, as it is in the export |
+| A class of that name | Uses it. Its name, description, name template and fields stay as they are; fields of the export's class that it lacks are **added to it**, not required |
+| A class whose name the search reads the same (`Node js box` beside `Node.js box`), or a built-in section's name | Makes the class with a number after its name: `Details (2)` |
+
+In a class that is here already, a field is the same field when the search
+reads its name the same and it has the same type and the same unit, to the
+letter. A choice must also have every option of the export's. The preview
+lists everything the import would add, with how many values and Things it
+carries. For each class and field you choose:
+
+- **Add** (the default): the class is made, or the field is added to the class
+  that is here.
+- **Skip**: it is left out, with its values. The Things still come.
+- **Imported extras**: it goes to one class of that name, made for what you
+  want to keep apart. Its fields are named after where they came from
+  (`Server · RAM`), and each Thing with a value in one gets the class. They
+  have no default and follow nothing.
+
+Some fields cannot be added: one whose name is taken here by a field of
+another type or unit, a choice here without all of the options, and one past
+the 64 fields a class may have. They go to Imported extras unless you skip
+them.
+
+In the API, the preview's `additions` list these rows, each with its `ref`, and
+the start takes `choices`: `{"classes": {"c2": "skip"}, "fields": {"f7":
+"extras"}}`, each `add`, `skip` or `extras`. One not named is added.
 
 ::: info Why units must match exactly
 `32 GB` must not read `32 MB`, nor `5 mW` read `5 MW`. So `gb` is not `GB`,
 and a field with no unit is not the same as one with a unit.
 :::
 
-The built-in classes are the workspace's own, so a part of another workspace
-changes little:
+**Default values and links.** A class or field the import makes has the
+default value it had, and follows what it followed. A field that is here
+already keeps its own; the preview says when the export's is another. A field
+whose source is not added follows nothing, with a warning.
+
+**The built-in classes** are the workspace's own. Custom fields match one by
+one by name, type and unit; one of another kind gets a number after its name.
 
 - Into a workspace with Things, an export brings only the custom fields its
   Things hold a value in, not required, and none of its hidden fields.
 - A workspace with no Things yet takes the fields it does not have as they
   are, and the hidden fields too if it never changed that block, like a move.
 
-Custom fields match per field, by the same rule, and the preview names what
-the import changes.
+**A workspace with no Things yet** also gets:
+
+- the export's default classes for new Things, if it has none;
+- the export's class in the place of a starter class of the same name (Phone,
+  Server and the others a new workspace has) that nobody changed. The other
+  starter classes stay.
 
 ### Things
 
@@ -350,11 +431,16 @@ says how many (`counts.lists`); the result says how many were made and found
 - **Dynamic lists.** The place filter points at the imported place; one whose
   place is not here finds nothing, as it did there.
 - **Renamed classes.** A class the import brings under another name
-  (`Server (2)`) is named by that name in the lists' searches, columns and
-  sorts (`class:server_2`, `server_2.ram`), with a warning. A search that
+  (`Details (2)`) is named by that name in the lists' searches, columns and
+  sorts (`class:details_2`, `details_2.ram`), and a field that went to Imported
+  extras by its name there, with a warning. A search that
   would no longer fit in 500 characters stays as it was.
 - **Limits.** A workspace holds at most 100 lists; past that a list is left
   out with a warning.
+
+**Maintenance rules** come with the lists. A rule of the same name and search is
+that rule; any other is made, muted if it was, up to 50 a workspace. Renamed
+classes and moved fields are named in their searches as in a list's.
 
 What is in `lists.json` is checked like the rest:
 
@@ -376,15 +462,18 @@ import the export in parts, or raise that limit on the server.
 | Setting | Default | What it limits | Refusal |
 | --- | --- | --- | --- |
 | `THING_IMPORT_MAX_BYTES` | 1 GiB | Size of the uploaded ZIP | 413 |
-| `THING_IMPORT_MAX_ENTRIES` | 20,000 | Entries in the ZIP | 413 |
+| `THING_IMPORT_MAX_ENTRIES` | 50,000 | Entries in the ZIP | 413 |
 | `THING_IMPORT_MAX_UNCOMPRESSED_BYTES` | 4 GiB | What the ZIP unpacks to, and the files one import stores | 413; a file past it during the run is skipped with a warning |
-| `THING_IMPORT_MAX_JSON_BYTES` | 16 MiB | The export's JSON files together (some 10,000 Homebox items) | 413 `import.export_too_complex` |
-| `THING_IMPORT_MAX_JSON_CONTAINERS` | 100,000 | JSON objects and arrays in the export | 413 `import.export_too_complex` |
+| `THING_IMPORT_MAX_JSON_BYTES` | 32 MiB | The export's JSON files together (20,000 Things take some 20 MiB) | 413 `import.export_too_complex` |
+| `THING_IMPORT_MAX_JSON_CONTAINERS` | 750,000 | JSON objects and arrays in the export (some 22 a Thing) | 413 `import.export_too_complex` |
 | `THING_IMPORT_MAX_THINGS` | 20,000 | Things and places (Homebox items and locations) in one import | 413 `import.export_too_complex` |
 | `THING_EXPORT_MAX_JSON_BYTES` | 64 MiB | JSON one export prepares in memory; files do not count | 413 `export.too_large` |
 | `THING_EXPORT_RATE_PER_MINUTE` | 6 | Exports one client may start a minute (ZIP and CSV counted apart) | 429 with `Retry-After` |
 
 The JSON limits exist because the export's JSON is parsed whole in memory.
+Reading an export of 20,000 Things takes about 250 MiB, and the worst file the
+defaults let in about 430 MiB, of the app container's 1 GiB. Give the container
+more (`mem_limit`) before you raise them.
 
 ::: details One import or export at a time
 The server reads one import's export at a time: the upload through its
