@@ -23,9 +23,9 @@ import { api } from '../../api/client'
 import type { DashboardCardResult, MaintenanceEntry, MaintenanceSeries } from '../../api/contracts'
 import { formatMoney } from '../../lib/currency'
 import { defaultCardIcon } from '../../lib/cardIcon'
-import { type Format, thingsLink } from '../../lib/dashboard'
+import { type Format, PLACES_QUERY, thingsLink } from '../../lib/dashboard'
 import { dueChip } from '../../lib/maintenance'
-import { EVERY_HOLDER } from '../../lib/thingQuery'
+import { EVERY_HOLDER, withQueryLayout } from '../../lib/thingQuery'
 import {
   addedText,
   daysUntil,
@@ -162,9 +162,10 @@ const action = computed(() => {
   if (props.format === 'classes') return { label: 'All classes', to: '/classes' }
   // Places opens the tree of every Thing that holds Things, the wanted and
   // gone ones too, as the Counts group counts them: searched by alone, as
-  // every card's search is.
+  // every card's search is. One with a search of its own opens that, as a tree.
   if (props.format === 'places') {
-    return { label: `Open ${props.title}`, to: thingsLink(EVERY_HOLDER) }
+    const query = props.query === PLACES_QUERY ? EVERY_HOLDER : withQueryLayout(props.query, 'tree')
+    return { label: `Open ${props.title}`, to: thingsLink(query) }
   }
   // Warranties ending opens its search in the workspace's window it lists,
   // Needs attention with is:incomplete: what it counts.
