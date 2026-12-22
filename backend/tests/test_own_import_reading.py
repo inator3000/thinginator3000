@@ -452,7 +452,12 @@ async def test_dates_stay_inside_what_a_thing_can_be_saved_with(api_database, st
     await bob.ok("PATCH", f"/api/things/{after['Latest']['id']}", {"warranty_until": "9999-12-30"})
 
 
-async def test_a_thing_keeps_its_first_16_classes_and_128_values(api_database, storage) -> None:
+async def test_a_thing_keeps_every_class_and_value_past_what_one_request_takes(
+    api_database, storage
+) -> None:
+    """One request gives a Thing at most 16 classes and 128 values; several
+    edits give it more, and an export of it brings them all."""
+
     bob = await member(api_database, "bob")
     classes = [
         {
@@ -462,37 +467,29 @@ async def test_a_thing_keeps_its_first_16_classes_and_128_values(api_database, s
         }
         for n in range(17)
     ]
-    # Sixteen classes of nine fields are 144 fields to fill.
-    values = [{"field": f"c{n}f{m}", "text": f"{n}/{m}"} for n in range(16) for m in range(9)]
+    values = [{"field": f"c{n}f{m}", "text": f"{n}/{m}"} for n in range(17) for m in range(9)]
     thing = {
         "id": "t1",
         "name": "Lamp",
-        # A class named twice does not take a place of the sixteen.
+        # One named twice is one; what names no class is left out.
         "classes": ["c0", "c0", *(row["id"] for row in classes[1:]), "nope", ["c1"], 7],
         "values": values,
     }
 
     done = await import_own(api_database, bob, own_zip([thing], classes=classes))
 
-    assert warning_counts(done["preview"]["warnings"]) == {
-        "value_left_out": 16,
-        "detail_left_out": 4,
-    }
+    assert warning_counts(done["preview"]["warnings"]) == {"detail_left_out": 3}
     after = (await things_by_name(bob))["Lamp"]
-    assert [row["name"] for row in after["applied_classes"]] == [f"Клас {n}" for n in range(16)]
+    assert [row["name"] for row in after["applied_classes"]] == [f"Клас {n}" for n in range(17)]
     filled = [
-        item
+        {"field_id": item["id"], "value": item["value"]}
         for block in after["applied_classes"]
         for item in block["fields"]
         if item["value"] is not None
     ]
-    assert len(filled) == 128
-    # What the form would send back is accepted.
-    await bob.ok(
-        "PATCH",
-        f"/api/things/{after['id']}",
-        {"field_values": [{"field_id": item["id"], "value": item["value"]} for item in filled]},
-    )
+    assert len(filled) == 153
+    # It stays editable.
+    await bob.ok("PUT", f"/api/things/{after['id']}/fields", {"values": filled[:128]})
 
 
 async def test_values_are_read_one_by_one(api_database, storage) -> None:

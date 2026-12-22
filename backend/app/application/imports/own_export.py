@@ -107,8 +107,9 @@ SOURCE = "thinginator"
 PRICE_LIMIT = Decimal(10**12)  # Numeric(14, 2)
 # A purchase's ``total`` (Numeric(20, 2)): any price of one times any quantity.
 TOTAL_LIMIT = Decimal(10**18)
-# The contract's bounds of a class (``contracts.classes``) and of what one
-# Thing carries (``contracts.things``).
+# The contract's bounds of a class (``contracts.classes``). How many classes and
+# values a Thing has is bounded by the export's classes and fields alone: one
+# request takes 16 and 128, several edits give a Thing more.
 CLASS_NAME_MAX = 120
 FIELD_NAME_MAX = 80
 UNIT_MAX = 16
@@ -117,8 +118,6 @@ FIELDS_MAX = 64
 SLOT_MIN_MAX = 100
 SLOT_MAX_MAX = 1000
 ACCEPTS_MAX = 32
-THING_CLASSES_MAX = 16
-THING_VALUES_MAX = 128
 VALUE_MAX = 2000
 # Named in a preview and kept for a run; a household has far fewer.
 CLASSES_MAX = 500
@@ -954,12 +953,7 @@ def _read_values(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[Ow
     for raw in object_rows(rows):
         ref = str_id(raw.get("field"))
         item = fields.get(ref)
-        if (
-            item is None
-            or item.type == "item"
-            or item.ref in seen
-            or len(values) >= THING_VALUES_MAX
-        ):
+        if item is None or item.type == "item" or item.ref in seen:
             left.values += 1
             continue
         if item.type == "number":
@@ -1024,13 +1018,7 @@ def _read_archived(rows: Any, left: _Left) -> list[OwnArchivedValue]:
         field_name = short_text(raw.get("field"), 80, left.cut, left.joined)
         value = clean_text(raw.get("value"))
         kind = raw.get("type")
-        if (
-            not class_name
-            or not field_name
-            or not value
-            or kind not in VALUE_TYPES
-            or len(out) >= THING_VALUES_MAX
-        ):
+        if not class_name or not field_name or not value or kind not in VALUE_TYPES:
             left.values += 1
             continue
         reason = raw.get("reason")
@@ -1152,7 +1140,7 @@ def _read_thing(
     for value in raw.get("classes") if isinstance(raw.get("classes"), list) else []:
         if value in class_refs:
             continue
-        if isinstance(value, str) and value in classes and len(class_refs) < THING_CLASSES_MAX:
+        if isinstance(value, str) and value in classes:
             class_refs.append(value)
         else:
             left.details += 1
