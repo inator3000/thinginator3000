@@ -10,7 +10,7 @@ import {
   type CursorPager,
   Icon,
   icons,
-  InlineNotice,
+  LoadFailure,
   Loading,
   TextTabs,
   useConfirmAction,
@@ -242,9 +242,11 @@ async function removeConfirmed() {
       <TextTabs v-model="kind" :tabs="kinds" :panel-id="panelId" aria-label="Show in History" />
     </CardContent>
     <div :id="panelId" role="tabpanel" class="t-history" :aria-label="`History: ${kindLabel}`">
-      <InlineNotice v-if="pager.loadError.value" tone="error">{{
-        pager.loadError.value
-      }}</InlineNotice>
+      <LoadFailure
+        v-if="pager.loadError.value"
+        :message="pager.loadError.value"
+        @retry="pager.reset"
+      />
       <ThingTimeline
         v-if="timeline.length"
         :events="shown"

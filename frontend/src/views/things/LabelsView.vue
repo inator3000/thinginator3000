@@ -24,6 +24,7 @@ import {
   Icon,
   icons,
   InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -582,6 +583,9 @@ const blankCodes = ref<number[] | null>(null)
 const blankFailure = ref('')
 const openingBlanks = ref(false)
 async function openBlanks() {
+  // The button is not disabled meanwhile: it would let go of the focus, and
+  // the dialog could not give it back.
+  if (openingBlanks.value) return
   openingBlanks.value = true
   try {
     const next = await api.blankNextAssetId()
@@ -926,7 +930,7 @@ function answerPrinted(printed: boolean) {
                 size="small"
                 variant="quiet"
                 v-if="canEdit"
-                :disabled="niimbotBusy || openingBlanks || blankRoom < 1"
+                :disabled="niimbotBusy || blankRoom < 1"
                 @click="openBlanks"
               >
                 Add blank
@@ -954,10 +958,7 @@ function answerPrinted(printed: boolean) {
             <Loading label="Loading the labels…" />
           </CardContent>
           <CardContent v-else-if="state === 'failed'" padding="compact">
-            <InlineNotice tone="error">
-              {{ failure }}
-              <template #actions><Button size="small" @click="load">Try again</Button></template>
-            </InlineNotice>
+            <LoadFailure :message="failure" @retry="load" />
           </CardContent>
           <template v-else>
             <EmptyState

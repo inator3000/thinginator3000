@@ -266,7 +266,7 @@ function dueWhen(item: DueItem) {
         <template #leading
           ><ThingThumb :name="row.thing.name" :cover="row.thing.cover" place /></template
         >
-        <span class="t-line t-strong">{{ row.thing.name }}</span>
+        <span class="t-line t-strong" :title="row.thing.name">{{ row.thing.name }}</span>
         <span class="t-meta">
           <span class="t-line">{{ row.preview?.length ? row.preview.join(' · ') : 'empty' }}</span>
         </span>
@@ -282,7 +282,7 @@ function dueWhen(item: DueItem) {
     <CardRows v-else-if="format === 'warranty' && rows.length">
       <Row v-for="row in rows" :key="row.thing.id" @activate="go(`/things/${row.thing.id}`)">
         <template #leading><ThingThumb :name="row.thing.name" :cover="row.thing.cover" /></template>
-        <span class="t-line t-strong">{{ row.thing.name }}</span>
+        <span class="t-line t-strong" :title="row.thing.name">{{ row.thing.name }}</span>
         <span class="t-meta">
           <span class="t-line">{{
             row.thing.warranty_until ? `until ${formatDate(row.thing.warranty_until)}` : 'no warranty'
@@ -320,7 +320,11 @@ function dueWhen(item: DueItem) {
             </span>
           </span>
           <template v-if="canEdit && live" #actions>
-            <Button size="small" :loading="reading === item.id" @click.stop="markDone(item, $event)"
+            <Button
+              size="small"
+              :aria-label="`Done: ${item.title}, ${item.thing.name}`"
+              :loading="reading === item.id"
+              @click.stop="markDone(item, $event)"
               >Done</Button
             >
           </template>

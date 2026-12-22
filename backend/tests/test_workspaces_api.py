@@ -139,6 +139,48 @@ async def test_someone_elses_workspace_answers_as_one_that_never_existed(api_dat
     assert (await alice.ok("GET", f"/api/workspaces/{workshop['id']}"))["name"] == "Workshop"
 
 
+async def test_a_link_into_another_of_ones_workspaces_finds_it_and_an_outsider_learns_nothing(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    carol = await member(api_database, "carol")
+    workshop = (await alice.ok("POST", "/api/workspaces", {"name": "Workshop"}))["id"]
+    await joined(alice, carol, workshop, "viewer")
+
+    made = {}
+    for kind, path, payload in (
+        ("thing", "/api/things", {"name": "Lathe"}),
+        ("list", "/api/lists", {"name": "To sell", "kind": "static"}),
+        ("class", "/api/classes", {"name": "Machine", "fields": []}),
+    ):
+        status, body, _ = await call_in(alice, workshop, "POST", path, payload)
+        assert status == 201, body
+        made[kind] = body["id"]
+
+    for kind, item_id in made.items():
+        path = f"/api/workspaces/holding/{kind}/{item_id}"
+        # A member of any role, whichever workspace the page is in.
+        for who in (alice, carol):
+            status, body, _ = await call_in(who, await personal_id(who), "GET", path)
+            assert (status, body) == (200, {"workspace_id": workshop}), (kind, who)
+        # Someone outside: the answer of an id that never existed, to the byte.
+        foreign = await bob.call("GET", path)
+        missing = await bob.call("GET", f"/api/workspaces/holding/{kind}/{uuid4()}")
+        assert foreign[:2] == missing[:2], kind
+        assert (missing[0], missing[1]["detail"]["code"]) == (404, "workspace.not_found")
+        # The kind is part of the question.
+        other = "list" if kind != "list" else "thing"
+        status, _body, _ = await alice.call("GET", f"/api/workspaces/holding/{other}/{item_id}")
+        assert status == 404
+
+    # A member who left is an outsider again.
+    carol_id = (await carol.ok("GET", "/api/auth/me"))["id"]
+    await alice.ok("DELETE", f"/api/workspaces/{workshop}/members/{carol_id}")
+    status, _body, _ = await carol.call("GET", f"/api/workspaces/holding/thing/{made['thing']}")
+    assert status == 404
+
+
 async def test_an_invite_lets_one_account_join_once_in_its_role(api_database) -> None:
     alice = await member(api_database, "alice")
     bob = await member(api_database, "bob")
@@ -485,6 +527,14 @@ async def test_an_api_token_cannot_manage_workspaces(api_database) -> None:
     status, _body, _ = await app_request(
         "GET",
         f"/api/workspaces/{await personal_id(alice)}",
+        headers=headers,
+        client_host=alice.host,
+    )
+    assert status == 401
+    # Nor may it look past its own workspace for where something lives.
+    status, _body, _ = await app_request(
+        "GET",
+        f"/api/workspaces/holding/thing/{uuid4()}",
         headers=headers,
         client_host=alice.host,
     )

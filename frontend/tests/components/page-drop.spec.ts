@@ -168,7 +168,7 @@ async function openLamp({
     },
   )
   await flushPromises()
-  expect(document.body.textContent).toContain(fails ? 'Something went wrong' : 'Lamp')
+  expect(document.body.textContent).toContain(fails ? 'Try again' : 'Lamp')
 }
 
 /** A drag event carrying ``files`` the way the browser hands them over. */

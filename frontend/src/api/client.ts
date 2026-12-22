@@ -127,6 +127,8 @@ import type {
   ThingStatus,
   User,
   WorkspaceDetail,
+  WorkspaceHolding,
+  WorkspaceItemKind,
   WorkspaceInviteCreated,
   WorkspaceInviteInput,
   WorkspaceInvitePreview,
@@ -848,6 +850,9 @@ export const api = {
     }),
   workspace: (id: string, init: ApiRequestOptions = {}) =>
     request<WorkspaceDetail>(path`/workspaces/${id}`, { ...init, workspace: false }),
+  /** Which of the reader's workspaces has it; a 404: none of theirs does. */
+  holdingWorkspace: (kind: WorkspaceItemKind, id: string) =>
+    request<WorkspaceHolding>(path`/workspaces/holding/${kind}/${id}`, { workspace: false }),
   updateWorkspace: (id: string, data: WorkspacePatch) =>
     request<WorkspaceSummary>(path`/workspaces/${id}`, {
       method: 'PATCH',

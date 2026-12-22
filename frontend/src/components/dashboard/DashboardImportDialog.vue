@@ -6,6 +6,7 @@ import {
   FileDropzone,
   Icon,
   InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -248,7 +249,8 @@ async function save() {
         </template>
         <template v-else>Nothing to read yet</template>
       </p>
-      <InlineNotice v-if="failure" tone="error" role="alert" :message="failure" />
+      <LoadFailure v-if="failure && !codec" :message="failure" @retry="open" />
+      <InlineNotice v-else-if="failure" tone="error" role="alert" :message="failure" />
     </div>
     <div v-else class="t-import">
       <CardRows :keys="false" class="t-import__pages" aria-label="Pages in the file">

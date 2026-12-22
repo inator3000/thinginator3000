@@ -12,7 +12,7 @@ import {
   CardRows,
   EmptyState,
   Icon,
-  InlineNotice,
+  LoadFailure,
   Loading,
   PageAction,
   PageHeader,
@@ -259,12 +259,7 @@ onMounted(load)
       </template>
     </PageHeader>
 
-    <InlineNotice v-if="failure" tone="error">
-      {{ failure }}
-      <template #actions>
-        <Button size="small" @click="load()">Try again</Button>
-      </template>
-    </InlineNotice>
+    <LoadFailure v-if="failure" :message="failure" @retry="load()" />
     <Loading v-if="loading && !builtins.length" label="Loading classes…" />
     <template v-else>
       <Card v-if="classes.length || builtins.length">

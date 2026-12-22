@@ -10,11 +10,11 @@ import {
   CardEmpty,
   CardHeader,
   CardRows,
-  EmptyState,
   Field,
   FormStack,
   Icon,
   InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -39,6 +39,7 @@ import {
 import { api } from '../../api/client'
 import type { Thing, ThingClass, ThingSummary } from '../../api/contracts'
 import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
+import ItemMissing from '../../components/ItemMissing.vue'
 import NameTemplateInput from '../../components/NameTemplateInput.vue'
 import RemoveFieldsModal from '../../components/RemoveFieldsModal.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
@@ -62,6 +63,7 @@ import { refName, withQueryClass } from '../../lib/thingQuery'
 import { revealInvalid } from '../../lib/formFocus'
 import { READ_ONLY_TEXT, saveFailureMessage } from '../../lib/saveFailure'
 import { useSettingsStore } from '../../stores/settings'
+import { useNamedTitle } from '../../lib/pageTitle'
 import { useSaveShortcut } from '../../lib/saveShortcut'
 import '../../styles/things.css'
 
@@ -90,6 +92,8 @@ const draft = ref<ClassDraft>({
 })
 // What the editor last loaded or saved; until the first load, the empty draft
 // (leaving a class that is still loading asks nothing).
+// The tab names the class as saved, not as being typed; "Class" until it is read.
+useNamedTitle(() => (original.value?.id === classId.value ? original.value?.name : null))
 const saved = ref(JSON.stringify(classPayload(draft.value)))
 const allClasses = ref<ThingClass[]>([])
 // The built-in classes' custom fields: a field may copy values from or follow them.
@@ -611,16 +615,8 @@ useDiscardGuard({
 <template>
   <PageShell>
     <Loading v-if="loading && !original && classId" label="Loading…" />
-    <Card v-else-if="classId && !original">
-      <EmptyState
-        :title="missing ? 'This class is gone' : 'Something went wrong'"
-        :description="missing ? 'It was deleted, or it was never here.' : failure"
-      >
-        <template #actions>
-          <Button @click="router.push('/classes')">All classes</Button>
-        </template>
-      </EmptyState>
-    </Card>
+    <ItemMissing v-else-if="classId && !original && missing" :id="classId" kind="class" />
+    <LoadFailure v-else-if="classId && !original" :message="failure" @retry="load" />
 
     <template v-else>
       <PageHeader eyebrow="Class" :title="draft.name.trim() || 'New class'" :description="subtitle">

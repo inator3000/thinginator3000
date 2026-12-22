@@ -555,6 +555,7 @@ def _route_ids(foreign: dict[str, str], own: dict[str, str]) -> dict[str, RouteI
             remove_class_id="spare_class_id",
         ),
         "PUT /api/things/{thing_id}/slot": ids(thing_id="thing_id"),
+        "GET /api/workspaces/holding/{kind}/{item_id}": ids(item_id="thing_id"),
         "DELETE /api/things/{thing_id}/events/{event_id}": ids(
             thing_id="thing_id", event_id="event_id"
         ),
@@ -914,6 +915,8 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
                     "asset_id": "body field: a number, not a workspace id",
                     # A built-in class: the same two in every workspace.
                     "block": "purchase",
+                    # Which of my workspaces has it: asked of B's Thing.
+                    "kind": "thing",
                     # A site both workspaces' lamps were bought on.
                     "domain": "example.com",
                     # Blank labels' free codes: numbers, the same in every workspace.

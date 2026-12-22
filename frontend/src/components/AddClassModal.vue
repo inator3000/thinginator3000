@@ -5,6 +5,7 @@ import {
   CardRows,
   Icon,
   InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   Row,
@@ -28,6 +29,7 @@ const query = ref('')
 const loading = ref(false)
 const busy = ref('')
 const failure = ref('')
+const loadFailure = ref('')
 
 const matches = (name: string) => {
   const q = query.value.trim().toLocaleLowerCase()
@@ -42,19 +44,23 @@ const builtins = computed(() =>
   hiddenBuiltins(props.thing).filter((block) => matches(BUILTIN_NAMES[block])),
 )
 
-watch(show, async (open) => {
+watch(show, (open) => {
   if (!open) return
   query.value = ''
   failure.value = ''
+  void load()
+})
+async function load() {
+  loadFailure.value = ''
   loading.value = true
   try {
     classes.value = (await api.classes()).items
   } catch (error) {
-    failure.value = requestFailureMessage(error, 'Classes could not be loaded')
+    loadFailure.value = requestFailureMessage(error, 'Classes could not be loaded')
   } finally {
     loading.value = false
   }
-})
+}
 
 async function showBuiltin(block: BuiltinBlock) {
   busy.value = block
@@ -89,6 +95,7 @@ async function apply(cls: ThingClass) {
     <div class="a-sheet">
       <SearchInput v-model="query" placeholder="Search classes…" aria-label="Search classes" />
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+      <LoadFailure v-else-if="loadFailure" :message="loadFailure" @retry="load" />
       <Loading v-if="loading && !classes.length" compact label="Loading…" />
       <CardRows class="t-modal-bleed">
         <Row

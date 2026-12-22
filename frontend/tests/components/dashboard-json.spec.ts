@@ -341,7 +341,7 @@ describe('Edit as text', () => {
     expect(api.saveDashboardDefinition).not.toHaveBeenCalled()
     expect(api.importDashboard).not.toHaveBeenCalled()
 
-    button('Reload', dialog() ?? document).click()
+    button('Try again', dialog() ?? document).click()
     await flushPromises()
     expect(await shownData()).toEqual(DEFINITION)
     expect(primary('Save').disabled).toBe(false)

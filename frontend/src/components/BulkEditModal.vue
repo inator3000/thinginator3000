@@ -6,6 +6,7 @@ import {
   CardRows,
   DateInput,
   InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -69,6 +70,20 @@ const step = ref<'form' | 'preview'>('form')
 const loading = ref(false)
 const busy = ref(false)
 const failure = ref('')
+const loadFailure = ref('')
+async function load() {
+  loadFailure.value = ''
+  loading.value = true
+  try {
+    const answer = await api.bulkEditThings({ ...selection(props.count), dry_run: true })
+    summary.value = answer.summary
+    form.value = emptyForm(answer.summary)
+  } catch (error) {
+    loadFailure.value = requestFailureMessage(error, 'The things could not be read')
+  } finally {
+    loading.value = false
+  }
+}
 const summary = ref<BulkEditSummary | null>(null)
 const form = ref<BulkEditForm>(emptyForm(null))
 const preview = ref<BulkEditResult | null>(null)
@@ -84,7 +99,7 @@ function selection(
 
 watch(
   show,
-  async (open) => {
+  (open) => {
     if (!open) return
     // The tags' chips in their colours and icons, as the Tags page draws them.
     void loadTagLooks()
@@ -93,16 +108,7 @@ watch(
     preview.value = null
     summary.value = null
     form.value = emptyForm(null)
-    loading.value = true
-    try {
-      const answer = await api.bulkEditThings({ ...selection(props.count), dry_run: true })
-      summary.value = answer.summary
-      form.value = emptyForm(answer.summary)
-    } catch (error) {
-      failure.value = requestFailureMessage(error, 'The things could not be read')
-    } finally {
-      loading.value = false
-    }
+    void load()
   },
   { immediate: true },
 )
@@ -218,6 +224,7 @@ const rowsLeft = computed(() => preview.value?.more_rows ?? 0)
   >
     <div class="t-bulk-edit">
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+      <LoadFailure v-else-if="loadFailure" :message="loadFailure" @retry="load" />
       <Loading v-if="loading" compact label="Reading the things…" />
 
       <template v-else-if="summary && step === 'form'">

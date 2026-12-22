@@ -3,7 +3,7 @@ import { ref, watch } from 'vue'
 import {
   AccountIdentity,
   Button,
-  InlineNotice,
+  LoadFailure,
   Loading,
   SettingsGroup,
   SettingsGroupAction,
@@ -84,12 +84,7 @@ const inviting = ref(false)
     </template>
     <template #description>Links that let an account here join {{ name }}, once each.</template>
   </SettingsHeadParts>
-  <InlineNotice v-if="loadError && !invites" tone="error">
-    {{ loadError }}
-    <template #actions>
-      <Button size="small" @click="load">Try again</Button>
-    </template>
-  </InlineNotice>
+  <LoadFailure v-if="loadError && !invites" :message="loadError" @retry="load" />
   <Loading v-else-if="!invites" label="Loading the invites" />
   <SettingsGroup v-else-if="!invites.length" title="Pending" :count="0">
     <template #empty>No pending invites. A new one is a link you send.</template>

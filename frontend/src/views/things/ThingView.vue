@@ -2,12 +2,10 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Button,
-  Card,
   CardAction,
-  EmptyState,
   icons,
   InlineNotice,
+  LoadFailure,
   Loading,
   PageShell,
   SectionHeader,
@@ -29,6 +27,7 @@ import AddClassModal from '../../components/AddClassModal.vue'
 import ClassBlock from '../../components/ClassBlock.vue'
 import DeleteThingModal from '../../components/DeleteThingModal.vue'
 import FixClassModal from '../../components/FixClassModal.vue'
+import ItemMissing from '../../components/ItemMissing.vue'
 import FillSlotModal from '../../components/FillSlotModal.vue'
 import AddToListModal from '../../components/AddToListModal.vue'
 import MoveModal from '../../components/MoveModal.vue'
@@ -62,6 +61,7 @@ import { chosenColumns } from '../../lib/thingTable'
 import { provideSideColumn } from '../../lib/sideColumn'
 import { type DraggedThing, provideThingDrag } from '../../lib/thingDrag'
 import { useInsideCount } from '../../lib/statusInside'
+import { useNamedTitle } from '../../lib/pageTitle'
 import { useThingPage } from '../../lib/thingPage'
 import { installedCount, showsInside } from '../../lib/thingSpecs'
 import { useThingView } from '../../lib/view'
@@ -95,6 +95,17 @@ const {
   duplicate,
   applied,
 } = useThingPage(thingId)
+
+// The Thing could not be read: what is inside it and its history, asked for
+// with it, are asked for again too.
+function retry() {
+  void loader.load()
+  void inside.reset()
+  void history.reset()
+}
+
+// The tab and the browser's history name the Thing; "Thing" until it is read.
+useNamedTitle(() => (thing.value?.id === thingId.value ? thing.value.name : null))
 
 const editing = ref(false)
 // Counts up when History logged, edited or deleted maintenance: the
@@ -455,16 +466,8 @@ function afterDelete() {
 <template>
   <PageShell>
     <Loading v-if="loader.loading.value && !thing" label="Loading…" />
-    <Card v-else-if="!thing">
-      <EmptyState
-        :title="missing ? 'This thing is gone' : 'Something went wrong'"
-        :description="missing ? 'It was deleted, or it was never here.' : (loader.error.value ?? '')"
-      >
-        <template #actions>
-          <Button @click="router.push('/things')">All things</Button>
-        </template>
-      </EmptyState>
-    </Card>
+    <ItemMissing v-else-if="!thing && missing" :id="thingId" kind="thing" />
+    <LoadFailure v-else-if="!thing" :message="loader.error.value ?? ''" @retry="retry" />
 
     <template v-else>
       <ThingHeader

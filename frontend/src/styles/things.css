@@ -44,6 +44,13 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* A name that must be read whole (where a press puts a Thing, which file it
+   is): on as many lines as it takes. */
+.t-whole {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 /* A title that names what a row is: two lines before it is cut. */
 .t-clamp-2 {
   display: -webkit-box;

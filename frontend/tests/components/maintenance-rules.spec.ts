@@ -501,6 +501,28 @@ it('Create maintenance rule on Things opens a new rule with the page’s search'
   expect(router.currentRoute.value.query).toEqual({ view: 'rules' })
 })
 
+it('a rule from a search closes on Escape without asking until something is typed', async () => {
+  const asked = () =>
+    [...document.body.querySelectorAll('dialog[open]')].some((one) =>
+      one.textContent?.includes('Discard changes?'),
+    )
+  const escape = async () => {
+    dialog()?.dispatchEvent(new Event('cancel', { cancelable: true }))
+    await flushPromises()
+    await new Promise((resolve) => setTimeout(resolve, 400))
+  }
+  await open('/maintenance?view=rules&new_rule=class%3Asim')
+  await escape()
+  expect(asked()).toBe(false)
+  expect(dialog()).toBeNull()
+
+  await router.push('/maintenance?view=rules&new_rule=class%3Asim')
+  await flushPromises()
+  await typeInto(dialog()?.querySelector('input[aria-label="Name"]') ?? null, 'SIMs')
+  await escape()
+  expect(asked()).toBe(true)
+})
+
 it('a viewer sees the rules but no New rule, Edit or row menu', async () => {
   await open('/maintenance?view=rules', 'viewer')
   expect(card()?.textContent).toContain('SIM 1')

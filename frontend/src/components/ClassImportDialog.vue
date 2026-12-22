@@ -6,6 +6,7 @@ import {
   Checkbox,
   FormStack,
   InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -343,8 +344,9 @@ function things(count: number) {
       </Checkbox>
       <p v-if="nothing" class="t-meta">Nothing to import: every class is skipped.</p>
     </FormStack>
+    <LoadFailure v-if="failure && !codec" :message="failure" @retry="open" />
     <InlineNotice
-      v-if="failure"
+      v-else-if="failure"
       tone="error"
       role="alert"
       :title="failureLine ? `Line ${failureLine}` : undefined"

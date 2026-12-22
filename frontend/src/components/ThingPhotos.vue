@@ -10,6 +10,7 @@ import {
   icons,
   IK_MOBILE_BREAKPOINT,
   InlineNotice,
+  LoadFailure,
   Loading,
   PHOTO_ACCEPT,
   PhotoViewer,
@@ -289,9 +290,11 @@ async function download(photo: Photo) {
     </CardEmpty>
     <CardContent v-else>
       <Loading v-if="loader.loading.value && !photos.length" compact />
-      <InlineNotice v-else-if="loader.error.value" tone="error">{{
-        loader.error.value
-      }}</InlineNotice>
+      <LoadFailure
+        v-else-if="loader.error.value"
+        :message="loader.error.value"
+        @retry="loader.load"
+      />
       <PhotoStrip
         v-else
         ref="strip"

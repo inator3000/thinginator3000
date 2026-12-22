@@ -7,10 +7,12 @@ import {
   FileList,
   Icon,
   icons,
-  InlineNotice,
+  IK_MOBILE_BREAKPOINT,
+  LoadFailure,
   Loading,
   PHOTO_ACCEPT,
   PhotoViewer,
+  useMediaQuery,
   useScopedLoader,
 } from '@inator3000/ui-kit/v2'
 import { requestFailureMessage } from '@inator3000/ui-kit/api'
@@ -45,6 +47,8 @@ const props = defineProps<{
     Record<string, { state: 'waiting' | 'busy' | 'done' | 'error'; message?: string }>
   >
 }>()
+const FORMATS = 'JPEG, PNG, WebP or AVIF'
+const narrow = useMediaQuery(`(max-width: ${IK_MOBILE_BREAKPOINT}px)`)
 const files = defineModel<File[]>('files', { required: true })
 const removed = defineModel<string[]>('removed', { required: true })
 const order = defineModel<string[]>('order', { required: true })
@@ -149,9 +153,11 @@ const takenOff = computed(() => removed.value.length)
 <template>
   <div class="t-form-photos">
     <Loading v-if="loader.loading.value && !saved.length" compact />
-    <InlineNotice v-else-if="loader.error.value" tone="error">{{
-      loader.error.value
-    }}</InlineNotice>
+    <LoadFailure
+      v-else-if="loader.error.value"
+      :message="loader.error.value"
+      @retry="loader.load"
+    />
     <FileList
       v-if="items.length"
       :items="items"
@@ -216,8 +222,10 @@ const takenOff = computed(() => removed.value.length)
       :phone-title="items.length ? 'Add more photos' : 'Choose photos'"
       camera
       active-title="Drop photos here"
-      hint="JPEG, PNG, WebP or AVIF"
+      :hint="narrow ? '' : FORMATS"
     />
+    <!-- Beside the camera there is no room for them in the zone. -->
+    <p v-if="narrow" class="t-form-photos__note">{{ FORMATS }}</p>
     <PhotoViewer
       v-model:index="openIndex"
       :items="viewerItems"

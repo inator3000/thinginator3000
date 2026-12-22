@@ -235,6 +235,8 @@ export type WorkspaceSettings = Component<'WorkspaceSettingsOut'>
 
 export type WorkspaceSummary = Component<'WorkspaceSummaryOut'>
 export type WorkspaceDetail = Component<'WorkspaceDetailOut'>
+export type WorkspaceHolding = Component<'WorkspaceHoldingOut'>
+export type WorkspaceItemKind = Component<'WorkspaceItemKind'>
 export type DefaultSearch = Component<'DefaultSearchOut'>
 export type DefaultClasses = Component<'DefaultClassesOut'>
 export type WorkspaceMember = Component<'WorkspaceMemberOut'>

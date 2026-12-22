@@ -3623,6 +3623,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/holding/{kind}/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Holding Workspace
+         * @description Which of the caller's workspaces has this Thing, list or class, for a
+         *     link opened in another one. 404 ``workspace.not_found`` when none of them
+         *     does, whether it was deleted, never existed or belongs to a workspace the
+         *     caller is not a member of.
+         */
+        get: operations["find_holding_workspace_api_workspaces_holding__kind___item_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/{workspace_id}": {
         parameters: {
             query?: never;
@@ -9171,6 +9194,17 @@ export interface components {
             /** Warranty Soon Days */
             warranty_soon_days: number;
         };
+        /**
+         * WorkspaceHoldingOut
+         * @description The caller's workspace that has the Thing, list or class asked about.
+         */
+        WorkspaceHoldingOut: {
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
+        };
         /** WorkspaceInviteCreateIn */
         WorkspaceInviteCreateIn: {
             /**
@@ -9240,6 +9274,12 @@ export interface components {
          * @enum {string}
          */
         WorkspaceInviteRole: "editor" | "viewer";
+        /**
+         * WorkspaceItemKind
+         * @description What a link into a workspace opens.
+         * @enum {string}
+         */
+        WorkspaceItemKind: "thing" | "list" | "class";
         /** WorkspaceListOut */
         WorkspaceListOut: {
             /** Default Workspace Id */
@@ -38777,6 +38817,87 @@ export interface operations {
                         detail: {
                             /** @enum {string} */
                             code: "request_body_too_large";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description The database is busy; retry after the Retry-After delay */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before retrying */
+                    "Retry-After"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "database_busy";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
+                    };
+                };
+            };
+        };
+    };
+    find_holding_workspace_api_workspaces_holding__kind___item_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["WorkspaceItemKind"];
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceHoldingOut"];
+                };
+            };
+            /** @description The access token is missing, invalid or expired, or its session has ended */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: string;
+                    };
+                };
+            };
+            /** @description Application error: workspace.not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace.not_found";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;

@@ -22,9 +22,11 @@ from app.contracts.workspaces import (
     WorkspaceCreateIn,
     WorkspaceDeleteIn,
     WorkspaceDetailOut,
+    WorkspaceHoldingOut,
     WorkspaceInviteCreatedOut,
     WorkspaceInviteCreateIn,
     WorkspaceInvitePreviewOut,
+    WorkspaceItemKind,
     WorkspaceMemberOut,
     WorkspaceMemberRoleIn,
     WorkspaceSummaryOut,
@@ -76,6 +78,26 @@ async def create_workspace(
         mutation_uow_factory(db),
         starter_classes=config.THING_STARTER_CLASSES,
     )
+
+
+@router.get(
+    "/workspaces/holding/{kind}/{item_id}",
+    response_model=WorkspaceHoldingOut,
+    tags=["workspaces"],
+    responses=error_responses(NOT_FOUND),
+)
+async def find_holding_workspace(
+    kind: WorkspaceItemKind,
+    item_id: UUID,
+    user: Any = Depends(get_jwt_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Which of the caller's workspaces has this Thing, list or class, for a
+    link opened in another one. 404 ``workspace.not_found`` when none of them
+    does, whether it was deleted, never existed or belongs to a workspace the
+    caller is not a member of."""
+
+    return await commands.holding(db, user, kind, item_id)
 
 
 @router.get(

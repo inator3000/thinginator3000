@@ -9,7 +9,7 @@ import {
   CardRows,
   EmptyState,
   Icon,
-  InlineNotice,
+  LoadFailure,
   Loading,
   PageAction,
   PageHeader,
@@ -176,12 +176,7 @@ const thingsOf = (tag: Tag) => ({ path: '/things', query: { tag: tag.name } })
       </PageAction>
     </template>
   </PageHeader>
-  <InlineNotice v-if="loadError && !tags" tone="error">
-    {{ loadError }}
-    <template #actions>
-      <Button size="small" @click="load">Try again</Button>
-    </template>
-  </InlineNotice>
+  <LoadFailure v-if="loadError && !tags" :message="loadError" @retry="load" />
   <Loading v-else-if="!tags" label="Loading the tags" />
   <Card v-else-if="!nodes.length">
     <EmptyState

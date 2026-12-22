@@ -11,6 +11,7 @@ import {
   CardRows,
   icons,
   InlineNotice,
+  LoadFailure,
   Loading,
   PhotoViewer,
   type PhotoViewerAction,
@@ -287,7 +288,7 @@ useSideCard(() => answered.value)
       <Loading compact />
     </CardContent>
     <CardContent v-else-if="loader.error.value">
-      <InlineNotice tone="error">{{ loader.error.value }}</InlineNotice>
+      <LoadFailure :message="loader.error.value" @retry="loader.load" />
     </CardContent>
     <CardEmpty v-else-if="!documents.length" :disabled="isDemo" @click="add">
       {{ isDemo ? `No documents · ${DEMO_UPLOADS_OFF}` : 'Add a manual, receipt or warranty card' }}
@@ -304,7 +305,7 @@ useSideCard(() => answered.value)
             <component :is="kindIcons[documentIcon(document.content_type)]" />
           </RowTile>
         </template>
-        <span class="t-line t-strong">{{ document.name }}</span>
+        <span class="t-strong t-whole">{{ document.name }}</span>
         <span class="t-meta">
           <ToneChip v-if="document.kind" compact>{{
             DOCUMENT_KIND_LABELS[document.kind]

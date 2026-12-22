@@ -124,7 +124,7 @@ async function removeBlock(title: string) {
   const card = [...document.body.querySelectorAll('form .ik-form-section')].find(
     (node) => node.querySelector('.ik-form-section__title')?.textContent?.trim() === title,
   )
-  const button = card?.querySelector<HTMLElement>('[aria-label="Remove from this thing"]')
+  const button = card?.querySelector<HTMLElement>(`[aria-label="Remove ${title} from this thing"]`)
   if (!button) throw new Error(`no × on ${title}`)
   button.click()
   await flushPromises()

@@ -8,6 +8,7 @@ import {
   CardRows,
   Icon,
   InlineNotice,
+  LoadFailure,
   Loading,
   Row,
   ToneChip,
@@ -38,6 +39,7 @@ import {
   BUILTIN,
   dropLabelTemplate,
   keepLabelTemplate,
+  reloadLabelTemplates,
   useLabelTemplates,
 } from '../lib/niimbot/templateStore'
 import { firstProblem, lineOf, pastThePrinter, readTemplateText } from '../lib/niimbot/templateText'
@@ -410,9 +412,11 @@ const subtitle = computed(() => {
     <CardContent>
       <Loading v-if="loading" label="Loading…" />
       <div v-else-if="view === 'list'" class="t-templates">
-        <InlineNotice v-if="templates.status === 'failed'" tone="warning">
-          The workspace’s own templates could not be read; the built-in ones are here.
-        </InlineNotice>
+        <LoadFailure
+          v-if="templates.status === 'failed'"
+          message="The workspace’s own templates could not be read; the built-in ones are here."
+          @retry="reloadLabelTemplates"
+        />
         <CardRows :keys="false" aria-label="Templates">
           <Row v-for="one in builtinRows" :key="one.ref">
             <div class="t-templates__row">
@@ -474,7 +478,8 @@ const subtitle = computed(() => {
             </div>
           </Row>
         </CardRows>
-        <InlineNotice v-if="failure" tone="error" role="alert" :message="failure" />
+        <LoadFailure v-if="failure && !codec" :message="failure" @retry="open" />
+        <InlineNotice v-else-if="failure" tone="error" role="alert" :message="failure" />
       </div>
       <div v-else class="t-template-edit">
         <div class="t-template-edit__editor">

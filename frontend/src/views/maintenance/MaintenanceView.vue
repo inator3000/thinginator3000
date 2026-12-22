@@ -12,7 +12,7 @@ import {
   FilterField,
   FilterToolbar,
   Icon,
-  InlineNotice,
+  LoadFailure,
   Loading,
   PageAction,
   PageHeader,
@@ -406,12 +406,7 @@ const empty = computed(() => {
       <Card v-else>
         <CardContent v-if="loading && !items.length"><Loading compact /></CardContent>
         <CardContent v-else-if="failure">
-          <InlineNotice tone="error">
-            {{ failure }}
-            <template #actions>
-              <Button size="small" @click="load()">Try again</Button>
-            </template>
-          </InlineNotice>
+          <LoadFailure :message="failure" @retry="load()" />
         </CardContent>
         <EmptyState
           v-else-if="!items.length"
@@ -433,7 +428,12 @@ const empty = computed(() => {
             </span>
             <span v-if="entry.notes" class="t-line t-note-line">{{ entry.notes }}</span>
             <template v-if="canEdit && entry.state === 'planned'" #actions>
-              <Button size="small" @click.stop="markDone(entry)">Done</Button>
+              <Button
+                size="small"
+                :aria-label="`Done: ${entry.title}, ${entry.thing.name}`"
+                @click.stop="markDone(entry)"
+                >Done</Button
+              >
             </template>
           </Row>
         </CardRows>

@@ -229,7 +229,7 @@ describe('the Thing page cards', () => {
     // A class card has the same pencil, and no ⋮ with a Remove.
     expect(byLabel('Display actions')).toBeNull()
     expect(byLabel('Edit Display')).not.toBeNull()
-    expect(byLabel('Remove from this thing')).toBeNull()
+    expect(byLabel('Remove Display from this thing')).toBeNull()
   })
 
   it("open the Edit form at the class, where its slots' numbers are set", async () => {

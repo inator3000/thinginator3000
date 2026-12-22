@@ -14,7 +14,7 @@ import {
   Icon,
   icons,
   IK_MOBILE_BREAKPOINT,
-  InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -43,6 +43,7 @@ import type {
   ThingSummary,
 } from '../../api/contracts'
 import AddThingsModal from '../../components/AddThingsModal.vue'
+import ItemMissing from '../../components/ItemMissing.vue'
 import ListDescription from '../../components/ListDescription.vue'
 import ListDescriptionModal from '../../components/ListDescriptionModal.vue'
 import ListNameModal from '../../components/ListNameModal.vue'
@@ -588,16 +589,8 @@ const subtitle = computed(() => {
 <template>
   <PageShell>
     <Loading v-if="loading && !list" label="Loading the list…" />
-    <Card v-else-if="!list">
-      <EmptyState
-        :title="missing ? 'This list is gone' : 'Something went wrong'"
-        :description="missing ? 'It was deleted, or it was never here.' : failure"
-      >
-        <template #actions>
-          <Button @click="router.push('/lists')">All lists</Button>
-        </template>
-      </EmptyState>
-    </Card>
+    <ItemMissing v-else-if="!list && missing" :id="listId" kind="list" />
+    <LoadFailure v-else-if="!list" :message="failure" @retry="load" />
 
     <template v-else>
       <PageHeader :title="list.name" :description="subtitle">
@@ -639,7 +632,7 @@ const subtitle = computed(() => {
           </CardContent>
         </Card>
 
-        <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+        <LoadFailure v-if="failure" :message="failure" @retry="loadItems" />
 
         <Card v-if="!itemsRead && !failure">
           <CardContent><Loading label="Loading its things…" /></CardContent>

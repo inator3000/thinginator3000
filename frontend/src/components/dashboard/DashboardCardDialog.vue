@@ -7,6 +7,7 @@ import {
   FormStack,
   IconPicker,
   InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -81,6 +82,7 @@ const PRESETS: readonly CardPreset[] = [
 const { lists, vocabulary, fieldOptions, load } = useCardSources()
 const loading = ref(false)
 const failure = ref('')
+const loadFailure = ref('')
 const saving = ref(false)
 
 const query = ref('')
@@ -190,10 +192,17 @@ async function open() {
   icon.value = card?.icon ?? null
   clickThrough.value = card?.click_through ?? true
   opened.value = draft.value
+  await readSources()
+}
+
+// Apart from what is typed: Try again keeps it.
+async function readSources() {
+  loadFailure.value = ''
+  loading.value = true
   try {
     await load()
   } catch (error) {
-    failure.value = requestFailureMessage(error, 'The lists and classes could not be loaded')
+    loadFailure.value = requestFailureMessage(error, 'The lists and classes could not be loaded')
   } finally {
     loading.value = false
   }
@@ -391,6 +400,7 @@ async function save() {
       </section>
     </FormStack>
     <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+    <LoadFailure v-else-if="loadFailure" :message="loadFailure" @retry="readSources" />
     <template #footer="{ requestClose }">
       <ModalFooter>
         <Button :disabled="saving" @click="requestClose">Cancel</Button>

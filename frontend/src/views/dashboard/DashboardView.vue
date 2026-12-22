@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import {
+  type ComponentPublicInstance,
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useId,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import {
   Button,
@@ -8,7 +18,7 @@ import {
   DashboardHeader,
   EmptyState,
   Icon,
-  InlineNotice,
+  LoadFailure,
   Loading,
   PageAction,
   PageShell,
@@ -180,6 +190,11 @@ function added(thing: Thing) {
   void router.push(`/things/${thing.id}`)
 }
 
+async function retry() {
+  loading.value = true
+  await load()
+}
+
 onMounted(load)
 // Settings opens over this page: a warranty window saved there changes which
 // warranties the card lists (0 days after the end: no ended one at all).
@@ -288,13 +303,22 @@ function setContainer(lane: number, el: unknown) {
   containers.value[lane] = el instanceof HTMLElement ? el : null
 }
 
+// The pressed button goes: the focus follows to the one that takes its place.
+const doneButton = useTemplateRef<ComponentPublicInstance | null>('doneButton')
+const customizeButton = useTemplateRef<ComponentPublicInstance | null>('customizeButton')
+async function focusOn(button: typeof doneButton) {
+  await nextTick()
+  ;(button.value?.$el as HTMLElement | undefined)?.focus()
+}
 function startCustomizing() {
   customize.value = true
+  void focusOn(doneButton)
 }
 
 // Every change in Customize is saved as it is made: Done only leaves it.
 function done() {
   customize.value = false
+  void focusOn(customizeButton)
 }
 
 /** The open page's cards in the places `layout` gives them. */
@@ -621,7 +645,7 @@ async function removeCard(card: DashboardCard) {
              it. A viewer has no Add thing, so Customize stood last: Done
              goes last for them. -->
         <template v-if="customize">
-          <Button v-if="canEdit" variant="primary" @click="done">Done</Button>
+          <Button v-if="canEdit" ref="doneButton" variant="primary" @click="done">Done</Button>
           <PageAction
             v-if="customizing"
             label="Add card"
@@ -630,13 +654,14 @@ async function removeCard(card: DashboardCard) {
           >
             <template #icon><Icon name="add" /></template>
           </PageAction>
-          <Button v-if="!canEdit" variant="primary" @click="done">Done</Button>
+          <Button v-if="!canEdit" ref="doneButton" variant="primary" @click="done">Done</Button>
         </template>
         <template v-else>
           <!-- The sliders alone, unframed, at every width: the greeting keeps the
                header's width; the browser's own tooltip names it. -->
           <Button
             v-if="canCustomize"
+            ref="customizeButton"
             :loading="saving"
             icon-only
             variant="quiet"
@@ -666,13 +691,13 @@ async function removeCard(card: DashboardCard) {
       @cards="applyCards"
     />
     <div class="t-stack" :style="held ? { '--t-dash-held': `${held}px` } : undefined">
-      <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
-      <InlineNotice v-else-if="cardsFailure && !loading" tone="error">
-        {{ cardsFailure }}
-        <template #actions>
-          <Button size="small" :loading="retrying" @click="retryCards">Try again</Button>
-        </template>
-      </InlineNotice>
+      <LoadFailure v-if="failure" :message="failure" @retry="retry" />
+      <LoadFailure
+        v-else-if="cardsFailure && !loading"
+        :message="cardsFailure"
+        :retrying="retrying"
+        @retry="retryCards"
+      />
       <Loading v-if="loading" label="Loading…" />
       <template v-else-if="board">
         <div

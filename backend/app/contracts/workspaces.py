@@ -99,6 +99,20 @@ class WorkspaceSummaryOut(StrictResponseModel):
     role: WorkspaceRoleName
 
 
+class WorkspaceItemKind(StrEnum):
+    """What a link into a workspace opens."""
+
+    THING = "thing"
+    LIST = "list"
+    CLASS = "class"
+
+
+class WorkspaceHoldingOut(StrictResponseModel):
+    """The caller's workspace that has the Thing, list or class asked about."""
+
+    workspace_id: UUID
+
+
 class WorkspaceContentsOut(StrictResponseModel):
     things: int
     classes: int

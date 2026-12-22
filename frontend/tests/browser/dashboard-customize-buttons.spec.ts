@@ -158,4 +158,21 @@ describe('the dashboard header entering Customize', () => {
       expectDoneOver(await enter(), width)
     })
   }
+  it('keeps the focus on the button that took the pressed one’s place, in and out', async () => {
+    await page.viewport(1280, 900)
+    for (const role of ['owner', 'viewer'] as const) {
+      await open(role)
+      button('Customize dashboard').focus()
+      await enter()
+      expect(document.activeElement, role).toBe(button('Done'))
+
+      button('Done').click()
+      await flushPromises()
+      await settle()
+      expect(document.activeElement, role).toBe(button('Customize dashboard'))
+      wrapper?.unmount()
+      wrapper = undefined
+      document.body.innerHTML = ''
+    }
+  })
 })
