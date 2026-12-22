@@ -265,7 +265,7 @@ describe('reserving on a public list', () => {
     api.publicList.mockResolvedValue(page([thing('Drill')], 'surprise'))
     await open()
     await click(tile('Drill'))
-    expect(dialogText()).toContain("The list's owner won't see this")
+    expect(dialogText()).toContain("The list's owner doesn't see who reserved it")
     expect(
       document.querySelector('dialog[open] input[aria-label="Your name (optional)"]'),
     ).toBeNull()
@@ -474,7 +474,9 @@ describe("the owner's reservations setting", () => {
     await share('surprise')
 
     expect(dialogText()).toContain('3 things reserved')
-    expect(dialogText()).toContain('Opening your own link still shows which things are reserved.')
+    expect(dialogText()).toContain(
+      'Opening your own link still shows which things are reserved. If you switch to Show me later,',
+    )
     await click(dialogButton('Clear all'))
     await click(dialogButton('Clear all'))
     expect(api.clearReservations).toHaveBeenCalledWith(WISHLIST.id)

@@ -101,10 +101,12 @@ twice.
 2. Under **Reservations**, pick one:
    - **Off** (default): visitors only look.
    - **Show me**: you see who reserved what ("Reserved · Anna").
-   - **Keep it a surprise**: you see only how many are reserved.
+   - **Keep it a surprise**: you see only how many are reserved. Nobody is
+     asked for a name, and none is kept. If you switch to **Show me** later,
+     you see which Things were reserved meanwhile, but not by whom.
 
 **What visitors do:** on a wanted Thing they press **Reserve**, optionally
-type their name, and choose how many (up to the Thing's quantity, counting
+type their name (with **Show me**), and choose how many (up to the Thing's quantity, counting
 everyone else's reservations). Everyone then sees "2 of 4 reserved".
 
 **Taking a reservation back:** the visitor's browser remembers their

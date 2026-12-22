@@ -13,7 +13,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.lists import reservations, shares
-from app.contracts.lists import PublicListOut, PublicReservationOut, ReserveIn
+from app.contracts.lists import (
+    PublicListOut,
+    PublicReservationOut,
+    ReservationMode,
+    ReserveIn,
+)
 from app.contracts.things import ThingStatus
 from app.ports.persistence import UnitOfWorkFactory
 from db.models import ListItem, ListReservation, ListShare, Thing, ThingList
@@ -140,7 +145,10 @@ async def reserve(
             )
             db.add(mine)
         mine.count = payload.count
-        mine.name = payload.name
+        # A surprise keeps no name, whatever was sent: the owner may ask to see
+        # who reserved what later, and must not learn it then.
+        shown = the_list.reservations == ReservationMode.SHOWN
+        mine.name = payload.name if shown else None
         await db.flush()
         result = await _state(db, share, the_list, item, holder, secret)
         await uow.commit()

@@ -36,7 +36,7 @@ watch(
 const note = computed(() =>
   props.mode === 'shown'
     ? "The list's owner sees what's reserved"
-    : "The list's owner won't see this",
+    : "The list's owner doesn't see who reserved it",
 )
 const showCode = ref(false)
 
