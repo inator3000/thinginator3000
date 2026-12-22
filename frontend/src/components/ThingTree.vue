@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, useSlots, watch } from 'vue'
+import { computed, nextTick, onMounted, onUpdated, reactive, ref, useSlots, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   ActionMenu,
@@ -697,6 +697,20 @@ watch(
   },
   { immediate: true },
 )
+// The tree is one Tab stop, and the buttons at the end of the row the keys
+// stand on the next ones: those of the other rows are reached through their
+// row, not one Tab after another down the whole tree. A menu's own items and
+// the pointer are left alone.
+function keepStops() {
+  for (const button of list.value?.querySelectorAll<HTMLElement>('.t-tree__end button') ?? []) {
+    const row = button.closest<HTMLElement>('.t-tree__row')
+    if (row?.contains(button.closest('[popover], [role="menu"], dialog'))) continue
+    button.tabIndex = row?.dataset.key === rowKeys.active.value ? 0 : -1
+  }
+}
+onMounted(keepStops)
+onUpdated(keepStops)
+watch(rowKeys.active, keepStops, { flush: 'post' })
 async function focusRow(key: string) {
   await nextTick()
   rowKeys.focus(key)

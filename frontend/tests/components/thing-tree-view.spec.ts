@@ -215,3 +215,29 @@ describe('the Things tree', () => {
     expect(texts().slice(0, 3)).toEqual(['Office', 'OldRack gone', 'Rack'])
   })
 })
+
+describe('Tab through the tree', () => {
+  const stops = () =>
+    [...document.querySelectorAll<HTMLElement>('[role="tree"] button')]
+      .filter((one) => one.tabIndex === 0 && !one.closest('[popover], [aria-hidden="true"]'))
+      .map((one) => one.getAttribute('aria-label'))
+
+  it('stops at one row and its menu, not at the menu of every row', async () => {
+    await tree({
+      canAdd: true,
+      matches: [
+        thing('Attic', [], { children: 2, inside: 2 }),
+        thing('Garage', [], { children: 3, inside: 3 }),
+        thing('Office', [], { children: 1, inside: 1 }),
+      ],
+    })
+    expect(items().filter((one) => one.tabIndex === 0)).toHaveLength(1)
+    expect(stops()).toEqual(['Attic actions'])
+
+    items()
+      .find((one) => one.querySelector('.t-tree__label')?.textContent === 'Garage')
+      ?.focus()
+    await flushPromises()
+    expect(stops()).toEqual(['Garage actions'])
+  })
+})
