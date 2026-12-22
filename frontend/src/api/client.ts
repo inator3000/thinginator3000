@@ -343,8 +343,8 @@ export const api = {
     request<BulkSearchResult>('/things:bulk-search', { method: 'POST', json: data }),
   bulkEditThings: (data: ThingBulkEditInput) =>
     request<BulkEditResult>('/things:bulk-edit', { method: 'POST', json: data }),
-  undoBulkEdit: (editId: string) =>
-    request<BulkEditUndo>(path`/things:bulk-edit/${editId}/undo`, { method: 'POST' }),
+  undoBulkEdit: (editId: string, init: ApiRequestOptions = {}) =>
+    request<BulkEditUndo>(path`/things:bulk-edit/${editId}/undo`, { ...init, method: 'POST' }),
   thingEvents: (
     id: string,
     query: { cursor?: string | null; limit?: number; kind?: HistoryKind },
@@ -768,8 +768,14 @@ export const api = {
       query: { show },
     }),
   /** One Thing under a rule: snoozed until a day, ignored, or neither. */
-  setMaintenanceRuleThing: (id: string, thingId: string, data: MaintenanceRuleThingInput) =>
+  setMaintenanceRuleThing: (
+    id: string,
+    thingId: string,
+    data: MaintenanceRuleThingInput,
+    init: ApiRequestOptions = {},
+  ) =>
     request<MaintenanceRuleThingState>(path`/maintenance/rules/${id}/things/${thingId}`, {
+      ...init,
       method: 'PUT',
       json: data,
     }),

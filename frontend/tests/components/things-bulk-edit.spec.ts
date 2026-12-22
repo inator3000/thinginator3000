@@ -321,9 +321,24 @@ describe('Edit N things', () => {
     expect(toastQueue.find((item) => item.text === 'Edited 2 things')?.duration).toBe(0)
     const loads = api.listThings.mock.calls.length
 
+    // Pressed in another workspace, it is undone in the one it was made in.
+    const edited = String(workspaceStore.activeWorkspaceId)
+    workspaceStore.sync({
+      workspaces: ['elsewhere', edited].map((one) => ({
+        id: one,
+        name: one,
+        kind: 'shared',
+        role: 'owner',
+      })),
+      default_workspace_id: 'elsewhere',
+    } as never)
+    workspaceStore.setActiveWorkspace('elsewhere')
     click(document.querySelector<HTMLElement>('.ik-toast__action'))
     await settle()
-    expect(api.undoBulkEdit).toHaveBeenCalledWith('e1')
+    expect(api.undoBulkEdit).toHaveBeenCalledWith('e1', {
+      workspace: false,
+      headers: { 'X-Workspace-ID': edited },
+    })
     expect(toasts()).toContain('Put back 2 things')
     expect(api.listThings.mock.calls.length).toBeGreaterThan(loads)
   })

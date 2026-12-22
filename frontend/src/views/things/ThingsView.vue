@@ -71,6 +71,7 @@ import ThingTile from '../../components/ThingTile.vue'
 import ThingTree from '../../components/ThingTree.vue'
 import { slotNamesOf, slotOrderOf } from '../../lib/thingTree'
 import ViewToggle from '../../components/ViewToggle.vue'
+import { inThisWorkspace } from '../../lib/workspaces'
 import { hiddenColumns } from '../../lib/builtin'
 import { saveCsv } from '../../lib/csvExport'
 import {
@@ -963,14 +964,16 @@ function bulkEdited(result: BulkEditResult) {
   }
   // Undo is the only way back, so the toast stays until dismissed: a
   // keyboard user reaches its button last (the column ends the body).
+  // It stands after a switch of workspace too, and undoes in the one it edited.
+  const here = inThisWorkspace()
   toast.success(edited, {
     duration: 0,
-    action: { label: 'Undo', run: () => void undoEdit(editId) },
+    action: { label: 'Undo', run: () => void undoEdit(editId, here) },
   })
 }
-async function undoEdit(editId: string) {
+async function undoEdit(editId: string, here: ReturnType<typeof inThisWorkspace>) {
   try {
-    const undone = await api.undoBulkEdit(editId)
+    const undone = await api.undoBulkEdit(editId, here)
     const gone = undone.gone ? `; ${undone.gone} deleted since stay deleted` : ''
     toast.success(
       `Put back ${undone.restored} ${undone.restored === 1 ? 'thing' : 'things'}${gone}`,
