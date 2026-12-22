@@ -20,7 +20,6 @@ import { isApiError } from '@inator3000/ui-kit/api'
 import { api, transport, workspaceStore } from '../../api/client'
 import type { WorkspaceDetail } from '../../api/contracts'
 import DeleteWorkspaceModal from '../../components/DeleteWorkspaceModal.vue'
-import ExportModal from '../../components/ExportModal.vue'
 import ThingQueryInput from '../../components/ThingQueryInput.vue'
 import { currencyChoices } from '../../lib/currency'
 import {
@@ -37,6 +36,7 @@ import { DEMO_UPLOADS_OFF, isDemo } from '../../lib/demo'
 // Import opens from Settings, which the first page holds: the dialog, its
 // flow and what it reads load with its first use, not with the app.
 const ImportModal = defineAsyncComponent(() => import('../../components/ImportModal.vue'))
+const ExportModal = defineAsyncComponent(() => import('../../components/ExportModal.vue'))
 
 // Settings → Workspace → General for the workspace in use: the kit's page
 // (its picture, its name, leaving it) with Thinginator's default currency after the name,
