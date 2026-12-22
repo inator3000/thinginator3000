@@ -272,8 +272,8 @@ async def test_a_save_that_renames_nothing_leaves_the_searches_alone(api_databas
 async def test_a_list_saved_while_its_class_is_renamed_takes_the_new_name(
     postgres_schema_database: str, monkeypatch, how: str
 ) -> None:
-    # The rename arrives when the list is written but not yet committed: it
-    # waits for the list, or it would not see the search it has to change.
+    # The rename arrives while the list's search is being checked: it waits
+    # for the list, or it would not see the search it has to change.
     from app.application.lists import commands
 
     url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
@@ -284,15 +284,15 @@ async def test_a_list_saved_while_its_class_is_renamed_takes_the_new_name(
         sims = await _sims(alice)
         old = await alice.ok("POST", "/api/lists", {"name": "Old", "kind": "dynamic"})
         renames: list[asyncio.Task] = []
-        flush = commands._flush
+        check = commands._check_search
 
-        async def renamed_meanwhile(db) -> None:
-            monkeypatch.setattr(commands, "_flush", flush)
-            await flush(db)
+        async def renamed_meanwhile(*given) -> None:
+            monkeypatch.setattr(commands, "_check_search", check)
             renames.append(asyncio.create_task(_rename(alice, sims, "Cards")))
             await asyncio.wait(renames, timeout=1.5)
+            await check(*given)
 
-        monkeypatch.setattr(commands, "_flush", renamed_meanwhile)
+        monkeypatch.setattr(commands, "_check_search", renamed_meanwhile)
         if how == "made":
             saved = await alice.ok(
                 "POST", "/api/lists", {"name": "SIMs", "kind": "dynamic", "q": "class:SIM"}
