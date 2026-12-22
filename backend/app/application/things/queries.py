@@ -43,6 +43,8 @@ CURSOR_NAMESPACE = "thinginator.things"
 ASC, DESC = SortDirection.ASC, SortDirection.DESC
 # Beyond any price times quantity the columns hold; a cursor past it was not issued here.
 PRICE_CENTS_LIMIT = 10**21
+# The same for the sum of any number of them (``sort:sum(price)``).
+SUM_CENTS_LIMIT = 10**36
 
 
 @dataclass(frozen=True)
@@ -69,7 +71,7 @@ class _Order:
 
 
 def _order(keys: _SortKeys, sort: str, *directions: str, joins: tuple[Any, ...] = ()) -> _Order:
-    # A price total in whole cents passes int64 (up to PRICE_CENTS_LIMIT), so
+    # A price total in whole cents passes int64 (PRICE_CENTS_LIMIT, SUM_CENTS_LIMIT), so
     # its order leaves the kit's int64 bound off; _cursor_values bounds it.
     priced = keys is _BY_PRICE or "cents" in keys.kinds
     codec = BindableCursorCodec(
@@ -258,7 +260,7 @@ def _cursor_values(order: _Order, cursor: str, query: dict) -> tuple:
                     raise CursorShapeMismatch("Column cursor number is out of range")
                 out[at] = number
             if kind == "cents":
-                if not 0 <= out[at] < PRICE_CENTS_LIMIT:
+                if not 0 <= out[at] < SUM_CENTS_LIMIT:
                     raise CursorShapeMismatch("Price cursor keys are out of range")
                 out[at] = Decimal(out[at])
         return tuple(out)
