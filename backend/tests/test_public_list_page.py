@@ -107,9 +107,10 @@ async def test_a_busy_client_still_gets_the_page(api_database, spa, monkeypatch)
     monkeypatch.setattr(public_page_rate_limit, "_limit", 1, raising=True)
     alice = await member(api_database, "alice")
     _wishlist_out, token = await _shared(alice)
-    host = f"busy-{uuid4().hex[:8]}"
+    # Two addresses of one IPv6 network, which is one client.
+    network = f"2001:db8:{uuid4().hex[:4]}:1::"
     bodies = []
-    for _ in range(2):
+    for host in (f"{network}1", f"{network}2"):
         status, _headers, body = await app_request_raw("GET", f"/l/{token}", client_host=host)
         assert status == 200
         bodies.append(body.decode("utf-8"))

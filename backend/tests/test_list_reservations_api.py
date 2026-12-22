@@ -583,7 +583,13 @@ async def test_a_locked_visitor_s_code_works_again_a_minute_later(
     assert (await _restore(token, anna, host=guesser))[0] == 200
 
 
-async def test_wrong_codes_from_one_ipv6_network_count_as_one_client(api_database) -> None:
+async def test_wrong_codes_from_one_ipv6_network_count_as_one_client(
+    api_database, monkeypatch
+) -> None:
+    from app.transport.http.public_lists import public_reserve_rate_limit
+
+    # Out of the way: it is as strict, and would answer 429 first.
+    monkeypatch.setattr(public_reserve_rate_limit, "_limit", 1000, raising=True)
     alice = await member(api_database, "alice")
     _row, token, _ = await _wishlist(alice)
     limit = config.THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE
