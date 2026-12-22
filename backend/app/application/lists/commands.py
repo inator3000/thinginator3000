@@ -19,8 +19,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.application import bulk, errors, thing_query
-from app.application.things import presenters
+from app.application import bulk, errors, stored_searches, thing_query
+from app.application.things import presenters, tree
 from app.application.things.queries import checked_fields, get_owned_thing, order_by, thing_order
 from app.contracts.bulk import BulkOut, BulkOutcome, ListItemsBulkIn
 from app.contracts.lists import (
@@ -293,8 +293,14 @@ async def update_list(
 ) -> ListOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        the_list = await _owned(db, workspace_id, list_id)
         sent = payload.model_fields_set
+        names = None
+        if "name" in sent:
+            # The searches naming the list take its new name, under the lock
+            # every rename takes first (``stored_searches``).
+            await tree.lock_tree(db, workspace_id)
+            names = await stored_searches.names_of(db, workspace_id)
+        the_list = await _owned(db, workspace_id, list_id)
         if "name" in sent and payload.name is not None:
             await _name_free(db, workspace_id, payload.name, the_list.id)
             the_list.name = payload.name
@@ -324,6 +330,8 @@ async def update_list(
         if "place_id" in sent:
             await _place_exists(db, workspace_id, payload.place_id)
         await _flush(db)
+        if names is not None:
+            await stored_searches.follow_renames(db, workspace_id, names)
         await db.refresh(the_list)
         result = _out(the_list, await _item_count(db, the_list.id), await _shared(db, the_list.id))
         await uow.commit()

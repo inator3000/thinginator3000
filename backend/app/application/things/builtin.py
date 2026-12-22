@@ -23,7 +23,7 @@ from inator_backend_kit.context import OperationContext
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application import builtin_fields, errors
+from app.application import builtin_fields, errors, stored_searches
 from app.application.builtin_fields import BuiltinField
 from app.application.classes import commands as class_commands
 from app.application.classes import follow
@@ -401,9 +401,11 @@ async def update_builtin(
             db, workspace_id, specs, row.fields if row is not None else ()
         )
         row = await own_row(db, workspace_id, block)
+        names = await stored_searches.names_of(db, workspace_id)
         await class_commands.replace_fields(
             db, workspace_id, row, [spec.as_class_field() for spec in payload.fields]
         )
+        await stored_searches.follow_renames(db, workspace_id, names)
         row.hidden_columns = hidden
         row.updated_at = utc_now()
         await db.flush()
