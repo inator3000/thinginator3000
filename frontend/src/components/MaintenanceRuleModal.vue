@@ -37,6 +37,7 @@ const toast = useToast()
 const confirmAction = useConfirmAction()
 const name = ref('')
 const q = ref('')
+const opened = ref({ name: '', q: '' })
 const busy = ref(false)
 const failure = ref('')
 const vocabulary = ref<QueryVocabulary>({ classes: [], tags: [], places: [] })
@@ -50,6 +51,7 @@ watch(
     if (!open) return
     name.value = props.rule?.name ?? ''
     q.value = props.rule?.q ?? props.query.trim()
+    opened.value = { name: name.value.trim(), q: q.value.trim() }
     failure.value = ''
     found.value = null
     problem.value = null
@@ -97,6 +99,11 @@ const shownProblem = computed(() =>
 )
 const changed = computed(
   () => name.value.trim() !== (props.rule?.name ?? '') || q.value.trim() !== (props.rule?.q ?? ''),
+)
+// What the dialog opened with, a search from Things included: closing asks
+// only about what was typed since.
+const edited = computed(
+  () => name.value.trim() !== opened.value.name || q.value.trim() !== opened.value.q,
 )
 const ready = computed(
   () => !!name.value.trim() && !!q.value.trim() && !shownProblem.value && changed.value,
@@ -168,7 +175,7 @@ const saveKeys = useSaveShortcut(
     :title="rule ? 'Edit maintenance rule' : 'New maintenance rule'"
     size="medium"
     :busy="busy"
-    :dirty="changed"
+    :dirty="edited"
   >
     <form @submit.prevent="save">
       <FormStack>
