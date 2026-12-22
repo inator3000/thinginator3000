@@ -19,10 +19,10 @@ A value the app cannot use stops the start, and the log names the variable.
 
 | Variable | Meaning |
 | --- | --- |
-| `DATABASE_URL` | `postgresql+asyncpg://user:password@host:5432/database` (see [Requirements](./requirements.md)) |
+| `DATABASE_URL` | `postgresql+asyncpg://user:password@host:5432/database` ([special characters and TLS](./requirements.md#the-database)) |
 | `JWT_SECRET` | At least 32 bytes (`openssl rand -hex 32`). Signs sign-in sessions and public list links: a new one signs everyone out, ends every public link and leaves existing reservations to the list's members |
 | `BROWSER_SESSION_PUBLIC_ORIGIN` | The exact origin browsers use, `https://things.example.com`; also the Web Push subject |
-| `BOOTSTRAP_CODE` | Only while the database has no account: the setup code of the first account. Remove it afterwards |
+| `BOOTSTRAP_CODE` | Only while the database has no account: the setup code of the first account, 16 to 64 characters. Remove it afterwards |
 
 ## Accounts and sessions
 
@@ -47,7 +47,7 @@ its own table in [Single sign-on](../administration/sso.md).
 | `APP_BIND_ADDRESS` | `127.0.0.1` | Host address of the published port |
 | `APP_PORT` | `9000` | The published host port |
 | `APP_RESTART_POLICY` | `unless-stopped` | Compose restart policy |
-| `FORWARDED_ALLOW_IPS` | `127.0.0.1,172.16.0.0/12` | Proxies whose `X-Forwarded-For` is trusted; narrow it to yours |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1,172.16.0.0/12` | Proxies whose `X-Forwarded-For` is trusted; narrow it to yours ([Trusting the proxy](./reverse-proxy.md#trusting-the-proxy)) |
 | `ENABLE_API_DOCS` | on | `0` turns off Swagger UI (`/docs`) and ReDoc (`/redoc`); `/openapi.json` is always served |
 
 ## Database and migrations

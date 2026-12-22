@@ -22,8 +22,8 @@ Run these from the directory with `docker-compose.yml`:
 ```bash
 docker compose stop app
 
-# 1. The database (custom format; pg_dump 16 or newer). The URL is DATABASE_URL
-#    without "+asyncpg".
+# 1. The database (custom format). The URL is DATABASE_URL without "+asyncpg",
+#    and with "sslmode=" where that says "ssl=".
 pg_dump --format=custom --file=thinginator.dump \
   "postgresql://thinginator:secret@db.example.lan:5432/thinginator"
 
@@ -37,6 +37,10 @@ docker run --rm -v "$KEYS":/keys:ro \
 
 docker compose start app
 ```
+
+`pg_dump` must be at least as new as the PostgreSQL server (`pg_dump --version`,
+`SHOW server_version`): an older one stops with `server version mismatch`.
+`pg_restore` must be at least as new as the `pg_dump` that made the file.
 
 ::: tip The keys change rarely
 The keys change only when you rotate them, so one copy, kept apart from the

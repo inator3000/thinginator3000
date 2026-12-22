@@ -10,8 +10,8 @@ files, starts the app and creates the first account.
 :::
 
 ::: info Before you start
-Check the [requirements](./requirements): you need Docker with Compose v2 and
-an empty PostgreSQL 16+ database with a UTF-8 locale.
+Check the [requirements](./requirements): you need an amd64 machine, Docker with
+Compose v2 and an empty PostgreSQL 16+ database with a UTF-8 locale.
 :::
 
 ## 1. Get the Compose file
@@ -35,14 +35,15 @@ BOOTSTRAP_CODE=      # openssl rand -hex 16; the first account registers with it
 BROWSER_SESSION_PUBLIC_ORIGIN=https://things.example.com
 ```
 
-- `DATABASE_URL`: `postgresql+asyncpg://<user>:<password>@<host>:5432/<database>`.
+- `DATABASE_URL`: `postgresql+asyncpg://<user>:<password>@<host>:5432/<database>`
+  ([special characters and TLS](./requirements#the-database)).
   With no PostgreSQL of your own, `docker-compose.postgres.yml` runs one beside
   the app ([No PostgreSQL yet](./requirements#no-postgresql-yet)); the host is then `db`.
 - `JWT_SECRET`: at least 32 bytes (`openssl rand -hex 32`), or the app
   refuses to start. It also signs public list links: a new secret ends them
   (see [Lists](../guides/lists)).
 - `BOOTSTRAP_CODE`: the setup code the first account registers with
-  (`openssl rand -hex 16`).
+  (`openssl rand -hex 16`), at least 16 characters.
 - `BROWSER_SESSION_PUBLIC_ORIGIN`: the exact origin browsers use, such as
   `https://things.example.com`. The app refuses to start without it.
 
@@ -94,10 +95,10 @@ Next, invite the people you share with, or open registration:
 Authentik or another OpenID Connect provider, see
 [Single sign-on](../administration/sso).
 
-## Trying it on a LAN without HTTPS
+## On a LAN without HTTPS
 
-For a quick test on your home network, without a proxy or a certificate, set
-these in `.env`:
+To run it on your home network without a proxy or a certificate, set these in
+`.env`:
 
 ```dotenv
 APP_BIND_ADDRESS=0.0.0.0
@@ -108,10 +109,11 @@ BROWSER_SESSION_ALLOW_INSECURE=1
 ::: warning
 The origin must be exactly the address in the browser's address bar, port
 included, or sign-in fails; list any other address people open, such as a
-second LAN address, in `BROWSER_SESSION_ALLOWED_ORIGINS`. Public HTTP origins are refused at start: only
-local and LAN hosts are accepted in this mode. The camera and Bluetooth
-printing don't work without HTTPS.
+second LAN address, in `BROWSER_SESSION_ALLOWED_ORIGINS`.
 :::
+
+Which addresses are accepted, and what does not work without HTTPS:
+[Without HTTPS on a LAN](./reverse-proxy#without-https-on-a-lan).
 
 ## Building from source
 
@@ -147,7 +149,7 @@ file; an upgrade is a rebuild of the new source with the same command.
 
 ### Without Docker
 
-You need Python 3.14 or newer with [uv](https://docs.astral.sh/uv/), Node 26
+This is how to run it with no container at all. You need Python 3.14 or newer with [uv](https://docs.astral.sh/uv/), Node 26
 with npm, and the PostgreSQL database from the requirements.
 
 ```bash

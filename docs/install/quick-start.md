@@ -2,7 +2,8 @@
 
 The setup script, `install.sh`, asks a few questions, writes `.env` and
 `docker-compose.yml` to its own directory, starts the app and creates the
-first account. It only needs Docker with Compose v2.
+first account. It needs Docker with Compose v2 on an amd64 machine
+([Requirements](./requirements)), and says so on any other.
 
 To set the app up by hand instead, follow [Docker Compose](./docker-compose).
 
@@ -24,12 +25,12 @@ Each question shows a default value; press Enter to accept it.
 
 | Question | Setting |
 | --- | --- |
-| **Address**: the URL people open in the browser, such as `https://things.example.com` | `BROWSER_SESSION_PUBLIC_ORIGIN`. An `http://` address (a test on your own network) also sets `BROWSER_SESSION_ALLOW_INSECURE=1` |
+| **Address**: the URL people open in the browser, such as `https://things.example.com` | `BROWSER_SESSION_PUBLIC_ORIGIN`. An `http://` address must be [one on your own network](./reverse-proxy#without-https-on-a-lan) and also sets `BROWSER_SESSION_ALLOW_INSECURE=1` |
 | **Other addresses**: more addresses people open, comma-separated, such as a second local network address; Enter for none, `-` to remove them on a re-run | `BROWSER_SESSION_ALLOWED_ORIGINS` ([Configuration](./configuration#accounts-and-sessions)) |
 | **Listen address**: `127.0.0.1` when a [reverse proxy](./reverse-proxy) on the same machine forwards to the app, `0.0.0.0` to listen on all interfaces | `APP_BIND_ADDRESS` |
 | **Port**, 9000 by default | `APP_PORT` |
-| **Directory** for photos and documents, `./thing-files` by default | `THING_FILES_HOST_DIR` ([Configuration](./configuration#files)) |
-| **Database**: `bundled` runs PostgreSQL next to the app; `external` asks for the URL of an empty database on your own server ([Requirements](./requirements#the-database)) | `DATABASE_URL` |
+| **Directory** for photos and documents, `./thing-files` by default; `~/` is your home directory | `THING_FILES_HOST_DIR` ([Configuration](./configuration#files)) |
+| **Database**: `bundled` runs PostgreSQL next to the app; `external` asks for the URL of an empty database on your own server, `?sslmode=` included if it needs one ([Requirements](./requirements#the-database)) | `DATABASE_URL` |
 
 The script then offers to start the app (`docker compose up -d`), waits
 until `/api/ready` answers, and asks for the first account's username and
@@ -39,6 +40,10 @@ script creates it with the app's
 follows the same rules as the **Register** page; the password reaches the
 command on stdin, so it never shows in the process list. Last, the script
 removes `BOOTSTRAP_CODE` from `.env` and restarts the app.
+
+If Docker still has the database of an earlier install in a directory of the
+same name, the script stops before it starts anything:
+[Uninstall or start over](./uninstall#an-earlier-install-s-database).
 
 The script does not ask about optional features. Single sign-on
 ([Single sign-on](../administration/sso)), ntfy, Web Push and the rest can be
@@ -92,7 +97,7 @@ THING_ADMIN_PASSWORD='a long password' \
 | `--port PORT` | `THING_PORT` | The port |
 | `--files DIR` | `THING_FILES_HOST_DIR` | The photo and document directory |
 | `--database bundled\|external` | `THING_DATABASE` | The database |
-| | `THING_DATABASE_URL` | An external database's URL |
+| | `THING_DATABASE_URL` | An external database's URL; it implies `external` |
 | `--image IMAGE` | `THING_IMAGE` | Another image or version |
 | `--source DIR\|URL` | `THING_SOURCE` | Where the Compose files and `.env.example` come from (default: the script's checkout, otherwise the `v1.0.0` tag) |
 | `--admin NAME` | `THING_ADMIN` | The first account's username |

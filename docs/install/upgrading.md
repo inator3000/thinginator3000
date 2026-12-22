@@ -10,8 +10,8 @@ above all their **Upgrading** notes. `/api/version` says which version runs.
 
 1. **Back up** the database, `thing-files` and the keys
    ([Backup and restore](./backup-and-restore.md#backup)).
-2. Set the new tag in `.env`:
-   `APP_IMAGE=ghcr.io/inator3000/thinginator3000:1.0.1`. Compare
+2. Set the new version in `.env`:
+   `APP_IMAGE=ghcr.io/inator3000/thinginator3000:X.Y.Z`. Compare
    `docker-compose.yml` and `.env.example` with those of the new tag and take
    over what changed.
 3. Pull and restart:
@@ -32,8 +32,10 @@ To migrate as a separate step instead, set `AUTO_MIGRATE=0` and run
 
 ## From source
 
+With the new version's tag (they start with a `v`):
+
 ```bash
-git fetch --tags && git checkout 1.0.1
+git fetch --tags && git checkout vX.Y.Z
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 

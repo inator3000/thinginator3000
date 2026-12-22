@@ -3,8 +3,8 @@
 Thinginator 3000 is a self-hosted inventory for a household, or for a few
 people who share one: the things you own, where they are, what they belong
 to, and what needs doing to them. It is a web app (installable on a phone or
-a desktop) with a FastAPI backend, and runs as one container next to your own
-PostgreSQL database.
+a desktop) with a FastAPI backend, and runs as one container next to a
+PostgreSQL database: the bundled one, or your own.
 
 ![The dashboard](/screenshots/desktop-dashboard.webp){.shot}
 

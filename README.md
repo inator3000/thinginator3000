@@ -21,7 +21,7 @@
 
 ## Quick start
 
-You need Docker with Compose v2. In an empty directory, download the setup
+You need an amd64 (x86-64) machine with Docker and Compose v2. In an empty directory, download the setup
 script and run it:
 
 ```bash

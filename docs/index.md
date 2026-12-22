@@ -64,7 +64,7 @@ features:
 
 ## Runs on your own server
 
-One container next to your own PostgreSQL. Workspaces shared by invite with
+One container next to PostgreSQL, the bundled one or your own. Workspaces shared by invite with
 owner, editor and viewer roles, single sign-on with OpenID Connect, an
 installable web app with push notifications, and an HTTP API with tokens.
 Import your Homebox export, and take everything out again as a ZIP or a CSV.
