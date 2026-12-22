@@ -326,3 +326,36 @@ async def test_two_devices_scanning_at_once_lose_nothing_and_repeat_nothing(
                 positions = (await db.execute(select(ScanSessionItem.position))).scalars().all()
             assert len(positions) == len(expected)
             assert len(set(positions)) == len(positions), sorted(positions)
+
+
+@pytest.mark.parametrize("ending", ["remove", "remove_many", "clear"])
+async def test_a_scan_as_the_last_thing_is_taken_out_starts_the_next_list(
+    postgres_schema_database: str, ending: str
+) -> None:
+    """One device takes the last Thing out (or clears the list) while the
+    other scans: the scan is answered and its Thing is in the list after a
+    removal, whichever of the two came first."""
+
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
+        alice = await member(database, "scanend")
+        phone, pc = alice, _device(alice)
+        last, scanned = await alice.thing("Last"), await alice.thing("Scanned")
+        end = {
+            "remove": ("DELETE", f"{SESSION}/items/{last['id']}"),
+            "remove_many": ("POST", f"{SESSION}/items:remove", {"thing_ids": [last["id"]]}),
+            "clear": ("DELETE", SESSION),
+        }[ending]
+        for _ in range(15):
+            await alice.call("DELETE", SESSION)
+            await _add(alice, last)
+            (status, body, _), (ended, _body, _) = await asyncio.gather(
+                phone.call("POST", f"{SESSION}/items", {"thing_id": scanned["id"]}),
+                pc.call(*end),
+            )
+            assert (status, body["added"]) == (200, True)
+            assert ended < 300
+            if ending != "clear":
+                assert _names(await pc.ok("GET", SESSION)) == ["Scanned"]
