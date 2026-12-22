@@ -296,6 +296,24 @@ describe('the Labels page', () => {
     await vi.waitFor(() => expect(router.currentRoute.value.query.tab).toBeUndefined())
   })
 
+  it('Add blank closed with Escape has the focus back on its button', async () => {
+    // The next code takes a moment to read: the button was off meanwhile and lost the focus.
+    const next = await api.blankNextAssetId()
+    api.blankNextAssetId.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 120))
+      return next
+    })
+    await labels()
+    await vi.waitFor(() => expect(button('Add blank')).toBeDefined())
+    button('Add blank')!.focus()
+    await userEvent.keyboard('{Enter}')
+    const open = () => document.querySelector('dialog[open][data-testid="labels-blanks"]')
+    await vi.waitFor(() => expect(open()).not.toBeNull())
+    await userEvent.keyboard('{Escape}')
+    await vi.waitFor(() => expect(open()).toBeNull())
+    expect(document.activeElement).toBe(button('Add blank'))
+  })
+
   it('has no Back, opened for some Things or from the menu', async () => {
     withBluetooth(true)
     withThings()

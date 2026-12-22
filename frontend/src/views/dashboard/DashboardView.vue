@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import {
+  type ComponentPublicInstance,
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useId,
+  useTemplateRef,
+  watch,
+} from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import {
   Button,
@@ -285,13 +295,22 @@ function setContainer(lane: number, el: unknown) {
   containers.value[lane] = el instanceof HTMLElement ? el : null
 }
 
+// The pressed button goes: the focus follows to the one that takes its place.
+const doneButton = useTemplateRef<ComponentPublicInstance | null>('doneButton')
+const customizeButton = useTemplateRef<ComponentPublicInstance | null>('customizeButton')
+async function focusOn(button: typeof doneButton) {
+  await nextTick()
+  ;(button.value?.$el as HTMLElement | undefined)?.focus()
+}
 function startCustomizing() {
   customize.value = true
+  void focusOn(doneButton)
 }
 
 // Every change in Customize is saved as it is made: Done only leaves it.
 function done() {
   customize.value = false
+  void focusOn(customizeButton)
 }
 
 /** The open page's cards in the places `layout` gives them. */
@@ -611,7 +630,7 @@ async function removeCard(card: DashboardCard) {
              it. A viewer has no Add thing, so Customize stood last: Done
              goes last for them. -->
         <template v-if="customize">
-          <Button v-if="canEdit" variant="primary" @click="done">Done</Button>
+          <Button v-if="canEdit" ref="doneButton" variant="primary" @click="done">Done</Button>
           <PageAction
             v-if="customizing"
             label="Add card"
@@ -620,13 +639,14 @@ async function removeCard(card: DashboardCard) {
           >
             <template #icon><Icon name="add" /></template>
           </PageAction>
-          <Button v-if="!canEdit" variant="primary" @click="done">Done</Button>
+          <Button v-if="!canEdit" ref="doneButton" variant="primary" @click="done">Done</Button>
         </template>
         <template v-else>
           <!-- The sliders alone, unframed, at every width: the greeting keeps the
                header's width; the browser's own tooltip names it. -->
           <Button
             v-if="canCustomize"
+            ref="customizeButton"
             :loading="saving"
             icon-only
             variant="quiet"

@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import {
+  type ComponentPublicInstance,
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  useTemplateRef,
+} from 'vue'
 import { SignInPage } from '@inator3000/ui-kit/v2'
 import { isApiError } from '@inator3000/ui-kit/api'
 import ThingBackdrop from '../../components/auth/ThingBackdrop.vue'
@@ -33,10 +41,24 @@ const notice = computed(() =>
   demo.value && isDemo.value ? demoBannerText(demo.value, now.value) : '',
 )
 
+const page = useTemplateRef<ComponentPublicInstance | null>('page')
 let tried: { username: string; password: string } | null = null
-function login(credentials: { username: string; password: string }) {
+async function login(credentials: { username: string; password: string }) {
   tried = credentials
-  return auth.login(credentials.username, credentials.password)
+  try {
+    return await auth.login(credentials.username, credentials.password)
+  } catch (error) {
+    void backToPassword()
+    throw error
+  }
+}
+// Refused: the button pressed was off meanwhile and let go of the focus. It
+// goes to the password, to type it again; focus still in a field stays there.
+async function backToPassword() {
+  await nextTick()
+  if (document.activeElement && document.activeElement !== document.body) return
+  const root = page.value?.$el as HTMLElement | undefined
+  root?.querySelector<HTMLInputElement>('input[name="password"]')?.focus()
 }
 // The shared password refused: the reset is loading the seed (about half a
 // minute). Any other failure, or another account's, keeps the kit's words.
@@ -49,6 +71,7 @@ function errorMessage(failure: unknown): string | undefined {
 
 <template>
   <SignInPage
+    ref="page"
     logo-name="Thing"
     description="Your things are waiting."
     :login="login"
