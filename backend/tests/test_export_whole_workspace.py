@@ -142,30 +142,67 @@ async def test_a_new_workspaces_starter_class_gives_way_to_the_exports(
     assert (await _classes(carol))["Drive"]["name_template"] is None
 
 
-async def test_a_starter_class_another_field_follows_stays(
-    api_database, storage, monkeypatch
+async def _follow_it(bob: Member, drive: dict) -> None:
+    source = {"field_id": field_id(drive, "Capacity")}
+    fields = [{"name": "Cap", "type": "number", "follows": source}]
+    await bob.ok("POST", "/api/classes", {"name": "Kit", "fields": fields})
+
+
+async def _extend_it(bob: Member, drive: dict) -> None:
+    fields = [{"name": "Bus", "type": "text"}]
+    await bob.ok(
+        "POST", "/api/classes", {"name": "SSD", "parent_id": drive["id"], "fields": fields}
+    )
+
+
+async def _list_it(bob: Member, _drive: dict) -> None:
+    await bob.ok(
+        "POST",
+        "/api/lists",
+        {"kind": "dynamic", "name": "Big", "q": "drive.capacity>2", "columns": ["drive.capacity"]},
+    )
+
+
+async def _rule_it(bob: Member, _drive: dict) -> None:
+    await bob.ok("POST", "/api/maintenance/rules", {"name": "Big", "q": "drive.capacity>2"})
+
+
+@pytest.mark.parametrize("use_it", [_follow_it, _extend_it, _list_it, _rule_it])
+async def test_a_starter_class_something_here_depends_on_stays(
+    api_database, storage, monkeypatch, use_it
 ) -> None:
     monkeypatch.setattr(config, "THING_STARTER_CLASSES", True)
     alice, bob = await member(api_database, "alice"), await member(api_database, "bob")
     drive = (await _classes(alice))["Drive"]
+    bus = {"name": "Bus", "type": "number", "default": "3"}
     await alice.edit_class_ok(
-        f"/api/classes/{drive['id']}", {"name": "Drive", "counted": True, "fields": []}
+        f"/api/classes/{drive['id']}", {"name": "Drive", "counted": True, "fields": [bus]}
     )
-    # Bob's own class follows a field of a starter class he never edited.
-    theirs = await _classes(bob)
-    capacity = {"field_id": field_id(theirs["Drive"], "Capacity")}
-    await bob.ok(
-        "POST",
-        "/api/classes",
-        {"name": "Kit", "fields": [{"name": "Cap", "type": "number", "follows": capacity}]},
-    )
+    before = (await _classes(bob))["Drive"]
+    await use_it(bob, before)
+    links = {
+        name: [f["follows"] for f in row["fields"]] for name, row in (await _classes(bob)).items()
+    }
 
     await import_own(api_database, bob, (await fetch_export(alice)).raw)
 
     here = await _classes(bob)
-    assert here["Kit"]["fields"][0]["follows"]["field_id"] == capacity["field_id"]
-    assert field_id(here["Drive"], "Capacity") == capacity["field_id"]
+    # His own Drive, with its fields as they were; what follows one still does.
     assert here["Drive"]["counted"] is False
+    kept = {item["id"]: item["name"] for item in here["Drive"]["fields"]}
+    assert {item["id"]: item["name"] for item in before["fields"]}.items() <= kept.items()
+    for name in {"Kit", "SSD"} & set(here):
+        assert [item["follows"] for item in here[name]["fields"]] == links[name]
+    # The class editor still takes each as it is.
+    for name in {"Drive", "Kit", "SSD"} & set(here):
+        fields = [
+            {key: item[key] for key in ("id", "name", "type", "unit", "required", "default")}
+            | {"follows": {"field_id": item["follows"]["field_id"]} if item["follows"] else None}
+            for item in here[name]["fields"]
+        ]
+        parent = here[name]["parent"]
+        same = {"name": name, "parent_id": parent["id"] if parent else None, "fields": fields}
+        await bob.edit_class_ok(f"/api/classes/{here[name]['id']}", same)
 
 
 async def test_very_many_tags_no_thing_has_are_cut_off_with_a_word(api_database, storage) -> None:

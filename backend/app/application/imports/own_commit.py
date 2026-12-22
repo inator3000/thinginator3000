@@ -54,7 +54,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application.classes import commands as class_commands
-from app.application.classes import follow, starter
+from app.application.classes import follow, lineage, starter
 from app.application.classes import state as class_state
 from app.application.classes import values as field_values
 from app.application.errors import InvalidInputError
@@ -86,6 +86,7 @@ from app.application.things.history import event
 from app.contracts.classes import FieldSourceIn
 from db.models import (
     ClassField,
+    MaintenanceRule,
     MaintenanceSeries,
     Thing,
     ThingArchivedValue,
@@ -93,6 +94,7 @@ from db.models import (
     ThingClassLink,
     ThingFieldValue,
     ThingImport,
+    ThingList,
     ThingSlotOverride,
     name_key,
     utc_now,
@@ -160,7 +162,8 @@ class _ClassStep:
     # The workspace's class's fields both have, by the export's field.
     same: dict[str, ClassField] = field(default_factory=dict)
     # The fields its class lacks, in the export's order, and why one cannot be
-    # added (``type``, ``options``, ``full``) or none.
+    # added (``type``: another field here has its name, in the class or in one
+    # it extends or that extends it; ``options``, ``full``) or none.
     missing: list[tuple[OwnField, str | None]] = field(default_factory=list)
     # For ``options``: the export's options the choice here has not, by the export's field.
     lacking: dict[str, list[str]] = field(default_factory=dict)
@@ -219,11 +222,19 @@ async def _starters(
     empty: bool,
 ) -> set[UUID]:
     """In a workspace with no Things yet, the starter classes nobody changed:
-    what the export says of a class of that name is what it becomes. One with
-    a field that another field here follows is in use: it stays."""
+    what the export says of a class of that name is what it becomes. One that
+    something set up here already depends on stays: a class that extends it, a
+    field that follows one of its fields, and, as those name fields by their
+    names, any list or maintenance rule."""
 
     if not empty:
         return set()
+    for named_in in (ThingList, MaintenanceRule):
+        if await db.scalar(
+            select(named_in.id).where(named_in.workspace_id == workspace_id).limit(1)
+        ):
+            return set()
+    extended = {row.parent_id for row in existing}
     followed = set(
         await db.scalars(
             select(ClassField.follows_field_id).where(
@@ -239,6 +250,7 @@ async def _starters(
         for row in existing
         if (cls := by_name.get(row.name_key)) is not None
         and starter.untouched(row, names)
+        and row.id not in extended
         and followed.isdisjoint(item.id for item in row.fields)
         and not _is_it(row, cls, names, refs)
     }
@@ -256,6 +268,9 @@ def _class_steps(
     by_key = {ref_key(row.name): row for row in existing}
     planned: set[str] = set()
     steps: list[_ClassStep] = []
+    parents = {row.id: row.parent_id for row in existing}
+    # Each class's field names here, those to be added included.
+    names = {row.id: {name_key(item.name) for item in row.fields} for row in existing}
     for cls in classes:
         for attempt in count(1):
             name = numbered(cls.name, attempt, CLASS_NAME_MAX)
@@ -273,6 +288,8 @@ def _class_steps(
         if row is not None:
             here = {ref_key(item.name): item for item in row.fields}
             room = FIELDS_MAX - len(row.fields)
+            # A class, those it extends and those extending it name their fields apart.
+            family = [*lineage.ancestors(parents, row.id), *lineage.descendants(parents, row.id)]
             for spec in cls.fields:
                 found = here.get(ref_key(spec.name))
                 if found is not None and _same_kind(found, spec):
@@ -282,8 +299,11 @@ def _class_steps(
                     if lacking:
                         step.lacking[spec.ref] = lacking
                     step.missing.append((spec, "options" if lacking else "type"))
+                elif any(name_key(spec.name) in names[one] for one in family):
+                    step.missing.append((spec, "type"))
                 else:
                     step.missing.append((spec, None if room > 0 else "full"))
+                    names[row.id].add(name_key(spec.name))
                     room -= 1
         steps.append(step)
     return steps
