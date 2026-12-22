@@ -14,6 +14,8 @@ Changes before 1.0.0 are in
   it opened in your default workspace. Tabs already open stay in theirs.
   Signing out forgets the pick, and another account never gets it
   (`@inator3000/ui-kit` 3.6.0).
+- The image is built on a base with Debian's fix for CVE-2026-150246 in
+  `passwd` (High).
 - Filling a slot offers your stock first: in each group a Thing of several
   leads, marked with its quantity ("×14") and **takes one** (in blue, apart
   from the amber **will move**; both at the row's end, beside its check), then loose
