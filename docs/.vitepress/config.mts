@@ -45,6 +45,7 @@ export default defineConfig({
           { text: 'Reverse proxy', link: '/install/reverse-proxy' },
           { text: 'Backup and restore', link: '/install/backup-and-restore' },
           { text: 'Upgrading', link: '/install/upgrading' },
+          { text: 'Uninstall or start over', link: '/install/uninstall' },
         ],
       },
       {

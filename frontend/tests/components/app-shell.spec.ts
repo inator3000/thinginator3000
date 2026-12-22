@@ -115,6 +115,16 @@ describe('the app frame', () => {
     })
   })
 
+  it('says once, under the version, where its source and its licences are', async () => {
+    await openAt('/')
+    const link = (name: string) =>
+      [...document.querySelectorAll<HTMLAnchorElement>('.ik-app__sidebar a')]
+        .filter((one) => one.textContent?.trim() === name)
+        .map((one) => one.getAttribute('href'))
+    expect(link('source')).toEqual(['https://github.com/inator3000/thinginator3000'])
+    expect(link('licences')).toEqual(['/third-party-licenses.txt'])
+  })
+
   // "/" finds the app's pages by name: the sidebar's, Settings, and
   // Preferences, a section of Settings rather than of the sidebar.
   it('lets "/" find Preferences, opening its section of Settings', async () => {

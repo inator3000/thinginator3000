@@ -34,3 +34,6 @@ frontend/dist/
 # Docs site build (npm run docs:build in docs/)
 docs/.vitepress/cache/
 docs/.vitepress/dist/
+
+# The data directory of a run without Docker (docs/reference/development.md)
+/data/

@@ -1,7 +1,7 @@
 # Searching Things: the query language
 
 The search box on the Things page takes plain words and **terms** such as
-`class:server ram>=64` or `warranty<+30d`. The same language drives saved
+`drive.capacity>=4` or `warranty<+30d`. The same language drives saved
 lists, maintenance rules, dashboard cards and the API (`GET /api/things?q=`),
 so a search means the same everywhere.
 
@@ -80,7 +80,7 @@ currency; a currency written after it (`1000eur`) keeps that one alone, as
 refused, and so is a code that is no ISO 4217 currency (`1000eru`,
 "Unknown currency") unless a Thing in the workspace is still priced in it
 (saved before only ISO codes were taken); a real one no Thing is priced in
-finds nothing. A quoted value is one value, never a range (`price:"1..2"`). A date is written `2025`, `2025-06` or `2025-06-14`.
+finds nothing. A quoted value is one value, never a range, so `price:"1..2"` is refused. A date is written `2025`, `2025-06` or `2025-06-14`.
 
 ## Details and Purchase & warranty
 
@@ -134,7 +134,7 @@ section"). An import brings such a class in as `Details (2)`. So
 
 Every key, a class field's too, takes `any`: `status:any`, `is:any`,
 `class:any`, `tag:any`, `place:any`, `name:any`, `maker:any`, `model:any`,
-`serial:any`, `shop:any`, `qty:any`, `server.motherboard:any`. It is no filter on that key, and it
+`serial:any`, `shop:any`, `qty:any`, `server.hostname:any`. It is no filter on that key, and it
 lets go of the terms before it about that key alone: `status:wanted
 status:any` finds every status (a term after it narrows again). It is how a
 search undoes the workspace's default search for a key (below).
@@ -174,7 +174,7 @@ Thing itself.
   last edited), `bought`, `price` (the total of its quantity),
   `warranty`, `status`, `quantity` (`qty`), `maker`, `model`, `serial`, `shop`, `asset` (the asset id), `class` (the
   first applied) and `place` (the one it is directly in), or a class field
-  named as in a field filter: `sort:server.ram:desc` (a number field as a
+  named as in a field filter: `sort:drive.capacity:desc` (a number field as a
   number, a date as a date, a choice in the order of its options, a yes/no
   No before Yes, text in any case; a slot has no value and is refused).
   A built-in field sorts as its key (`sort:purchase.price` is
@@ -185,7 +185,7 @@ Thing itself.
 - Things without the value come last either way; equal ones by name, then
   in a fixed order, so pages hold together.
 - More `sort:` terms break ties in the order written:
-  `sort:server.ram:desc sort:name`.
+  `sort:drive.capacity:desc sort:name`.
 - `sort:` stands on its own at the top of the query: in `( )` (even around
   the whole query), beside `OR` or after `-` it is refused. `sort:any` lets
   go of the sorts before it.
@@ -292,11 +292,15 @@ spaces or punctuation in a name written as one `_`:
   were saved before that rule, `class:"Node.js box"` finds the class of that
   very name.
 
+Server, Drive and Memory module, in the examples here, are classes a new
+workspace starts with. GPU, Lens, SIM and Consumable stand for classes you
+make yourself.
+
 | Query | Finds | Field types |
 | --- | --- | --- |
-| `server.motherboard:asus` | the value has "asus", in any case | text, link |
-| `server.motherboard="ASUS ROG X670"` | the value is exactly that, in any case | text, link |
-| `server.motherboard!=asus` | filled, with another value | text, link, number, date, choice |
+| `server.hostname:nas` | the value has "nas", in any case | text, link |
+| `server.hostname="nas 01"` | the value is exactly that, in any case | text, link |
+| `server.hostname!=nas` | filled, with another value | text, link, number, date, choice |
 | `gpu.vram=12`, `gpu.vram:12` | the number equals 12 | number |
 | `gpu.vram>=12`, `>`, `<`, `<=` | compared as numbers; the field's unit may follow (`12GB`), a comma is a decimal point | number |
 | `lens.serviced:2025`, `:2025-06`, `=2025-06-14` | the date is within that year, month or day | date |
@@ -304,14 +308,14 @@ spaces or punctuation in a name written as one `_`:
 | `sim.expiry<today`, `sim.expiry<=today`, `sim.expiry<+60d`, `sim.expiry:today..+60d` | passed, passed or today, before 60 days from today, from today to 60 days on | date |
 | `lens.mount:rf`, `lens.mount=RF`, `lens.mount!=RF` | the option is that one, in any case; one the field does not have is refused, naming its options | choice |
 | `lens.stabilised:yes`, `:no`, `!=yes` | answered yes, answered no (`true`/`false` read the same); unanswered is `!lens.stabilised` | yes/no |
-| `server.motherboard:*` | filled | any |
-| `!server.motherboard` | empty: no value at all, or a blank one | any |
+| `server.hostname:*` | filled | any |
+| `!server.hostname` | empty: no value at all, or a blank one | any |
 | `server.gpu:*`, `!server.gpu` | a slot with something in it, an empty slot | slot |
 | `server.gpu:4090` | something in the slot whose name has "4090" (`=` for the whole name) | slot |
 
 `!=` keeps only Things whose field is filled: an empty field is not "another
 value". To keep the empty ones too (and Things of other classes), negate:
-`-server.motherboard=asus`.
+`-server.hostname=nas`.
 
 ## One field against another
 
@@ -357,15 +361,15 @@ it keep working, and a term about one is a term about the other
 | `sum(price)>2000eur` | Compares the part priced in that currency alone (below) |
 | `sum(price):*`, `!sum(price)` | Something in it (itself included) has a price; nothing has |
 | `sum(qty)>=10` (`sum(quantity)`) | The pieces: its quantity and that of everything inside |
-| `sum(server.ram)>=128`, `sum(server.ram)>=128GB` | A number field, as `server.ram` takes it, unit and all |
-| `sort:sum(price):desc`, `sort:sum(server.ram)` | Sorts by the sum; those with none come last both ways, as any sort's |
+| `sum(memory_module.capacity)>=128`, `sum(memory_module.capacity)>=128GB` | A number field, as `memory_module.capacity` takes it, unit and all |
+| `sort:sum(price):desc`, `sort:sum(drive.capacity)` | Sorts by the sum; those with none come last both ways, as any sort's |
 | `-sum(price)>2000`, `sum(price):any` | Leaves out what it finds; no filter on it (it is a key of its own: `price:any` lets go of `price`, not of `sum(price)`) |
 
 What counts:
 
 - **Every piece.** A price is what one of the Thing cost, so it counts times
   the Thing's quantity: four sticks of RAM at 50 add 200. A number field
-  counts the same way (two nodes of 32 GB add 64), and `sum(qty)` counts
+  counts the same way (two sticks of 32 GB add 64), and `sum(qty)` counts
   pieces.
 - **The Thing's own status.** A Thing below counts when it has the status of
   the Thing totalled: an owned server's total is what it and its owned
@@ -377,7 +381,7 @@ What counts:
   with nothing to add up has no total: `!sum(...)` finds it.
 - **Numbers only.** `sum( )` adds up `price`, `qty` and number fields; any
   other key, a text or link field and a slot are refused, in the name written (`sum( ) adds up
-  numbers: Server.Motherboard is a text field`). There is no `max( )` or
+  numbers: Server.Hostname is a text field`). There is no `max( )` or
   `min( )`.
 - **Currencies are never added together**, nor converted. Where everything
   priced in a Thing's subtree is in one currency, that sum is its total.
@@ -396,7 +400,7 @@ sum(price)>1000, or sorted by: sort:sum(price)`).
 
 In the table and on the cards, **Price (sum)** (Columns, right after Price) shows
 `sum(price)`, each currency apart (`€1,760 + $30.50`); a sort by
-`sum(server.ram)` brings in **RAM (sum)** while it sorts, and the
+`sum(drive.capacity)` brings in **Capacity (sum)** while it sorts, and the
 address can name any sum as a column (`?cols=name,sum(qty)`; a link or a
 saved list with `total(qty)` opens with the same column). Its
 header sorts by the term, from the largest first. A CSV of the table has
@@ -419,7 +423,7 @@ Things alone.
   `-(a OR b)`. A run of dashes counts once per dash: `--tag:old` keeps
   what `tag:old` finds, `---tag:old` leaves it out.
 - Quotes keep spaces and the language's characters as text:
-  `server.motherboard:"ASUS (ROG)"`, `"12:30"`. Inside quotes `\"` is a
+  `server.hostname:"nas (old)"`, `"12:30"`. Inside quotes `\"` is a
   quote and `\\` a backslash.
   A quote is never text on its own, even right after a word: an inch mark
   is written `"3.5\""` (or `name:"3.5\""`). `3.5"` opens a quote that is
@@ -571,15 +575,15 @@ where = await thing_query.condition(db, workspace_id, text)
 names, in order (the columns a table of its results would show first).
 
 The Things table names its class-field columns the same way
-(`thing_query.find_path(catalog, "server.ram")`):
+(`thing_query.find_path(catalog, "drive.capacity")`):
 
-- `GET /things?fields=server.ram` returns each Thing's value of that field.
-- `sort=field&sort_field=server.ram` (or `sort:server.ram` in the query,
+- `GET /things?fields=drive.capacity` returns each Thing's value of that field.
+- `sort=field&sort_field=drive.capacity` (or `sort:drive.capacity` in the query,
   `thing_query.sort_terms(node, catalog)`) sorts by it: a number field as a
   number, a date as a date, a choice in its options' order, a yes/no No
   before Yes, text in any case, and Things without a value last in both
   directions.
-- `fields=sum(price)` (or `sum(qty)`, `sum(server.ram)`; `total(...)` alike,
+- `fields=sum(price)` (or `sum(qty)`, `sum(drive.capacity)`; `total(...)` alike,
   each keyed as asked) returns each Thing's sum as text: `1760.00 EUR`, each
   currency apart as `107.00 EUR + 30.00 USD`, a number without trailing
   zeros, and `null` with nothing to add up.

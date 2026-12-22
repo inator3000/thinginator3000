@@ -3,8 +3,8 @@
 Thinginator 3000 is a self-hosted inventory for a household, or for a few
 people who share one: the things you own, where they are, what they belong
 to, and what needs doing to them. It is a web app (installable on a phone or
-a desktop) with a FastAPI backend, and runs as one container next to your own
-PostgreSQL database.
+a desktop) with a FastAPI backend, and runs as one container next to a
+PostgreSQL database: the bundled one, or your own.
 
 ![The dashboard](/screenshots/desktop-dashboard.webp){.shot}
 
@@ -19,12 +19,13 @@ See [Things and places](/guides/things-and-places).
 **A Thing has a status:** owned, wanted (on a wishlist, not bought yet) or
 gone (sold, given or thrown away). Gone Things keep their history.
 
-**Classes give Things their own fields.** A Server class can have a RAM
-field in GB and slots for its drives; a SIM card class an expiry date. Each
+**Classes give Things their own fields.** A Drive has a capacity in TB, a
+Server slots for its drives and RAM; a SIM card class can have an expiry
+date. Each
 Thing can carry several classes. See [Classes](/guides/classes).
 
 **Search is a language.** The search box takes plain words, or terms such as
-`class:server ram>=64`, `tag:lab OR place:garage` and `warranty<+30d`. The
+`drive.capacity>=4`, `tag:lab OR place:garage` and `warranty<+30d`. The
 same searches drive saved lists, maintenance rules and dashboard cards.
 See [Search](/guides/search).
 

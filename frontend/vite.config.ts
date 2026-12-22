@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath, URL } from 'node:url'
 import { inatorBundleBudget, inatorPushServiceWorker } from '@inator3000/ui-kit/vite'
 import tooling from '../.ci/frontend-tooling.json'
+import { thirdPartyNotices } from './thirdPartyNotices.ts'
 
 // The shared ui-kit is intentionally one cached application-shell chunk; the
 // limit is the ci-kit bundle budget's, read from the one place it is written.
@@ -24,6 +25,7 @@ export default defineConfig({
     vue(),
     tailwindcss(),
     inatorBundleBudget(tooling),
+    thirdPartyNotices(),
     inatorPushServiceWorker({ icon: '/icon-192.png', defaultUrl: '/maintenance' }),
   ],
   resolve: {

@@ -30,7 +30,7 @@ features:
     link: /guides/classes
   - icon: 🔎
     title: A search that answers
-    details: Plain words in any case and alphabet, or a query language, class:server ram>=64 or warranty<+30d. Lists, rules and dashboard cards all use it.
+    details: Plain words in any case and alphabet, or a query language, <code>drive.capacity&gt;=4</code> or <code>warranty&lt;+30d</code>. Lists, rules and dashboard cards all use it.
     link: /guides/search
   - icon: 🔧
     title: Maintenance and rules
@@ -64,7 +64,7 @@ features:
 
 ## Runs on your own server
 
-One container next to your own PostgreSQL. Workspaces shared by invite with
+One container next to PostgreSQL, the bundled one or your own. Workspaces shared by invite with
 owner, editor and viewer roles, single sign-on with OpenID Connect, an
 installable web app with push notifications, and an HTTP API with tokens.
 Import your Homebox export, and take everything out again as a ZIP or a CSV.

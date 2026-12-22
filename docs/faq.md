@@ -16,15 +16,20 @@ for a phone, and **Scan** uses the camera to read labels.
 
 ## Does it need PostgreSQL?
 
-Yes: PostgreSQL 16 or newer, with a UTF-8 locale. The Compose file runs only
-the app, next to a database you provide. See [Requirements](./install/requirements.md).
+Yes: PostgreSQL 16 or newer, with a UTF-8 locale. The setup
+script runs one beside the app unless you give it your own. See [Requirements](./install/requirements.md).
+
+## Does it run on a Raspberry Pi or an ARM NAS?
+
+No. The image is built for amd64 (x86-64) only. See
+[Requirements](./install/requirements.md).
 
 ## Can I run it without HTTPS?
 
 On a LAN, yes, with `BROWSER_SESSION_ALLOW_INSECURE=1` and the exact
-`http://` origin (see [Reverse proxy](./install/reverse-proxy.md#without-https-on-a-lan)).
-The camera on the Scan page and Bluetooth printing need HTTPS (or
-`localhost`) in the browser.
+`http://` origin and without the camera, push
+notifications and Bluetooth printing, which browsers keep for HTTPS. See
+[Without HTTPS on a LAN](./install/reverse-proxy.md#without-https-on-a-lan).
 
 ## What do I back up?
 
@@ -67,6 +72,11 @@ use the [break-glass setting](./administration/sso.md). With no admin left,
 only the database can give the role back:
 `UPDATE users SET is_admin = true WHERE username = '<name>';`
 
+## How do I remove it, or start over?
+
+See [Uninstall or start over](./install/uninstall.md): it says which commands
+delete data.
+
 ## Can scripts use it?
 
 Yes: everything the web app does goes through an HTTP API, with tokens per
@@ -75,4 +85,8 @@ workspace and an OpenAPI schema. See [API and tokens](./administration/api.md).
 ## What licence is it under?
 
 The GNU Affero General Public License v3.0 (AGPL-3.0). If you run a modified
-version for others over a network, offer them its source.
+version for others over a network, offer them its source. The sidebar's **source**
+link (`SOURCE_URL` in `frontend/src/App.vue`) is the place for it.
+
+**licences**, beside it, opens the licence texts of the packages and fonts the
+web app contains.

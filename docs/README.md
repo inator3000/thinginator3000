@@ -11,7 +11,8 @@ fine here too:
   [configuration](install/configuration.md),
   [reverse proxy](install/reverse-proxy.md),
   [backup and restore](install/backup-and-restore.md),
-  [upgrading](install/upgrading.md)
+  [upgrading](install/upgrading.md),
+  [uninstall or start over](install/uninstall.md)
 - Guides: [things and places](guides/things-and-places.md),
   [search](guides/search.md), [classes](guides/classes.md),
   [tags](guides/tags.md), [lists](guides/lists.md),

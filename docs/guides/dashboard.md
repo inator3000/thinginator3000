@@ -42,7 +42,7 @@ attention, Classes.
 ways:
 
 - **A figure**: counted, listed, added up or averaged by price or a number
-  field (`server.ram`), or the top 1–20 by it.
+  field (`drive.capacity`), or the top 1–20 by it.
 - **A format**: photo **tiles**, **places** with what is in them,
   **warranty** ends, maintenance **due** with a quick **Done**, what their
   classes **miss**, or the **classes** they are in.

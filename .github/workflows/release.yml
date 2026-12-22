@@ -105,7 +105,10 @@ jobs:
           case "$version" in *-*) prerelease=true ;; esac
           # `latest` names the newest final release: a run for an older tag
           # (by hand, after a newer one) leaves it where it is.
-          newest="$(git tag -l 'v*' --sort=-v:refname | grep -v -- - | head -n 1 || true)"
+          # Only vX.Y.Z tags are releases: any other tag that starts with a v
+          # (vfoo, v2-notes) says nothing about the version.
+          final='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          newest="$(git tag -l 'v*' --sort=-v:refname | grep -E "$final" | head -n 1 || true)"
           latest=false
           if [ "$prerelease" = false ] && [ "$tag" = "$newest" ]; then
             latest=true

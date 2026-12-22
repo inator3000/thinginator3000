@@ -31,7 +31,7 @@ The same box takes terms. A few to start with:
 | Search | Finds |
 | --- | --- |
 | `class:server` | Things of the class Server (and of classes that extend it) |
-| `class:server ram>=64` | Servers whose RAM field is 64 or more |
+| `drive.capacity>=4` | Drives whose Capacity field is 4 (TB) or more: the class, a dot, the field |
 | `tag:lab OR place:garage` | Things tagged lab, or in the garage |
 | `status:wanted` | the wishlist |
 | `has:children` | Things that hold Things: rooms, shelves, boxes |
@@ -41,7 +41,7 @@ The same box takes terms. A few to start with:
 | `-tag:spare` | leave out what is tagged spare |
 | `has:photo` | Things with a photo |
 | `maintenance:overdue` | Things with overdue maintenance |
-| `quantity<consumable.keep` | below their own minimum stock |
+| `is:incomplete` | a required field or a slot is still empty |
 | `sort:price layout:table` | sorted by price, shown as a table |
 | `sort:changed:desc` | the last edited first (**Recently changed** in the Sort menu) |
 
