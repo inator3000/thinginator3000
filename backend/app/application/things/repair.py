@@ -1,4 +1,4 @@
-"""Values stored wrong before 1.0.1, put right: ``scripts.repair_values``.
+"""Values stored wrong up to 1.0.0, put right: ``scripts.repair_values``.
 
 Two kinds: purchases that still hold the pieces an old split moved away
 (``repair_splits``), and fields that lag behind what they follow

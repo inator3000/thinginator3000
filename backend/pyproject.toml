@@ -1,6 +1,6 @@
 [project]
 name = "thinginator3000"
-version = "1.0.1"
+version = "1.0.0"
 license = "AGPL-3.0-only"
 description = "Household inventory: things, where they are, and what they belong to"
 requires-python = ">=3.14"

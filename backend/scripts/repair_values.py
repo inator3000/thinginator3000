@@ -1,4 +1,4 @@
-"""Operator command: put right what versions before 1.0.1 stored wrong.
+"""Operator command: put right what versions up to 1.0.0 stored wrong.
 
     python -m scripts.repair_values                      # lists, changes nothing
     python -m scripts.repair_values --json list.json     # the same list as JSON ("-": to stdout)
@@ -132,7 +132,7 @@ async def repair_values(
 ) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m scripts.repair_values",
-        description="List, and with --write put right, values stored wrong before 1.0.1.",
+        description="List, and with --write put right, values stored wrong up to 1.0.0.",
     )
     parser.add_argument("--json", metavar="FILE", help='write the list as JSON ("-": stdout)')
     parser.add_argument("--write", metavar="CODE", help="write the list this code ends")

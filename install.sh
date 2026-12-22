@@ -24,7 +24,7 @@
 APP_TITLE="Thinginator 3000"
 # The release this script belongs to: the Compose file and .env.example come
 # from its tag (v$APP_VERSION), and the image defaults to it.
-APP_VERSION=1.0.1
+APP_VERSION=1.0.0
 APP_IMAGE_REPO=ghcr.io/inator3000/thinginator3000
 APP_RAW_BASE=https://raw.githubusercontent.com/inator3000/thinginator3000
 APP_DOCS=https://thing.inator3000.app

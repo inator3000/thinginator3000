@@ -12,38 +12,23 @@ Changes before 1.0.0 are in
 
 ### Upgrading
 
-- **Repair what versions before 1.0.1 stored wrong.** Things you split then
-  count twice in "What it cost", and some fields that follow another still
-  hold an old value. A new command lists both, "is -> will be", and writes
-  only when you tell it to
-  ([Repair values stored wrong](docs/install/upgrading.md#repair-values-stored-wrong)).
-- What a bulk edit kept for its Undo is deleted after 24 hours. On the first
-  start that goes for every older edit too. The History of your Things stays.
-
-### Things and classes
-
-- An Undo pressed more than 24 hours after a bulk edit says that it is too old
-  (409 `thing.bulk_edit_too_old`).
-
-## 1.0.1 — 2026-12-22
-
-### Upgrading
-
 - **Check your devices.** Settings → Notifications → Devices lists everything
   that gets your notifications. Before this version, a workspace API token
   could add a device there. Remove any you don't know.
 - **Check open invites.** Settings → Member invites: a link made by an owner
   who has since left, or was removed, stays open until it expires. Revoke the
   ones you don't want. From now on they end by themselves.
-- **Things you split before this version count twice in "What it cost".** The
-  first Thing still has the whole purchase: 15 fans bought, 3 of them split
-  off, and the totals count 18. Open the first Thing's purchase and set its
-  quantity to the pieces that stayed; the price of one is kept.
-- **An export made by 1.0.1 needs 1.0.1 to import it.** Older exports import
+- **Things you split before this version count twice in "What it cost"**, and
+  some fields that follow another still hold an old value. Nothing changes
+  them by itself: a new command lists both, "is -> will be", and writes only
+  when you tell it to
+  ([Repair values stored wrong](docs/install/upgrading.md#repair-values-stored-wrong)).
+- What a bulk edit kept for its **Undo** is deleted after 24 hours. On the
+  first start that goes for every older edit too. The History of your Things
+  stays.
+- **1.0.0 can't import an export made by this version.** Older exports import
   as before; the preview says that they hold no default values and no links
   between fields.
-- A field that follows another and was already behind stays behind until the
-  field it follows changes again.
 - Scripts that call the push device or daily digest routes with an API token
   now get 401. These routes need a signed-in session.
 - A `THING_` setting the app can't use stops the start, and the log names it.
@@ -80,6 +65,8 @@ Changes before 1.0.0 are in
 
 ### Things and classes
 
+- An **Undo** pressed more than 24 hours after a bulk edit says that it is too
+  old.
 - The tree shows Things deleted, moved, imported or put back by Undo at once,
   without a reload.
 - Giving a class to everything a search finds fills its default values, linked

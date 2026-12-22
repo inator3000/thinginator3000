@@ -32,7 +32,7 @@ To migrate as a separate step instead, set `AUTO_MIGRATE=0` and run
 
 ## Repair values stored wrong
 
-Versions before 1.0.1 stored two things wrong, and the upgrade does not change
+Versions up to 1.0.0 stored two things wrong, and the upgrade does not change
 them by itself:
 
 - **Split Things.** The new Thing got a purchase of its own while the first
