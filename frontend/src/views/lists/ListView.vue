@@ -42,6 +42,7 @@ import type {
   ThingSummary,
 } from '../../api/contracts'
 import AddThingsModal from '../../components/AddThingsModal.vue'
+import ItemMissing from '../../components/ItemMissing.vue'
 import ListDescription from '../../components/ListDescription.vue'
 import ListDescriptionModal from '../../components/ListDescriptionModal.vue'
 import ListNameModal from '../../components/ListNameModal.vue'
@@ -560,11 +561,9 @@ const subtitle = computed(() => {
 <template>
   <PageShell>
     <Loading v-if="loading && !list" label="Loading the list…" />
+    <ItemMissing v-else-if="!list && missing" :id="listId" kind="list" />
     <Card v-else-if="!list">
-      <EmptyState
-        :title="missing ? 'This list is gone' : 'Something went wrong'"
-        :description="missing ? 'It was deleted, or it was never here.' : failure"
-      >
+      <EmptyState title="Something went wrong" :description="failure">
         <template #actions>
           <Button @click="router.push('/lists')">All lists</Button>
         </template>

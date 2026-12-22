@@ -29,6 +29,7 @@ import AddClassModal from '../../components/AddClassModal.vue'
 import ClassBlock from '../../components/ClassBlock.vue'
 import DeleteThingModal from '../../components/DeleteThingModal.vue'
 import FixClassModal from '../../components/FixClassModal.vue'
+import ItemMissing from '../../components/ItemMissing.vue'
 import FillSlotModal from '../../components/FillSlotModal.vue'
 import AddToListModal from '../../components/AddToListModal.vue'
 import MoveModal from '../../components/MoveModal.vue'
@@ -455,11 +456,9 @@ function afterDelete() {
 <template>
   <PageShell>
     <Loading v-if="loader.loading.value && !thing" label="Loading…" />
+    <ItemMissing v-else-if="!thing && missing" :id="thingId" kind="thing" />
     <Card v-else-if="!thing">
-      <EmptyState
-        :title="missing ? 'This thing is gone' : 'Something went wrong'"
-        :description="missing ? 'It was deleted, or it was never here.' : (loader.error.value ?? '')"
-      >
+      <EmptyState title="Something went wrong" :description="loader.error.value ?? ''">
         <template #actions>
           <Button @click="router.push('/things')">All things</Button>
         </template>

@@ -39,6 +39,7 @@ import {
 import { api } from '../../api/client'
 import type { Thing, ThingClass, ThingSummary } from '../../api/contracts'
 import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
+import ItemMissing from '../../components/ItemMissing.vue'
 import NameTemplateInput from '../../components/NameTemplateInput.vue'
 import RemoveFieldsModal from '../../components/RemoveFieldsModal.vue'
 import ThingThumb from '../../components/ThingThumb.vue'
@@ -611,11 +612,9 @@ useDiscardGuard({
 <template>
   <PageShell>
     <Loading v-if="loading && !original && classId" label="Loading…" />
+    <ItemMissing v-else-if="classId && !original && missing" :id="classId" kind="class" />
     <Card v-else-if="classId && !original">
-      <EmptyState
-        :title="missing ? 'This class is gone' : 'Something went wrong'"
-        :description="missing ? 'It was deleted, or it was never here.' : failure"
-      >
+      <EmptyState title="Something went wrong" :description="failure">
         <template #actions>
           <Button @click="router.push('/classes')">All classes</Button>
         </template>
