@@ -40,7 +40,7 @@ export function useLabelTemplates() {
 }
 
 /** Read again; a failure leaves the built-in templates to pick from. */
-function reloadLabelTemplates(): Promise<void> {
+export function reloadLabelTemplates(): Promise<void> {
   if (readIn !== openWorkspace()) {
     readIn = openWorkspace()
     state.items = []

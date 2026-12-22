@@ -2,12 +2,10 @@
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  Button,
-  Card,
   CardAction,
-  EmptyState,
   icons,
   InlineNotice,
+  LoadFailure,
   Loading,
   PageShell,
   SectionHeader,
@@ -96,6 +94,14 @@ const {
   duplicate,
   applied,
 } = useThingPage(thingId)
+
+// The Thing could not be read: what is inside it and its history, asked for
+// with it, are asked for again too.
+function retry() {
+  void loader.load()
+  void inside.reset()
+  void history.reset()
+}
 
 const editing = ref(false)
 // Counts up when History logged, edited or deleted maintenance: the
@@ -457,13 +463,7 @@ function afterDelete() {
   <PageShell>
     <Loading v-if="loader.loading.value && !thing" label="Loading…" />
     <ItemMissing v-else-if="!thing && missing" :id="thingId" kind="thing" />
-    <Card v-else-if="!thing">
-      <EmptyState title="Something went wrong" :description="loader.error.value ?? ''">
-        <template #actions>
-          <Button @click="router.push('/things')">All things</Button>
-        </template>
-      </EmptyState>
-    </Card>
+    <LoadFailure v-else-if="!thing" :message="loader.error.value ?? ''" @retry="retry" />
 
     <template v-else>
       <ThingHeader

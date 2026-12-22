@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import {
   Button,
   ComboBox,
-  InlineNotice,
+  LoadFailure,
   Loading,
   NumberInput,
   SettingsGeneralPage,
@@ -373,12 +373,7 @@ function openDelete() {
 
 <template>
   <Loading v-if="loading && !detail" label="Loading the workspace" />
-  <InlineNotice v-else-if="loadError && !detail" tone="error">
-    {{ loadError }}
-    <template #actions>
-      <Button size="small" @click="load">Try again</Button>
-    </template>
-  </InlineNotice>
+  <LoadFailure v-else-if="loadError && !detail" :message="loadError" @retry="load" />
   <template v-else-if="detail">
     <SettingsGeneralPage
       :workspace="workspace"

@@ -10,11 +10,11 @@ import {
   CardEmpty,
   CardHeader,
   CardRows,
-  EmptyState,
   Field,
   FormStack,
   Icon,
   InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -613,13 +613,7 @@ useDiscardGuard({
   <PageShell>
     <Loading v-if="loading && !original && classId" label="Loading…" />
     <ItemMissing v-else-if="classId && !original && missing" :id="classId" kind="class" />
-    <Card v-else-if="classId && !original">
-      <EmptyState title="Something went wrong" :description="failure">
-        <template #actions>
-          <Button @click="router.push('/classes')">All classes</Button>
-        </template>
-      </EmptyState>
-    </Card>
+    <LoadFailure v-else-if="classId && !original" :message="failure" @retry="load" />
 
     <template v-else>
       <PageHeader eyebrow="Class" :title="draft.name.trim() || 'New class'" :description="subtitle">

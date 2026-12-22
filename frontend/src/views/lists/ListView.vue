@@ -13,7 +13,7 @@ import {
   Icon,
   icons,
   IK_MOBILE_BREAKPOINT,
-  InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -562,13 +562,7 @@ const subtitle = computed(() => {
   <PageShell>
     <Loading v-if="loading && !list" label="Loading the list…" />
     <ItemMissing v-else-if="!list && missing" :id="listId" kind="list" />
-    <Card v-else-if="!list">
-      <EmptyState title="Something went wrong" :description="failure">
-        <template #actions>
-          <Button @click="router.push('/lists')">All lists</Button>
-        </template>
-      </EmptyState>
-    </Card>
+    <LoadFailure v-else-if="!list" :message="failure" @retry="load" />
 
     <template v-else>
       <PageHeader :title="list.name" :description="subtitle">
@@ -610,7 +604,7 @@ const subtitle = computed(() => {
           </CardContent>
         </Card>
 
-        <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+        <LoadFailure v-if="failure" :message="failure" @retry="loadItems" />
 
         <Card v-if="!itemsRead && !failure">
           <CardContent><Loading label="Loading its things…" /></CardContent>

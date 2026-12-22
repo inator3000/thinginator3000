@@ -10,6 +10,7 @@ import {
   CardRows,
   EmptyState,
   InlineNotice,
+  LoadFailure,
   Loading,
   Row,
   TextTabs,
@@ -367,12 +368,7 @@ defineExpose({ create })
     >
     <Card v-else-if="failure">
       <CardContent>
-        <InlineNotice tone="error">
-          {{ failure }}
-          <template #actions>
-            <Button size="small" @click="load()">Try again</Button>
-          </template>
-        </InlineNotice>
+        <LoadFailure :message="failure" @retry="load()" />
       </CardContent>
     </Card>
     <Card v-else-if="empty">

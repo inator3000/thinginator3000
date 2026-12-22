@@ -8,7 +8,7 @@ import {
   DashboardHeader,
   EmptyState,
   Icon,
-  InlineNotice,
+  LoadFailure,
   Loading,
   PageAction,
   PageShell,
@@ -170,6 +170,11 @@ async function load() {
 
 function added(thing: Thing) {
   void router.push(`/things/${thing.id}`)
+}
+
+async function retry() {
+  loading.value = true
+  await load()
 }
 
 onMounted(load)
@@ -651,13 +656,13 @@ async function removeCard(card: DashboardCard) {
       @cards="applyCards"
     />
     <div class="t-stack" :style="held ? { '--t-dash-held': `${held}px` } : undefined">
-      <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
-      <InlineNotice v-else-if="cardsFailure && !loading" tone="error">
-        {{ cardsFailure }}
-        <template #actions>
-          <Button size="small" :loading="retrying" @click="retryCards">Try again</Button>
-        </template>
-      </InlineNotice>
+      <LoadFailure v-if="failure" :message="failure" @retry="retry" />
+      <LoadFailure
+        v-else-if="cardsFailure && !loading"
+        :message="cardsFailure"
+        :retrying="retrying"
+        @retry="retryCards"
+      />
       <Loading v-if="loading" label="Loading…" />
       <template v-else-if="board">
         <div

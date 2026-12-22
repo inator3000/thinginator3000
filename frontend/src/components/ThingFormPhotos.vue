@@ -7,7 +7,7 @@ import {
   FileList,
   Icon,
   icons,
-  InlineNotice,
+  LoadFailure,
   Loading,
   PHOTO_ACCEPT,
   PhotoViewer,
@@ -149,9 +149,11 @@ const takenOff = computed(() => removed.value.length)
 <template>
   <div class="t-form-photos">
     <Loading v-if="loader.loading.value && !saved.length" compact />
-    <InlineNotice v-else-if="loader.error.value" tone="error">{{
-      loader.error.value
-    }}</InlineNotice>
+    <LoadFailure
+      v-else-if="loader.error.value"
+      :message="loader.error.value"
+      @retry="loader.load"
+    />
     <FileList
       v-if="items.length"
       :items="items"

@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
+  LoadFailure,
   SettingsGroupAction,
   SettingsHeadParts,
   SettingsMembersPage,
   type SettingsMember,
   type SettingsMemberRoutes,
 } from '@inator3000/ui-kit/v2'
+import { requestFailureMessage } from '@inator3000/ui-kit/api'
 import { api } from '../../api/client'
 import type { WorkspaceMember, WorkspaceRole } from '../../api/contracts'
 import WorkspaceInviteModal from '../../components/WorkspaceInviteModal.vue'
@@ -36,22 +38,47 @@ function member(one: WorkspaceMember): SettingsMember {
   }
 }
 
+// The kit's page says a failed read in a toast that passes, over a table that
+// reads as empty: the notice with Try again stands in its place instead.
+const failure = ref('')
+
 // A new object for another workspace: the page loads it again.
 const routes = computed<SettingsMemberRoutes>(() => {
   const id = props.id
   return {
-    members: async () => (await api.workspace(id)).members.map(member),
+    members: async () => {
+      try {
+        return (await api.workspace(id)).members.map(member)
+      } catch (error) {
+        if (id === props.id)
+          failure.value = requestFailureMessage(error, 'The members could not be loaded')
+        return []
+      }
+    },
     setRole: async (one, role) =>
       member(await api.setMemberRole(id, one.id, role as WorkspaceRole)),
     remove: (one) => api.removeMember(id, one.id),
   }
 })
 
+watch(
+  () => props.id,
+  () => {
+    failure.value = ''
+  },
+)
+
 const inviting = ref(false)
 </script>
 
 <template>
-  <SettingsMembersPage :routes="routes" :workspace-name="name" avatars />
+  <template v-if="failure">
+    <SettingsHeadParts title="Members">
+      <template #description>Who can see and change {{ name }}.</template>
+    </SettingsHeadParts>
+    <LoadFailure :message="failure" @retry="failure = ''" />
+  </template>
+  <SettingsMembersPage v-else :routes="routes" :workspace-name="name" avatars />
   <SettingsHeadParts v-if="owner">
     <template #actions>
       <SettingsGroupAction @click="inviting = true">+ Invite member</SettingsGroupAction>

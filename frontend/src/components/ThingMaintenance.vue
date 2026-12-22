@@ -11,6 +11,7 @@ import {
   CardRows,
   icons,
   InlineNotice,
+  LoadFailure,
   Loading,
   Row,
   RowTile,
@@ -216,7 +217,7 @@ function onWaitingMenu(of: MaintenanceSeries, key: string | number) {
       <Loading compact />
     </CardContent>
     <CardContent v-else-if="loader.error.value">
-      <InlineNotice tone="error">{{ loader.error.value }}</InlineNotice>
+      <LoadFailure :message="loader.error.value" @retry="loader.load" />
     </CardContent>
     <CardEmpty v-else-if="!planned" @click="open(null)">Add maintenance</CardEmpty>
     <template v-else>

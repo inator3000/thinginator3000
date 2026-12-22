@@ -10,6 +10,7 @@ import {
   FormStack,
   Icon,
   InlineNotice,
+  LoadFailure,
   Loading,
   PageHeader,
   PageShell,
@@ -191,10 +192,13 @@ async function load(): Promise<boolean> {
   }
 }
 
-onMounted(async () => {
+async function open() {
+  loading.value = true
+  failure.value = ''
   await load()
   loading.value = false
-})
+}
+onMounted(open)
 
 // Leaving the page, a reload or closing the tab ask first while there are changes.
 useDiscardGuard({
@@ -207,11 +211,9 @@ useDiscardGuard({
 <template>
   <PageShell>
     <Loading v-if="loading" label="Loading…" />
+    <LoadFailure v-else-if="failure && !cls" :message="failure" @retry="open" />
     <Card v-else-if="!cls">
-      <EmptyState
-        :title="failure ? 'Something went wrong' : 'No such class'"
-        :description="failure || 'There is no built-in class by that name.'"
-      >
+      <EmptyState title="No such class" description="There is no built-in class by that name.">
         <template #actions>
           <Button @click="router.push('/classes')">All classes</Button>
         </template>

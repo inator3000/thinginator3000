@@ -24,6 +24,7 @@ import {
   Icon,
   icons,
   InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -935,10 +936,7 @@ function answerPrinted(printed: boolean) {
             <Loading label="Loading the labels…" />
           </CardContent>
           <CardContent v-else-if="state === 'failed'" padding="compact">
-            <InlineNotice tone="error">
-              {{ failure }}
-              <template #actions><Button size="small" @click="load">Try again</Button></template>
-            </InlineNotice>
+            <LoadFailure :message="failure" @retry="load" />
           </CardContent>
           <template v-else>
             <EmptyState
