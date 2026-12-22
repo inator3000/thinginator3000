@@ -46,35 +46,16 @@ under GPL-3.0, and serves them with a credit and link to it on every page
 
 ## Shipped in the built frontend
 
-The frontend bundle includes these direct dependencies, installed from npm at
-build time:
+The web app bundles npm packages (`frontend/package-lock.json`), the
+**Inter** and **JetBrains Mono** fonts (SIL Open Font License 1.1) and Lucide
+icons (ISC). `npm run build` writes the name, version and licence texts of
+every package that is really in the bundle, with the notices each one ships,
+to `frontend/dist/third-party-licenses.txt`. The app serves that file at
+`/third-party-licenses.txt` (**licences**, at the foot of the sidebar), and the
+container image has it as `/app/static/third-party-licenses.txt`.
 
-| Package | License |
-| --- | --- |
-| `@inator3000/ui-kit` (shared UI kit, see below) | MIT |
-| `@mmote/niimbluelib` (Niimbot printer protocol) | MIT |
-| `jsqr` (QR code reading) | Apache-2.0 |
-| `lean-qr` (QR code drawing) | MIT |
-| `pinia` | MIT |
-| `vue` | MIT |
-| `vue-router` | MIT |
-
-Their own runtime dependencies come along, each under its license as recorded
-in `frontend/package-lock.json`; among them `crc-32` (Apache-2.0), the
-CodeMirror and Lezer packages of the text editor (`@codemirror/*`,
-`@lezer/*`, `crelt`, `style-mod`, `w3c-keyname`,
-`@marijn/find-cluster-break`: MIT), `js-yaml`, `async-mutex`,
-`eventemitter3`, `@capacitor/core` and `@capacitor-community/bluetooth-le`
-(MIT) and `tslib` (0BSD).
-
-`@inator3000/ui-kit` ships the **Inter** and **JetBrains Mono** variable fonts,
-which their authors publish under the SIL Open Font License 1.1; the app uses
-them for its interface and for printed labels.
-
-`@inator3000/ui-kit` (3.5.1, from npm) and `inator-backend-kit` (2.30.3,
-from PyPI) are this project's shared kits, both under the MIT License, whose
-text ships in each package. The UI kit's own notices for its fonts and icons
-are in its `THIRD_PARTY_NOTICES.md`.
+`@inator3000/ui-kit` (npm) and `inator-backend-kit` (PyPI) are this project's
+shared kits, both under the MIT License, whose text ships in each package.
 
 ## Backend dependencies
 
@@ -83,3 +64,6 @@ SQLAlchemy, Alembic, asyncpg and the rest of `backend/uv.lock`) are installed
 from their package indexes at build time and keep their own licenses. The
 container image contains them unmodified; their license files are in the
 image's `site-packages`.
+
+The image also has this file and the app's own licence, as
+`/app/THIRD_PARTY_NOTICES.md` and `/app/LICENSE`.

@@ -75,4 +75,8 @@ workspace and an OpenAPI schema. See [API and tokens](./administration/api.md).
 ## What licence is it under?
 
 The GNU Affero General Public License v3.0 (AGPL-3.0). If you run a modified
-version for others over a network, offer them its source.
+version for others over a network, offer them its source. The sidebar's **source**
+link (`SOURCE_URL` in `frontend/src/App.vue`) is the place for it.
+
+**licences**, beside it, opens the licence texts of the packages and fonts the
+web app contains.

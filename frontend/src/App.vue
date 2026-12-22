@@ -3,6 +3,7 @@ import { computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   AppScaffold,
+  BrandFooter,
   icons,
   InlineNotice,
   menuItem,
@@ -91,6 +92,8 @@ watch(
 function selectWorkspace(id: string | number) {
   void switchWorkspace(router, auth.setActiveWorkspace, String(id))
 }
+// Under the version: where this app's source is, and the licences of what it bundles.
+const SOURCE_URL = 'https://github.com/inator3000/thinginator3000'
 const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPressed: '#e85d04' }
 </script>
 
@@ -120,6 +123,14 @@ const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPresse
     <!-- A public demo's line (THING_DEMO=1) above the account: in the sidebar,
          on a phone at the top of More; nothing otherwise. -->
     <template v-if="isDemo" #notice="{ collapsed }"><DemoNotice :collapsed="collapsed" /></template>
+    <template #footer>
+      <BrandFooter />
+      <div class="app-source">
+        <a :href="SOURCE_URL" target="_blank" rel="noopener">source</a>
+        ·
+        <a href="/third-party-licenses.txt" target="_blank">licences</a>
+      </div>
+    </template>
     <InlineNotice v-if="auth.sessionError" class="app-session-notice" tone="warning">
       {{ auth.sessionError }}
     </InlineNotice>
@@ -135,5 +146,21 @@ const brandColors = { primary: '#ff7a1a', primaryHover: '#ff9a4d', primaryPresse
 <style scoped>
 .app-session-notice {
   margin: 16px;
+}
+
+/* One more line of the kit's credits, drawn as they are: BrandFooter takes no
+   links of the app's. */
+.app-source {
+  font-size: 11px;
+  line-height: 1.6;
+}
+.app-source a {
+  color: inherit;
+  text-decoration: none;
+}
+.app-source a:focus-visible {
+  outline: 2px solid color-mix(in srgb, currentColor 45%, transparent);
+  outline-offset: 2px;
+  border-radius: 3px;
 }
 </style>
