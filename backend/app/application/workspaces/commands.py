@@ -17,7 +17,7 @@ Who may do what (the conservative reading of the existing roles):
 - an invite makes an editor or a viewer, never an owner, and is used once,
   by an account that is already signed in; the open invites an owner made
   are revoked when they stop being one (demoted, removed, or gone by their
-  own choice).
+  own choice), and let no one in while their account is disabled.
 
 A workspace the user is not a member of answers 404, as one that never
 existed.
@@ -35,7 +35,7 @@ from uuid import UUID
 
 import anyio
 from inator_backend_kit.avatars import avatar_urls
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors, thing_query
@@ -672,33 +672,35 @@ async def revoke_invite(
         await uow.commit()
 
 
-async def revoke_open_invites(
-    db: AsyncSession, maker_id: UUID, workspace_id: UUID | None = None
-) -> None:
-    """Revoke the open invites an account made to one workspace, or to every
-    workspace (the account was disabled), in the caller's transaction."""
+async def revoke_open_invites(db: AsyncSession, maker_id: UUID, workspace_id: UUID) -> None:
+    """Revoke the open invites an account made to the workspace, in the
+    caller's transaction."""
 
-    statement = (
+    await db.execute(
         WorkspaceInvite.__table__.update()
         .where(
+            WorkspaceInvite.workspace_id == workspace_id,
             WorkspaceInvite.created_by_user_id == maker_id,
             WorkspaceInvite.used_at.is_(None),
             WorkspaceInvite.revoked_at.is_(None),
         )
         .values(revoked_at=_now())
     )
-    if workspace_id is not None:
-        statement = statement.where(WorkspaceInvite.workspace_id == workspace_id)
-    await db.execute(statement)
 
 
 async def _pending_invite(
     db: AsyncSession, code: str, *, for_update: bool = False
 ) -> WorkspaceInvite:
+    """The open invite of this code. One whose maker's account is disabled is
+    none: it speaks for them."""
+
     statement = select(WorkspaceInvite).where(
         WorkspaceInvite.code_hash == _hash_code(code),
         WorkspaceInvite.used_at.is_(None),
         WorkspaceInvite.revoked_at.is_(None),
+        ~exists().where(
+            User.id == WorkspaceInvite.created_by_user_id, User.disabled_at.is_not(None)
+        ),
     )
     if for_update:
         statement = statement.with_for_update()
