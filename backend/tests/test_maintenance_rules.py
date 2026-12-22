@@ -254,20 +254,17 @@ async def test_a_search_that_does_not_read_is_refused(api_database) -> None:
         assert status == 422, bad
 
 
-async def test_a_rule_whose_class_is_renamed_says_why_it_finds_nothing(api_database) -> None:
-    alice = await member(api_database, "rules-renamed")
+async def test_a_rule_whose_class_is_deleted_says_why_it_finds_nothing(api_database) -> None:
+    alice = await member(api_database, "rules-deleted")
     sims = await _sims(alice)
     await sims.add("Soon", 3)
     rule = await _rule(alice, "sim.expiry<+60d")
-    await alice.edit_class_ok(
-        f"/api/classes/{sims.class_id}",
-        {"name": "Phone SIM", "fields": [{"id": sims.field_id, "name": "Expiry", "type": "date"}]},
-    )
+    await alice.ok("DELETE", f"/api/classes/{sims.class_id}", detach="true")
 
     got = await alice.ok("GET", f"{RULES}/{rule['id']}")
     assert got["matching"] == 0 and got["problem"]["message"]
     assert await _things(alice, rule) == []
-    fixed = await alice.ok("PATCH", f"{RULES}/{rule['id']}", {"q": "phone_sim.expiry<+60d"})
+    fixed = await alice.ok("PATCH", f"{RULES}/{rule['id']}", {"q": "name:soon"})
     assert (fixed["problem"], fixed["matching"]) == (None, 1)
 
 

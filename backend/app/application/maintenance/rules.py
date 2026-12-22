@@ -53,7 +53,7 @@ from app.application.thing_query.sections import TOP_LEVEL, resolve
 from app.application.thing_query.syntax import All, Condition, Node
 from app.application.thing_query.syntax import Any as AnyOf
 from app.application.thing_query.today import search_today
-from app.application.things import presenters
+from app.application.things import presenters, tree
 from app.contracts.maintenance import (
     RULE_THINGS_MAX,
     RULES_MAX,
@@ -238,8 +238,16 @@ def _found(rule: MaintenanceRule, condition: ColumnElement[bool], today: date):
 # -- reads -------------------------------------------------------------------
 
 
-async def _owned(db: AsyncSession, workspace_id: UUID, rule_id: UUID) -> MaintenanceRule:
-    rule = await db.get(MaintenanceRule, rule_id)
+async def _owned(
+    db: AsyncSession, workspace_id: UUID, rule_id: UUID, *, for_update: bool = False
+) -> MaintenanceRule:
+    """The workspace's rule. ``for_update``: locked, so that writes to one
+    rule, and to the Things under it, go one at a time; one deleted
+    meanwhile is not found."""
+
+    rule = await db.get(
+        MaintenanceRule, rule_id, with_for_update=for_update, populate_existing=for_update
+    )
     if rule is None or rule.workspace_id != workspace_id:
         raise errors.maintenance_rule_not_found()
     return rule
@@ -404,6 +412,9 @@ async def create_rule(
 ) -> dict:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        # One at a time, so the count holds; and after a rename under way
+        # (``stored_searches``), so the search is checked with the new names.
+        await tree.lock_tree(db, workspace_id)
         held = await db.scalar(
             select(func.count()).where(MaintenanceRule.workspace_id == workspace_id)
         )
@@ -436,7 +447,9 @@ async def update_rule(
 ) -> dict:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        rule = await _owned(db, workspace_id, rule_id)
+        if payload.q is not None:
+            await tree.lock_tree(db, workspace_id)
+        rule = await _owned(db, workspace_id, rule_id, for_update=True)
         if payload.name is not None:
             rule.name = payload.name
         if payload.q is not None and payload.q != rule.q:
@@ -460,7 +473,7 @@ async def delete_rule(
     uow_factory: UnitOfWorkFactory,
 ) -> None:
     async with uow_factory() as uow:
-        rule = await _owned(db, workspace.workspace_id, rule_id)
+        rule = await _owned(db, workspace.workspace_id, rule_id, for_update=True)
         await db.delete(rule)
         await uow.commit()
 
@@ -477,8 +490,9 @@ async def set_thing(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
-        await _owned(db, workspace_id, rule_id)
-        thing = await db.get(Thing, thing_id)
+        await _owned(db, workspace_id, rule_id, for_update=True)
+        # Kept from being deleted until this is saved, not from being edited.
+        thing = await db.get(Thing, thing_id, with_for_update={"read": True, "key_share": True})
         if thing is None or thing.workspace_id != workspace_id:
             raise errors.thing_not_found()
         row = await db.get(MaintenanceRuleThing, (rule_id, thing_id), with_for_update=True)
