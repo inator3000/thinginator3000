@@ -88,10 +88,10 @@ See [Import and export format](../reference/import-export.md).
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `THING_IMPORT_MAX_BYTES` | `1073741824` (1 GiB) | Largest import upload |
-| `THING_IMPORT_MAX_ENTRIES` | `20000` | Entries in an import ZIP |
+| `THING_IMPORT_MAX_ENTRIES` | `50000` | Entries in an import ZIP |
 | `THING_IMPORT_MAX_UNCOMPRESSED_BYTES` | `4294967296` (4 GiB) | What an import ZIP may unpack to, and what one import stores |
-| `THING_IMPORT_MAX_JSON_BYTES` | `16777216` (16 MiB) | JSON an import parses in total |
-| `THING_IMPORT_MAX_JSON_CONTAINERS` | `100000` | JSON objects and arrays an import parses |
+| `THING_IMPORT_MAX_JSON_BYTES` | `33554432` (32 MiB) | JSON an import parses in total |
+| `THING_IMPORT_MAX_JSON_CONTAINERS` | `750000` | JSON objects and arrays an import parses |
 | `THING_IMPORT_MAX_THINGS` | `20000` | Things and places in one import |
 | `THING_EXPORT_RATE_PER_MINUTE` | `6` | Exports (ZIP, and CSV apart) one client may start per minute |
 | `THING_EXPORT_MAX_JSON_BYTES` | `67108864` (64 MiB) | JSON one export prepares in memory; files do not count |
