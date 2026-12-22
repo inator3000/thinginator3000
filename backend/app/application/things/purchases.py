@@ -482,7 +482,7 @@ async def share(db: AsyncSession, source: Thing, moved: Thing, count: int) -> No
 
     They are taken from the purchase ``source`` shows, then from the latest of
     the others; it keeps one piece of the one it shows, so both keep their
-    price. Pieces no purchase says (counted up by hand) were at that price:
+    price (to a cent, where a total does not divide evenly). Pieces no purchase says (counted up by hand) were at that price:
     ``moved`` records them so. The caller holds the tree lock and takes the
     pieces off ``source.quantity`` first."""
 

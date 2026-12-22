@@ -138,10 +138,9 @@ async def test_a_purchase_renames_a_thing_named_by_a_field_that_follows_it(api_d
 async def test_purchases_and_edits_at_once_leave_the_fields_with_their_source_on_postgresql(
     postgres_schema_database: str,
 ) -> None:
-    """A purchase, a save of the Thing, a save of its class and another
-    purchase at the same moment: none is refused or fails (they take the
-    workspace's tree lock, then the Thing), and whichever came last, each
-    field holds what its source does."""
+    """Purchases, a save of the Thing and a bulk edit of it at the same moment:
+    none fails, and whichever came last, each field holds what its source
+    does."""
 
     url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
     async with database_bundle(
@@ -179,3 +178,66 @@ async def test_purchases_and_edits_at_once_leave_the_fields_with_their_source_on
                 now["purchased_at"],
             )
             assert fields["Stock"] == str(now["quantity"])
+
+
+@pytest.mark.parametrize("how", ["add", "change", "remove"])
+async def test_a_purchase_while_its_class_gains_a_following_field_on_postgresql(
+    postgres_schema_database: str, how: str
+) -> None:
+    """The class editor writes the price into a new field of every Thing while
+    a purchase changes that price: whichever is saved second sees the other,
+    so the field holds the price there is. The editor locks no Thing's row;
+    the workspace's tree lock alone keeps the two apart."""
+
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
+        alice = await member(database, "alice")
+        for n in range(12):
+            cls = await alice.ok("POST", "/api/classes", {"name": f"Asset {n}", "fields": []})
+            drill = await alice.thing(
+                f"Drill {n}",
+                class_ids=[cls["id"]],
+                price="1.00",
+                currency="EUR",
+                purchased_at="2026-01-01",
+            )
+            path = f"/api/things/{drill['id']}/purchases"
+            latest = (
+                await alice.ok("POST", path, {"total": "2.00", "purchased_at": "2026-02-01"})
+            )["purchase"]
+            purchase = {
+                "add": ("POST", path, {"total": "20.00", "purchased_at": "2026-06-01"}),
+                "change": ("PATCH", f"{path}/{latest['id']}", {"total": "20.00"}),
+                "remove": ("DELETE", f"{path}/{latest['id']}"),
+            }[how]
+
+            async def buy(delay: float = n * 0.004, call=purchase):
+                # At another point of the class's save each time.
+                await asyncio.sleep(delay)
+                return await alice.call(*call)
+
+            answers = await asyncio.gather(
+                alice.call(
+                    "PUT",
+                    f"/api/classes/{cls['id']}",
+                    {
+                        "name": cls["name"],
+                        "updated_at": cls["updated_at"],
+                        "fields": [
+                            {
+                                "name": "Paid",
+                                "type": "number",
+                                "follows": {"column": "price"},
+                                "copy_values_from": {"column": "price"},
+                            }
+                        ],
+                    },
+                ),
+                buy(),
+            )
+            assert max(status for status, _body, _cookies in answers) < 300, answers
+            now = await alice.ok("GET", f"/api/things/{drill['id']}")
+            [paid] = now["applied_classes"][0]["fields"]
+            assert float(paid["value"]) == float(now["price"]), n
