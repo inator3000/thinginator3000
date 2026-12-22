@@ -190,11 +190,13 @@ function patch(index: number, state: Partial<PublicReservation>) {
   page.things[index] = { ...thing, ...state }
 }
 
-async function refresh() {
+async function refresh(): Promise<boolean> {
   try {
     list.value = await read(key.value)
+    return true
   } catch {
     // The page keeps what it showed; the next try says what went wrong.
+    return false
   }
 }
 
@@ -229,7 +231,20 @@ async function reserve(count: number, name: string) {
     )
     codeOpen.value = made
   } catch (error) {
-    // A key made for this try holds nothing: it is not kept.
+    if (!isApiError(error) || error.status >= 500) {
+      // No answer: it may have arrived, so the key that can take it back is
+      // kept, and the list read again says whether it did.
+      const again = await refresh()
+      const at = list.value?.things.findIndex((one) => one.ref === thing.ref) ?? -1
+      if (again && opened.value === index) opened.value = at < 0 ? null : at
+      if (again && list.value?.things[at]?.mine === count) codeOpen.value = made
+      else
+        reserveFailure.value = again
+          ? reserveMessage(error)
+          : 'No answer came back, so it may be reserved by you already. Open this page again in a moment to see.'
+      return
+    }
+    // Refused: a key made for this try holds nothing, so it is not kept.
     if (made) {
       forgetKey(page.visitor_scope)
       key.value = null

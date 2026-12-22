@@ -222,6 +222,52 @@ describe('reserving on a public list', () => {
     expect(keptKeys()).toEqual({})
   })
 
+  it('a reservation whose answer was lost, but which arrived, is this visitor’s, with Undo and its code', async () => {
+    // It reached the server; the answer did not come back (a phone leaving wifi).
+    api.publicList
+      .mockResolvedValueOnce(page([thing('Drill')]))
+      .mockResolvedValue(page([thing('Drill', { reserved: 1, mine: 1 })]))
+    api.reserve.mockRejectedValue(new TypeError('Failed to fetch'))
+    await open()
+
+    await click(tile('Drill'))
+    await click(dialogButton('Reserve'))
+    const sent = api.reserve.mock.calls[0]?.[2]
+    expect(sent).toMatch(KEY_PATTERN)
+    expect(keptKeys()[SCOPE]).toBe(sent)
+    expect(api.publicList).toHaveBeenLastCalledWith(TOKEN, { headers: { 'X-Visitor-Key': sent } })
+    expect(dialogText()).toContain('Reserved by you')
+    expect(dialogText()).not.toContain('That did not work')
+    expect(dialogButton('Undo')).toBeTruthy()
+  })
+
+  it('a reservation that did not arrive says so, and is sent again with the same key', async () => {
+    api.publicList.mockResolvedValue(page([thing('Drill', { mine: 0 })]))
+    api.reserve.mockRejectedValue(new TypeError('Failed to fetch'))
+    await open()
+
+    await click(tile('Drill'))
+    await click(dialogButton('Reserve'))
+    expect(dialogText()).toContain('That did not work')
+    await click(dialogButton('Reserve'))
+    const keys = api.reserve.mock.calls.map((call) => call[2])
+    expect(keys).toHaveLength(2)
+    expect(keys[1]).toBe(keys[0])
+  })
+
+  it('with no connection to read the list again it says the Thing may be reserved already', async () => {
+    api.publicList
+      .mockResolvedValueOnce(page([thing('Drill')]))
+      .mockRejectedValue(new TypeError('Failed to fetch'))
+    api.reserve.mockRejectedValue(new TypeError('Failed to fetch'))
+    await open()
+
+    await click(tile('Drill'))
+    await click(dialogButton('Reserve'))
+    expect(dialogText()).toContain('it may be reserved by you already')
+    expect(keptKeys()[SCOPE]).toBe(api.reserve.mock.calls[0]?.[2])
+  })
+
   it('says someone else was quicker, shows the list again, and keeps no key it made', async () => {
     api.publicList
       .mockResolvedValueOnce(page([thing('Drill')]))
