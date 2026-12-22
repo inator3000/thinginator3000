@@ -309,9 +309,10 @@ it.each(DIALOGS)('%s: the dialog offers Try again too', async (_, path, dialog, 
 })
 
 it.each([
-  ['classes', ClassImportDialog, {}],
-  ['dashboard pages', DashboardImportDialog, { canAddShared: true }],
-])('importing %s: an editor that did not load is loaded again', async (_, dialog, props) => {
+  ['importing classes', ClassImportDialog, {}],
+  ['importing dashboard pages', DashboardImportDialog, { canAddShared: true }],
+  ['label templates', LabelTemplatesPanel, { canEdit: true }],
+])('%s: an editor that did not load is loaded again', async (_, dialog, props) => {
   mocks.noEditor = 1
   await part(dialog, { show: true, ...props })()
   await settled()
@@ -322,18 +323,29 @@ it.each([
   expect(mocks.noEditor).toBe(0)
 })
 
-it('Try again in a card’s dialog keeps what was typed', async () => {
+it.each([
+  ['search', DashboardCardDialog],
+  ['group', DashboardGroupDialog],
+  ['chart', DashboardChartDialog],
+])('Try again in a %s card’s dialog keeps what was typed', async (_, dialog) => {
   failing = { path: /\/lists$/, times: 1, asked: 0 }
-  await part(DashboardCardDialog, { show: true, dashboardId })()
+  // Found anew each time: the form is drawn again once it has loaded.
+  const title = () => {
+    const found = [...document.querySelectorAll<HTMLInputElement>('dialog input')].find((one) =>
+      /title/i.test(one.getAttribute('aria-label') ?? one.closest('label')?.textContent ?? ''),
+    )
+    if (!found) throw new Error('no title field')
+    return found
+  }
+  await part(dialog, { show: true, dashboardId })()
   await settled()
-  const title = [...document.querySelectorAll<HTMLInputElement>('dialog input')].find((one) =>
-    /title/i.test(one.getAttribute('aria-label') ?? one.closest('label')?.textContent ?? ''),
-  )
-  if (!title) throw new Error('no title field')
-  title.value = 'My drills'
-  title.dispatchEvent(new Event('input', { bubbles: true }))
+  const typed = title()
+  typed.value = 'My drills'
+  typed.dispatchEvent(new Event('input', { bubbles: true }))
+  await settled()
   retries()[0]?.click()
   await settled()
   expect(retries()).toHaveLength(0)
-  expect(title.value).toBe('My drills')
+  expect(failing.asked).toBe(2)
+  expect(title().value).toBe('My drills')
 })
