@@ -22,6 +22,10 @@ by default every purchase but the first, which the Thing's quantity counts
 already. One History entry says so (``purchase_added``, with the quantity's
 change), never carried on by a run of − and + presses. Changing or deleting a
 purchase never changes the Thing's quantity: that is the stock, set apart.
+
+A class field may follow a purchase column or the quantity, so the commands
+take the workspace's tree lock, then the Thing's row, as every other change
+of a class value does, and hand on what they changed (``_hand_on``).
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ from inator_backend_kit.context import OperationContext
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.classes import follow
 from app.application.errors import (
     purchase_limit,
     purchase_not_found,
@@ -43,6 +48,7 @@ from app.application.errors import (
     purchase_stock_full,
 )
 from app.application.settings.commands import default_currency
+from app.application.things import auto_names, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing
 from app.contracts.purchases import (
@@ -467,6 +473,25 @@ async def _owned(
     return row
 
 
+def _sources(thing: Thing) -> dict:
+    """What a purchase may change on its Thing, as class fields follow it."""
+
+    return {column: getattr(thing, column) for column in (*COLUMNS, "quantity")}
+
+
+async def _hand_on(db: AsyncSession, thing: Thing, before: dict) -> None:
+    """The fields that follow a column a purchase command changed (``before``:
+    ``_sources`` before it) take its value, as on a save of the Thing's form
+    (``follow.propagate``), and a name its template makes of them follows."""
+
+    changed = [column for column, value in _sources(thing).items() if value != before[column]]
+    changes = await follow.propagate(db, thing.workspace_id, thing, columns=changed)
+    if changes:
+        db.add(event(thing.workspace_id, thing.id, "fields_changed", {"changes": changes}))
+    if changed:
+        await auto_names.refresh(db, thing.workspace_id, [thing.id])
+
+
 async def add_purchase(
     thing_id: UUID,
     payload: PurchaseIn,
@@ -476,8 +501,10 @@ async def add_purchase(
 ) -> PurchaseSavedOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        await tree.lock_tree(db, workspace_id)
         # The Thing's row lock: two purchases at once add up, one after the other.
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        sources = _sources(thing)
         rows = await _rows(db, workspace_id, thing.id)
         if len(rows) >= PURCHASE_MAX:
             raise purchase_limit(PURCHASE_MAX)
@@ -510,6 +537,7 @@ async def add_purchase(
         if stocked:
             recorded["quantity"] = {"from": before, "to": thing.quantity}
         db.add(event(workspace_id, thing.id, "purchase_added", recorded))
+        await _hand_on(db, thing, sources)
         result = PurchaseSavedOut(
             purchase=purchase_out(row, await _receipts(db, workspace_id, thing.id)),
             thing_quantity=thing.quantity,
@@ -529,7 +557,9 @@ async def update_purchase(
     workspace_id = workspace.workspace_id
     sent = payload.model_fields_set
     async with uow_factory() as uow:
+        await tree.lock_tree(db, workspace_id)
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        sources = _sources(thing)
         row = await _owned(db, workspace_id, thing.id, purchase_id)
         if "receipt_file_id" in sent:
             await _check_receipt(db, workspace_id, thing.id, payload.receipt_file_id)
@@ -566,6 +596,7 @@ async def update_purchase(
                     {"purchase": after, "changes": changes},
                 )
             )
+        await _hand_on(db, thing, sources)
         result = PurchaseSavedOut(
             purchase=purchase_out(row, await _receipts(db, workspace_id, thing.id)),
             thing_quantity=thing.quantity,
@@ -585,11 +616,14 @@ async def remove_purchase(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        await tree.lock_tree(db, workspace_id)
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        sources = _sources(thing)
         row = await _owned(db, workspace_id, thing.id, purchase_id)
         db.add(event(workspace_id, thing.id, "purchase_removed", {"purchase": _ref(row)}))
         await db.delete(row)
         await db.flush()
         await _elect(db, thing, await _rows(db, workspace_id, thing.id))
+        await _hand_on(db, thing, sources)
         await uow.commit()
         return PurchaseDeletedOut(id=purchase_id)
