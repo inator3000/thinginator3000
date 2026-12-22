@@ -30,6 +30,50 @@ migration rolls back, keeps the API down, and is retried on each restart;
 To migrate as a separate step instead, set `AUTO_MIGRATE=0` and run
 `docker compose --profile migration run --rm migrate` before `up -d`.
 
+## Repair values stored wrong
+
+Versions before 1.0.1 stored two things wrong, and the upgrade does not change
+them by itself:
+
+- **Split Things.** The new Thing got a purchase of its own while the first
+  one kept the whole purchase, so **What it cost** counts those pieces twice.
+- **Fields behind what they follow.** A field that follows the price, the shop,
+  the day bought or another field could miss a change, and still holds the
+  value from before it.
+
+A command finds both in every workspace. It only lists them, each with what is
+stored and what it would become, and changes nothing:
+
+```bash
+docker compose exec -u 10001:10001 app /app/backend/.venv/bin/python -m scripts.repair_values
+```
+
+Read the list. It has two parts:
+
+- **Certain**: the History proves the answer. For a split, the part still has
+  the purchase it was recorded with, and nobody changed the purchases since.
+  For a field, nobody set it by hand on that Thing, and it holds a value that
+  what it follows had before.
+- **Needs a look**: the History does not prove it, and the line says why. A
+  copy, for example, may have lost the mark of a value you set by hand. The
+  command does not write these. Open the Thing and correct it if it is wrong.
+
+To write what is certain:
+
+1. [Back up](./backup-and-restore.md#backup) the database. To undo the repair
+   you restore that backup.
+2. Run the command again with the code the list ends with:
+   `… -m scripts.repair_values --write CODE`.
+
+It refuses when a listed Thing changed since the list was made: make a new list
+and read it again. Each workspace is written whole or not at all, and every
+Thing changed gets a History entry. Running it twice does no harm: the second
+time finds nothing to write.
+
+A field from **Needs a look** can be written too, if you know that it is wrong:
+add `--also KEY` with the key its line shows. `--json FILE` saves the list for
+a script (`-` prints it).
+
 ## From source
 
 With the new version's tag (they start with a `v`):

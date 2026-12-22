@@ -276,4 +276,13 @@ describe('a purchase in History', () => {
       describeEvent({ event_type: 'purchase_updated', payload: { purchase, changes: {} } }).title,
     ).toBe('Purchase changed')
   })
+
+  it('says that a repair took out the pieces split off before', () => {
+    const purchase = { quantity: 12, total: '120.00', currency: 'EUR' }
+    const repaired = describeEvent({
+      event_type: 'purchase_updated',
+      payload: { purchase, changes: {}, reason: 'split_repair' },
+    })
+    expect(repaired.meta).toContain('without the pieces split off before')
+  })
 })

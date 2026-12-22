@@ -24,6 +24,7 @@ classes and values (``tree.lock_tree``).
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
@@ -591,5 +592,100 @@ async def propagate_all(
             changes.setdefault(thing_id, []).append(
                 _change(found[0], item, old.text if old else None, new.text if new else None)
             )
+    await db.flush()
+    return changes
+
+
+# -- behind their sources ----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Lag:
+    """A field that holds another value on a Thing than what it follows there
+    (``new``), with no mark of a change by hand."""
+
+    thing: Thing
+    cls: ThingClass
+    item: ClassField
+    # The field it follows and its class; None for a built-in column.
+    source_class: ThingClass | None
+    source_item: ClassField | None
+    old: Value | None
+    new: Value | None
+
+
+async def lagging(
+    db: AsyncSession, workspace_id: UUID, thing_ids: Collection[UUID] | None = None
+) -> list[Lag]:
+    """The workspace's fields that lag (``Lag``), or those of ``thing_ids``. An
+    empty source beside a field that holds its default is no lag: a field takes
+    its default where its source has nothing (``fill_applied_all``)."""
+
+    followers = [
+        (item, cls)
+        for item, cls in (
+            await db.execute(
+                select(ClassField, ThingClass)
+                .join(ThingClass, ClassField.class_id == ThingClass.id)
+                .where(
+                    ClassField.workspace_id == workspace_id,
+                    or_(
+                        ClassField.follows_field_id.is_not(None),
+                        ClassField.follows_column.is_not(None),
+                    ),
+                )
+                .order_by(ThingClass.name_key, ClassField.position, ClassField.id)
+            )
+        ).all()
+    ]
+    applied: dict[UUID, list[ClassField]] = {}
+    for item, cls in followers:
+        for thing_id in await _things_applied(db, workspace_id, cls):
+            if thing_ids is None or thing_id in thing_ids:
+                applied.setdefault(thing_id, []).append(item)
+    found = []
+    for batch in batches(sorted(applied)):
+        things = await _things(db, workspace_id, batch)
+        loaded = await state.load(db, workspace_id, batch, fresh=True)
+        own = await _unfollowed_by_thing(db, workspace_id, batch)
+        for thing_id in batch:
+            classes = loaded[thing_id]
+            for item in applied[thing_id]:
+                carried = classes.field(item.id)
+                if carried is None or item.id in own[thing_id]:
+                    continue
+                old = _field_value(classes, item)
+                new = _source_value(things[thing_id], classes, item)
+                if (old.text if old else None) == (new.text if new else None):
+                    continue
+                default = parse(item, item.default_value) if item.default_value else None
+                if new is None and default is not None and old.text == default.text:
+                    continue
+                source = classes.field(item.follows_field_id) if item.follows_field_id else None
+                found.append(
+                    Lag(things[thing_id], carried[0], item, *(source or (None, None)), old, new)
+                )
+    return found
+
+
+async def catch_up(
+    db: AsyncSession, workspace_id: UUID, lags: Iterable[Lag]
+) -> dict[UUID, list[dict]]:
+    """Each of ``lags`` takes what it follows, as when its source changes. The
+    changes of each Thing, for the history."""
+
+    lags = list(lags)
+    loaded = await state.load(db, workspace_id, {lag.thing.id for lag in lags})
+    changes: dict[UUID, list[dict]] = {}
+    for lag in lags:
+        await _write(db, workspace_id, lag.thing.id, loaded[lag.thing.id], lag.item, lag.new)
+        changes.setdefault(lag.thing.id, []).append(
+            _change(
+                lag.cls,
+                lag.item,
+                lag.old.text if lag.old else None,
+                lag.new.text if lag.new else None,
+            )
+        )
     await db.flush()
     return changes

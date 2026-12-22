@@ -332,6 +332,7 @@ const FILLED_BECAUSE: Record<string, string> = {
   copied: 'copied from another field',
   type_changed: 'the field’s type changed',
   option_renamed: 'an option was renamed',
+  caught_up: 'it was behind what it follows',
 }
 
 /** Why a class's values changed without being typed (a default, a copy, a
@@ -714,7 +715,12 @@ function describeKnownEvent(
       return {
         kind: 'edited',
         title: 'Purchase changed',
-        meta: purchaseMeta((payload.purchase ?? {}) as PurchaseRef),
+        meta: [
+          purchaseMeta((payload.purchase ?? {}) as PurchaseRef),
+          payload.reason === 'split_repair' && 'without the pieces split off before',
+        ]
+          .filter(Boolean)
+          .join(' · '),
       }
     case 'purchase_removed':
       return {

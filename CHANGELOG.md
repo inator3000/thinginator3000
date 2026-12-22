@@ -8,6 +8,23 @@ incompatible API change is called out under **Upgrading**.
 Changes before 1.0.0 are in
 [docs/history/CHANGELOG-pre-1.0.md](docs/history/CHANGELOG-pre-1.0.md).
 
+## Unreleased
+
+### Upgrading
+
+- **Repair what versions before 1.0.1 stored wrong.** Things you split then
+  count twice in "What it cost", and some fields that follow another still
+  hold an old value. A new command lists both, "is -> will be", and writes
+  only when you tell it to
+  ([Repair values stored wrong](docs/install/upgrading.md#repair-values-stored-wrong)).
+- What a bulk edit kept for its Undo is deleted after 24 hours. On the first
+  start that goes for every older edit too. The History of your Things stays.
+
+### Things and classes
+
+- An Undo pressed more than 24 hours after a bulk edit says that it is too old
+  (409 `thing.bulk_edit_too_old`).
+
 ## 1.0.1 — 2026-12-22
 
 ### Upgrading

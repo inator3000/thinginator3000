@@ -81,7 +81,7 @@ def unit_price(total: Decimal | None, quantity: int) -> Decimal | None:
     return (Decimal(total) / max(quantity, 1)).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
-def _stamp(at: datetime) -> datetime:
+def stamp(at: datetime) -> datetime:
     return at if at.tzinfo is not None else at.replace(tzinfo=UTC)
 
 
@@ -91,7 +91,7 @@ def latest_first(rows: list[ThingPurchase]) -> list[ThingPurchase]:
         key=lambda row: (
             row.purchased_at is not None,
             row.purchased_at or date.min,
-            _stamp(row.created_at),
+            stamp(row.created_at),
             row.id,
         ),
         reverse=True,
@@ -109,7 +109,7 @@ async def _rows(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> list[Th
     return latest_first(list(found))
 
 
-def _show(thing: Thing, row: ThingPurchase | None) -> None:
+def show(thing: Thing, row: ThingPurchase | None) -> None:
     """The Thing's purchase columns as ``row``; none: all cleared."""
 
     if row is None:
@@ -134,7 +134,7 @@ async def _elect(db: AsyncSession, thing: Thing, rows: list[ThingPurchase]) -> N
     await db.flush()
     if latest is not None:
         latest.shown = True
-    _show(thing, latest)
+    show(thing, latest)
 
 
 def _reads_as(thing: Thing, row: ThingPurchase) -> bool:
@@ -213,7 +213,7 @@ def kept(row: ThingPurchase) -> dict:
         "currency": row.currency,
         "shown": bool(row.shown),
         "receipt_file_id": None if row.receipt_file_id is None else str(row.receipt_file_id),
-        "created_at": _stamp(row.created_at).isoformat(),
+        "created_at": stamp(row.created_at).isoformat(),
         "created_by_id": None if row.created_by_id is None else str(row.created_by_id),
     }
 
@@ -363,7 +363,7 @@ async def restore(db: AsyncSession, thing: Thing, rows: list, files: dict[str, U
             return
         shown = alike[0]
     shown.shown = True
-    _show(thing, shown)
+    show(thing, shown)
 
 
 async def drop_all(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> int:
@@ -460,7 +460,7 @@ async def list_purchases(
     return await _listed(db, workspace.workspace_id, thing.id)
 
 
-def _ref(row: ThingPurchase) -> dict:
+def ref(row: ThingPurchase) -> dict:
     """How the history names a purchase."""
 
     return {
@@ -498,6 +498,24 @@ async def _owned(
     return row
 
 
+def pieces_from(
+    held: list[tuple[ThingPurchase, int]], shown: ThingPurchase | None, count: int
+) -> dict[UUID, int]:
+    """How many of ``count`` pieces split off a Thing are of each of its
+    purchases (``held``, the latest first, with how many each says): of the
+    one it shows, which keeps one, then of the latest of the others. Those no
+    purchase says are left out."""
+
+    pieces: dict[UUID, int] = {}
+    left = count
+    for row, quantity in sorted(held, key=lambda one: one[0] is not shown):
+        taken = min(left, quantity - 1 if row is shown else quantity)
+        if taken > 0:
+            pieces[row.id] = taken
+            left -= taken
+    return pieces
+
+
 async def share(db: AsyncSession, source: Thing, moved: Thing, count: int) -> None:
     """``count`` pieces of ``source`` are ``moved`` now, a Thing split off it
     with the same columns: their purchases go with them, and both together
@@ -517,11 +535,11 @@ async def share(db: AsyncSession, source: Thing, moved: Thing, count: int) -> No
         await _hand_on(db, source, before)
         return
     shown = next((row for row in rows if row.shown), None)
-    left = count
+    said = pieces_from([(row, row.quantity) for row in rows], shown, count)
     taken: list[ThingPurchase] = []
     of_shown: ThingPurchase | None = None
     for row in sorted(rows, key=lambda row: not row.shown):
-        pieces = min(left, row.quantity - 1 if row is shown else row.quantity)
+        pieces = said.get(row.id, 0)
         unsaid = 0
         if row is shown:
             # More pieces than the purchases say and the one it keeps.
@@ -550,7 +568,6 @@ async def share(db: AsyncSession, source: Thing, moved: Thing, count: int) -> No
         )
         if row is shown:
             of_shown = taken[-1]
-        left -= pieces
         if pieces == row.quantity:
             await db.delete(row)
         else:
@@ -558,7 +575,7 @@ async def share(db: AsyncSession, source: Thing, moved: Thing, count: int) -> No
     db.add_all(taken)
     await db.flush()
     if shown is not None:
-        _show(source, shown)
+        show(source, shown)
         # The one it shows is the source's too, where it has pieces of it.
         await _elect(db, moved, [of_shown] if of_shown is not None else taken)
     await _hand_on(db, moved, before)
@@ -637,7 +654,7 @@ async def add_purchase(
         db.add(row)
         await db.flush()
         await _elect(db, thing, [row, *rows])
-        recorded: dict = {"purchase": _ref(row)}
+        recorded: dict = {"purchase": ref(row)}
         if stocked:
             recorded["quantity"] = {"from": before, "to": thing.quantity}
         db.add(event(workspace_id, thing.id, "purchase_added", recorded))
@@ -668,7 +685,7 @@ async def update_purchase(
         row = await _owned(db, workspace_id, thing.id, purchase_id)
         if "receipt_file_id" in sent:
             await _check_receipt(db, workspace_id, thing.id, payload.receipt_file_id)
-        before, receipt_was = _ref(row), row.receipt_file_id
+        before, receipt_was = ref(row), row.receipt_file_id
         for field in ("purchased_at", "vendor", "link", "receipt_file_id"):
             if field in sent:
                 setattr(row, field, getattr(payload, field))
@@ -686,7 +703,7 @@ async def update_purchase(
             row.currency = payload.currency
         row.currency = await _currency(db, thing, row.total, row.currency)
         await _elect(db, thing, await _rows(db, workspace_id, thing.id))
-        after = _ref(row)
+        after = ref(row)
         changes = {
             key: {"from": before[key], "to": after[key]}
             for key in after
@@ -727,7 +744,7 @@ async def remove_purchase(
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
         sources = _sources(thing)
         row = await _owned(db, workspace_id, thing.id, purchase_id)
-        db.add(event(workspace_id, thing.id, "purchase_removed", {"purchase": _ref(row)}))
+        db.add(event(workspace_id, thing.id, "purchase_removed", {"purchase": ref(row)}))
         await db.delete(row)
         await db.flush()
         await _elect(db, thing, await _rows(db, workspace_id, thing.id))

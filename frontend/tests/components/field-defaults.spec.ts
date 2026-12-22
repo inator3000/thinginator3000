@@ -557,6 +557,7 @@ describe('the history', () => {
       ['default', 'the field’s default'],
       // Copy or follow copies from any field, not only a duplicate's original.
       ['copied', 'copied from another field'],
+      ['caught_up', 'it was behind what it follows'],
     ]) {
       const view = describeEvent({
         event_type: 'fields_changed',
