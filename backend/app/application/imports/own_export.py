@@ -126,6 +126,8 @@ EVENT_PAYLOAD_MAX_DEPTH = 16
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _THING_ID = re.compile(r"t[1-9][0-9]{0,8}")
 _FILE_ENTRY = re.compile(r"(files/[1-9][0-9]{0,8}(?:\.[a-z]{3,4})?)")
+# A class's or a field's id in the export: the preview names it back.
+_REF = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _EVENT_TYPE = re.compile(r"[a-z_]{1,32}")
 _SAVE = re.compile(r"s[1-9][0-9]{0,8}")
 # The history entries one save writes with the same ``save_id``.
@@ -431,6 +433,12 @@ def _capped_int(version: int) -> int:
     return min(version, 2**31 - 1)
 
 
+def _ref(value: Any) -> str | None:
+    """The export's id of a class or a field; one of another shape is none."""
+
+    return value if isinstance(value, str) and _REF.fullmatch(value) else None
+
+
 def _export_id(manifest: dict, archive: OwnArchive) -> str:
     value = manifest.get("export_id")
     if not isinstance(value, str) or not _UUID.fullmatch(value):
@@ -441,7 +449,7 @@ def _export_id(manifest: dict, archive: OwnArchive) -> str:
 def _read_field(
     raw: dict, seen: set[str], left: _Left, allowed: tuple[str, ...]
 ) -> OwnField | None:
-    ref = str_id(raw.get("id"))
+    ref = _ref(raw.get("id"))
     name = short_text(raw.get("name"), FIELD_NAME_MAX, left.cut, left.joined)
     kind = raw.get("type")
     if ref is None or ref in seen or not name or kind not in allowed:
@@ -456,7 +464,7 @@ def _read_field(
             out.max_count = None
         accepts = raw.get("accepts")
         listed = accepts if isinstance(accepts, list) else [accepts]
-        out.accepts_refs = list(dict.fromkeys(ref for ref in map(str_id, listed) if ref))[
+        out.accepts_refs = list(dict.fromkeys(ref for ref in map(_ref, listed) if ref))[
             :ACCEPTS_MAX
         ]
     else:
@@ -516,7 +524,7 @@ def _read_classes(rows: Any, seen: set[str], left: _Left) -> list[OwnClass]:
     refs: set[str] = set()
     names: set[str] = set()
     for raw in object_rows(rows):
-        ref = str_id(raw.get("id"))
+        ref = _ref(raw.get("id"))
         name = short_text(raw.get("name"), CLASS_NAME_MAX, left.cut, left.joined)
         if ref is None or ref in refs or not name or name.casefold() in names:
             left.classes += 1
@@ -535,7 +543,7 @@ def _read_classes(rows: Any, seen: set[str], left: _Left) -> list[OwnClass]:
                 description=short_text(raw.get("description"), DESCRIPTION_MAX, left.cut),
                 fields=fields,
                 name_template=template,
-                extends=str_id(raw.get("extends")),
+                extends=_ref(raw.get("extends")),
                 counted=raw.get("counted") is True,
             )
         )
@@ -903,26 +911,24 @@ def _read_archived(rows: Any, left: _Left) -> list[OwnArchivedValue]:
     for raw in object_rows(rows):
         class_name = short_text(raw.get("class"), 120, left.cut, left.joined)
         field_name = short_text(raw.get("field"), 80, left.cut, left.joined)
-        value = raw.get("value")
+        value = clean_text(raw.get("value"))
         kind = raw.get("type")
         if (
             not class_name
             or not field_name
-            or not isinstance(value, str)
             or not value
             or kind not in VALUE_TYPES
             or len(out) >= THING_VALUES_MAX
         ):
             left.values += 1
             continue
-        unit = raw.get("unit")
         reason = raw.get("reason")
         out.append(
             OwnArchivedValue(
                 class_name=class_name,
                 field_name=field_name,
                 type=kind,
-                unit=unit[:16] if isinstance(unit, str) and unit else None,
+                unit=short_text(raw.get("unit"), UNIT_MAX, left.cut, left.joined),
                 value=value[:VALUE_MAX],
                 reason=reason if reason in ARCHIVE_REASONS else "class_removed",
                 archived_at=instant_of(raw.get("archived_at")),
@@ -1318,7 +1324,7 @@ def _read_rules(document: Any, left: _Left) -> list[OwnRule]:
             )
             text = raw.get("q")
             if isinstance(text, str) and "\n" not in text and "\r" not in text:
-                text = text.strip()
+                text = clean_text(text)
                 if 0 < len(text) <= maintenance_contract.RULE_QUERY_MAX_LENGTH:
                     q = text
         if not name or not q or len(out) >= maintenance_contract.RULES_MAX:
@@ -1390,7 +1396,8 @@ def read_export(archive: OwnArchive) -> OwnExport:
 
 
 def _drawn_icon(icon: str) -> bool:
-    return len(icon) <= ICON_MAX_LENGTH and is_card_icon(icon)
+    # A lone surrogate is no icon, and could not be measured.
+    return len(icon) <= ICON_MAX_LENGTH and clean_text(icon) == icon and is_card_icon(icon)
 
 
 def _read_tag_tree(raw: Any, left: _Left) -> list[TagSpec]:
@@ -1411,7 +1418,7 @@ def _read_tag_tree(raw: Any, left: _Left) -> list[TagSpec]:
                 name=name,
                 parent=parent or None,
                 icon=icon if isinstance(icon, str) and _drawn_icon(icon) else None,
-                color=color if color in TAG_COLOR_NAMES else None,
+                color=color if isinstance(color, str) and color in TAG_COLOR_NAMES else None,
             )
         )
     return specs
