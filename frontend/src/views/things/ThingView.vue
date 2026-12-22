@@ -61,6 +61,7 @@ import { chosenColumns } from '../../lib/thingTable'
 import { provideSideColumn } from '../../lib/sideColumn'
 import { type DraggedThing, provideThingDrag } from '../../lib/thingDrag'
 import { useInsideCount } from '../../lib/statusInside'
+import { useNamedTitle } from '../../lib/pageTitle'
 import { useThingPage } from '../../lib/thingPage'
 import { installedCount, showsInside } from '../../lib/thingSpecs'
 import { useThingView } from '../../lib/view'
@@ -102,6 +103,9 @@ function retry() {
   void inside.reset()
   void history.reset()
 }
+
+// The tab and the browser's history name the Thing; "Thing" until it is read.
+useNamedTitle(() => (thing.value?.id === thingId.value ? thing.value.name : null))
 
 const editing = ref(false)
 // Counts up when History logged, edited or deleted maintenance: the

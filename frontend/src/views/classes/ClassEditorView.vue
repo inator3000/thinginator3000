@@ -63,6 +63,7 @@ import { refName, withQueryClass } from '../../lib/thingQuery'
 import { revealInvalid } from '../../lib/formFocus'
 import { READ_ONLY_TEXT, saveFailureMessage } from '../../lib/saveFailure'
 import { useSettingsStore } from '../../stores/settings'
+import { useNamedTitle } from '../../lib/pageTitle'
 import { useSaveShortcut } from '../../lib/saveShortcut'
 import '../../styles/things.css'
 
@@ -91,6 +92,8 @@ const draft = ref<ClassDraft>({
 })
 // What the editor last loaded or saved; until the first load, the empty draft
 // (leaving a class that is still loading asks nothing).
+// The tab names the class as saved, not as being typed; "Class" until it is read.
+useNamedTitle(() => (original.value?.id === classId.value ? original.value?.name : null))
 const saved = ref(JSON.stringify(classPayload(draft.value)))
 const allClasses = ref<ThingClass[]>([])
 // The built-in classes' custom fields: a field may copy values from or follow them.

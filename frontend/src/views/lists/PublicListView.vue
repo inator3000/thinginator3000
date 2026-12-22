@@ -312,17 +312,18 @@ async function restore(code: string, fromLink: boolean) {
   <!-- A list it cannot show: what a stranger sees, so it says whose link it
        was (the product's name, as on the sign-in page), in the middle of the
        screen, with the way on to the product. -->
-  <AuthPageTemplate
-    v-if="!loading && !list"
-    logo-name="Thing"
-    eyebrow="shared list"
-    :title="gone ? DEAD_LINK : 'Something went wrong'"
-    :description="gone ? 'It was turned off or replaced by a new one. Ask whoever sent it for a new link.' : failure"
-  >
-    <template #footer>
-      <RouterLink to="/">Go to Thinginator3000</RouterLink>
-    </template>
-  </AuthPageTemplate>
+  <main v-if="!loading && !list">
+    <AuthPageTemplate
+      logo-name="Thing"
+      eyebrow="shared list"
+      :title="gone ? DEAD_LINK : 'Something went wrong'"
+      :description="gone ? 'It was turned off or replaced by a new one. Ask whoever sent it for a new link.' : failure"
+    >
+      <template #footer>
+        <RouterLink to="/">Go to Thinginator3000</RouterLink>
+      </template>
+    </AuthPageTemplate>
+  </main>
   <div v-else class="p-public">
     <PageShell>
       <Loading v-if="loading" label="Loading the list…" />

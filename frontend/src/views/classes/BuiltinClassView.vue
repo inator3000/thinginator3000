@@ -6,7 +6,6 @@ import {
   Card,
   CardContent,
   CardHeader,
-  EmptyState,
   FormStack,
   Icon,
   InlineNotice,
@@ -27,7 +26,9 @@ import { READ_ONLY_TEXT, saveFailureMessage } from '../../lib/saveFailure'
 import { useSettingsStore } from '../../stores/settings'
 import type { BuiltinClass, ThingClass } from '../../api/contracts'
 import ClassFieldsCard from '../../components/ClassFieldsCard.vue'
+import NothingHere from '../../components/NothingHere.vue'
 import RemoveFieldsModal from '../../components/RemoveFieldsModal.vue'
+import { useNamedTitle } from '../../lib/pageTitle'
 import { useSaveShortcut } from '../../lib/saveShortcut'
 import {
   type BuiltinDraft,
@@ -55,6 +56,8 @@ const toast = useToast()
 const canEdit = useSettingsStore().canEdit()
 
 const cls = computed(() => items.value.find((item) => item.key === route.params.block) ?? null)
+// The tab names it once it is read.
+useNamedTitle(() => cls.value?.name)
 const subtitle = computed(() => {
   const count = cls.value?.things_count ?? 0
   const custom = draft.value.fields.length
@@ -212,13 +215,15 @@ useDiscardGuard({
   <PageShell>
     <Loading v-if="loading" label="Loading…" />
     <LoadFailure v-else-if="failure && !cls" :message="failure" @retry="open" />
-    <Card v-else-if="!cls">
-      <EmptyState title="No such class" description="There is no built-in class by that name.">
-        <template #actions>
-          <Button @click="router.push('/classes')">All classes</Button>
-        </template>
-      </EmptyState>
-    </Card>
+    <NothingHere
+      v-else-if="!cls"
+      title="No such class"
+      description="There is no built-in class by that name."
+    >
+      <template #actions>
+        <Button @click="router.push('/classes')">All classes</Button>
+      </template>
+    </NothingHere>
 
     <template v-else>
       <PageHeader eyebrow="Class" :title="cls.name" :description="subtitle">
