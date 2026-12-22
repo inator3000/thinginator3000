@@ -263,14 +263,13 @@ async def create_class(
     async with uow_factory() as uow:
         if any(spec.id is not None for spec in payload.fields):
             raise errors.class_field_unknown()
+        # What the class names (the class it extends, those its slots ask for,
+        # the fields its own follow) changes under this lock: without it, one
+        # deleted after the checks below fails the foreign key with a 500
+        # instead of a 404, a chain re-parented meanwhile could pass the depth
+        # check, and a text field could follow one that is a number by now.
+        await tree.lock_tree(db, workspace_id)
         await _name_free(db, workspace_id, payload.name)
-        if payload.parent_id is not None or any(spec.accepts_class_ids for spec in payload.fields):
-            # A class deleted meanwhile clears the slots that ask for it (and
-            # re-parents the classes extending it) under this lock; without
-            # it, one deleted after the checks below fails the foreign key
-            # with a 500 instead of a 404, and a chain re-parented meanwhile
-            # could pass the depth check.
-            await tree.lock_tree(db, workspace_id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, None)
         inherited = await check_lineage(
             db, workspace_id, None, payload.parent_id, [spec.name for spec in payload.fields]

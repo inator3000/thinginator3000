@@ -12,9 +12,13 @@ its request names its own.
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
+from sqlalchemy import make_url
 
 from app.application.things import auto_names
+from tests.databases import database_bundle
 from tests.test_workspaces_api import call_in, joined, personal_id
 from tests.things_support import member
 
@@ -1369,3 +1373,47 @@ async def test_a_value_changed_by_hand_is_one_on_the_copy_too(api_database, how)
     now = await alice.ok("PATCH", f"/api/things/{copy['id']}", {"price": "9.00"})
 
     assert _value(now, "Asset", "Cost") == "7"
+
+
+async def test_a_class_made_while_its_source_changes_type_never_follows_another_type_on_postgresql(
+    postgres_schema_database: str,
+) -> None:
+    """A new class's text field follows a field that another save makes a number
+    at the same moment: one of the two is refused, whichever comes second."""
+
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
+        alice = await member(database, "alice")
+        for n in range(6):
+            source = await alice.ok(
+                "POST",
+                "/api/classes",
+                {"name": f"Source {n}", "fields": [{"name": "Size", "type": "text"}]},
+            )
+            [size] = source["fields"]
+            answers = await asyncio.gather(
+                alice.call(
+                    "POST",
+                    "/api/classes",
+                    {
+                        "name": f"Follower {n}",
+                        "fields": [
+                            {"name": "Copy", "type": "text", "follows": {"field_id": size["id"]}}
+                        ],
+                    },
+                ),
+                alice.call(
+                    "PUT",
+                    f"/api/classes/{source['id']}",
+                    {
+                        "name": f"Source {n}",
+                        "updated_at": source["updated_at"],
+                        "fields": [{"id": size["id"], "name": "Size", "type": "number"}],
+                    },
+                ),
+            )
+            statuses = [status for status, _body, _cookies in answers]
+            assert sum(status < 300 for status in statuses) == 1, statuses
+            assert max(statuses) < 500, statuses
