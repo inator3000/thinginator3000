@@ -456,6 +456,20 @@ check_port() {
 	case $1 in '' | *[!0-9]* | ??????*) return 1 ;; esac
 	[ "$1" -ge 1 ] && [ "$1" -le 65535 ]
 }
+# Whether a listen address (none: the Compose file's default) is loopback.
+only_this_machine() {
+	case $1 in '' | 127.* | ::1) return 0 ;; esac
+	return 1
+}
+# reached_directly URL OTHERS BIND PORT: browsers connect to the port Docker
+# publishes, with no proxy between: plain http:// addresses only, the port they
+# name is the published one, and other machines can reach it.
+reached_directly() {
+	case $1,$2 in *https://*) return 1 ;; http://*) ;; *) return 1 ;; esac
+	! only_this_machine "$3" || return 1
+	named_port=$(url_port "$1")
+	[ "${named_port:-80}" = "$4" ]
+}
 check_bind() {
 	case $1 in '' | *[!0-9a-fA-F.:]*) return 1 ;; esac
 }
@@ -525,6 +539,7 @@ cur_url=$(env_get BROWSER_SESSION_PUBLIC_ORIGIN)
 cur_others=$(env_get BROWSER_SESSION_ALLOWED_ORIGINS)
 cur_bind=$(env_get APP_BIND_ADDRESS)
 cur_port=$(env_get APP_PORT)
+cur_trusted=$(env_get FORWARDED_ALLOW_IPS)
 cur_files=$(env_get "$APP_FILES_KEY")
 cur_image=$(env_get APP_IMAGE)
 cur_database_url=$(env_get DATABASE_URL)
@@ -846,6 +861,34 @@ elif [ -n "$(env_get BROWSER_SESSION_ALLOWED_ORIGINS)" ]; then
 fi
 env_set APP_BIND_ADDRESS "$bind"
 env_set APP_PORT "$port"
+# Whose word the app takes for a client's address (X-Forwarded-For). The Compose
+# file's default has Docker's networks in it, where a proxy on this machine is
+# seen from. With no proxy, a client on a LAN in that range could name any
+# address and so get round the limits per address: then only 127.0.0.1. A value
+# that is neither the default nor this script's own is someone's choice.
+proxy_trusted=$(sed -n 's/.*[$]{FORWARDED_ALLOW_IPS:-\([^}]*\)}.*/\1/p' "$COMPOSE_MAIN" | head -n 1)
+if reached_directly "$url" "$others" "$bind" "$port"; then
+	if [ -z "$cur_trusted" ] || [ "$cur_trusted" = "$proxy_trusted" ]; then
+		env_set FORWARDED_ALLOW_IPS 127.0.0.1
+		[ "$first_install" = 1 ] ||
+			say "No proxy stands before the app at $url, so it no longer takes a client's address from one (FORWARDED_ALLOW_IPS=127.0.0.1)."
+	fi
+elif [ "$cur_trusted" = 127.0.0.1 ] &&
+	reached_directly "$cur_url" "$cur_others" "$cur_bind" "${cur_port:-$APP_DEFAULT_PORT}"; then
+	if [ -n "$proxy_trusted" ]; then
+		env_set FORWARDED_ALLOW_IPS "$proxy_trusted"
+	else
+		env_unset FORWARDED_ALLOW_IPS
+	fi
+	say "The app takes a client's address from a proxy on this machine again (FORWARDED_ALLOW_IPS)."
+fi
+# A proxy, and a port others can reach past it: they too could name any address.
+# Which proxy it is, and where, only the person knows.
+trusted=$(env_get FORWARDED_ALLOW_IPS)
+if [ -n "$proxy_trusted" ] && ! only_this_machine "$bind" &&
+	[ "${trusted:-$proxy_trusted}" = "$proxy_trusted" ]; then
+	warn "the app listens on $bind:$port, so other machines can reach it past the proxy, and it believes the client address sent from any of these: $proxy_trusted. If the proxy runs on this machine, listen on 127.0.0.1 (--bind 127.0.0.1); if not, set FORWARDED_ALLOW_IPS in .env to the proxy's address"
+fi
 env_set "$APP_FILES_KEY" "$files"
 [ -z "$image" ] || env_set APP_IMAGE "$image"
 chmod 600 .env

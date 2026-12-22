@@ -153,6 +153,8 @@ Changes before 1.0.0 are in
 - The setup script refuses a public `http://` address, a malformed database URL
   and a machine that is not amd64, and it stops before it would reuse the
   database of an earlier install.
+- For an address on your network without a proxy, the script sets
+  `FORWARDED_ALLOW_IPS=127.0.0.1`.
 - `~/` in the script's folder answer is your home directory, and exported
   variables no longer win over `.env`.
 - `?sslmode=` in `DATABASE_URL` works for the app as it did for migrations.

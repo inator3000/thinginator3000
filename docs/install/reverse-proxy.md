@@ -94,6 +94,8 @@ BROWSER_SESSION_PUBLIC_ORIGIN=http://192.168.1.20:9000
 BROWSER_SESSION_ALLOW_INSECURE=1
 ```
 
+The setup script writes these four itself when you give it such an address.
+
 The address must be a local one: a private IP address (`10.x`, `172.16.x` to
 `172.31.x`, `192.168.x`), `localhost`, a name without dots (`http://nas:9000`)
 or one ending in `.local` or `.home.arpa`. The app and the setup script refuse
