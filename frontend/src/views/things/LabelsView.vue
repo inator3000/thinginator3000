@@ -341,8 +341,30 @@ async function found(search: ThingSearch, except: ReadonlySet<string>) {
 }
 
 let loads = 0
-/** The ids the list holds as loaded or changed here: the address saying them loads nothing again. */
-let ownIds = ''
+/** What the address says of the list as loaded or changed here (null before that): it loads nothing again. */
+let ownIds: string | null = null
+/**
+ * The list as the address says it: its ids, or none of them once they would
+ * make a longer line than a proxy takes on a reload (nginx refuses one past
+ * 8 KB); the list remembered on this device is shown then.
+ */
+function saidIds(ids: readonly string[]): string {
+  const said = ids.join(',')
+  return said.length <= 7000 ? said : ''
+}
+function sayIds(ids: readonly string[]) {
+  ownIds = saidIds(ids)
+  void router.replace({
+    query: {
+      ...route.query,
+      ids: ownIds || undefined,
+      within: undefined,
+      q: undefined,
+      search: undefined,
+      except: undefined,
+    },
+  })
+}
 // A set arriving (Print labels on the Things page, a link) while another one
 // is remembered: add it, replace it, or keep the one remembered.
 const arriving = shallowRef<{
@@ -372,7 +394,7 @@ async function load() {
   const mine = ++loads
   arriving.value = null
   // The page's own change, written back as `ids`: nothing to load.
-  if (idList.value && idList.value === ownIds && !within.value && !searchText.value) {
+  if (idList.value === ownIds && !within.value && !searchText.value) {
     state.value = 'ready'
     return
   }
@@ -383,8 +405,12 @@ async function load() {
     synced = kept
     let loaded: Picked[] = []
     const search = searchOf(route.query)
-    if (within.value) loaded = (await placeAndInside(within.value)).found
-    else if (search) loaded = await found(search, exceptOf(route.query))
+    if (within.value) {
+      const inside = await placeAndInside(within.value, MAX_LABELS)
+      if (mine !== loads) return
+      loaded = inside.found
+      truncated.value = inside.more ? 'place' : ''
+    } else if (search) loaded = await found(search, exceptOf(route.query))
     else if (idList.value) loaded = await named(idList.value.split(',').filter((id) => id.trim()))
     else {
       // Opened bare: the list remembered, less what was deleted since, said as `ids`.
@@ -417,9 +443,11 @@ async function load() {
       }
     }
     items.value = loaded
-    ownIds = ids.join(',')
     state.value = 'ready'
     remember(ids)
+    // Named one by one and too many for a reload: the list remembered says them.
+    if (idList.value && !saidIds(ids)) sayIds(ids)
+    else ownIds = saidIds(ids)
   } catch (error) {
     if (mine !== loads) return
     failure.value = requestFailureMessage(error, 'The labels could not be loaded')
@@ -483,20 +511,11 @@ watch(niimbotBusy, (busy) => {
 // Changes made here: the list kept, and the address saying it as `ids`.
 const pickedIds = computed(() => new Set(items.value.map((one) => one.id)))
 function setPicked(next: Picked[]) {
+  const ids = next.map((one) => one.id)
   items.value = next
-  ownIds = next.map((one) => one.id).join(',')
   truncated.value = ''
-  remember(next.map((one) => one.id))
-  void router.replace({
-    query: {
-      ...route.query,
-      ids: ownIds || undefined,
-      within: undefined,
-      q: undefined,
-      search: undefined,
-      except: undefined,
-    },
-  })
+  remember(ids)
+  sayIds(ids)
 }
 function add(thing: Picked) {
   setPicked(withAdded(items.value, [thing]))

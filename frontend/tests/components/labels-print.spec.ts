@@ -170,7 +170,6 @@ describe('changing what to print', () => {
     )
     buttonNamed('Add Hall and everything in it')!.click()
     await vi.waitFor(() => expect(document.body.textContent).toContain('500 labels'))
-    expect(router.currentRoute.value.query.ids?.toString().split(',')).toHaveLength(500)
     expect(document.body.textContent).toContain(
       'That place holds more: only the first 500 labels are here.',
     )
