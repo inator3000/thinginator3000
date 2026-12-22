@@ -83,10 +83,6 @@ BLOCKS = {block.key: block for block in (DETAILS, PURCHASE)}
 BLOCK_BY_FLAG = {block.flag: block for block in (DETAILS, PURCHASE)}
 
 
-def recorded_purchase(values: dict) -> bool:
-    return bool(PURCHASE.recorded({**values, "currency": None}))
-
-
 def shown_on_create() -> dict:
     """A new Thing shows both blocks; either can be switched off like any class."""
 
@@ -182,12 +178,6 @@ async def hide_block(db: AsyncSession, workspace_id: UUID, thing: Thing, block: 
     if custom:
         payload["dropped_fields"] = custom
     return [event(workspace_id, thing.id, "builtin_removed", payload)]
-
-
-def written_into(block: Block, written: dict) -> bool:
-    """Whether ``written`` (a request's fields) names a column of the block."""
-
-    return any(column in written for column in block.empty)
 
 
 async def fill_shown(db: AsyncSession, workspace_id: UUID, thing: Thing, blocks: list) -> list:

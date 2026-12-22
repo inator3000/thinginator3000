@@ -26,17 +26,9 @@ from app.application.classes import state
 from app.application.things import tree
 from app.contracts import name_templates
 from app.contracts.name_templates import FieldSpec, token_key
-from db.models import Thing, ThingClass, ThingClassLink
+from db.models import Thing, ThingClassLink
 
 BATCH = 200
-
-
-def field_specs(cls: ThingClass) -> list[FieldSpec]:
-    return [
-        FieldSpec(item.name, item.field_type, item.unit)
-        for item in cls.fields
-        if item.field_type in name_templates.NAMED_TYPES
-    ]
 
 
 def name_for(thing: Thing, classes: state.ThingClasses) -> str:
