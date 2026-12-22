@@ -128,8 +128,8 @@ Changes before 1.0.0 are in
 - Whatever could not load, a page, a card or a dialog, has a **Try again**
   button.
 - On a phone, names are readable in a list's table and in the Move dialog.
-- The keyboard keeps its place after Reserve, Customize, a refused sign-in and
-  Add blank. Tab leaves the tree after one row; the arrow keys move in it.
+- The keyboard keeps its place after Reserve, Customize, a refused sign-in,
+  Add blank and Reset password. Tab leaves the tree after one row; the arrow keys move in it.
 - Esc in a dialog's search field no longer erases the text; it closes the
   dialog, which asks first if something is unsaved.
 - Small text and focus rings have more contrast, and buttons and fields say
