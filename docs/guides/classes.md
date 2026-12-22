@@ -74,7 +74,9 @@ Each fan that goes into a slot becomes a Thing of its own:
 - It gets the next free label number, so it can carry its own label.
 - It keeps the same details, warranty date, photos and documents, receipt
   included.
-- Its purchase is its share of the pack: one fan at the price of one.
+- Its purchase is its share of the pack: one fan at the price of one. The
+  pack's purchase keeps the rest, so together they cost what you paid. Where
+  the total does not divide evenly, the price of one can differ by a cent.
 - Its history says which Thing it was split from, and that Thing's history
   says where it went.
 

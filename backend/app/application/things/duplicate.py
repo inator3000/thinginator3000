@@ -30,7 +30,14 @@ from app.application.things.queries import get_owned_thing, reloaded_thing
 from app.contracts.things import NAME_MAX_LENGTH, ThingOut
 from app.ports.files import FileStore
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import Thing, ThingClassLink, ThingFieldValue, ThingSlotOverride, ThingTag
+from db.models import (
+    Thing,
+    ThingClassLink,
+    ThingFieldUnfollowed,
+    ThingFieldValue,
+    ThingSlotOverride,
+    ThingTag,
+)
 
 COPY_SUFFIX = " (copy)"
 # Columns the copy has of its own; every other column is copied, so one added
@@ -53,7 +60,14 @@ _OWN_COLUMNS = frozenset(
     }
 )
 # Rows that belong to the Thing and come along, keyed by ``thing_id``.
-_COPIED_ROWS = (ThingTag, ThingClassLink, ThingFieldValue, ThingSlotOverride)
+_COPIED_ROWS = (
+    ThingTag,
+    ThingClassLink,
+    ThingFieldValue,
+    # A value changed by hand is one on the copy too: it follows nothing there.
+    ThingFieldUnfollowed,
+    ThingSlotOverride,
+)
 
 
 _ZWJ = "\u200d"

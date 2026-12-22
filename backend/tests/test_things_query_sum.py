@@ -331,3 +331,32 @@ async def test_a_list_naming_a_skipped_field_of_another_kind_here_says_so(
             "of that name"
         )
     ]
+
+
+async def test_the_pages_of_a_sort_by_a_sum_of_the_largest_numbers_go_on(api_database) -> None:
+    alice = await member(api_database, "sumbig")
+    cls = await alice.ok(
+        "POST", "/api/classes", {"name": "Star", "fields": [{"name": "Atoms", "type": "number"}]}
+    )
+    value = {"field_id": cls["fields"][0]["id"], "value": "900000000000000000"}
+    for n in range(4):
+        # Each a different sum past any single value: 1.8e18, 2.7e18…
+        await alice.thing(
+            f"Star {n}",
+            quantity=n + 2,
+            class_ids=[cls["id"]],
+            field_values=[value],
+            price="999999999999.99",
+            currency="EUR",
+        )
+    for key in ("star.atoms", "price"):
+        names, cursor = [], None
+        while True:
+            page = await alice.ok(
+                "GET", "/api/things", q=f"class:star sort:sum({key}):desc", limit=1, cursor=cursor
+            )
+            names += [item["name"] for item in page["items"]]
+            if not page["has_more"]:
+                break
+            cursor = page["next_cursor"]
+        assert names == ["Star 3", "Star 2", "Star 1", "Star 0"], key

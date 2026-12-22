@@ -80,7 +80,11 @@ async def _session(
 
 
 async def _started(db: AsyncSession, workspace: OperationContext) -> ScanSession:
-    """The member's session, locked; a new one when there is none or it is over."""
+    """The member's session, locked; a new one when there is none or it is over.
+
+    One that another device is ending just now is waited for and then made
+    anew: an upsert that writes nothing new locks the row that is there, or
+    inserts it, and never leaves without one."""
 
     insert = postgresql_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
     await db.execute(
@@ -91,7 +95,9 @@ async def _started(db: AsyncSession, workspace: OperationContext) -> ScanSession
             added=0,
             updated_at=now(),
         )
-        .on_conflict_do_nothing(index_elements=["workspace_id", "user_id"])
+        .on_conflict_do_update(
+            index_elements=["workspace_id", "user_id"], set_={"added": ScanSession.added}
+        )
     )
     session = await _session(db, workspace, lock=True)
     assert session is not None

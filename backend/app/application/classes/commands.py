@@ -50,7 +50,6 @@ from app.ports.persistence import UnitOfWorkFactory
 from db.models import (
     ClassField,
     ClassFieldAccept,
-    Thing,
     ThingClass,
     ThingClassLink,
     ThingFieldValue,
@@ -222,9 +221,11 @@ async def fill_fields(
     for item, spec, followed in written:
         fill_default = spec.fill_empty and item.default_value is not None
         if spec.copy_values_from is not None or fill_default:
-            await follow.fill_field(
+            filled = await follow.fill_field(
                 db, workspace_id, cls, item, spec.copy_values_from, fill_default
             )
+            # A follower of another class may name them (in the background).
+            await auto_names.mark_stale(db, workspace_id, filled)
         source = (item.follows_field_id, item.follows_column)
         if followed is not None and follow.follows(item) and source != followed:
             await follow.start_following(db, workspace_id, cls, item)
@@ -262,14 +263,13 @@ async def create_class(
     async with uow_factory() as uow:
         if any(spec.id is not None for spec in payload.fields):
             raise errors.class_field_unknown()
+        # What the class names (the class it extends, those its slots ask for,
+        # the fields its own follow) changes under this lock: without it, one
+        # deleted after the checks below fails the foreign key with a 500
+        # instead of a 404, a chain re-parented meanwhile could pass the depth
+        # check, and a text field could follow one that is a number by now.
+        await tree.lock_tree(db, workspace_id)
         await _name_free(db, workspace_id, payload.name)
-        if payload.parent_id is not None or any(spec.accepts_class_ids for spec in payload.fields):
-            # A class deleted meanwhile clears the slots that ask for it (and
-            # re-parents the classes extending it) under this lock; without
-            # it, one deleted after the checks below fails the foreign key
-            # with a 500 instead of a 404, and a chain re-parented meanwhile
-            # could pass the depth check.
-            await tree.lock_tree(db, workspace_id)
         await _accepted_classes_exist(db, workspace_id, payload.fields, None)
         inherited = await check_lineage(
             db, workspace_id, None, payload.parent_id, [spec.name for spec in payload.fields]
@@ -570,11 +570,7 @@ async def _rewrite(
                     workspace_id, thing_id, "fields_changed", {"changes": changes, "reason": reason}
                 )
             )
-    await db.execute(
-        update(Thing)
-        .where(Thing.workspace_id == workspace_id, Thing.id.in_(list(by_thing)))
-        .values(updated_at=utc_now())
-    )
+    await archive.stamp(db, workspace_id, by_thing)
 
 
 async def _values_as(
@@ -747,10 +743,9 @@ async def delete_class(
                 .values(inherited=False),
                 execution_options={"synchronize_session": False},
             )
-        for thing_id in thing_ids:
-            await class_links.unlink_class(
-                db, workspace_id, thing_id, cls, "class_deleted", keep_values=not discard_values
-            )
+        await class_links.unlink_things(
+            db, workspace_id, thing_ids, cls, "class_deleted", keep_values=not discard_values
+        )
         # Its archived values are matched by its name from now on.
         await archive.class_deleted(db, workspace_id, cls)
         # What it brought goes unless another class still brings it (a class

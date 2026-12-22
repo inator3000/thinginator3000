@@ -74,7 +74,7 @@ Things only, as `status:owned maintenance:due` does.
 `is:incomplete`, which its header opens).
 
 A price is the amount as entered, for one of the Thing (`sort:price`
-orders by the total of its quantity). A plain amount compares in any
+orders by the pieces there are now at that price). A plain amount compares in any
 currency; a currency written after it (`1000eur`) keeps that one alone, as
 `purchase.currency=eur` does. A range is in one currency: `1eur..5usd` is
 refused, and so is a code that is no ISO 4217 currency (`1000eru`,
@@ -171,7 +171,7 @@ Thing itself.
 - `sort:price` sorts from the smallest (earliest, A first); `sort:price:desc`
   from the largest, `sort:price:asc` says the first.
 - The keys: `name`, `added` (when it was added), `changed` (when it was
-  last edited), `bought`, `price` (the total of its quantity),
+  last edited), `bought`, `price` (its quantity at that price),
   `warranty`, `status`, `quantity` (`qty`), `maker`, `model`, `serial`, `shop`, `asset` (the asset id), `class` (the
   first applied) and `place` (the one it is directly in), or a class field
   named as in a field filter: `sort:drive.capacity:desc` (a number field as a
@@ -367,10 +367,12 @@ it keep working, and a term about one is a term about the other
 
 What counts:
 
-- **Every piece.** A price is what one of the Thing cost, so it counts times
-  the Thing's quantity: four sticks of RAM at 50 add 200. A number field
-  counts the same way (two sticks of 32 GB add 64), and `sum(qty)` counts
-  pieces.
+- **What was paid.** `sum(price)` adds up every purchase of a Thing, each in
+  its own currency: four sticks of RAM bought for 200 add 200, and still do
+  when one is used up. A Thing with a price and no purchase recorded counts
+  its price times its quantity.
+- **Every piece.** A number field counts times the Thing's quantity (two sticks
+  of 32 GB add 64), and `sum(qty)` counts pieces.
 - **The Thing's own status.** A Thing below counts when it has the status of
   the Thing totalled: an owned server's total is what it and its owned
   contents cost (the value its page shows with itself), not the upgrade
@@ -409,8 +411,8 @@ the column too, headed `Price (sum)`, as `1760.00 EUR + 30.50 USD`.
 The server reads every `sum(...)` of a query, its filters and its sorts,
 from one recursive walk of the workspace's tree (each Thing with itself and
 what is below it), summed per Thing and joined, not walked once per Thing;
-on 5,000 Things four levels deep a page sorted by `sum(price)` comes in
-about 40 ms on PostgreSQL. A table's total columns are read for the page's
+on 10,000 Things four levels deep a page sorted by `sum(price)` comes in
+under 200 ms on PostgreSQL. A table's total columns are read for the page's
 Things alone.
 
 ## Combining

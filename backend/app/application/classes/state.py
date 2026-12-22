@@ -14,6 +14,7 @@ from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
+from app.application.batches import batches
 from app.application.classes.values import number_text
 from db.models import (
     ClassField,
@@ -103,17 +104,15 @@ async def load(
     result = {thing_id: ThingClasses() for thing_id in ids}
     if not ids:
         return result
-    links = list(
-        (
-            await db.execute(
-                select(ThingClassLink.thing_id, ThingClassLink.class_id, ThingClassLink.inherited)
-                .where(
-                    ThingClassLink.workspace_id == workspace_id, ThingClassLink.thing_id.in_(ids)
-                )
-                .order_by(ThingClassLink.thing_id, ThingClassLink.position)
-            )
-        ).all()
-    )
+    links = [
+        link
+        for batch in batches(ids)
+        for link in await db.execute(
+            select(ThingClassLink.thing_id, ThingClassLink.class_id, ThingClassLink.inherited)
+            .where(ThingClassLink.workspace_id == workspace_id, ThingClassLink.thing_id.in_(batch))
+            .order_by(ThingClassLink.thing_id, ThingClassLink.position)
+        )
+    ]
     classes = await classes_by_id(
         db, workspace_id, {class_id for _thing, class_id, _inherited in links}, fresh=fresh
     )
@@ -122,15 +121,29 @@ async def load(
         if inherited:
             result[thing_id].inherited.add(class_id)
     rows = [row for row in (await builtin_rows(db, workspace_id)).values() if row.fields]
-    if rows:
+    for batch in batches(ids) if rows else ():
         for thing_id, *shown in await db.execute(
             select(
                 Thing.id, *(getattr(Thing, BUILTIN_FLAGS[row.builtin_key]) for row in rows)
-            ).where(Thing.workspace_id == workspace_id, Thing.id.in_(ids))
+            ).where(Thing.workspace_id == workspace_id, Thing.id.in_(batch))
         ):
             result[thing_id].builtin = [row for row, on in zip(rows, shown, strict=True) if on]
     if not links and not any(classes.builtin for classes in result.values()):
         return result
+    for batch in batches(ids):
+        await _load_filled(db, workspace_id, batch, result, fresh_options)
+    return result
+
+
+async def _load_filled(
+    db: AsyncSession,
+    workspace_id: UUID,
+    ids: list[UUID],
+    result: dict[UUID, ThingClasses],
+    fresh_options: dict,
+) -> None:
+    """How ``ids`` fill their classes: values, slot limits, Things in slots."""
+
     for value in (
         await db.execute(
             select(ThingFieldValue)
@@ -159,7 +172,6 @@ async def load(
         .group_by(Thing.parent_id, Thing.slot_field_id)
     ):
         result[parent_id].slot_counts[field_id] = count
-    return result
 
 
 async def builtin_rows(db: AsyncSession, workspace_id: UUID) -> dict[str, ThingClass]:

@@ -20,11 +20,12 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from inator_backend_kit.context import OperationContext
-from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy import Select, and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.classes import state
+from app.application.batches import batches
+from app.application.classes import follow, state
 from app.application.classes import values as field_values
 from app.application.things import auto_names, presenters, tree
 from app.application.things.history import event
@@ -73,12 +74,12 @@ def readable(row: ThingArchivedValue, item: ClassField) -> field_values.Value | 
 async def stamp(db: AsyncSession, workspace_id: UUID, thing_ids: Iterable[UUID]) -> None:
     """The Things' ``updated_at`` is now: their values or archived values changed."""
 
-    ids = list(set(thing_ids))
-    if ids:
+    now = utc_now()
+    for batch in batches(set(thing_ids)):
         await db.execute(
             update(Thing)
-            .where(Thing.workspace_id == workspace_id, Thing.id.in_(ids))
-            .values(updated_at=utc_now()),
+            .where(Thing.workspace_id == workspace_id, Thing.id.in_(batch))
+            .values(updated_at=now),
             execution_options={"synchronize_session": False},
         )
 
@@ -111,17 +112,17 @@ async def archive_rows(
     out: dict[UUID, list[Archived]] = {}
     if not rows:
         return out
-    things = list({thing_id for thing_id, _field, _text in rows})
     keys = list({name_key(items[field_id].name) for _thing, field_id, _text in rows})
-    await db.execute(
-        delete(ThingArchivedValue).where(
-            ThingArchivedValue.workspace_id == workspace_id,
-            ThingArchivedValue.thing_id.in_(things),
-            ThingArchivedValue.field_key.in_(keys),
-            _same_class(cls),
-        ),
-        execution_options={"synchronize_session": False},
-    )
+    for batch in batches({thing_id for thing_id, _field, _text in rows}):
+        await db.execute(
+            delete(ThingArchivedValue).where(
+                ThingArchivedValue.workspace_id == workspace_id,
+                ThingArchivedValue.thing_id.in_(batch),
+                ThingArchivedValue.field_key.in_(keys),
+                _same_class(cls),
+            ),
+            execution_options={"synchronize_session": False},
+        )
     now = utc_now()
     for thing_id, field_id, text in rows:
         item = items[field_id]
@@ -146,6 +147,15 @@ async def archive_rows(
     return out
 
 
+def _of_things(query: Select, column, thing_ids: Sequence[UUID] | None) -> list[Select]:
+    """``query`` over ``thing_ids``, a statement per batch of them; ``None``:
+    over every Thing, as it is."""
+
+    if thing_ids is None:
+        return [query]
+    return [query.where(column.in_(batch)) for batch in batches(thing_ids)]
+
+
 async def archive_values(
     db: AsyncSession,
     workspace_id: UUID,
@@ -164,13 +174,12 @@ async def archive_values(
         ThingFieldValue.workspace_id == workspace_id,
         ThingFieldValue.field_id.in_(list(items)),
     )
-    if thing_ids is not None:
-        query = query.where(ThingFieldValue.thing_id.in_(list(thing_ids)))
     rows = []
-    for row in (await db.execute(query)).scalars():
-        text = stored_text(row)
-        if text is not None and text != "":
-            rows.append((row.thing_id, row.field_id, text))
+    for one in _of_things(query, ThingFieldValue.thing_id, thing_ids):
+        for row in (await db.execute(one)).scalars():
+            text = stored_text(row)
+            if text is not None and text != "":
+                rows.append((row.thing_id, row.field_id, text))
     rows.sort(key=lambda row: [item.id for item in fields].index(row[1]))
     return await archive_rows(db, workspace_id, cls, items, rows, reason)
 
@@ -247,11 +256,13 @@ async def restore_matching(
         ThingArchivedValue.field_key.in_(list(items)),
         _same_class(cls),
     )
-    if thing_ids is not None:
-        if not thing_ids:
-            return []
-        query = query.where(ThingArchivedValue.thing_id.in_(list(thing_ids)))
-    archived = list((await db.execute(query.order_by(ThingArchivedValue.archived_at))).scalars())
+    # Those archived together, in the class's order of fields, as they were archived.
+    query = query.order_by(ThingArchivedValue.archived_at, ThingArchivedValue.id)
+    archived = [
+        row
+        for one in _of_things(query, ThingArchivedValue.thing_id, thing_ids)
+        for row in (await db.execute(one)).scalars()
+    ]
     if not archived:
         return []
     await db.flush()
@@ -449,6 +460,10 @@ async def restore(
                 {"class": presenters.class_ref(cls), "values": [change], "reason": "by_hand"},
             )
         )
+        # What follows the field takes the value put back in it.
+        handed_on = await follow.propagate(db, workspace_id, thing, [item.id])
+        if handed_on:
+            db.add(event(workspace_id, thing.id, "fields_changed", {"changes": handed_on}))
         thing.updated_at = utc_now()
         await db.flush()
         await auto_names.refresh(db, workspace_id, [thing.id])

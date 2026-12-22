@@ -12,8 +12,13 @@ its request names its own.
 
 from __future__ import annotations
 
-import pytest
+import asyncio
 
+import pytest
+from sqlalchemy import make_url
+
+from app.application.things import auto_names
+from tests.databases import database_bundle
 from tests.test_workspaces_api import call_in, joined, personal_id
 from tests.things_support import member
 
@@ -1210,3 +1215,205 @@ async def test_a_bulk_edit_that_shows_a_block_keeps_a_value_typed_into_it(api_da
         ("Warranty", None, "2", "builtin_added"),
         ("Years", None, "7", None),
     ]
+
+
+async def test_a_default_or_a_copy_given_to_a_field_reaches_what_follows_it(api_database) -> None:
+    """The class editor's "default into the empty ones" and "Copy values now"
+    change the field on every Thing that leaves it empty: what follows it
+    there changes too, but a value set by hand stays."""
+
+    alice = await member(api_database, "alice")
+    source = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Source",
+            "fields": [{"name": "Size", "type": "text"}, {"name": "Maker", "type": "text"}],
+        },
+    )
+    size, maker = (field["id"] for field in source["fields"])
+    follower = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Follower",
+            "name_template": "{Copy} {Brand}",
+            "fields": [
+                {"name": "Copy", "type": "text", "follows": {"field_id": size}},
+                {"name": "Brand", "type": "text", "follows": {"field_id": maker}},
+            ],
+        },
+    )
+    copy = follower["fields"][0]["id"]
+    both = [follower["id"], source["id"]]
+    plain = await alice.thing(None, class_ids=both, manufacturer="Asus")
+    by_hand = await alice.thing(
+        "By hand", class_ids=both, field_values=[{"field_id": copy, "value": "mine"}]
+    )
+
+    await alice.edit_class_ok(
+        f"/api/classes/{source['id']}",
+        {
+            "name": "Source",
+            "fields": [
+                {**_spec(source["fields"][0]), "default": "M", "fill_empty": True},
+                {**_spec(source["fields"][1]), "copy_values_from": {"column": "manufacturer"}},
+            ],
+        },
+    )
+
+    now = await alice.ok("GET", f"/api/things/{plain['id']}")
+    assert (_value(now, "Source", "Size"), _value(now, "Follower", "Copy")) == ("M", "M")
+    assert (_value(now, "Source", "Maker"), _value(now, "Follower", "Brand")) == ("Asus", "Asus")
+    changes = await _changes(alice, plain["id"])
+    assert ("Copy", None, "M", "default") in changes
+    assert ("Brand", None, "Asus", "copied") in changes
+    kept = await alice.ok("GET", f"/api/things/{by_hand['id']}")
+    assert (_value(kept, "Source", "Size"), _value(kept, "Follower", "Copy")) == ("M", "mine")
+    # Named by its followers, it is renamed in the background.
+    while await auto_names.refresh_stale(api_database.session_factory):
+        pass
+    assert (await alice.ok("GET", f"/api/things/{plain['id']}"))["name"] == "M Asus"
+
+
+async def test_an_archived_value_put_back_by_hand_reaches_what_follows_its_field(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+
+    async def made(name: str, field: dict) -> dict:
+        return await alice.ok("POST", "/api/classes", {"name": name, "fields": [field]})
+
+    old = await made("Old", {"name": "Size", "type": "text"})
+    new = await made("New", {"name": "Size", "type": "text"})
+    follower = await made(
+        "Follower",
+        {"name": "Copy", "type": "text", "follows": {"field_id": new["fields"][0]["id"]}},
+    )
+    box = await alice.thing(
+        "Box",
+        class_ids=[old["id"], new["id"], follower["id"]],
+        field_values=[{"field_id": old["fields"][0]["id"], "value": "XL"}],
+    )
+    path = f"/api/things/{box['id']}"
+    await alice.ok("DELETE", f"{path}/classes/{old['id']}")
+    [archived] = (await alice.ok("GET", path))["archived_values"]
+
+    now = await alice.ok("POST", f"{path}/archived-values/{archived['id']}/restore")
+
+    assert (_value(now, "New", "Size"), _value(now, "Follower", "Copy")) == ("XL", "XL")
+    assert ("Copy", None, "XL", None) in await _changes(alice, box["id"])
+
+
+@pytest.mark.parametrize("how", ["button", "save"])
+async def test_a_block_switched_off_clears_what_follows_its_fields(api_database, how) -> None:
+    """Purchase & warranty taken off a Thing clears its price and the block's
+    own fields: what follows them is cleared as when the price itself is."""
+
+    alice = await member(api_database, "alice")
+    block = await alice.edit_class_ok(
+        "/api/classes/builtin/purchase",
+        {"hidden_fields": [], "fields": [{"name": "Order", "type": "text"}]},
+    )
+    order = block["custom_fields"][0]["id"]
+    asset = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Asset",
+            "fields": [
+                {"name": "Cost", "type": "number", "follows": {"column": "price"}},
+                {"name": "Ref", "type": "text", "follows": {"field_id": order}},
+            ],
+        },
+    )
+    drill = await alice.thing(
+        "Drill",
+        class_ids=[asset["id"]],
+        price="5.00",
+        currency="EUR",
+        field_values=[{"field_id": order, "value": "A-1"}],
+    )
+    assert (_value(drill, "Asset", "Cost"), _value(drill, "Asset", "Ref")) == ("5", "A-1")
+
+    path = f"/api/things/{drill['id']}"
+    if how == "button":
+        now = await alice.ok("DELETE", f"{path}/builtin/purchase")
+    else:
+        now = await alice.ok("PATCH", path, {"purchase_shown": False})
+
+    assert (_value(now, "Asset", "Cost"), _value(now, "Asset", "Ref")) == (None, None)
+
+
+@pytest.mark.parametrize("how", ["duplicate", "split"])
+async def test_a_value_changed_by_hand_is_one_on_the_copy_too(api_database, how) -> None:
+    alice = await member(api_database, "alice")
+    asset = await alice.ok(
+        "POST",
+        "/api/classes",
+        {
+            "name": "Asset",
+            "fields": [{"name": "Cost", "type": "number", "follows": {"column": "price"}}],
+        },
+    )
+    drill = await alice.thing(
+        "Drill",
+        class_ids=[asset["id"]],
+        quantity=3,
+        price="5.00",
+        currency="EUR",
+        field_values=[{"field_id": asset["fields"][0]["id"], "value": "7"}],
+    )
+    path = f"/api/things/{drill['id']}"
+    if how == "duplicate":
+        copy = await alice.ok("POST", f"{path}/duplicate")
+    else:
+        copy = await alice.ok("POST", f"{path}/move", {"parent_id": None, "quantity": 1})
+
+    now = await alice.ok("PATCH", f"/api/things/{copy['id']}", {"price": "9.00"})
+
+    assert _value(now, "Asset", "Cost") == "7"
+
+
+async def test_a_class_made_while_its_source_changes_type_never_follows_another_type_on_postgresql(
+    postgres_schema_database: str,
+) -> None:
+    """A new class's text field follows a field that another save makes a number
+    at the same moment: one of the two is refused, whichever comes second."""
+
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
+        alice = await member(database, "alice")
+        for n in range(6):
+            source = await alice.ok(
+                "POST",
+                "/api/classes",
+                {"name": f"Source {n}", "fields": [{"name": "Size", "type": "text"}]},
+            )
+            [size] = source["fields"]
+            answers = await asyncio.gather(
+                alice.call(
+                    "POST",
+                    "/api/classes",
+                    {
+                        "name": f"Follower {n}",
+                        "fields": [
+                            {"name": "Copy", "type": "text", "follows": {"field_id": size["id"]}}
+                        ],
+                    },
+                ),
+                alice.call(
+                    "PUT",
+                    f"/api/classes/{source['id']}",
+                    {
+                        "name": f"Source {n}",
+                        "updated_at": source["updated_at"],
+                        "fields": [{"id": size["id"], "name": "Size", "type": "number"}],
+                    },
+                ),
+            )
+            statuses = [status for status, _body, _cookies in answers]
+            assert sum(status < 300 for status in statuses) == 1, statuses
+            assert max(statuses) < 500, statuses

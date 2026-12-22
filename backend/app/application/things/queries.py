@@ -43,6 +43,8 @@ CURSOR_NAMESPACE = "thinginator.things"
 ASC, DESC = SortDirection.ASC, SortDirection.DESC
 # Beyond any price times quantity the columns hold; a cursor past it was not issued here.
 PRICE_CENTS_LIMIT = 10**21
+# The same for the sum of any number of them (``sort:sum(price)``).
+SUM_CENTS_LIMIT = 10**36
 
 
 @dataclass(frozen=True)
@@ -69,7 +71,7 @@ class _Order:
 
 
 def _order(keys: _SortKeys, sort: str, *directions: str, joins: tuple[Any, ...] = ()) -> _Order:
-    # A price total in whole cents passes int64 (up to PRICE_CENTS_LIMIT), so
+    # A price total in whole cents passes int64 (PRICE_CENTS_LIMIT, SUM_CENTS_LIMIT), so
     # its order leaves the kit's int64 bound off; _cursor_values bounds it.
     priced = keys is _BY_PRICE or "cents" in keys.kinds
     codec = BindableCursorCodec(
@@ -94,14 +96,14 @@ _BY_CREATED = _SortKeys(
 _BY_UPDATED = _SortKeys(
     (Thing.updated_at, Thing.id), (datetime, UUID), lambda t: (t.updated_at, t.id)
 )
-# A price is compared by the Thing's total, in whole cents, whatever its currency:
+# A price is compared by the pieces there are at it, in whole cents, whatever its currency:
 # exact as a cursor value, on PostgreSQL at any size. SQLite, used only by the
 # tests, computes it in floats, so there it is exact up to 2^53 cents.
 # No price: a NULL has no place in a keyset, so those rows rank after all others.
 _BY_PRICE = _SortKeys(
     (
         case((Thing.price.is_(None), 1), else_=0),
-        func.coalesce(func.round(value.cost() * 100, type_=Numeric()), 0),
+        func.coalesce(func.round(value.latest_value() * 100, type_=Numeric()), 0),
         Thing.id,
     ),
     (int, int, UUID),
@@ -258,7 +260,7 @@ def _cursor_values(order: _Order, cursor: str, query: dict) -> tuple:
                     raise CursorShapeMismatch("Column cursor number is out of range")
                 out[at] = number
             if kind == "cents":
-                if not 0 <= out[at] < PRICE_CENTS_LIMIT:
+                if not 0 <= out[at] < SUM_CENTS_LIMIT:
                     raise CursorShapeMismatch("Price cursor keys are out of range")
                 out[at] = Decimal(out[at])
         return tuple(out)
@@ -980,9 +982,13 @@ async def dashboard(
 
     default = await default_currency(db, workspace_id)
     paid = await db.execute(
-        select(Thing.currency, func.sum(value.cost()), func.count())
-        .where(in_workspace, value.owned(), value.priced())
-        .group_by(Thing.currency)
+        value.with_purchases(
+            select(value.cost_currency(), func.sum(value.cost()), value.counted()).select_from(
+                Thing
+            )
+        )
+        .where(in_workspace, value.owned(), value.costed())
+        .group_by(value.cost_currency())
     )
 
     summaries = await presenters.summaries(

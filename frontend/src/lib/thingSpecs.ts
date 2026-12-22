@@ -110,7 +110,7 @@ export function firstFocus(
 }
 
 /** A price is what one piece cost: with more than one, the line total follows
- * it ("₴4,199 × 3 = ₴12,597"), as every total counts it. */
+ * it ("₴4,199 × 3 = ₴12,597"): the pieces there are now, not what was paid. */
 export function lineTotalParts(thing: Thing): { times: string; total: string } | null {
   if (!thing.price || thing.quantity <= 1) return null
   const total = lineTotal(thing.price, thing.quantity)

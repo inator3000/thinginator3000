@@ -396,9 +396,41 @@ async def _set_up(alice, action: str, n: int) -> dict:
     each box holding one Thing the search does not find."""
 
     if action == "class":
-        cls = await alice.ok("POST", "/api/classes", {"name": "Tool"})
+        # Its fields filled, a field that follows one of them, the class it extends.
+        kind = await alice.ok(
+            "POST",
+            "/api/classes",
+            {"name": "Kind", "fields": [{"name": "Origin", "type": "text", "default": "EU"}]},
+        )
+        cls = await alice.ok(
+            "POST",
+            "/api/classes",
+            {
+                "name": "Tool",
+                "parent_id": kind["id"],
+                "name_template": "{class} {Size}",
+                "fields": [
+                    {"name": "Size", "type": "text", "default": "M"},
+                    {"name": "Paid", "type": "number", "follows": {"column": "price"}},
+                ],
+            },
+        )
+        size = cls["fields"][0]["id"]
+        label = await alice.ok(
+            "POST",
+            "/api/classes",
+            {
+                "name": "Label",
+                "fields": [{"name": "Printed", "type": "text", "follows": {"field_id": size}}],
+            },
+        )
         for i in range(n):
-            await alice.thing(f"Item {i}", class_ids=[cls["id"]] if i % 3 == 0 else [])
+            await alice.thing(
+                f"Item {i}",
+                class_ids=[cls["id"]] if i % 3 == 0 else [label["id"]],
+                price="5.00",
+                currency="EUR",
+            )
         return {"action": "class", "class_id": cls["id"]}
     if action == "move":
         shelf = await alice.thing("Shelf")

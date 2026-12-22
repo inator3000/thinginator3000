@@ -67,6 +67,76 @@ async def tag_ids_for(db: AsyncSession, workspace_id: UUID, names: list[str]) ->
     return ids
 
 
+async def places_of(db: AsyncSession, workspace_id: UUID, tag_ids: Iterable[UUID]) -> list[dict]:
+    """Each of these tags as ``make_again`` makes it (JSON): its id, its
+    name, the tag it sits under, its icon and colour."""
+
+    rows = await db.execute(
+        select(Tag)
+        .where(Tag.workspace_id == workspace_id, Tag.id.in_(list(tag_ids)))
+        .order_by(Tag.name_key)
+    )
+    return [
+        {
+            "id": str(tag.id),
+            "name": tag.name,
+            "parent_id": None if tag.parent_id is None else str(tag.parent_id),
+            "icon": tag.icon,
+            "color": tag.color,
+        }
+        for tag in rows.scalars()
+    ]
+
+
+async def make_again(db: AsyncSession, workspace_id: UUID, places: Sequence[dict]) -> None:
+    """The tags of ``places`` deleted since, made again where they were, each
+    with its icon and colour; at the top level when the tag it sat under is
+    gone too, or moved so deep that it no longer fits. A tag that is there
+    still (under another name too), or whose name another has, is left alone."""
+
+    if not places:
+        return
+    await lock_tag_tree(db, workspace_id)
+    parents = await _tree(db, workspace_id)
+    keys = [name_key(place["name"]) for place in places]
+    taken = set(
+        (
+            await db.execute(
+                select(Tag.name_key).where(Tag.workspace_id == workspace_id, Tag.name_key.in_(keys))
+            )
+        ).scalars()
+    )
+    gone = {
+        UUID(place["id"]): place
+        for place in places
+        if UUID(place["id"]) not in parents and name_key(place["name"]) not in taken
+    }
+    while gone:
+        # One that sat under another of them after it.
+        tag_id = next((one for one in gone if _uuid(gone[one]["parent_id"]) not in gone), None)
+        place = gone.pop(tag_id if tag_id is not None else next(iter(gone)))
+        tag_id, parent_id = UUID(place["id"]), _uuid(place["parent_id"])
+        parents[tag_id] = None
+        if parent_id not in parents or placement_problem(parents, tag_id, parent_id):
+            parent_id = None
+        parents[tag_id] = parent_id
+        db.add(
+            Tag(
+                id=tag_id,
+                workspace_id=workspace_id,
+                name=place["name"],
+                parent_id=parent_id,
+                icon=place["icon"],
+                color=place["color"],
+            )
+        )
+        await db.flush()
+
+
+def _uuid(text: str | None) -> UUID | None:
+    return None if text is None else UUID(text)
+
+
 def tagged_things(workspace_id: UUID, keys: Iterable[str], name: str = "tag_tree") -> Select:
     """The ids of the Things that carry a tag of one of these name keys
     (``name_key``) or any tag below one. ``name``: the walk's CTE, one per

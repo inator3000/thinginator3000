@@ -4,9 +4,12 @@ per week, month or year by when they were bought or added (a UTC day, as
 
 One statement per chart: the Things in the window grouped by their period
 (``date_trunc`` on PostgreSQL, ``date()`` modifiers on SQLite) and, for a
-price, by currency. A price adds up what each Thing cost (price times
-quantity, as "What it cost" does): one series per currency, never converted,
-the default currency first. A number field adds up its values.
+price, by currency. A price adds up what was paid (``things.value``, as "What
+it cost" does): by when they were bought, each purchase in the period of its
+own day; by when they were added, all a Thing cost in the period it was. One
+series per currency, never converted, the default currency first. A number
+field adds up its values, a count the Things, bought on their latest purchase's
+day.
 """
 
 from __future__ import annotations
@@ -47,28 +50,28 @@ def periods(step: ChartStep, steps: int, today: date) -> list[date]:
     return [_back(current, step, count) for count in range(steps - 1, -1, -1)]
 
 
-def _bucket(dialect: str, step: ChartStep, by: ChartBy):
-    """The first day of a Thing's period."""
+def _bucket(dialect: str, step: ChartStep, by: ChartBy, bought):
+    """The first day of a Thing's period (``bought``: the day it was)."""
 
     if dialect == "postgresql":
         moment = (
             func.timezone("UTC", Thing.created_at)
             if by == ChartBy.ADDED
-            else cast(Thing.purchased_at, DateTime())
+            else cast(bought, DateTime())
         )
         return cast(func.date_trunc(step.value, moment), Date)
-    day = func.date(Thing.created_at if by == ChartBy.ADDED else Thing.purchased_at)
+    day = func.date(Thing.created_at if by == ChartBy.ADDED else bought)
     if step == ChartStep.WEEK:
         return func.date(day, "weekday 0", "-6 days")
     return func.date(day, "start of month" if step == ChartStep.MONTH else "start of year")
 
 
-def _window(by: ChartBy, first: date, end: date):
+def _window(by: ChartBy, first: date, end: date, bought):
     if by == ChartBy.ADDED:
         start = datetime.combine(first, time.min, tzinfo=UTC)
         stop = datetime.combine(end, time.min, tzinfo=UTC)
         return (Thing.created_at >= start) & (Thing.created_at < stop)
-    return (Thing.purchased_at >= first) & (Thing.purchased_at < end)
+    return (bought >= first) & (bought < end)
 
 
 def _day(found: object) -> date:
@@ -98,25 +101,36 @@ async def chart_result(
     starts = periods(step, steps, today or datetime.now(UTC).date())
     end = _back(starts[-1], step, -1)
     at = {start: index for index, start in enumerate(starts)}
-    bucket = _bucket(db.get_bind().dialect.name, step, by).label("bucket")
+    paid = field is not None and field.is_price
+    bought = value.cost_day() if paid else Thing.purchased_at
+    bucket = _bucket(db.get_bind().dialect.name, step, by, bought).label("bucket")
     where = [
         Thing.workspace_id == workspace_id,
         Thing.id.in_(ids),
-        _window(by, starts[0], end),
+        _window(by, starts[0], end, bought),
     ]
 
-    if field is not None and field.is_price:
-        rows = await db.execute(
-            select(bucket, Thing.currency, func.sum(value.cost()), func.count())
-            .where(*where, value.priced())
-            .group_by(bucket, Thing.currency)
-        )
+    if paid:
+        code = value.cost_currency()
+
+        def over(*columns):
+            return value.with_purchases(select(*columns).select_from(Thing)).where(
+                *where, value.costed()
+            )
+
         series: dict[str, list[Decimal]] = {}
-        counted: dict[str, int] = {}
-        for found, currency, total, things in rows:
+        for found, currency, total in await db.execute(
+            over(bucket, code, func.sum(value.cost())).group_by(bucket, code)
+        ):
             values = series.setdefault(currency, [Decimal("0.00")] * steps)
             values[at[_day(found)]] += Decimal(total).quantize(value.CENT)
-            counted[currency] = counted.get(currency, 0) + things
+        # A Thing bought twice is one Thing, in two periods or two currencies too.
+        counted: dict[str, int] = dict(
+            (await db.execute(over(code, value.counted()).group_by(code))).all()
+        )
+        things = sum(counted.values())
+        if len(counted) > 1:
+            things = (await db.execute(over(value.counted()))).scalar_one()
         if not series:
             series[default_currency] = [Decimal("0.00")] * steps
         order = sorted(
@@ -125,7 +139,7 @@ async def chart_result(
         )
         return {
             "periods": starts,
-            "things": sum(counted.values()),
+            "things": things,
             "series": [
                 {
                     "currency": currency,

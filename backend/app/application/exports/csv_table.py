@@ -3,10 +3,10 @@
 UTF-8 with a byte order mark, so Excel reads Cyrillic names as they are;
 RFC 4180 quoting with CRLF line ends; a cell a spreadsheet would run as a
 formula (``=``, ``+``, ``-``, ``@``) starts with an apostrophe instead. Each
-row carries its label number, place, status, quantity, price with its total
-and currency, purchase date and warranty end whether the table shows them or
-not; the table's other columns (class, maker, a class field…) as it shows
-them. Rows come a page at a time, so a table of any size is sent as read.
+row carries its label number, place, status, quantity, price, what it cost
+in all (its purchases: ``things.value``) and in what currency, purchase date
+and warranty end whether the table shows them or not; the table's other
+columns (class, maker, a class field…) as it shows them. Rows come a page at a time, so a table of any size is sent as read.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ STATUS_LABELS = {
 }
 
 # The table's built-in columns by their key, each with the headers it is
-# written as (Price is three: what one cost, times the quantity, and in what).
+# written as (Price is three: what one cost, what all of it did, and in what).
 _BUILTIN_HEADERS: dict[str, tuple[str, ...]] = {
     "name": ("Name",),
     "class": ("Class",),
@@ -185,12 +185,16 @@ def _cell(thing: dict, column: Column) -> str:
         case "serial":
             return thing["serial_number"] or ""
         case "price":
-            price = thing["price"]
             if part == "0":
-                return _money(price)
-            if part == "1":
-                return _money(None if price is None else price * thing["quantity"])
-            return (thing["currency"] or "") if price is not None else ""
+                return _money(thing["price"])
+            # The row's currency is its price's; bought in another too, that
+            # part is in the totals alone.
+            costs = thing["costs"]
+            if thing["price"] is not None:
+                currency = thing["currency"] or ""
+            else:
+                currency = next(iter(costs), "")
+            return _money(costs.get(currency)) if part == "1" else currency
         case "bought":
             return _date(thing["purchased_at"])
         case "warranty":
@@ -210,9 +214,8 @@ def _lines(rows: Iterable[list[str]]) -> str:
 
 
 class _Totals:
-    """What the owned Things priced in each currency cost together, as the
-    value of what a place holds counts it (``value``): price times quantity,
-    never converted."""
+    """What the owned Things cost together in each currency, as the value of
+    what a place holds counts it (``things.value``), never converted."""
 
     def __init__(self) -> None:
         self._by_currency: dict[str, tuple[Decimal, int]] = {}
@@ -220,13 +223,9 @@ class _Totals:
     def add(self, thing: dict) -> None:
         if thing["status"] != ThingStatus.OWNED.value:
             return
-        if thing["price"] is None or not thing["currency"]:
-            return
-        total, things = self._by_currency.get(thing["currency"], (Decimal(0), 0))
-        self._by_currency[thing["currency"]] = (
-            total + thing["price"] * thing["quantity"],
-            things + 1,
-        )
+        for currency, cost in thing["costs"].items():
+            total, things = self._by_currency.get(currency, (Decimal(0), 0))
+            self._by_currency[currency] = (total + cost, things + 1)
 
     def rows(self, table: Table, first_currency: str | None) -> list[list[str]]:
         lines = value.currency_lines(

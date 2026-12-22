@@ -8,8 +8,10 @@ of one, as before. Both are kept in step in the same transaction:
 - the purchase commands below (add, change, delete) show the latest purchase
   (the latest day; one with no day after all dated ones; the newest recorded
   on a tie) and set the Thing's columns from it (``_elect``);
+- a split divides the purchases with the pieces (``share``): what was paid is
+  the sum of the purchases (``value``), so none may be counted twice;
 - every other path that writes the Thing's columns (its form, a bulk edit and
-  its undo, an import, a duplicate, a split) calls ``follow_thing``: the shown
+  its undo, an import, a duplicate) calls ``follow_thing``: the shown
   purchase takes the columns' values, and stays the shown one whatever its
   day becomes, so the next save writes the same purchase. With none shown, a
   value written makes one; every value cleared removes the shown one (the
@@ -22,6 +24,10 @@ by default every purchase but the first, which the Thing's quantity counts
 already. One History entry says so (``purchase_added``, with the quantity's
 change), never carried on by a run of − and + presses. Changing or deleting a
 purchase never changes the Thing's quantity: that is the stock, set apart.
+
+A class field may follow a purchase column or the quantity, so the commands
+take the workspace's tree lock, then the Thing's row, as every other change
+of a class value does, and hand on what they changed (``_hand_on``).
 """
 
 from __future__ import annotations
@@ -36,6 +42,7 @@ from inator_backend_kit.context import OperationContext
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.application.classes import follow
 from app.application.errors import (
     purchase_limit,
     purchase_not_found,
@@ -43,6 +50,7 @@ from app.application.errors import (
     purchase_stock_full,
 )
 from app.application.settings.commands import default_currency
+from app.application.things import auto_names, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing
 from app.contracts.purchases import (
@@ -58,7 +66,7 @@ from app.contracts.purchases import (
 )
 from app.contracts.things import QUANTITY_MAX
 from app.ports.persistence import UnitOfWorkFactory
-from db.models import Thing, ThingFile, ThingPurchase
+from db.models import Thing, ThingFile, ThingPurchase, utc_now
 
 CENT = Decimal("0.01")
 # The Thing's columns a purchase gives it; ``price`` is one of it.
@@ -467,6 +475,104 @@ async def _owned(
     return row
 
 
+async def share(db: AsyncSession, source: Thing, moved: Thing, count: int) -> None:
+    """``count`` pieces of ``source`` are ``moved`` now, a Thing split off it
+    with the same columns: their purchases go with them, and both together
+    were paid for what ``source`` was.
+
+    They are taken from the purchase ``source`` shows, then from the latest of
+    the others; it keeps one piece of the one it shows, so both keep their
+    price (to a cent, where a total does not divide evenly). Pieces no purchase says (counted up by hand) were at that price:
+    ``moved`` records them so. The caller holds the tree lock and takes the
+    pieces off ``source.quantity`` first."""
+
+    before = {**_sources(source), "quantity": source.quantity + count}
+    rows = await _rows(db, source.workspace_id, source.id)
+    if not rows:
+        await follow_thing(db, moved, [])
+        await _hand_on(db, moved, before)
+        await _hand_on(db, source, before)
+        return
+    shown = next((row for row in rows if row.shown), None)
+    left = count
+    taken: list[ThingPurchase] = []
+    of_shown: ThingPurchase | None = None
+    for row in sorted(rows, key=lambda row: not row.shown):
+        pieces = min(left, row.quantity - 1 if row is shown else row.quantity)
+        unsaid = 0
+        if row is shown:
+            # More pieces than the purchases say and the one it keeps.
+            unsaid = max(0, count - (sum(one.quantity for one in rows) - 1))
+        if not pieces and not unsaid:
+            continue
+        total = None
+        if row.total is not None:
+            total = (Decimal(row.total) * pieces / row.quantity).quantize(
+                CENT, rounding=ROUND_HALF_UP
+            )
+            row.total = Decimal(row.total) - total
+            total += Decimal(source.price or 0) * unsaid
+        taken.append(
+            ThingPurchase(
+                workspace_id=moved.workspace_id,
+                thing_id=moved.id,
+                purchased_at=row.purchased_at,
+                vendor=row.vendor,
+                link=row.link,
+                quantity=pieces + unsaid,
+                total=total,
+                currency=row.currency,
+                created_at=row.created_at,
+            )
+        )
+        if row is shown:
+            of_shown = taken[-1]
+        left -= pieces
+        if pieces == row.quantity:
+            await db.delete(row)
+        else:
+            row.quantity -= pieces
+    db.add_all(taken)
+    await db.flush()
+    if shown is not None:
+        _show(source, shown)
+        # The one it shows is the source's too, where it has pieces of it.
+        await _elect(db, moved, [of_shown] if of_shown is not None else taken)
+    await _hand_on(db, moved, before)
+    await _hand_on(db, source, before)
+
+
+def _sources(thing: Thing) -> dict:
+    """What a purchase may change on its Thing, as class fields follow it."""
+
+    return {column: getattr(thing, column) for column in (*COLUMNS, "quantity")}
+
+
+async def _reveal(db: AsyncSession, thing: Thing) -> None:
+    """A purchase written on a Thing whose Purchase block is hidden shows it
+    again, as any value written into it does (``builtin.reveal``): hidden,
+    the next change of its columns would drop its purchases (``follow_thing``)."""
+
+    from app.application.things import builtin
+
+    db.add_all(await builtin.reveal(db, thing.workspace_id, thing, builtin.PURCHASE))
+
+
+async def _hand_on(db: AsyncSession, thing: Thing, before: dict) -> None:
+    """The fields that follow a column a purchase command changed (``before``:
+    ``_sources`` before it) take its value, as on a save of the Thing's form
+    (``follow.propagate``), and a name its template makes of them follows.
+    The Thing is changed now, by a purchase it does not show too."""
+
+    changed = [column for column, value in _sources(thing).items() if value != before[column]]
+    changes = await follow.propagate(db, thing.workspace_id, thing, columns=changed)
+    if changes:
+        db.add(event(thing.workspace_id, thing.id, "fields_changed", {"changes": changes}))
+    thing.updated_at = utc_now()
+    if changed:
+        await auto_names.refresh(db, thing.workspace_id, [thing.id])
+
+
 async def add_purchase(
     thing_id: UUID,
     payload: PurchaseIn,
@@ -476,8 +582,10 @@ async def add_purchase(
 ) -> PurchaseSavedOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        await tree.lock_tree(db, workspace_id)
         # The Thing's row lock: two purchases at once add up, one after the other.
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        sources = _sources(thing)
         rows = await _rows(db, workspace_id, thing.id)
         if len(rows) >= PURCHASE_MAX:
             raise purchase_limit(PURCHASE_MAX)
@@ -510,6 +618,8 @@ async def add_purchase(
         if stocked:
             recorded["quantity"] = {"from": before, "to": thing.quantity}
         db.add(event(workspace_id, thing.id, "purchase_added", recorded))
+        await _reveal(db, thing)
+        await _hand_on(db, thing, sources)
         result = PurchaseSavedOut(
             purchase=purchase_out(row, await _receipts(db, workspace_id, thing.id)),
             thing_quantity=thing.quantity,
@@ -529,11 +639,13 @@ async def update_purchase(
     workspace_id = workspace.workspace_id
     sent = payload.model_fields_set
     async with uow_factory() as uow:
+        await tree.lock_tree(db, workspace_id)
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        sources = _sources(thing)
         row = await _owned(db, workspace_id, thing.id, purchase_id)
         if "receipt_file_id" in sent:
             await _check_receipt(db, workspace_id, thing.id, payload.receipt_file_id)
-        before = _ref(row)
+        before, receipt_was = _ref(row), row.receipt_file_id
         for field in ("purchased_at", "vendor", "link", "receipt_file_id"):
             if field in sent:
                 setattr(row, field, getattr(payload, field))
@@ -566,6 +678,9 @@ async def update_purchase(
                     {"purchase": after, "changes": changes},
                 )
             )
+        await _reveal(db, thing)
+        if changes or row.receipt_file_id != receipt_was:
+            await _hand_on(db, thing, sources)
         result = PurchaseSavedOut(
             purchase=purchase_out(row, await _receipts(db, workspace_id, thing.id)),
             thing_quantity=thing.quantity,
@@ -585,11 +700,14 @@ async def remove_purchase(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        await tree.lock_tree(db, workspace_id)
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
+        sources = _sources(thing)
         row = await _owned(db, workspace_id, thing.id, purchase_id)
         db.add(event(workspace_id, thing.id, "purchase_removed", {"purchase": _ref(row)}))
         await db.delete(row)
         await db.flush()
         await _elect(db, thing, await _rows(db, workspace_id, thing.id))
+        await _hand_on(db, thing, sources)
         await uow.commit()
         return PurchaseDeletedOut(id=purchase_id)

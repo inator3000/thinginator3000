@@ -48,10 +48,13 @@ ways:
   classes **miss**, or the **classes** they are in.
 - **A group**: 1–8 tiles, each a figure from a search of its own.
 - **A chart**: how many, or what they cost, per week, month or year, by when
-  they were bought or added.
+  they were bought or added. What they cost, by when they were bought, is what
+  you spent: each purchase counts in the period of its own day, in its own
+  currency, and one with no day in none. Using stock up changes no past month.
 
 A card can have its own icon or emoji, and can open its search on the Things
-page. Prices add up per currency and are never converted.
+page. Prices add up per currency and are never converted; a sum is what was
+paid, all purchases together ([Money](./things-and-places.md#money)).
 
 ::: tip Warranty windows
 How early a warranty counts as "ending soon" (30 days by default) and how

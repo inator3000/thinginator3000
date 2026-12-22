@@ -28,8 +28,9 @@ from db.models import Thing, ThingClass, ThingClassLink, ThingFieldValue
 # ``class.field``: each part a query's name of it (letters, digits, ``_``, ``-``).
 FIELD_PATH = re.compile(r"^[\w-]{1,200}\.[\w-]{1,200}$")
 MAX_FIELDS = 40
-# A number field's value as a cursor carries it: text, read back as a Decimal.
-MAX_NUMBER = Decimal("1e18")
+# A number field's value, or a sum of them over many Things and their pieces, as
+# a cursor carries it: text, read back as a Decimal. Past any sum the list gives.
+MAX_NUMBER = Decimal("1e36")
 
 COLUMN_SORTS = frozenset(
     {

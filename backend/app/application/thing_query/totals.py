@@ -3,8 +3,8 @@
 ``total(price)``, ``total(qty)`` and ``total(server.ram)`` sum over the
 Thing's whole subtree, itself included, however deep (in a slot or not):
 
-- each value once per piece: a price or a number field times the Thing's
-  quantity, ``total(qty)`` the pieces;
+- what was paid for each Thing (``things.value``: its purchases), a number
+  field once per piece (times the Thing's quantity), ``total(qty)`` the pieces;
 - over the Things of the Thing's own status: an owned Thing's total is what
   it and its owned contents cost (the value its page shows "with itself"), a
   wanted build's its wanted parts, a sold PC's what went with it;
@@ -40,6 +40,7 @@ from sqlalchemy.orm import aliased
 from app.application.thing_query.catalog import Catalog, ClassRef, FieldRef, ref_key
 from app.application.thing_query.sections import PRICE, QUANTITY, TOP_LEVEL, resolve
 from app.application.thing_query.syntax import TOTAL, QueryError, Span
+from app.application.things import value as cost
 from db.models import Thing, ThingFieldValue
 
 # A column of the Things table, ``GET /things?fields=sum(price)`` (or ``total(price)``).
@@ -190,13 +191,13 @@ class Totals:
             .group_by(walk.c.root_id)
         )
         if total.what == "price":
-            amount = func.sum(Thing.price * Thing.quantity, type_=Numeric())
-            statement = statement.where(Thing.price.is_not(None), Thing.currency.is_not(None))
+            amount = func.sum(cost.cost(), type_=Numeric())
+            statement = cost.with_purchases(statement).where(cost.costed())
             if currency is not None:
-                statement = statement.where(Thing.currency == currency)
+                statement = statement.where(cost.cost_currency() == currency)
                 value = amount
             else:
-                one = func.count(func.distinct(Thing.currency)) == 1
+                one = func.count(func.distinct(cost.cost_currency())) == 1
                 value = case((one, amount), else_=None)
         elif total.what == "quantity":
             value = func.sum(Thing.quantity, type_=Numeric())
@@ -256,20 +257,20 @@ async def column_values(
         if total.what == "price":
             walk = totals.closure()
             rows = await db.execute(
-                select(
-                    walk.c.root_id,
-                    Thing.currency,
-                    func.sum(Thing.price * Thing.quantity, type_=Numeric()),
-                    func.count(),
+                cost.with_purchases(
+                    select(
+                        walk.c.root_id,
+                        cost.cost_currency(),
+                        func.sum(cost.cost(), type_=Numeric()),
+                        cost.counted(),
+                    ).join(Thing, Thing.id == walk.c.id)
                 )
-                .join(Thing, Thing.id == walk.c.id)
                 .where(
                     Thing.workspace_id == workspace_id,
                     Thing.status == walk.c.status,
-                    Thing.price.is_not(None),
-                    Thing.currency.is_not(None),
+                    cost.costed(),
                 )
-                .group_by(walk.c.root_id, Thing.currency)
+                .group_by(walk.c.root_id, cost.cost_currency())
             )
             by_root: dict[UUID, list[tuple[str, Decimal, int]]] = {}
             for root_id, code, amount, count in rows:

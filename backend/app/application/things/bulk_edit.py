@@ -48,7 +48,7 @@ from app.application.classes import values as field_values
 from app.application.settings.commands import default_currency
 from app.application.things import auto_names, bulk_search, presenters, purchases, tree
 from app.application.things.builtin import BLOCK_BY_FLAG, BLOCKS, PURCHASE
-from app.application.things.tags import tag_ids_for
+from app.application.things.tags import make_again, places_of, tag_ids_for
 from app.contracts.asset_ids import asset_label
 from app.contracts.bulk import BULK_SEARCH_MAX
 from app.contracts.bulk_edit import (
@@ -1188,6 +1188,11 @@ async def run(
                 else {}
             )
             edit_id = prepared.edit_id
+            # Where the tags it took off sit, so the undo can make one deleted
+            # since again there: kept once, with the first Thing's entry.
+            places = await places_of(db, workspace_id, {tag for _t, tag in prepared.tags_removed})
+            if places:
+                prepared.kept[0] = {**prepared.kept[0], "tag_places": places}
             await db.execute(
                 insert(ThingBulkEdit).values(
                     id=edit_id,
@@ -1247,6 +1252,9 @@ async def undo(
             loaded, plans = await _planned_undo(db, workspace_id, kept, lock=True)
             prepared = _prepare([plan for plan in plans if plan.changed()], workspace)
         await _refuse_purchases_changed(db, workspace_id, kept, loaded)
+        await make_again(
+            db, workspace_id, [place for entry in kept for place in entry.get("tag_places", [])]
+        )
         await _apply(db, workspace, prepared, _purchases_removed(kept))
         await db.execute(
             update(ThingBulkEdit)

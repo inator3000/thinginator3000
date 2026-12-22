@@ -1,11 +1,19 @@
-"""What Things cost: one rule for the dashboard's "What it cost" and for the
-value of what a Thing holds.
+"""What Things cost: one rule for the dashboard's "What it cost" and its
+spending charts, the value of what a Thing holds, ``sum(price)`` and the CSV.
 
-A Thing counts when it is owned and has a price with a currency. The price is
-what one of it cost, so it counts times the Thing's quantity (three batteries
-at ₴420 add ₴1,260, as Homebox counts them), and currencies are never
-converted: every total is per currency. ``things`` in a line counts Things,
-not pieces.
+A Thing cost what was paid for it: the sum of its recorded purchases, each in
+its own currency and on its own day (three batteries for ₴1,260 in May, two
+more for ₴900 in June: ₴2,160, ₴1,260 of it May's). How many of it there are
+now is the stock, set apart: using some up takes nothing from what was paid.
+A Thing with a price and no purchase that says one counts its price times its
+quantity, on its own day. Currencies are never converted: every total is per
+currency. ``things`` in a line counts Things, not pieces; one bought in two
+currencies is in both lines.
+
+A statement over ``Thing`` reads it through ``with_purchases``: a row per
+purchase that says what it cost, one row for a Thing with none (so Things are
+counted ``counted()``). ``latest_value`` is another question: the pieces
+there are now at the price of the latest purchase.
 """
 
 from __future__ import annotations
@@ -14,12 +22,13 @@ from collections.abc import Iterable
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import case, func, literal_column, select
+from sqlalchemy import Select, case, func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.application.batches import batches
 from app.contracts.things import ThingStatus
-from db.models import Thing
+from db.models import Thing, ThingPurchase
 
 CENT = Decimal("0.01")
 
@@ -35,10 +44,73 @@ def priced():
     return Thing.price.is_not(None) & Thing.currency.is_not(None)
 
 
+def with_purchases(statement: Select) -> Select:
+    """``statement`` over ``Thing``, each joined to its purchases that say what
+    they cost: what ``cost`` and the ones beside it read."""
+
+    return statement.outerjoin(
+        ThingPurchase,
+        (ThingPurchase.workspace_id == Thing.workspace_id)
+        & (ThingPurchase.thing_id == Thing.id)
+        & ThingPurchase.total.is_not(None),
+    )
+
+
+def _paid_or(paid, without):
+    return case((ThingPurchase.id.is_not(None), paid), else_=without)
+
+
+def costed():
+    """Something says what the Thing cost: a purchase, else its own price."""
+
+    return ThingPurchase.id.is_not(None) | priced()
+
+
 def cost():
-    """What a priced Thing adds to a total: its price times its quantity."""
+    """What was paid: a purchase's total, or a Thing's price times its quantity."""
+
+    return _paid_or(ThingPurchase.total, Thing.price * Thing.quantity)
+
+
+def cost_currency():
+    return _paid_or(ThingPurchase.currency, Thing.currency)
+
+
+def cost_day():
+    """The day it was paid, if one was recorded."""
+
+    return _paid_or(ThingPurchase.purchased_at, Thing.purchased_at)
+
+
+def counted():
+    """How many Things, however many purchases each has."""
+
+    return func.count(Thing.id.distinct())
+
+
+def latest_value():
+    """The pieces there are now at the price of the latest purchase: what a
+    list's Price shows and ``sort:price`` compares, not what was paid."""
 
     return Thing.price * Thing.quantity
+
+
+async def costs(
+    db: AsyncSession, workspace_id: UUID, thing_ids: Iterable[UUID]
+) -> dict[UUID, dict[str, Decimal]]:
+    """What each of these Things cost, per currency."""
+
+    paid: dict[UUID, dict[str, Decimal]] = {thing_id: {} for thing_id in thing_ids}
+    currency = cost_currency()
+    for batch in batches(paid):
+        for thing_id, code, total in await db.execute(
+            with_purchases(select(Thing.id, currency, func.sum(cost())).select_from(Thing))
+            .where(Thing.workspace_id == workspace_id, Thing.id.in_(batch), costed())
+            .group_by(Thing.id, currency)
+            .order_by(Thing.id, currency)
+        ):
+            paid[thing_id][code] = Decimal(total).quantize(CENT)
+    return paid
 
 
 def currency_lines(
@@ -102,13 +174,13 @@ async def contents_values(
     *,
     first_currency: dict[UUID, str],
 ) -> dict[UUID, dict]:
-    """What each of ``root_ids`` holds is worth, in one query.
+    """What each of ``root_ids`` holds cost, in one query.
 
     ``parts`` adds up what fills the root's slots (with everything below
     them), ``inside`` everything else below it, ``total`` both; ``own`` is the
-    root's own cost (its price times its quantity) and ``with_self`` that plus ``total``. ``unpriced``
-    counts owned Things below the root that have no price, Things without
-    Purchase & warranty aside.
+    root's own cost and ``with_self`` that plus ``total``. ``unpriced``
+    counts owned Things below the root that nothing says a price of, Things
+    without Purchase & warranty aside.
     Each list leads with the root's ``first_currency``.
     """
 
@@ -116,16 +188,19 @@ async def contents_values(
     if not ids:
         return {}
     walk = _walk(workspace_id, ids)
-    currency = case((priced(), Thing.currency), else_=None)
+    currency = case((costed(), cost_currency()), else_=None)
     rows = await db.execute(
-        select(walk.c.root_id, walk.c.kind, currency, func.sum(cost()), func.count())
-        .join(Thing, Thing.id == walk.c.id)
+        with_purchases(
+            select(walk.c.root_id, walk.c.kind, currency, func.sum(cost()), counted()).join(
+                Thing, Thing.id == walk.c.id
+            )
+        )
         # A Thing whose Purchase & warranty was switched off (a room, a
         # shelf) has no price by nature: it is not "without price".
         .where(
             Thing.workspace_id == workspace_id,
             owned(),
-            priced() | Thing.purchase_shown,
+            costed() | Thing.purchase_shown,
         )
         .group_by(walk.c.root_id, walk.c.kind, currency)
     )

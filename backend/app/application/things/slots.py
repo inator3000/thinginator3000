@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
+from app.application.batches import batches
 from app.application.classes import state
 from app.application.things import presenters, tree
 from app.application.things.history import event
@@ -206,12 +207,10 @@ async def clear_slots_of_fields(
     )
     parents = {
         parent.id: parent
+        for batch in batches({child.parent_id for child in children})
         for parent in (
             await db.execute(
-                select(Thing).where(
-                    Thing.workspace_id == workspace_id,
-                    Thing.id.in_({child.parent_id for child in children}),
-                )
+                select(Thing).where(Thing.workspace_id == workspace_id, Thing.id.in_(batch))
             )
         ).scalars()
     }
