@@ -106,7 +106,11 @@ async def test_old_edits_go_a_batch_at_a_time(api_database, monkeypatch) -> None
 
 
 async def test_the_running_app_deletes_old_edits_by_itself(api_database, monkeypatch) -> None:
+    async def stays_open() -> None:
+        """The app's own pool is the whole run's: other tests use it after this one."""
+
     monkeypatch.setattr(main, "get_session", lambda: api_database.session_factory)
+    monkeypatch.setattr(main, "dispose_database", stays_open)
     alice = await member(api_database, "alice")
     thing = await alice.thing("Fan")
     await _aged(api_database, await _edited(alice, thing, "M1"), timedelta(days=40))
