@@ -149,7 +149,7 @@ and as the API takes it, in JSON:
   Maintenance due: `{ "kind": "query", "query": "status:owned", "aggregate":
   "due", "top_n": 8, "title": "Maintenance due" }`.
 - Lists, classes and fields are written by **name** in the searches
-  (`list:"Tools"`, `server.ram`), never by id. Nothing else about the
+  (`list:"Tools"`, `drive.capacity`), never by id. Nothing else about the
   workspace goes into the file, so it can be imported into another workspace
   that has lists and classes with the same names.
 - Before anything is written, every search is read the way the Things page

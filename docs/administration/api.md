@@ -49,7 +49,7 @@ token's workspace, for example:
 ```bash
 # Things the query language finds, 50 at a time (follow next_cursor for more)
 curl -G -H "X-API-Token: $TOKEN" https://things.example.com/api/things \
-  --data-urlencode 'q=class:server ram>=64' --data-urlencode 'limit=50'
+  --data-urlencode 'q=drive.capacity>=4' --data-urlencode 'limit=50'
 
 # One Thing by its label number
 curl -H "X-API-Token: $TOKEN" https://things.example.com/api/things/by-asset/000-042

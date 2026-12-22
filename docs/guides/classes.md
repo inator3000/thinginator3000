@@ -36,8 +36,10 @@ default value, and follow or copy the value of another field.
 
 ![The class editor](/screenshots/desktop-class.webp){.shot}
 
-To search by a class field, name the class and the field: `server.ram>=64`,
-`lens.mount:rf`, `sim.expiry<+60d`, or `!server.motherboard` for an empty one.
+To search by a class field, name the class and the field: `drive.capacity>=4`,
+`lens.mount:rf`, `sim.expiry<+60d`, or `!server.hostname` for an empty one. A
+slot is searched by what is in it: `server.ram:*` is filled, `!server.ram`
+empty.
 
 ## Slots
 

@@ -19,12 +19,13 @@ See [Things and places](/guides/things-and-places).
 **A Thing has a status:** owned, wanted (on a wishlist, not bought yet) or
 gone (sold, given or thrown away). Gone Things keep their history.
 
-**Classes give Things their own fields.** A Server class can have a RAM
-field in GB and slots for its drives; a SIM card class an expiry date. Each
+**Classes give Things their own fields.** A Drive has a capacity in TB, a
+Server slots for its drives and RAM; a SIM card class can have an expiry
+date. Each
 Thing can carry several classes. See [Classes](/guides/classes).
 
 **Search is a language.** The search box takes plain words, or terms such as
-`class:server ram>=64`, `tag:lab OR place:garage` and `warranty<+30d`. The
+`drive.capacity>=4`, `tag:lab OR place:garage` and `warranty<+30d`. The
 same searches drive saved lists, maintenance rules and dashboard cards.
 See [Search](/guides/search).
 
