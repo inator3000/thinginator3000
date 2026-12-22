@@ -12,7 +12,10 @@ export default defineConfig({
     environment: 'happy-dom',
     maxWorkers: 2,
     include: ['tests/components/**/*.spec.ts'],
-    setupFiles: ['tests/components/setup-date-preferences.ts'],
+    setupFiles: [
+      'tests/components/setup-date-preferences.ts',
+      'tests/components/setup-web-locks.ts',
+    ],
     restoreMocks: true,
     server: {
       deps: {
