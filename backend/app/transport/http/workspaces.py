@@ -84,6 +84,7 @@ async def create_workspace(
     "/workspaces/holding/{kind}/{item_id}",
     response_model=WorkspaceHoldingOut,
     tags=["workspaces"],
+    responses=error_responses(NOT_FOUND),
 )
 async def find_holding_workspace(
     kind: WorkspaceItemKind,
@@ -92,7 +93,7 @@ async def find_holding_workspace(
     db: AsyncSession = Depends(get_db),
 ):
     """Which of the caller's workspaces has this Thing, list or class, for a
-    link opened in another one. ``workspace_id`` is null when none of them
+    link opened in another one. 404 ``workspace.not_found`` when none of them
     does, whether it was deleted, never existed or belongs to a workspace the
     caller is not a member of."""
 

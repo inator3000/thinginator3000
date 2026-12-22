@@ -15929,19 +15929,12 @@
       },
       "WorkspaceHoldingOut": {
         "additionalProperties": false,
-        "description": "``workspace_id``: the caller's workspace that has it, or null.",
+        "description": "The caller's workspace that has the Thing, list or class asked about.",
         "properties": {
           "workspace_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Workspace Id"
+            "format": "uuid",
+            "title": "Workspace Id",
+            "type": "string"
           }
         },
         "required": [
@@ -100953,7 +100946,7 @@
     },
     "/api/workspaces/holding/{kind}/{item_id}": {
       "get": {
-        "description": "Which of the caller's workspaces has this Thing, list or class, for a\nlink opened in another one. ``workspace_id`` is null when none of them\ndoes, whether it was deleted, never existed or belongs to a workspace the\ncaller is not a member of.",
+        "description": "Which of the caller's workspaces has this Thing, list or class, for a\nlink opened in another one. 404 ``workspace.not_found`` when none of them\ndoes, whether it was deleted, never existed or belongs to a workspace the\ncaller is not a member of.",
         "operationId": "find_holding_workspace_api_workspaces_holding__kind___item_id__get",
         "parameters": [
           {
@@ -101003,6 +100996,62 @@
               }
             },
             "description": "The access token is missing, invalid or expired, or its session has ended"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "code": {
+                          "enum": [
+                            "workspace.not_found"
+                          ],
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "params": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "boolean"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Application error: workspace.not_found"
           },
           "422": {
             "content": {

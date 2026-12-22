@@ -32,7 +32,7 @@ watch(
       const found = await api.holdingWorkspace(kind, id)
       if (mine === ask) workspaceId.value = found.workspace_id
     } catch {
-      // Not told: the page says what it knows, that it is not here.
+      // None of theirs (404), or not told: the page says that it is not here.
     } finally {
       if (mine === ask) looking.value = false
     }

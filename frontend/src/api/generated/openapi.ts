@@ -3633,7 +3633,7 @@ export interface paths {
         /**
          * Find Holding Workspace
          * @description Which of the caller's workspaces has this Thing, list or class, for a
-         *     link opened in another one. ``workspace_id`` is null when none of them
+         *     link opened in another one. 404 ``workspace.not_found`` when none of them
          *     does, whether it was deleted, never existed or belongs to a workspace the
          *     caller is not a member of.
          */
@@ -9197,11 +9197,14 @@ export interface components {
         };
         /**
          * WorkspaceHoldingOut
-         * @description ``workspace_id``: the caller's workspace that has it, or null.
+         * @description The caller's workspace that has the Thing, list or class asked about.
          */
         WorkspaceHoldingOut: {
-            /** Workspace Id */
-            workspace_id: string | null;
+            /**
+             * Workspace Id
+             * Format: uuid
+             */
+            workspace_id: string;
         };
         /** WorkspaceInviteCreateIn */
         WorkspaceInviteCreateIn: {
@@ -38883,6 +38886,24 @@ export interface operations {
                 content: {
                     "application/json": {
                         detail: string;
+                    };
+                };
+            };
+            /** @description Application error: workspace.not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        detail: {
+                            /** @enum {string} */
+                            code: "workspace.not_found";
+                            message: string;
+                            params?: {
+                                [key: string]: string | number | boolean | null;
+                            };
+                        };
                     };
                 };
             };

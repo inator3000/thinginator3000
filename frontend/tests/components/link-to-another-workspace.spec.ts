@@ -31,7 +31,7 @@ const LINKS = [
 let pinia: Pinia
 let wrapper: ReturnType<typeof mount> | undefined
 let mine = [home, garage]
-/** What the server says of where ITEM is: a workspace's id, null, or a failure. */
+/** Where the server says ITEM is: a workspace's id, none of mine (404), or a failure. */
 let held: string | null | 'fails' = null
 /** The workspaces each read of the item itself was made in. */
 let read: (string | null)[] = []
@@ -59,8 +59,9 @@ beforeEach(async () => {
         workspaces: mine.map((one) => ({ ...one, role: 'owner' })),
         default_workspace_id: home.id,
       })
-    if (path.includes('/workspaces/holding/') && held !== 'fails')
-      return Response.json({ workspace_id: held })
+    if (path.includes('/workspaces/holding/') && held === 'fails')
+      return Response.json({ detail: 'Unavailable' }, { status: 503 })
+    if (path.includes('/workspaces/holding/') && held) return Response.json({ workspace_id: held })
     if (path.endsWith(`/${ITEM}`) && !path.includes('/holding/'))
       read.push(request.headers.get('x-workspace-id'))
     if (path.endsWith('/classes') || path.endsWith('/classes/builtin'))

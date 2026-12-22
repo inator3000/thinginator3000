@@ -108,9 +108,9 @@ class WorkspaceItemKind(StrEnum):
 
 
 class WorkspaceHoldingOut(StrictResponseModel):
-    """``workspace_id``: the caller's workspace that has it, or null."""
+    """The caller's workspace that has the Thing, list or class asked about."""
 
-    workspace_id: UUID | None
+    workspace_id: UUID
 
 
 class WorkspaceContentsOut(StrictResponseModel):

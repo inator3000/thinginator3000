@@ -147,7 +147,7 @@ async def holding(
 ) -> WorkspaceHoldingOut:
     """Which of the user's workspaces has this Thing, list or class. One read
     joined to their memberships: what is in someone else's workspace answers
-    as what never existed."""
+    404, as what never existed."""
 
     model = _ITEM_MODELS[kind]
     found = (
@@ -157,6 +157,8 @@ async def holding(
             .where(model.id == item_id, WorkspaceMembership.user_id == user.id)
         )
     ).scalar_one_or_none()
+    if found is None:
+        raise errors.workspace_not_found()
     return WorkspaceHoldingOut(workspace_id=found)
 
 

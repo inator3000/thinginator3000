@@ -167,17 +167,18 @@ async def test_a_link_into_another_of_ones_workspaces_finds_it_and_an_outsider_l
         # Someone outside: the answer of an id that never existed, to the byte.
         foreign = await bob.call("GET", path)
         missing = await bob.call("GET", f"/api/workspaces/holding/{kind}/{uuid4()}")
-        assert foreign[:2] == missing[:2] == (200, {"workspace_id": None}), kind
+        assert foreign[:2] == missing[:2], kind
+        assert (missing[0], missing[1]["detail"]["code"]) == (404, "workspace.not_found")
         # The kind is part of the question.
         other = "list" if kind != "list" else "thing"
-        wrong = await alice.ok("GET", f"/api/workspaces/holding/{other}/{item_id}")
-        assert wrong == {"workspace_id": None}
+        status, _body, _ = await alice.call("GET", f"/api/workspaces/holding/{other}/{item_id}")
+        assert status == 404
 
     # A member who left is an outsider again.
     carol_id = (await carol.ok("GET", "/api/auth/me"))["id"]
     await alice.ok("DELETE", f"/api/workspaces/{workshop}/members/{carol_id}")
-    path = f"/api/workspaces/holding/thing/{made['thing']}"
-    assert await carol.ok("GET", path) == {"workspace_id": None}
+    status, _body, _ = await carol.call("GET", f"/api/workspaces/holding/thing/{made['thing']}")
+    assert status == 404
 
 
 async def test_an_invite_lets_one_account_join_once_in_its_role(api_database) -> None:
