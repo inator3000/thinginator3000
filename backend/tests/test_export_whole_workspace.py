@@ -176,6 +176,18 @@ USES = {
     "a field follows it": _follow_it,
     "a class extends it": _extend_it,
     "a list": _saved("POST", "/api/lists", kind="dynamic", name="Big", q=NAMING),
+    "a list's comparison": _saved(
+        "POST", "/api/lists", kind="dynamic", name="Big", q=f"quantity<{PATH}"
+    ),
+    "a list's own sort": _saved(
+        "POST", "/api/lists", kind="dynamic", name="Big", q=f"sort:{PATH}:desc"
+    ),
+    "a default search's sort": _saved(
+        "PUT", "/api/workspaces/{home}/default-search", default_search=f"sort:sum({PATH}):desc"
+    ),
+    "a list's sum": _saved(
+        "POST", "/api/lists", **STATIC, view="table", columns=["name", f"sum({PATH})"]
+    ),
     "a list's column": _saved("POST", "/api/lists", **STATIC, view="table", columns=["name", PATH]),
     "a list's sort": _saved("POST", "/api/lists", **STATIC, sort="field", sort_field=PATH),
     "a rule": _saved("POST", "/api/maintenance/rules", name="Big", q=NAMING),
