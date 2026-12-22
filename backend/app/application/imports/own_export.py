@@ -165,7 +165,7 @@ class OwnArchive(ExportArchive):
 
 @dataclass
 class OwnPurchase:
-    """One time a Thing was bought (``thing_purchases``); no receipt."""
+    """One time a Thing was bought (``thing_purchases``)."""
 
     purchased_at: date | None
     vendor: str | None
@@ -174,6 +174,10 @@ class OwnPurchase:
     total: Decimal | None
     currency: str | None
     created_at: datetime | None
+    # The Thing's own purchase fields read as this one.
+    shown: bool = False
+    # The document that is its receipt, by its entry in the archive.
+    receipt: str | None = None
 
 
 @dataclass
@@ -744,10 +748,13 @@ def _read_price(
     return price, currency
 
 
-def _read_purchases(rows: Any, default_currency: str | None, left: _Left) -> list[OwnPurchase]:
+def _read_purchases(
+    rows: Any, documents: list[Attachment], default_currency: str | None, left: _Left
+) -> list[OwnPurchase]:
     """The Thing's ``purchases``, at most ``PURCHASE_MAX``; a quantity below
-    one is one."""
+    one is one. A receipt is one of its ``documents``."""
 
+    entries = {document.ref for document in documents}
     purchases: list[OwnPurchase] = []
     for raw in object_rows(rows):
         if len(purchases) >= PURCHASE_MAX:
@@ -773,10 +780,15 @@ def _read_purchases(rows: Any, default_currency: str | None, left: _Left) -> lis
             total=total,
             currency=currency,
             created_at=instant_of(raw.get("created_at")),
+            shown=raw.get("shown") is True,
         )
+        receipt = raw.get("receipt")
+        if isinstance(receipt, str) and receipt in entries:
+            row.receipt = receipt
         left.details += sum(
             kept is None and raw.get(key) not in (None, "")
             for key, kept in (
+                ("receipt", row.receipt),
                 ("purchased_at", row.purchased_at),
                 ("vendor", row.vendor),
                 ("link", row.link),
@@ -1170,6 +1182,9 @@ def _read_thing(
     used = {entry.series for entry in maintenance if entry.series is not None}
     left.details += sum(row.ref not in used for row in series)
     name = short_text(raw.get("name"), NAME_MAX_LENGTH, cut, joined)
+    # Photos first: a file listed as both is a photo.
+    photos = _read_files(raw.get("photos"), archive, listed, left)
+    documents = _read_files(raw.get("documents"), archive, listed, left)
     entity = OwnEntity(
         ref=ref,
         parent_ref=str_id(raw.get("parent")),
@@ -1190,8 +1205,8 @@ def _read_thing(
         asset_id=asset_id,
         created_at=instant_of(raw.get("created_at")),
         tags=distinct_tags(names, left.capped),
-        photos=_read_files(raw.get("photos"), archive, listed, left),
-        documents=_read_files(raw.get("documents"), archive, listed, left),
+        photos=photos,
+        documents=documents,
         ref_prefix=f"{SOURCE}:{export_id}",
         currency=currency,
         details_shown=raw.get("details_shown") is not False,
@@ -1205,7 +1220,7 @@ def _read_thing(
         events=[entry for entry in events if entry.type != HISTORY_MAINTENANCE],
         maintenance=maintenance,
         maintenance_series=[row for row in series if row.ref in used],
-        purchases=_read_purchases(raw.get("purchases"), default_currency, left),
+        purchases=_read_purchases(raw.get("purchases"), documents, default_currency, left),
         wants_number=asset_id is not None,
     )
     left.details += sum(

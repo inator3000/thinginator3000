@@ -520,6 +520,8 @@ class _Writer:
     files: list[ExportedFile]
     # A save's history entries name it as ``s1``, ``s2``: its id stays here.
     saves: dict[UUID, str] = field(default_factory=dict)
+    # Where each file sits in the archive: a purchase names its receipt by it.
+    entries: dict[UUID, str] = field(default_factory=dict)
     # The exported Things, when history may name no other Thing.
     inside: Inside | None = None
 
@@ -536,6 +538,7 @@ class _Writer:
     def _file_out(self, row: ThingFile) -> dict:
         entry = export_format.file_entry(len(self.files) + 1, row.content_type)
         self.files.append(ExportedFile(row.id, entry, row.size_bytes))
+        self.entries[row.id] = entry
         return _present({"file": entry, "name": row.name, "kind": row.kind})
 
     def thing_out(self, thing: Thing, page: _Page) -> dict:
@@ -619,7 +622,7 @@ class _Writer:
                         for row in page.maintenance.get(thing.id, [])
                     ],
                     # Each time it was bought, in the order recorded; the Thing's own
-                    # purchase fields are the latest of them. A receipt is not named.
+                    # purchase fields are the one shown, if any is.
                     "purchases": [
                         _present(
                             {
@@ -629,6 +632,9 @@ class _Writer:
                                 "quantity": row.quantity,
                                 "total": row.total,
                                 "currency": row.currency,
+                                "shown": True if row.shown else None,
+                                # Its documents are written above.
+                                "receipt": self.entries.get(row.receipt_file_id),
                                 "created_at": row.created_at.isoformat(),
                             }
                         )

@@ -43,6 +43,8 @@ class StagedFile:
     width: int | None = None
     height: int | None = None
     kind: str | None = None
+    # What its archive names it by.
+    ref: str = ""
     # Bytes written to the store: the original and its thumbnail.
     stored_bytes: int = 0
 
@@ -81,6 +83,7 @@ class FileStaging:
                     sha256=media.sha256(data),
                     width=processed.width,
                     height=processed.height,
+                    ref=attachment.ref,
                 )
                 contents = {Variant.ORIGINAL: data, Variant.THUMBNAIL: processed.thumbnail}
                 if not self._within_budget(entity, attachment, staged, contents):
@@ -107,6 +110,7 @@ class FileStaging:
                     size_bytes=len(data),
                     sha256=media.sha256(data),
                     kind=attachment.kind,
+                    ref=attachment.ref,
                 )
                 contents = {Variant.ORIGINAL: data}
                 if not self._within_budget(entity, attachment, staged, contents):

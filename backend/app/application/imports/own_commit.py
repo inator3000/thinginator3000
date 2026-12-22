@@ -56,6 +56,7 @@ from app.application.classes import follow
 from app.application.classes import state as class_state
 from app.application.classes import values as field_values
 from app.application.errors import InvalidInputError
+from app.application.files.presenters import DOCUMENT
 from app.application.imports import thing_commit
 from app.application.imports.file_staging import StagedFile
 from app.application.imports.own_export import (
@@ -1263,15 +1264,16 @@ async def add_thing(
             setattr(thing, block.flag, True)
     db.add(thing)
     await db.flush()
+    photos, documents = thing_commit.add_files(db, workspace_id, thing, stored)
     if entity.purchases and thing.purchase_shown:
-        # Each time it was bought, as exported; its fields read as the latest.
-        await purchases.restore(db, thing, entity.purchases)
+        # Each time it was bought, as exported, with its receipt when that came in.
+        files = {item.ref: item.id for item in stored if item.role == DOCUMENT}
+        await purchases.restore(db, thing, entity.purchases, files)
     else:
         # An export from before purchases: what it records is its first purchase.
         await purchases.follow_thing(db, thing)
 
     await thing_commit.add_tags(db, job, entity, thing, progress)
-    photos, documents = thing_commit.add_files(db, workspace_id, thing, stored)
     applied = _add_classes(db, workspace_id, entity, thing, plan)
     dropped = _add_values(db, workspace_id, entity, thing, plan, applied)
     _add_archived(db, workspace_id, entity, thing)

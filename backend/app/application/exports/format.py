@@ -22,7 +22,8 @@ tag above one, parents first, each by its name with the tag it sits under
 A class's field (version 5) has its ``default`` and what it ``follows``: a field
 of the export (``{"field": "f3"}``) or one of a Thing's own columns
 (``{"column": "price"}``). A Thing's ``unfollowed`` are the fields changed by
-hand there, which follow no more.
+hand there, which follow no more. Of its ``purchases`` the one its own purchase
+fields read as is ``shown``; a ``receipt`` names one of its documents' ``file``.
 """
 
 from __future__ import annotations
