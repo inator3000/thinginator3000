@@ -218,7 +218,7 @@ const visible = (label: string) =>
   [...document.body.querySelectorAll<HTMLElement>('button, a[href]')].filter(
     (node) =>
       !node.closest('dialog:not([open])') &&
-      (node.getAttribute('aria-label') ?? node.textContent ?? '').trim() === label,
+      (node.textContent?.trim() || node.getAttribute('aria-label')) === label,
   )
 
 it('links to the overdue ones on the Maintenance page', async () => {
@@ -283,6 +283,16 @@ it('an entry done elsewhere opens no form, and the board reads again', async () 
 
   expect(document.body.querySelector('dialog[open]')).toBeNull()
   expect(api.dashboard.mock.calls.length).toBeGreaterThan(asked)
+})
+
+it('each Done says which entry it is for', async () => {
+  asRole('editor')
+  serve(() => board([entry('Descale', 0, '2026-11-03'), entry('Oil', 2, '2026-11-05')]))
+  await pageText()
+  const names = visible('Done').map((one) => one.getAttribute('aria-label') ?? '')
+  expect(names).toHaveLength(2)
+  expect(names[0]).toContain('Descale')
+  expect(names[1]).toContain('Oil')
 })
 
 it('the latest Done wins when the first one’s entry arrives late', async () => {

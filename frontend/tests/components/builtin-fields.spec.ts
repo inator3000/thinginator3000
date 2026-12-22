@@ -297,7 +297,7 @@ describe('the Edit form', () => {
     const details = [...document.body.querySelectorAll('form .ik-form-section')].find(
       (node) => node.querySelector('.ik-form-section__title')?.textContent === 'Details',
     )
-    await click(details?.querySelector('[aria-label="Remove from this thing"]'))
+    await click(details?.querySelector('[aria-label="Remove Details from this thing"]'))
     // Manufacturer, model, the hidden serial number and the firmware.
     expect(document.body.textContent).toContain('Details will be removed · 4 values cleared')
 

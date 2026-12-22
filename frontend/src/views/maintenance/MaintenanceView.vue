@@ -428,7 +428,12 @@ const empty = computed(() => {
             </span>
             <span v-if="entry.notes" class="t-line t-note-line">{{ entry.notes }}</span>
             <template v-if="canEdit && entry.state === 'planned'" #actions>
-              <Button size="small" @click.stop="markDone(entry)">Done</Button>
+              <Button
+                size="small"
+                :aria-label="`Done: ${entry.title}, ${entry.thing.name}`"
+                @click.stop="markDone(entry)"
+                >Done</Button
+              >
             </template>
           </Row>
         </CardRows>

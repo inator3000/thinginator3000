@@ -35,7 +35,7 @@ const slotCount = (count: number) => `${count} ${count === 1 ? 'slot' : 'slots'}
     :lit="lit"
     :removed="!kept"
     :cleared="cleared"
-    remove-label="Remove from this thing"
+    :remove-label="`Remove ${block.name} from this thing`"
     :data-focus="`class:${block.id}`"
     @remove="emit('remove')"
     @undo="emit('undo')"

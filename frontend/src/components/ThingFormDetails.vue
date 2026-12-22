@@ -39,7 +39,7 @@ const cleared = computed(() =>
     :lit="lit"
     :removed="removed"
     :cleared="cleared"
-    remove-label="Remove from this thing"
+    remove-label="Remove Details from this thing"
     @remove="emit('remove')"
     @undo="emit('undo')"
   >

@@ -157,6 +157,23 @@ it('History asks for done and skipped ones and says what they cost', async () =>
   expect(button('Done')).toBeUndefined()
 })
 
+it('each Done says which entry it is for', async () => {
+  const tyres = { ...oil, id: '019f0000-0000-7000-8000-0000000000d9', title: 'Rotate the tyres' }
+  api.workspaceMaintenance.mockResolvedValue({
+    items: [oil, tyres],
+    next_cursor: null,
+    has_more: false,
+    spent: null,
+  })
+  await open('/maintenance')
+  const names = [...document.body.querySelectorAll('.ik-row button')]
+    .filter((one) => one.textContent?.trim() === 'Done')
+    .map((one) => one.getAttribute('aria-label'))
+  expect(names).toHaveLength(2)
+  expect(names[0]).toContain(oil.title)
+  expect(names[1]).toContain('Rotate the tyres')
+})
+
 it('a row opens its Thing', async () => {
   await open('/maintenance')
   const row = document.body.querySelector<HTMLAnchorElement>('.ik-row a[href], a.ik-row')
