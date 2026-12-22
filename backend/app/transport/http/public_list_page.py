@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import config
 from app.application.lists import shares
 from app.transport.dependencies import SECURITY, get_db
+from app.transport.http.clients import client_key
 
 router = APIRouter()
 
@@ -33,6 +34,7 @@ router = APIRouter()
 # are two requests of one visit.
 public_page_rate_limit = SlidingWindowRateLimiter(
     limit=config.THING_PUBLIC_LIST_RATE_PER_MINUTE,
+    key_resolver=client_key,
     detail="Too many requests; try again in a minute",
 )
 

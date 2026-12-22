@@ -9,15 +9,18 @@ without it, tokens keep working as before.
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
+from sqlalchemy import update
 
 from db.base import Base
+from db.models import User
 from db.session import get_engine, get_session
 from tests.app_http import app_request
 from tests.invites_support import admins_invite
+from tests.things_support import member
 
 OLD_PASSWORD = "token-owner-password"
 NEW_PASSWORD = "changed-owner-password"
@@ -104,3 +107,35 @@ async def test_a_plain_password_change_leaves_api_tokens_working(access_token: s
     await _change_password(access_token)
 
     assert await _token_names(NEW_PASSWORD) == ["script"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("revoke", [False, True])
+async def test_an_admins_reset_ends_api_tokens_only_when_asked_to(
+    api_database, revoke: bool
+) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    alice_id = (await alice.ok("GET", "/api/auth/me"))["id"]
+    bob_id = (await bob.ok("GET", "/api/auth/me"))["id"]
+    async with api_database.session_factory() as db:
+        await db.execute(update(User).where(User.id == UUID(alice_id)).values(is_admin=True))
+        await db.commit()
+    headers = {"x-api-token": await _mint_token(bob.token)}
+
+    reset = await alice.ok(
+        "POST",
+        f"/api/admin/users/{bob_id}/password-reset",
+        {"revoke_api_tokens": True} if revoke else None,
+    )
+    status, body, _cookies = await app_request("GET", "/api/things", headers=headers)
+    assert status == 200, body
+
+    status, body, _cookies = await app_request(
+        "POST",
+        "/api/auth/password-reset",
+        payload={"code": reset["code"], "new_password": NEW_PASSWORD},
+    )
+    assert status in (200, 204), body
+    status, body, _cookies = await app_request("GET", "/api/things", headers=headers)
+    assert status == (401 if revoke else 200), body

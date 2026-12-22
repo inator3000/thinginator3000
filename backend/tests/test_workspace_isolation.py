@@ -650,6 +650,8 @@ def _class_body(name: str, ids: dict[str, str]) -> dict:
 
 @pytest.mark.asyncio
 async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
+    from inator_backend_kit.search import search_budget_seconds
+
     from app.main import app
     from app.transport.dependencies import get_db
     from app.transport.http.exports import csv_export_rate_limit
@@ -664,6 +666,9 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
         # The probe asks for a CSV more often than one client may in a minute
         # (6), each time as the same client; test_csv_export covers the limit.
         app.dependency_overrides[csv_export_rate_limit] = lambda: None
+        # A slow runner past the search's two seconds would leave groups out of
+        # one answer and not the other: no leak, but it would read as one.
+        app.dependency_overrides[search_budget_seconds] = lambda: float("inf")
         try:
             client_a, token_a = await _member(database, "alice")
             client_b, token_b = await _member(database, "bob")
@@ -1268,6 +1273,7 @@ async def test_no_route_lets_one_workspace_reach_anothers_things() -> None:
         finally:
             app.dependency_overrides.pop(get_db, None)
             app.dependency_overrides.pop(csv_export_rate_limit, None)
+            app.dependency_overrides.pop(search_budget_seconds, None)
 
 
 async def _bare_workspace(db, label: str) -> Workspace:

@@ -109,6 +109,8 @@ Browsers keep some features for HTTPS (and `localhost`), so over plain http:
 - **Copy** buttons can't reach the clipboard: select the text and copy it
   yourself.
 
+Several open tabs stay signed in together, as they do over HTTPS.
+
 Nothing is encrypted on the way: anyone who can listen on the network can read
 passwords and sessions. Use HTTPS on a network you share with people you don't
 trust.

@@ -80,7 +80,9 @@ An error answers JSON whose `detail` holds a stable `code` (`thing.not_found`,
 {"detail": {"code": "thing.has_children", "params": {"children_count": 2}, "message": "…"}}
 ```
 
-Busy or rate-limited routes answer 429 or 503 with `Retry-After`:
+Busy or rate-limited routes answer 429 or 503 with `Retry-After`. A client is
+an IPv4 address, or an IPv6 network (/64), which one household or server has
+to itself:
 
 | Route | Limit |
 | --- | --- |

@@ -702,20 +702,24 @@ async def revoke_invite(
         await uow.commit()
 
 
-async def revoke_open_invites(db: AsyncSession, maker_id: UUID, workspace_id: UUID) -> None:
-    """Revoke the open invites an account made to the workspace, in the
-    caller's transaction."""
+async def revoke_open_invites(
+    db: AsyncSession, maker_id: UUID, workspace_id: UUID | None = None
+) -> None:
+    """Revoke the open invites an account made to the workspace, or to every
+    workspace when the account is disabled, in the caller's transaction."""
 
-    await db.execute(
+    statement = (
         WorkspaceInvite.__table__.update()
         .where(
-            WorkspaceInvite.workspace_id == workspace_id,
             WorkspaceInvite.created_by_user_id == maker_id,
             WorkspaceInvite.used_at.is_(None),
             WorkspaceInvite.revoked_at.is_(None),
         )
         .values(revoked_at=_now())
     )
+    if workspace_id is not None:
+        statement = statement.where(WorkspaceInvite.workspace_id == workspace_id)
+    await db.execute(statement)
 
 
 async def _pending_invite(

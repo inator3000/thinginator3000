@@ -14,7 +14,6 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, Request, Response
 from inator_backend_kit import SlidingWindowRateLimiter
 from inator_backend_kit.file_responses import FileCache, stored_file_response
-from inator_backend_kit.rate_limit import request_client_host
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -27,6 +26,7 @@ from app.contracts.lists import PublicListOut, PublicReservationOut, ReserveIn
 from app.infrastructure.file_store import get_file_store
 from app.ports.files import FileStore
 from app.transport.dependencies import SECURITY, get_db, mutation_uow_factory
+from app.transport.http.clients import client_key
 from app.transport.http_errors import error_responses
 
 router = APIRouter(tags=["public lists"])
@@ -34,12 +34,14 @@ router = APIRouter(tags=["public lists"])
 # The list read, where a token would be guessed: strict.
 public_list_rate_limit = SlidingWindowRateLimiter(
     limit=config.THING_PUBLIC_LIST_RATE_PER_MINUTE,
+    key_resolver=client_key,
     detail="Too many requests; try again in a minute",
 )
 # Its covers apart: one page of a long list loads up to ``PUBLIC_MAX_THINGS`` of
 # them at once, and a 429 there is a broken image that never comes back.
 public_list_photo_rate_limit = SlidingWindowRateLimiter(
     limit=config.THING_PUBLIC_LIST_PHOTO_RATE_PER_MINUTE,
+    key_resolver=client_key,
     detail="Too many requests; try again in a minute",
 )
 
@@ -47,6 +49,7 @@ public_list_photo_rate_limit = SlidingWindowRateLimiter(
 # write anyone holding the link can send, and a code that could be guessed.
 public_reserve_rate_limit = SlidingWindowRateLimiter(
     limit=config.THING_PUBLIC_RESERVE_RATE_PER_MINUTE,
+    key_resolver=client_key,
     detail="Too many requests; try again in a minute",
 )
 # Codes that match nothing, per client and list, and a list-wide backstop
@@ -117,7 +120,7 @@ async def public_list(
         SECURITY.secret,
         x_visitor_key,
         code_limits,
-        request_client_host(request),
+        client_key(request),
     )
 
 
@@ -212,7 +215,7 @@ async def restore(
         mutation_uow_factory(db),
         SECURITY.secret,
         code_limits,
-        request_client_host(request),
+        client_key(request),
     )
 
 

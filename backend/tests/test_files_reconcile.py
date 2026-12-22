@@ -130,3 +130,25 @@ async def test_the_check_reports_drift_and_delete_removes_only_old_orphans(
     status, report = await _check(api_database, store.root)
     assert status == 0, report
     assert report.count("in agreement") == 2
+
+
+async def test_old_import_archives_go_when_no_import_is_unfinished(api_database, storage) -> None:
+    """The usual state: every import is done, so no row names an archive. That
+    is no sign of a wrong database while the photos are all named."""
+
+    store, archives = storage
+    alice = await member(api_database, "alice")
+    lamp = await alice.thing("Lamp")
+    status, _photo = await alice.upload(f"/api/things/{lamp['id']}/photos", image_bytes(), "a.png")
+    assert status == 201
+    [workspace_dir] = [path for path in store.root.iterdir() if not path.name.startswith(".")]
+    kept = _tree(store.root)
+    forgotten = archives.path(UUID(hex=workspace_dir.name), uuid4())
+    forgotten.parent.mkdir(parents=True, exist_ok=True)
+    forgotten.write_bytes(b"PK")
+    for path in _tree(store.root):
+        _age(path)
+
+    status, report = await _check(api_database, store.root, "--delete")
+    assert status == 0, report
+    assert _tree(store.root) == kept

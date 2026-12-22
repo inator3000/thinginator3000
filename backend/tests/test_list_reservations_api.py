@@ -16,6 +16,7 @@ import pytest
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
+from app import config
 from db.models import ListReservation, ThingList
 from tests.app_http import app_request_raw
 from tests.export_support import fetch_export
@@ -580,3 +581,14 @@ async def test_a_locked_visitor_s_code_works_again_a_minute_later(
     assert (status, headers["retry-after"]) == (429, "20"), "a minute from the first of them"
     now += 20
     assert (await _restore(token, anna, host=guesser))[0] == 200
+
+
+async def test_wrong_codes_from_one_ipv6_network_count_as_one_client(api_database) -> None:
+    alice = await member(api_database, "alice")
+    _row, token, _ = await _wishlist(alice)
+    limit = config.THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE
+    one = [f"2001:db8:2:1::{n:x}" for n in range(1, limit + 2)]
+    statuses = [(await _restore(token, new_key(), host=host))[0] for host in one]
+    assert set(statuses[:limit]) == {404}
+    assert statuses[limit] == 429
+    assert (await _restore(token, new_key(), host="2001:db8:2:2::1"))[0] == 404

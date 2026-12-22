@@ -37,7 +37,9 @@ Admins see two more sections in Settings.
 row's **⋮** menu can:
 
 - make an account an admin, or remove that (the last admin always stays);
-- reset a password, with a one-time link valid for 24 hours;
+- reset a password, with a one-time link valid for 24 hours. The account's API
+  tokens keep working, unless you switch on **Also revoke all API tokens**: then
+  they end when the link is used;
 - disable an account (signed out everywhere, its API tokens deleted, no
   sign-in) and enable it again.
 
@@ -74,7 +76,8 @@ docker compose exec --user 10001:10001 app /app/backend/.venv/bin/python \
   without an invite whatever the registration mode. On a server with no
   account yet it makes the admin, and `BOOTSTRAP_CODE` stops working.
 - **set-password** does what a reset link does: the account is signed out
-  everywhere.
+  everywhere. Its API tokens keep working; add `--revoke-api-tokens` to end
+  them too.
 
 The password is asked twice and not shown; it is never an option on the
 command line, where the process list and the shell history would keep it.
@@ -116,10 +119,8 @@ Owners invite people who already have an account on this server:
 
 **Settings → Members** lists who is in the workspace. Owners change roles and
 remove members there. When an owner is removed, leaves or gets another role,
-the invite links they made and nobody has used yet stop working. While an
-owner's account is disabled, their unused links don't work either. They work
-again once it is enabled, so revoke the ones you don't want under
-**Settings → Member invites**.
+the invite links they made and nobody has used yet stop working. Disabling
+an account ends its unused links too.
 
 ### Leave or delete a workspace
 

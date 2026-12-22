@@ -510,7 +510,7 @@ wheels = [
 
 [[package]]
 name = "inator-backend-kit"
-version = "2.33.0"
+version = "2.34.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
@@ -521,9 +521,9 @@ dependencies = [
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "tzdata" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/1f/ca/e06e77c7f5d43e71330ec53ea701c0e4dc28ddddcb15dbc0219325711329/inator_backend_kit-2.33.0.tar.gz", hash = "sha256:5c0475a31f8c864c87757abda754dd2d681bc0e45b06a4e7090c42622769ddc0", size = 1380510, upload-time = "2026-12-14T00:59:50.306Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/33/4d/19fec143e473b35811bade71e4d1684a81e683c4180d8ffde29dc7710bd6/inator_backend_kit-2.34.0.tar.gz", hash = "sha256:2454d5cd724cd5d129d05b2003e794dd6ca0159f4d7083727b835e0a3836edf4", size = 1398646, upload-time = "2026-12-22T02:43:56.885Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/52/e5/326944365ecce1c45e3715242251fb559f06d972738b5f4afeb16d5ee7b0/inator_backend_kit-2.33.0-py3-none-any.whl", hash = "sha256:4f7527f5de1fc7729344d3814704282e4ccbba47abfe734cc192d361febd0d16", size = 699475, upload-time = "2026-12-14T00:59:48.529Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/f3/50fd03a7ecd5a5f68d748b4cc195f063a2939598231d7426ded4fc6acee9/inator_backend_kit-2.34.0-py3-none-any.whl", hash = "sha256:98e301e1f38b036eb5d9d06c14478b109d24833795eab85e7d6058efd154799f", size = 707435, upload-time = "2026-12-22T02:43:55.22Z" },
 ]
 
 [package.optional-dependencies]
@@ -1078,8 +1078,8 @@ requires-dist = [
     { name = "asyncpg", specifier = "==0.32.0" },
     { name = "fastapi", specifier = "==0.162.2" },
     { name = "httptools", specifier = "==0.9.0" },
-    { name = "inator-backend-kit", extras = ["photos", "push", "oidc", "ntfy", "secrets"], specifier = "==2.33.0" },
-    { name = "inator-backend-kit", extras = ["testing"], marker = "extra == 'dev'", specifier = "==2.33.0" },
+    { name = "inator-backend-kit", extras = ["photos", "push", "oidc", "ntfy", "secrets"], specifier = "==2.34.0" },
+    { name = "inator-backend-kit", extras = ["testing"], marker = "extra == 'dev'", specifier = "==2.34.0" },
     { name = "pillow", specifier = "==13.0.0" },
     { name = "psycopg2-binary", specifier = "==2.9.13" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },

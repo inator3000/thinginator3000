@@ -35,18 +35,21 @@ from app.contracts.things import SortDirection, ThingSort, ThingStatus
 from app.infrastructure.file_store import get_file_store
 from app.ports.files import FileStore
 from app.transport.dependencies import get_db, get_export_context, get_export_max_json_bytes
+from app.transport.http.clients import client_key
 from app.transport.http_errors import error_responses
 
 router = APIRouter(tags=["exports"])
 
 export_rate_limit = SlidingWindowRateLimiter(
     limit=config.THING_EXPORT_RATE_PER_MINUTE,
+    key_resolver=client_key,
     detail="Too many exports; try again in a minute",
 )
 
 # Its own budget: a table for a spreadsheet does not use up the backups'.
 csv_export_rate_limit = SlidingWindowRateLimiter(
     limit=config.THING_EXPORT_RATE_PER_MINUTE,
+    key_resolver=client_key,
     detail="Too many exports; try again in a minute",
 )
 

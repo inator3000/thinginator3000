@@ -393,6 +393,10 @@ async def test_an_invite_of_a_disabled_account_lets_no_one_in(api_database) -> N
     for method, path in (("GET", ""), ("POST", "/accept")):
         status, body, _ = await carol.call(method, f"/api/workspace-invites/{code}{path}")
         assert (status, body["detail"]["code"]) == (404, "workspace.invite_not_found"), method
+    assert (await alice.ok("GET", f"/api/workspaces/{space}"))["invites"] == []
+    await alice.ok("POST", f"/api/admin/users/{bob_id}/enable")
+    status, _body, _ = await carol.call("POST", f"/api/workspace-invites/{code}/accept")
+    assert status == 404, "enabled again, the old link stays dead"
 
 
 async def test_rename_and_default_currency_are_the_workspaces_own(api_database) -> None:

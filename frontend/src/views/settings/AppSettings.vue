@@ -274,6 +274,7 @@ const inviteSettings = () => kit.inviteSettings()
         :current-user-id="auth.user?.id"
         :base-url="origin"
         reset-path="/reset-password"
+        offer-token-revocation
       />
       <SettingsRegistrationPage
         v-else-if="section === 'registration' && auth.user?.is_admin"

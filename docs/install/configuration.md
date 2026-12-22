@@ -99,7 +99,7 @@ See [Import and export format](../reference/import-export.md).
 ## Public list links
 
 These guard the only part of the app that answers without an account (see
-[Lists](../guides/lists.md)). Each counts per client a minute unless said otherwise;
+[Lists](../guides/lists.md)). Each counts per client (an IPv4 address or an IPv6 /64) a minute unless said otherwise;
 past a limit the answer is 429 with `Retry-After`.
 
 | Variable | Default | Meaning |

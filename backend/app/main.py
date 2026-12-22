@@ -25,6 +25,7 @@ from app import access_log, config
 from app.application.accounts.rules import account_row
 from app.application.imports import runner as import_runner
 from app.application.things import auto_names
+from app.application.workspaces.commands import revoke_open_invites
 from app.infrastructure import notifications
 from app.infrastructure.file_store import get_file_store
 from app.infrastructure.import_archives import get_import_archives
@@ -38,6 +39,7 @@ from app.transport.dependencies import (
     workspace_me_extra,
 )
 from app.transport.http import public_list_page
+from app.transport.http.clients import client_key
 from app.transport.http.demo import DemoGuard
 from app.transport.http.public_lists import PublicListHeaders
 from app.transport.http.router import router as api_router
@@ -138,6 +140,13 @@ declare_dependency_error_responses(get_db, DATABASE_BUSY_RESPONSE)
 # cannot be used stops the app at startup with the variable's name.
 sso = oidc_config_from_env(OidcIdentity)
 
+
+async def end_invites_of_disabled(user, db) -> None:
+    """An account's open workspace invites end when an admin disables it."""
+
+    await revoke_open_invites(db, user.id)
+
+
 auth = create_auth_bundle(
     user_model=User,
     invite_model=InviteCode,
@@ -167,6 +176,8 @@ auth = create_auth_bundle(
     # (app/application/accounts/rules.py), after the kit's own flags.
     setting_model=KitSetting,
     admin_user_row_fn=account_row,
+    disable_user_fn=end_invites_of_disabled,
+    rate_limit_client_key=client_key,
     # Each account row carries its picture (``avatar``) for the Users page;
     # can_view_avatar lets the admin see every account's.
     avatar_model=UserAvatar,

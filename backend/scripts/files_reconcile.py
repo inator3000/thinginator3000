@@ -74,7 +74,14 @@ def targets(session_factory: async_sessionmaker[AsyncSession], root: Path) -> li
 
     return [
         ReconcileTarget("thing-files", root, Variant, thing_files, skip={IMPORTS_DIRECTORY}),
-        ReconcileTarget("imports", root / IMPORTS_DIRECTORY, ArchiveVariant, archives),
+        # Most of the time no import is unfinished and no row names an archive.
+        ReconcileTarget(
+            "imports",
+            root / IMPORTS_DIRECTORY,
+            ArchiveVariant,
+            archives,
+            may_name_no_file=True,
+        ),
     ]
 
 

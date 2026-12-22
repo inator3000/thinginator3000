@@ -21,7 +21,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@inator3000/ui-kit": "3.6.0",
+    "@inator3000/ui-kit": "3.7.0",
     "@mmote/niimbluelib": "0.49.1",
     "jsqr": "^1.4.0",
     "lean-qr": "^2.7.4",
