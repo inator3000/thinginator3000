@@ -607,3 +607,38 @@ async def test_nobody_outside_the_workspace_reaches_a_purchase(api_database) -> 
     # Alice's purchase under Bob's own Thing answers as no purchase at all.
     status, body, _ = await bob.call("PATCH", _path(own, purchase), {"vendor": "x"})
     assert status == 404 and body["detail"]["code"] == "purchase.not_found", body
+
+
+async def test_a_purchase_recorded_on_a_thing_without_the_block_shows_it_and_stays(
+    api_database,
+) -> None:
+    """Purchase & warranty switched off: a purchase recorded there shows the
+    block again, as any value written into it does. Hidden, a later bulk edit
+    of the currency would drop the purchase."""
+
+    alice = await member(api_database, "alice")
+    await alice.edit_class_ok(
+        "/api/classes/builtin/purchase",
+        {"hidden_fields": [], "fields": [{"name": "Order", "type": "text", "default": "none"}]},
+    )
+    shelf = await alice.thing("Shelf", purchase_shown=False)
+
+    await alice.ok("POST", _path(shelf), {"total": "10.00", "currency": "EUR"})
+
+    now = await _thing(alice, shelf)
+    assert (now["purchase_shown"], now["price"]) == (True, "10.00")
+    # The block's own fields start to apply with it.
+    [order] = now["builtin_fields"]["purchase"]
+    assert order["value"] == "none"
+    shown = [
+        entry for entry in await _events(alice, shelf) if entry["event_type"] == "builtin_added"
+    ]
+    assert [entry["payload"]["reason"] for entry in shown] == ["values_set"]
+
+    await alice.ok(
+        "POST",
+        "/api/things:bulk-edit",
+        {"ids": [shelf["id"]], "edit": {"set": {"currency": "USD"}}},
+    )
+    [kept] = (await alice.ok("GET", _path(shelf)))["items"]
+    assert (kept["total"], kept["currency"]) == ("10.00", "USD")

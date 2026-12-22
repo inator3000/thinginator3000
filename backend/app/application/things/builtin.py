@@ -105,16 +105,30 @@ def reveal_written(workspace_id: UUID, thing: Thing, written: dict) -> list:
             named.pop("currency", None)
         if not block.recorded({**block.empty, **named}):
             continue
-        setattr(thing, block.flag, True)
-        events.append(
-            event(
-                workspace_id,
-                thing.id,
-                "builtin_added",
-                {"block": block.key.value, "name": block.name, "reason": "values_set"},
-            )
-        )
+        events.append(_revealed(workspace_id, thing, block))
     return events
+
+
+def _revealed(workspace_id: UUID, thing: Thing, block: Block):
+    setattr(thing, block.flag, True)
+    return event(
+        workspace_id,
+        thing.id,
+        "builtin_added",
+        {"block": block.key.value, "name": block.name, "reason": "values_set"},
+    )
+
+
+async def reveal(db: AsyncSession, workspace_id: UUID, thing: Thing, block: Block) -> list:
+    """Show the block, hidden while something was written into it, with its
+    custom fields' defaults and sources; its history entries, none if it is
+    shown already."""
+
+    if getattr(thing, block.flag):
+        return []
+    revealed = _revealed(workspace_id, thing, block)
+    await db.flush()
+    return [revealed, *await fill_shown(db, workspace_id, thing, [block])]
 
 
 def show_block(workspace_id: UUID, thing: Thing, block: Block) -> list:

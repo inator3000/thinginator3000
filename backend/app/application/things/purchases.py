@@ -479,6 +479,16 @@ def _sources(thing: Thing) -> dict:
     return {column: getattr(thing, column) for column in (*COLUMNS, "quantity")}
 
 
+async def _reveal(db: AsyncSession, thing: Thing) -> None:
+    """A purchase written on a Thing whose Purchase block is hidden shows it
+    again, as any value written into it does (``builtin.reveal``): hidden,
+    the next change of its columns would drop its purchases (``follow_thing``)."""
+
+    from app.application.things import builtin
+
+    db.add_all(await builtin.reveal(db, thing.workspace_id, thing, builtin.PURCHASE))
+
+
 async def _hand_on(db: AsyncSession, thing: Thing, before: dict) -> None:
     """The fields that follow a column a purchase command changed (``before``:
     ``_sources`` before it) take its value, as on a save of the Thing's form
@@ -537,6 +547,7 @@ async def add_purchase(
         if stocked:
             recorded["quantity"] = {"from": before, "to": thing.quantity}
         db.add(event(workspace_id, thing.id, "purchase_added", recorded))
+        await _reveal(db, thing)
         await _hand_on(db, thing, sources)
         result = PurchaseSavedOut(
             purchase=purchase_out(row, await _receipts(db, workspace_id, thing.id)),
@@ -596,6 +607,7 @@ async def update_purchase(
                     {"purchase": after, "changes": changes},
                 )
             )
+        await _reveal(db, thing)
         await _hand_on(db, thing, sources)
         result = PurchaseSavedOut(
             purchase=purchase_out(row, await _receipts(db, workspace_id, thing.id)),
