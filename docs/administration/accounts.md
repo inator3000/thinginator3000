@@ -115,7 +115,8 @@ Owners invite people who already have an account on this server:
    signed in.
 
 **Settings → Members** lists who is in the workspace. Owners change roles and
-remove members there.
+remove members there. When an owner is removed, leaves or gets another role,
+the invite links they made and nobody has used yet stop working.
 
 ### Leave or delete a workspace
 

@@ -13,6 +13,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import func, select, update
 
+from app.application.workspaces import commands
 from db.models import Thing, ThingFile, ThingImport, WorkspaceInvite, WorkspaceMembership
 from tests.app_http import app_request, app_request_raw
 from tests.files_support import image_bytes, multipart
@@ -277,6 +278,83 @@ async def test_a_removed_member_loses_the_workspace_and_its_tokens(api_database)
         "GET", "/api/things", headers={"x-api-token": token["plaintext"]}, client_host=bob.host
     )
     assert status == 401, "the token acted in the workspace: it went with the membership"
+
+
+async def _open_invite(owner: Member, space: str, note: str) -> dict:
+    return await owner.ok("POST", f"/api/workspaces/{space}/invites", {"note": note})
+
+
+async def _co_owner(owner: Member, guest: Member, space: str) -> str:
+    """``guest`` joins and is made an owner; their user id."""
+
+    await joined(owner, guest, space)
+    guest_id = (await guest.ok("GET", "/api/auth/me"))["id"]
+    await owner.ok("PATCH", f"/api/workspaces/{space}/members/{guest_id}", {"role": "owner"})
+    return guest_id
+
+
+@pytest.mark.parametrize("how", ["removed", "left", "demoted", "stepped_down"])
+async def test_an_owner_s_open_invites_end_with_their_ownership(api_database, how: str) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    carol = await member(api_database, "carol")
+    space = (await alice.ok("POST", "/api/workspaces", {"name": "Workshop"}))["id"]
+    bob_id = await _co_owner(alice, bob, space)
+    kept = [await _open_invite(bob, space, "for later") for _ in range(2)]
+    alices = await _open_invite(alice, space, "alice's own")
+    # Bob's invite to another workspace of his is none of this one's business.
+    garage = (await bob.ok("POST", "/api/workspaces", {"name": "Garage"}))["id"]
+    elsewhere = await _open_invite(bob, garage, "to the garage")
+
+    row = f"/api/workspaces/{space}/members/{bob_id}"
+    if how in ("removed", "left"):
+        await (alice if how == "removed" else bob).ok("DELETE", row)
+    else:
+        await (alice if how == "demoted" else bob).ok("PATCH", row, {"role": "viewer"})
+
+    seen = (await alice.ok("GET", f"/api/workspaces/{space}"))["invites"]
+    assert [one["note"] for one in seen] == ["alice's own"]
+    for who, invite in ((bob, kept[0]), (carol, kept[1])):
+        status, body, _ = await who.call("POST", f"/api/workspace-invites/{invite['code']}/accept")
+        assert (status, body["detail"]["code"]) == (404, "workspace.invite_not_found")
+    await carol.ok("POST", f"/api/workspace-invites/{alices['code']}/accept")
+    await carol.ok("POST", f"/api/workspace-invites/{elsewhere['code']}/accept")
+
+
+async def test_a_member_who_becomes_an_owner_or_stays_one_keeps_their_invites(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    space = (await alice.ok("POST", "/api/workspaces", {"name": "Workshop"}))["id"]
+    bob_id = await _co_owner(alice, bob, space)
+    await _open_invite(bob, space, "still good")
+    await alice.ok("PATCH", f"/api/workspaces/{space}/members/{bob_id}", {"role": "owner"})
+    seen = (await alice.ok("GET", f"/api/workspaces/{space}"))["invites"]
+    assert [one["note"] for one in seen] == ["still good"]
+
+
+async def test_the_invites_of_an_account_end_in_every_workspace(api_database) -> None:
+    # What disabling an account calls (``revoke_open_invites`` without a workspace).
+    alice = await member(api_database, "alice")
+    bob = await member(api_database, "bob")
+    carol = await member(api_database, "carol")
+    spaces = [
+        (await alice.ok("POST", "/api/workspaces", {"name": name}))["id"] for name in ("A", "B")
+    ]
+    codes = []
+    for space in spaces:
+        bob_id = await _co_owner(alice, bob, space)
+        codes.append((await _open_invite(bob, space, "bob's"))["code"])
+        await _open_invite(alice, space, "alice's")
+    async with api_database.session_factory() as db:
+        await commands.revoke_open_invites(db, UUID(bob_id))
+        await db.commit()
+    for space, code in zip(spaces, codes, strict=True):
+        status, _body, _ = await carol.call("POST", f"/api/workspace-invites/{code}/accept")
+        assert status == 404
+        seen = (await alice.ok("GET", f"/api/workspaces/{space}"))["invites"]
+        assert [one["note"] for one in seen] == ["alice's"]
 
 
 async def test_rename_and_default_currency_are_the_workspaces_own(api_database) -> None:
