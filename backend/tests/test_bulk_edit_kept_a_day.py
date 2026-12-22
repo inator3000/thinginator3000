@@ -3,12 +3,14 @@ says so, a background job deletes the row, and the Things' History stays."""
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 from uuid import UUID, uuid4
 
 import pytest
 from sqlalchemy import select, update
 
+from app import main
 from app.application.things import bulk_edit
 from db.models import ThingBulkEdit, ThingEvent, utc_now
 from tests.things_support import member
@@ -101,3 +103,15 @@ async def test_old_edits_go_a_batch_at_a_time(api_database, monkeypatch) -> None
     new = await _edited(alice, thing, "M4")
     assert [await bulk_edit.prune(api_database.session_factory) for _ in range(3)] == [2, 1, 0]
     assert await _kept(api_database) == {new}
+
+
+async def test_the_running_app_deletes_old_edits_by_itself(api_database, monkeypatch) -> None:
+    monkeypatch.setattr(main, "get_session", lambda: api_database.session_factory)
+    alice = await member(api_database, "alice")
+    thing = await alice.thing("Fan")
+    await _aged(api_database, await _edited(alice, thing, "M1"), timedelta(days=40))
+    new = await _edited(alice, thing, "M2")
+
+    async with main.lifespan(main.app), asyncio.timeout(20):
+        while await _kept(api_database) != {new}:
+            await asyncio.sleep(0.05)

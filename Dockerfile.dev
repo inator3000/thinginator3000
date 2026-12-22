@@ -71,6 +71,7 @@ COPY --link=true \
     backend/scripts/demo_reset.py \
     backend/scripts/entrypoint.py \
     backend/scripts/files_reconcile.py \
+    backend/scripts/repair_values.py \
     backend/scripts/runtime_launcher.py \
     backend/scripts/secret_storage.py \
     scripts/
