@@ -49,10 +49,12 @@ from app.contracts.workspaces import (
     DefaultSearchOut,
     WorkspaceContentsOut,
     WorkspaceDetailOut,
+    WorkspaceHoldingOut,
     WorkspaceInviteCreatedOut,
     WorkspaceInviteCreateIn,
     WorkspaceInviteOut,
     WorkspaceInvitePreviewOut,
+    WorkspaceItemKind,
     WorkspaceMemberOut,
     WorkspaceMemberReasonsOut,
     WorkspaceSummaryOut,
@@ -68,6 +70,7 @@ from db.models import (
     ThingClass,
     ThingFile,
     ThingImport,
+    ThingList,
     User,
     UserAvatar,
     Workspace,
@@ -130,6 +133,31 @@ def summary(workspace: Workspace, membership: WorkspaceMembership) -> WorkspaceS
     return WorkspaceSummaryOut(
         id=str(workspace.id), name=workspace.name, kind=workspace.kind, role=membership.role
     )
+
+
+_ITEM_MODELS = {
+    WorkspaceItemKind.THING: Thing,
+    WorkspaceItemKind.LIST: ThingList,
+    WorkspaceItemKind.CLASS: ThingClass,
+}
+
+
+async def holding(
+    db: AsyncSession, user: Any, kind: WorkspaceItemKind, item_id: UUID
+) -> WorkspaceHoldingOut:
+    """Which of the user's workspaces has this Thing, list or class. One read
+    joined to their memberships: what is in someone else's workspace answers
+    as what never existed."""
+
+    model = _ITEM_MODELS[kind]
+    found = (
+        await db.execute(
+            select(model.workspace_id)
+            .join(WorkspaceMembership, WorkspaceMembership.workspace_id == model.workspace_id)
+            .where(model.id == item_id, WorkspaceMembership.user_id == user.id)
+        )
+    ).scalar_one_or_none()
+    return WorkspaceHoldingOut(workspace_id=found)
 
 
 async def _owner_count(db: AsyncSession, workspace_id: UUID) -> int:
