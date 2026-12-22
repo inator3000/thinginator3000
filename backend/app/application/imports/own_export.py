@@ -267,6 +267,7 @@ class OwnArchivedValue:
 @dataclass
 class OwnEntity(Entity):
     currency: str | None = None
+    updated_at: datetime | None = None
     details_shown: bool = True
     purchase_shown: bool = True
     class_refs: list[str] = field(default_factory=list)
@@ -1092,6 +1093,13 @@ def _read_limits(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[Ow
     return limits
 
 
+def _past(value: Any) -> datetime | None:
+    """A moment of the export that has been: one yet to come is now."""
+
+    moment = instant_of(value)
+    return min(moment, utc_now()) if moment is not None else None
+
+
 def _read_files(rows: Any, archive: OwnArchive, listed: set[str], left: _Left) -> list[Attachment]:
     out: list[Attachment] = []
     for raw in object_rows(rows):
@@ -1114,6 +1122,7 @@ def _read_files(rows: Any, archive: OwnArchive, listed: set[str], left: _Left) -
                 kind=kind,
                 primary=False,
                 created_at="",
+                added_at=_past(raw.get("added_at")),
             )
         )
     return out
@@ -1219,6 +1228,7 @@ def _read_thing(
         documents=documents,
         ref_prefix=f"{SOURCE}:{export_id}",
         currency=currency,
+        updated_at=_past(raw.get("updated_at")),
         details_shown=raw.get("details_shown") is not False,
         purchase_shown=raw.get("purchase_shown") is not False,
         class_refs=class_refs,
@@ -1246,6 +1256,7 @@ def _read_thing(
             ("warranty_until", entity.warranty_until),
             ("asset_id", entity.asset_id),
             ("created_at", entity.created_at),
+            ("updated_at", entity.updated_at),
         )
     )
     return entity

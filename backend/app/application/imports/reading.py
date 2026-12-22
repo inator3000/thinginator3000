@@ -282,6 +282,8 @@ class Attachment:
     kind: str
     primary: bool
     created_at: str
+    # When it was added there: a Thinginator export's only.
+    added_at: datetime | None = None
 
 
 @dataclass

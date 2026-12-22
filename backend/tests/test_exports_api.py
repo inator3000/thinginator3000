@@ -679,6 +679,7 @@ async def test_what_is_empty_is_left_out_not_made_up(api_database, storage) -> N
         "status",
         "quantity",
         "asset_id",
+        "updated_at",
         "created_at",
         "classes",
         "photos",
@@ -686,7 +687,7 @@ async def test_what_is_empty_is_left_out_not_made_up(api_database, storage) -> N
         "details_shown",
         "purchase_shown",
     }
-    assert set(out["photos"][0]) == {"file", "name"}
+    assert set(out["photos"][0]) == {"file", "name", "added_at"}
 
 
 async def test_exports_are_limited_per_client(api_database) -> None:

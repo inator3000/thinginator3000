@@ -49,7 +49,7 @@ from uuid import UUID
 
 from inator_backend_kit import uuid7
 from inator_backend_kit.errors import ConflictError, NotFoundError
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -1373,6 +1373,15 @@ async def add_thing(
         None,
         {ref: added.id for ref, added in series.items()},
     )
+    if entity.updated_at is not None:
+        # Last, and as it is: any later write of the row would make it today.
+        await db.flush()
+        await db.execute(
+            update(Thing)
+            .where(Thing.workspace_id == workspace_id, Thing.id == thing.id)
+            .values(updated_at=entity.updated_at)
+            .execution_options(synchronize_session=False)
+        )
     saves: dict[str, UUID] = {}
     for entry in entity.events:
         save_id = None if entry.save is None else saves.setdefault(entry.save, uuid7())

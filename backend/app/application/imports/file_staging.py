@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 import anyio
@@ -45,6 +46,8 @@ class StagedFile:
     kind: str | None = None
     # What its archive names it by.
     ref: str = ""
+    # When it was added, when the export says so; else now.
+    added_at: datetime | None = None
     # Bytes written to the store: the original and its thumbnail.
     stored_bytes: int = 0
 
@@ -84,6 +87,7 @@ class FileStaging:
                     width=processed.width,
                     height=processed.height,
                     ref=attachment.ref,
+                    added_at=attachment.added_at,
                 )
                 contents = {Variant.ORIGINAL: data, Variant.THUMBNAIL: processed.thumbnail}
                 if not self._within_budget(entity, attachment, staged, contents):
@@ -111,6 +115,7 @@ class FileStaging:
                     sha256=media.sha256(data),
                     kind=attachment.kind,
                     ref=attachment.ref,
+                    added_at=attachment.added_at,
                 )
                 contents = {Variant.ORIGINAL: data}
                 if not self._within_budget(entity, attachment, staged, contents):

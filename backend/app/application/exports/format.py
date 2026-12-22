@@ -26,6 +26,8 @@ of the export (``{"field": "f3"}``) or one of a Thing's own columns
 (``{"column": "price"}``). A Thing's ``unfollowed`` are the fields changed by
 hand there, which follow no more. Of its ``purchases`` the one its own purchase
 fields read as is ``shown``; a ``receipt`` names one of its documents' ``file``.
+A Thing's ``updated_at`` and a file's ``added_at`` are when it was changed and
+added there.
 """
 
 from __future__ import annotations

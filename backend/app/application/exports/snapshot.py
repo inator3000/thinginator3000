@@ -514,7 +514,14 @@ class _Writer:
         entry = export_format.file_entry(len(self.files) + 1, row.content_type)
         self.files.append(ExportedFile(row.id, entry, row.size_bytes))
         self.entries[row.id] = entry
-        return _present({"file": entry, "name": row.name, "kind": row.kind})
+        return _present(
+            {
+                "file": entry,
+                "name": row.name,
+                "kind": row.kind,
+                "added_at": row.created_at.isoformat(),
+            }
+        )
 
     def thing_out(self, thing: Thing, page: _Page) -> dict:
         files = page.files.get(thing.id, [])
@@ -546,6 +553,7 @@ class _Writer:
                     "warranty_until": thing.warranty_until,
                     "asset_id": thing.asset_id,
                     "created_at": thing.created_at.isoformat(),
+                    "updated_at": thing.updated_at.isoformat(),
                     "tags": page.tags.get(thing.id, []),
                     "classes": [
                         self.ids.classes[class_id]
