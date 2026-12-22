@@ -360,3 +360,52 @@ async def test_a_workspace_holds_at_most_its_limit(api_database, monkeypatch) ->
         "POST", "/api/label-templates", {"definition": _named("Three")}
     )
     assert (status, body["detail"]["code"]) == (409, "label_template.limit")
+
+
+@pytest.mark.parametrize(
+    ("change", "at"),
+    [
+        ({"name": "Box\x00"}, ("name",)),
+        ({"name": "Box\ud800"}, ("name",)),
+        ({"name": "Box\nlid"}, ("name",)),
+        ({"items": [{"text": "a\x00", "x": 1, "y": 1}]}, ("items", 0, "text")),
+        ({"items": [{"text": "a\ud800", "x": 1, "y": 1}]}, ("items", 0, "text")),
+        ({"items": [{"text": "{field:\x00}", "x": 1, "y": 1}]}, ("items", 0, "text")),
+        ({"items": [{"text": "{\ud800}", "x": 1, "y": 1}]}, ("items", 0, "text")),
+    ],
+)
+async def test_text_no_label_can_print_is_a_problem_at_its_place(
+    api_database, change: dict, at: tuple
+) -> None:
+    alice = await member(api_database, "label-control")
+    definition = {"name": "Box", "size": "12x40", "items": [{"text": "{name}", "x": 1, "y": 1}]}
+    status, body, _ = await alice.call(
+        "POST", "/api/label-templates", {"definition": {**definition, **change}}
+    )
+    assert status == 422, body
+    assert [loc for loc, _msg in _problems(body)] == [("body", "definition", *at)]
+
+
+async def test_a_key_that_is_no_text_is_a_problem_too(api_database) -> None:
+    alice = await member(api_database, "label-key")
+    for definition in (
+        {**SHELF, "a\ud800": 1},
+        {**SHELF, "items": [{"text": "a", "x": 1, "y": 1, "b\ud800": 1}]},
+        {**SHELF, "items": [{"c\ud800": {}}]},
+    ):
+        status, body, _ = await alice.call(
+            "POST", "/api/label-templates", {"definition": definition}
+        )
+        assert status == 422, body
+        assert _problems(body)
+
+
+async def test_a_label_text_keeps_its_line_breaks(api_database) -> None:
+    alice = await member(api_database, "label-lines")
+    items = [{"text": "{name}\nshelf", "x": 1, "y": 1, "lines": 2}]
+    made = await alice.ok(
+        "POST",
+        "/api/label-templates",
+        {"definition": {"name": "Box", "size": "12x40", "items": items}},
+    )
+    assert made["definition"]["items"][0]["text"] == "{name}\nshelf"

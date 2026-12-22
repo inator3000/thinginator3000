@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import math
 import re
+import unicodedata
 from dataclasses import dataclass
 
 Location = tuple[str | int, ...]
@@ -109,6 +110,20 @@ SIZE_HELP = (
     f"size is across × along the tape in mm, as 12x40: {ACROSS[0]} to {ACROSS[1]} across,"
     f" {ALONG[0]} to {ALONG[1]} along"
 )
+
+
+def _unprintable(text: str, *, lines: bool = False) -> bool:
+    """Whether ``text`` holds what no label prints and the database does not
+    keep: a control character (a line break too, unless ``lines``) or half
+    of a character."""
+
+    return any(
+        unicodedata.category(char) in ("Cc", "Cs") and not (lines and char in "\n\r\t")
+        for char in text
+    )
+
+
+UNPRINTABLE = "has a character that cannot be printed: type it again"
 
 
 def field_problem(text: str) -> str | None:
@@ -268,6 +283,8 @@ def _check_text(item: _Item, label: LabelSize) -> None:
         assert isinstance(text, str)
         if len(text) > MAX_TEXT:
             item.problem("text", f"text is at most {MAX_TEXT} characters")
+        elif _unprintable(text, lines=True):
+            item.problem("text", f"text {UNPRINTABLE}")
         elif problem := field_problem(text):
             item.problem("text", problem)
     x, y = item.number("x"), item.number("y")
@@ -372,6 +389,8 @@ def check_definition(definition: object) -> tuple[Checked | None, list[Problem]]
         name = None
     elif len(name.strip()) > MAX_NAME:
         problems.append(((*root, "name"), f"name is at most {MAX_NAME} characters"))
+    elif _unprintable(name.strip()):
+        problems.append(((*root, "name"), f"name {UNPRINTABLE}"))
     size = parse_size(definition.get("size"))
     if size is None:
         where = (*root, "size") if "size" in definition else root
