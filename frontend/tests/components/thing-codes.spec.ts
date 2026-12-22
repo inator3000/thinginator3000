@@ -127,6 +127,12 @@ describe('a scanned code', () => {
     }
   })
 
+  it('another site’s link with a bare % is searched for as text', () => {
+    for (const text of ['https://shop.example/a/50%', 'https://shop.example/a/5%/50%']) {
+      expect(readScannedCode(text)).toMatchObject({ kind: 'search', text })
+    }
+  })
+
   it('a long number is a label number only while it is one', () => {
     expect(readScannedCode('4006381333931', ORIGIN).kind).toBe('search')
     expect(readScannedCode('2147483647', ORIGIN).kind).toBe('asset')
