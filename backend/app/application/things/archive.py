@@ -251,7 +251,9 @@ async def restore_matching(
         if not thing_ids:
             return []
         query = query.where(ThingArchivedValue.thing_id.in_(list(thing_ids)))
-    archived = list((await db.execute(query.order_by(ThingArchivedValue.archived_at))).scalars())
+    # Those archived together, in the class's order of fields, as they were archived.
+    query = query.order_by(ThingArchivedValue.archived_at, ThingArchivedValue.id)
+    archived = list((await db.execute(query)).scalars())
     if not archived:
         return []
     await db.flush()

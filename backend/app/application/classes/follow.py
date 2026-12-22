@@ -23,7 +23,7 @@ classes and values (``tree.lock_tree``).
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
@@ -396,16 +396,21 @@ async def start_following(
 async def unfollowed(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> set[UUID]:
     """The following fields changed by hand on the Thing, which no longer follow there."""
 
-    return set(
-        (
-            await db.execute(
-                select(ThingFieldUnfollowed.field_id).where(
-                    ThingFieldUnfollowed.workspace_id == workspace_id,
-                    ThingFieldUnfollowed.thing_id == thing_id,
-                )
-            )
-        ).scalars()
-    )
+    return (await _unfollowed_by_thing(db, workspace_id, [thing_id]))[thing_id]
+
+
+async def _unfollowed_by_thing(
+    db: AsyncSession, workspace_id: UUID, thing_ids: Collection[UUID]
+) -> dict[UUID, set[UUID]]:
+    found: dict[UUID, set[UUID]] = {thing_id: set() for thing_id in thing_ids}
+    for thing_id, field_id in await db.execute(
+        select(ThingFieldUnfollowed.thing_id, ThingFieldUnfollowed.field_id).where(
+            ThingFieldUnfollowed.workspace_id == workspace_id,
+            ThingFieldUnfollowed.thing_id.in_(list(thing_ids)),
+        )
+    ):
+        found[thing_id].add(field_id)
+    return found
 
 
 async def mark_unfollowed(
@@ -425,8 +430,13 @@ async def mark_unfollowed(
     await db.flush()
 
 
-def _source_value(thing: Thing, classes: state.ThingClasses, item: ClassField) -> Value | None:
+def _source_value(
+    thing: Thing | None, classes: state.ThingClasses, item: ClassField
+) -> Value | None:
+    """What ``item`` follows holds on the Thing (``thing``: read for a column only)."""
+
     if item.follows_column is not None:
+        assert thing is not None
         return column_value(thing, item.follows_column)
     found = classes.field(item.follows_field_id) if item.follows_field_id else None
     return _field_value(classes, found[1]) if found else None
@@ -438,43 +448,58 @@ async def fill_applied(
     thing: Thing,
     fields: Iterable[ClassField],
 ) -> list[dict]:
-    """``fields`` start to apply to the Thing (a class applied, a block shown):
-    each empty one gets its source's value, else its default. A source follows
-    nothing, so those that follow nothing are filled first: a follower takes
-    the default its source was just given, whatever the fields' order. A
-    follower the Thing carried already (another class's, a block's) takes it
-    too, as from any change of its source (``propagate``). The changes, for
-    the history."""
+    """``fill_applied_all`` for one Thing: its changes."""
 
-    wanted = sorted(
-        (
-            item
-            for item in fields
-            if item.field_type != "item" and (item.default_value is not None or follows(item))
-        ),
-        key=follows,
-    )
-    if not wanted:
-        return []
+    return (await fill_applied_all(db, workspace_id, [thing], fields)).get(thing.id, [])
+
+
+async def fill_applied_all(
+    db: AsyncSession,
+    workspace_id: UUID,
+    things: Sequence[Thing],
+    fields: Iterable[ClassField],
+) -> dict[UUID, list[dict]]:
+    """``fields`` start to apply to each of ``things`` (a class applied, a block
+    shown): each empty one gets its source's value, else its default. A source
+    follows nothing, so those that follow nothing are filled first: a follower
+    takes the default its source was just given, whatever the fields' order. A
+    follower a Thing carried already (another class's, a block's) takes what
+    its source holds from now on (the default, or an archived value back in
+    it), as from any change of its source (``propagate_all``). The changes of
+    each Thing that has any, for the history; the statements sent do not grow
+    with the Things."""
+
+    fields = sorted((item for item in fields if item.field_type != "item"), key=follows)
+    if not things or not fields:
+        return {}
     await db.flush()
-    classes = (await state.load(db, workspace_id, [thing.id]))[thing.id]
-    changes = []
-    sources: list[UUID] = []
-    for item in wanted:
-        found = classes.field(item.id)
-        if found is None or _field_value(classes, item) is not None:
-            continue
-        value = _source_value(thing, classes, item) if follows(item) else None
-        if value is None and item.default_value is not None:
-            value = parse(item, item.default_value)
-        if value is None:
-            continue
-        await _write(db, workspace_id, thing.id, classes, item, value)
-        changes.append(_change(found[0], item, None, value.text))
-        if not follows(item):
-            sources.append(item.id)
+    loaded = await state.load(db, workspace_id, [thing.id for thing in things])
+    defaults = {
+        item.id: parse(item, item.default_value)
+        for item in fields
+        if item.default_value is not None
+    }
+    changes: dict[UUID, list[dict]] = {}
+    sources: dict[UUID, set[UUID]] = {}
+    for thing in things:
+        classes = loaded[thing.id]
+        for item in fields:
+            found = classes.field(item.id)
+            if found is None:
+                continue
+            if _field_value(classes, item) is None:
+                value = _source_value(thing, classes, item) if follows(item) else None
+                value = value or defaults.get(item.id)
+                if value is None:
+                    continue
+                await _write(db, workspace_id, thing.id, classes, item, value)
+                changes.setdefault(thing.id, []).append(_change(found[0], item, None, value.text))
+            if not follows(item):
+                sources.setdefault(thing.id, set()).add(item.id)
     await db.flush()
-    return changes + await propagate(db, workspace_id, thing, field_ids=sources)
+    for thing_id, handed_on in (await propagate_all(db, workspace_id, sources)).items():
+        changes.setdefault(thing_id, []).extend(handed_on)
+    return changes
 
 
 async def propagate(
@@ -484,13 +509,32 @@ async def propagate(
     field_ids: Iterable[UUID] = (),
     columns: Iterable[str] = (),
 ) -> list[dict]:
-    """The sources ``field_ids`` and ``columns`` changed on the Thing: each field
-    following one of them that applies to it, and was not changed there by
-    hand, takes the source's value now. The changes, for the history."""
+    """``propagate_all`` for one Thing: its changes."""
 
-    field_ids, columns = list(field_ids), list(columns)
-    if not field_ids and not columns:
-        return []
+    changed = await propagate_all(
+        db, workspace_id, {thing.id: set(field_ids)}, things={thing.id: thing}, columns=columns
+    )
+    return changed.get(thing.id, [])
+
+
+async def propagate_all(
+    db: AsyncSession,
+    workspace_id: UUID,
+    sources: Mapping[UUID, Collection[UUID]],
+    *,
+    things: Mapping[UUID, Thing] | None = None,
+    columns: Iterable[str] = (),
+) -> dict[UUID, list[dict]]:
+    """Sources changed on Things: ``sources`` names each Thing's fields that
+    did, ``columns`` the built-in ones that did on all of them (whose rows
+    ``things`` then holds). Each field following one of them that applies to
+    the Thing, and was not changed there by hand, takes the source's value
+    now. The changes of each Thing that has any, for the history; the
+    statements sent do not grow with the Things."""
+
+    field_ids, columns = {i for ids in sources.values() for i in ids}, set(columns)
+    if not sources or not (field_ids or columns):
+        return {}
     conditions = []
     if field_ids:
         conditions.append(ClassField.follows_field_id.in_(field_ids))
@@ -504,22 +548,26 @@ async def propagate(
         ).scalars()
     )
     if not followers:
-        return []
+        return {}
     await db.flush()
-    classes = (await state.load(db, workspace_id, [thing.id]))[thing.id]
-    own = await unfollowed(db, workspace_id, thing.id)
-    changes = []
-    for item in followers:
-        found = classes.field(item.id)
-        if found is None or item.id in own:
-            continue
-        old = _field_value(classes, item)
-        new = _source_value(thing, classes, item)
-        if (old.text if old else None) == (new.text if new else None):
-            continue
-        await _write(db, workspace_id, thing.id, classes, item, new)
-        changes.append(
-            _change(found[0], item, old.text if old else None, new.text if new else None)
-        )
+    loaded = await state.load(db, workspace_id, sources)
+    own = await _unfollowed_by_thing(db, workspace_id, sources)
+    changes: dict[UUID, list[dict]] = {}
+    for thing_id, changed in sources.items():
+        classes = loaded[thing_id]
+        for item in followers:
+            if item.follows_column not in columns and item.follows_field_id not in changed:
+                continue
+            found = classes.field(item.id)
+            if found is None or item.id in own[thing_id]:
+                continue
+            old = _field_value(classes, item)
+            new = _source_value((things or {}).get(thing_id), classes, item)
+            if (old.text if old else None) == (new.text if new else None):
+                continue
+            await _write(db, workspace_id, thing_id, classes, item, new)
+            changes.setdefault(thing_id, []).append(
+                _change(found[0], item, old.text if old else None, new.text if new else None)
+            )
     await db.flush()
     return changes

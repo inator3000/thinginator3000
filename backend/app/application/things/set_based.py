@@ -35,9 +35,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
 from app.application.files.cleanup import file_ids_of
-from app.application.things import archive, presenters, tree
+from app.application.things import auto_names, presenters, tree
 from app.contracts.things import ChildrenPolicy
-from db.models import ClassField, Thing, ThingClass, ThingClassLink, ThingEvent, utc_now
+from db.models import ClassField, Thing, ThingClass, ThingEvent, utc_now
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,48 +240,22 @@ async def set_status(
 async def apply_class(
     db: AsyncSession, workspace: OperationContext, ids: Sequence[UUID], cls: ThingClass
 ) -> Changed:
-    """``POST /things/{id}/classes`` for each: the class after the Thing's
-    other classes and ``class_applied``; one carrying it already is unchanged.
-    ``cls`` is the workspace's (``class_links.owned_class``)."""
+    """``POST /things/{id}/classes`` for each: what one given it alone gets
+    (``class_links.link_things``: the class after the Thing's other classes,
+    its archived values back, its fields' defaults and sources, the classes it
+    extends), then the names its template gives; one carrying it already is
+    unchanged. ``cls`` is the workspace's (``class_links.owned_class``)."""
+
+    from app.application.things import class_links
 
     workspace_id = workspace.workspace_id
     await _rows(db, workspace_id, ids)
-    links = await db.execute(
-        select(
-            ThingClassLink.thing_id,
-            func.max(ThingClassLink.position),
-            func.count().filter(ThingClassLink.class_id == cls.id),
-        )
-        .where(ThingClassLink.workspace_id == workspace_id, ThingClassLink.thing_id.in_(ids))
-        .group_by(ThingClassLink.thing_id)
-    )
-    last = {thing_id: (position, carries) for thing_id, position, carries in links}
-    applying = [thing_id for thing_id in ids if not last.get(thing_id, (None, 0))[1]]
-    if applying:
-        await db.execute(
-            insert(ThingClassLink),
-            [
-                {
-                    "workspace_id": workspace_id,
-                    "thing_id": thing_id,
-                    "class_id": cls.id,
-                    "position": (last.get(thing_id, (-1, 0))[0] + 1),
-                }
-                for thing_id in applying
-            ],
-        )
-    await touch(db, workspace, applying)
-    ref = presenters.class_ref(cls)
-    await add_events(
-        db, workspace, [(thing_id, "class_applied", {"class": ref}) for thing_id in applying]
-    )
-    # What each held in the class's fields before (``archive``), as one applied alone.
-    await archive.restore_matching(db, workspace_id, cls, applying, "class_applied")
-    # And the classes it extends (``lineage``), as one applied alone.
-    from app.application.things import class_links
-
-    await class_links.sync_inherited(db, workspace_id, applying)
-    return Changed(done=len(applying), unchanged=len(ids) - len(applying))
+    applied = await class_links.link_things(db, workspace_id, ids, [cls])
+    await touch(db, workspace, applied)
+    # A few named at once, the rest in the background, as after a bulk edit.
+    await auto_names.refresh(db, workspace_id, applied[: auto_names.BATCH])
+    await auto_names.mark_stale(db, workspace_id, applied[auto_names.BATCH :])
+    return Changed(done=len(applied), unchanged=len(ids) - len(applied))
 
 
 async def move(
