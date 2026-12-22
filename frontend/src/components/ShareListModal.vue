@@ -18,6 +18,7 @@ import {
 import { isApiError } from '@inator3000/ui-kit/api'
 import { api } from '../api/client'
 import type { ListReservations, ListShare, ReservationMode, ThingList } from '../api/contracts'
+import { DEMO_LINKS_OFF, isDemo } from '../lib/demo'
 import { publicListLink } from '../lib/lists'
 
 // A list's public link, for its owners and editors: off, or a link anyone
@@ -223,7 +224,8 @@ async function copy() {
         </RadioGroup>
       </Field>
       <p v-if="share && takes && mode === 'surprise'" class="t-share__text">
-        Opening your own link still shows which things are reserved.
+        Opening your own link still shows which things are reserved. If you switch to Show me later,
+        you'll see that here too, but not who reserved them meanwhile.
       </p>
       <div v-if="share && takes && held && held.total > 0" class="t-share__held">
         <span>{{ heldText }}</span>
@@ -231,20 +233,21 @@ async function copy() {
           Clear all
         </Button>
       </div>
+      <p v-if="isDemo" class="t-share__text">{{ DEMO_LINKS_OFF }}</p>
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
     </FormStack>
     <template #footer="{ requestClose }">
       <ModalFooter>
         <template v-if="share">
-          <Button variant="quiet" tone="danger" :disabled="busy" @click="turnOff">
+          <Button variant="quiet" tone="danger" :disabled="busy || isDemo" @click="turnOff">
             Turn off
           </Button>
-          <Button :disabled="busy" @click="regenerate">New link</Button>
+          <Button :disabled="busy || isDemo" @click="regenerate">New link</Button>
           <Button variant="primary" :disabled="busy" @click="copy">Copy link</Button>
         </template>
         <template v-else>
           <Button :disabled="busy" @click="requestClose">Cancel</Button>
-          <Button variant="primary" :loading="busy" :disabled="loading" @click="create">
+          <Button variant="primary" :loading="busy" :disabled="loading || isDemo" @click="create">
             Create link
           </Button>
         </template>

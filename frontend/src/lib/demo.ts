@@ -12,6 +12,8 @@ export const isDemo = computed(() => demo.value?.enabled === true)
 export const DEMO_UPLOADS_OFF = 'Uploads are off in the demo.'
 export const DEMO_ACCOUNT_OFF =
   "The demo's account is shared: its password, email, picture and sign-ins can't be changed."
+export const DEMO_LINKS_OFF =
+  "Public links can't be made or changed in the demo; its Wishlist has one to try."
 
 // The shared account takes no sign-in while the reset loads the seed (about
 // a minute each time; until the next reset after a load that failed).

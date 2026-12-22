@@ -49,6 +49,7 @@ app's controls are off too, and say why):
 | Uploads: photos, documents, Homebox and Thinginator imports, account and workspace pictures | `uploads` |
 | Account changes: sign-up, password, email, picture, linked sign-ins, the sessions list, signing out other devices | `account` |
 | Invites and members | `sharing` |
+| Public links: making, changing or turning one off (the seeded Wishlist keeps its own) | `links` |
 | New API tokens | `tokens` |
 | Deleting a workspace | `workspace_delete` |
 | The instance's administration | `admin` |
