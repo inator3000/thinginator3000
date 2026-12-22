@@ -10,6 +10,7 @@ import pytest
 from app import config
 from tests.export_support import fetch_export, import_own, own_zip, things_by_name, upload_own
 from tests.export_workspace import field_id
+from tests.test_dashboard_cards import _home
 from tests.test_workspaces_api import personal_id
 from tests.things_support import Member, member
 
@@ -155,21 +156,43 @@ async def _extend_it(bob: Member, drive: dict) -> None:
     )
 
 
-async def _list_it(bob: Member, _drive: dict) -> None:
-    await bob.ok(
-        "POST",
-        "/api/lists",
-        {"kind": "dynamic", "name": "Big", "q": "drive.capacity>2", "columns": ["drive.capacity"]},
-    )
+def _saved(method: str, path: str, **body):
+    """A search, column or sort somebody saved in ``{home}`` or on ``{page}``,
+    which names a field of the starter class."""
+
+    async def use_it(bob: Member, _drive: dict) -> None:
+        page = await _home(bob)
+        await bob.ok(method, path.format(home=await personal_id(bob), page=page), body)
+
+    return use_it
 
 
-async def _rule_it(bob: Member, _drive: dict) -> None:
-    await bob.ok("POST", "/api/maintenance/rules", {"name": "Big", "q": "drive.capacity>2"})
+NAMING = "drive.capacity>2"
+PATH = "drive.capacity"
+CARDS, GROUPS = "/api/dashboards/{page}/cards", "/api/dashboards/{page}/groups"
+STATIC = {"kind": "static", "name": "Big"}
+TILE = {"label": "Big", "query": ""}
+USES = {
+    "a field follows it": _follow_it,
+    "a class extends it": _extend_it,
+    "a list": _saved("POST", "/api/lists", kind="dynamic", name="Big", q=NAMING),
+    "a list's column": _saved("POST", "/api/lists", **STATIC, view="table", columns=["name", PATH]),
+    "a list's sort": _saved("POST", "/api/lists", **STATIC, sort="field", sort_field=PATH),
+    "a rule": _saved("POST", "/api/maintenance/rules", name="Big", q=NAMING),
+    "the default search": _saved(
+        "PUT", "/api/workspaces/{home}/default-search", default_search=NAMING
+    ),
+    "a card": _saved("POST", CARDS, query=NAMING, aggregate="count"),
+    "a card's field": _saved("POST", CARDS, query="", aggregate="sum", field=PATH),
+    "a tile": _saved("POST", GROUPS, tiles=[TILE | {"query": NAMING}]),
+    "a tile's field": _saved("POST", GROUPS, tiles=[TILE | {"aggregate": "sum", "field": PATH}]),
+    "a tile's note": _saved("POST", GROUPS, tiles=[TILE | {"note": "{n}", "note_query": NAMING}]),
+}
 
 
-@pytest.mark.parametrize("use_it", [_follow_it, _extend_it, _list_it, _rule_it])
+@pytest.mark.parametrize("use", USES)
 async def test_a_starter_class_something_here_depends_on_stays(
-    api_database, storage, monkeypatch, use_it
+    api_database, storage, monkeypatch, use
 ) -> None:
     monkeypatch.setattr(config, "THING_STARTER_CLASSES", True)
     alice, bob = await member(api_database, "alice"), await member(api_database, "bob")
@@ -179,7 +202,7 @@ async def test_a_starter_class_something_here_depends_on_stays(
         f"/api/classes/{drive['id']}", {"name": "Drive", "counted": True, "fields": [bus]}
     )
     before = (await _classes(bob))["Drive"]
-    await use_it(bob, before)
+    await USES[use](bob, before)
     links = {
         name: [f["follows"] for f in row["fields"]] for name, row in (await _classes(bob)).items()
     }
@@ -203,6 +226,25 @@ async def test_a_starter_class_something_here_depends_on_stays(
         parent = here[name]["parent"]
         same = {"name": name, "parent_id": parent["id"] if parent else None, "fields": fields}
         await bob.edit_class_ok(f"/api/classes/{here[name]['id']}", same)
+
+
+async def test_a_class_and_the_one_it_extends_never_both_gain_a_field(
+    api_database, storage
+) -> None:
+    alice, bob = await member(api_database, "alice"), await member(api_database, "bob")
+    zone = [{"name": "Zone", "type": "text"}]
+    for name in ("Rack", "Shelf"):
+        await alice.ok("POST", "/api/classes", {"name": name, "fields": zone})
+    rack = await bob.ok("POST", "/api/classes", {"name": "Rack"})
+    await bob.ok("POST", "/api/classes", {"name": "Shelf", "parent_id": rack["id"]})
+
+    await import_own(api_database, bob, (await fetch_export(alice)).raw)
+
+    here = await _classes(bob)
+    assert [item["name"] for item in here["Rack"]["fields"]] == ["Zone"]
+    # The other one is kept apart, as the class has it from Rack already.
+    extras = [item["name"] for item in here["Imported extras"]["fields"]]
+    assert extras == ["Shelf · Zone"]
 
 
 async def test_very_many_tags_no_thing_has_are_cut_off_with_a_word(api_database, storage) -> None:

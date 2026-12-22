@@ -395,9 +395,10 @@ one by name, type and unit; one of another kind gets a number after its name.
 - the export's default classes for new Things, if it has none;
 - the export's class in the place of a starter class of the same name (Phone,
   Server and the others a new workspace has) that nobody changed. A starter
-  class stays when another class extends it or a field follows one of its
-  fields, and all of them stay in a workspace that has a list or a maintenance
-  rule already. Those without a class of their name in the export stay too.
+  class stays when something in the workspace depends on it: a class that
+  extends it, a field that follows one of its fields, or a list, a maintenance
+  rule, a dashboard card or the default search that names it. Those without a
+  class of their name in the export stay too.
 
 ### Things
 

@@ -9,10 +9,50 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.application.thing_query.syntax import Node, QueryError, parse
+from app.application.thing_query.syntax import Condition, Node, QueryError, field_named, parse, walk
 from app.contracts.classes import ref_key
 from app.contracts.currencies import is_currency
 from db.models import ClassField, Thing, ThingClass, ThingClassLink, ThingList, name_key
+
+
+def named_classes(text: str | None) -> set[str]:
+    """The classes a query names (``class:server|switch``, ``server.ram``), by
+    ``ref_key``; none for one that does not read."""
+
+    try:
+        node = parse(text) if text else None
+    except QueryError:
+        return set()
+    names: set[str] = set()
+    for item in walk(node) if node is not None else ():
+        if not isinstance(item, Condition):
+            continue
+        other = field_named(item)
+        if other is not None and len(other.key) == 2:
+            # ``quantity<consumable.keep``: the class of the field it compares with.
+            names.add(ref_key(other.key[0]))
+        if len(item.key) == 2:
+            names.add(ref_key(item.key[0]))
+        elif item.key[0].casefold() == "class" and item.value and item.value_span:
+            # Quoted: one name; else ``a|b``.
+            quoted = item.value_span.end - item.value_span.start != len(item.value)
+            parts = [item.value] if quoted else item.value.split("|")
+            names.update(ref_key(part) for part in parts if part.strip())
+    return names
+
+
+def path_class(path: str | None) -> str | None:
+    """The class a column or sort field names (``server.ram``,
+    ``sum(server.ram)``), by ``ref_key``."""
+
+    if path is not None and path.endswith(")"):
+        for name in ("sum(", "total("):
+            if path[: len(name)].casefold() == name:
+                path = path[len(name) : -1]
+                break
+    if path is None or "." not in path:
+        return None
+    return ref_key(path.partition(".")[0])
 
 
 @dataclass(frozen=True)

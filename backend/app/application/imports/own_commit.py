@@ -78,7 +78,7 @@ from app.application.imports.preview import imported_refs
 from app.application.imports.reading import Notice
 from app.application.imports.run_state import MAX_WARNING_LENGTH, ImportJob, RunProgress
 from app.application.settings import workspace_defaults
-from app.application.thing_query.catalog import ref_key
+from app.application.thing_query.catalog import named_classes, path_class, ref_key
 from app.application.thing_query.sections import reserved_section
 from app.application.things import auto_names, class_links, purchases
 from app.application.things.builtin import BLOCKS, PURCHASE
@@ -86,6 +86,8 @@ from app.application.things.history import event
 from app.contracts.classes import FieldSourceIn
 from db.models import (
     ClassField,
+    DashboardCard,
+    DashboardTile,
     MaintenanceRule,
     MaintenanceSeries,
     Thing,
@@ -96,6 +98,7 @@ from db.models import (
     ThingImport,
     ThingList,
     ThingSlotOverride,
+    Workspace,
     name_key,
     utc_now,
 )
@@ -214,6 +217,37 @@ def _is_it(row: ThingClass, cls: OwnClass, names: dict[UUID, str], refs: dict[st
     return own == (row.description, None, False, None) and theirs == ours
 
 
+async def _named_here(db: AsyncSession, workspace_id: UUID) -> set[str]:
+    """The classes that lists, maintenance rules, dashboard cards and the
+    default search of the workspace name, by ``ref_key``."""
+
+    searches = (
+        ThingList.q,
+        MaintenanceRule.q,
+        DashboardCard.query,
+        DashboardTile.query,
+        DashboardTile.note_query,
+    )
+    names: set[str] = set()
+    for column in searches:
+        for text in await db.scalars(
+            select(column).where(column.class_.workspace_id == workspace_id)
+        ):
+            names |= named_classes(text)
+    names |= named_classes(
+        await db.scalar(select(Workspace.default_search).where(Workspace.id == workspace_id))
+    )
+    paths: list[str | None] = []
+    for column in (ThingList.sort_field, DashboardCard.field, DashboardTile.field):
+        paths += await db.scalars(select(column).where(column.class_.workspace_id == workspace_id))
+    # A list's pins are among its columns.
+    for columns in await db.scalars(
+        select(ThingList.columns).where(ThingList.workspace_id == workspace_id)
+    ):
+        paths += columns or []
+    return names | {name for name in map(path_class, paths) if name is not None}
+
+
 async def _starters(
     db: AsyncSession,
     workspace_id: UUID,
@@ -224,16 +258,11 @@ async def _starters(
     """In a workspace with no Things yet, the starter classes nobody changed:
     what the export says of a class of that name is what it becomes. One that
     something set up here already depends on stays: a class that extends it, a
-    field that follows one of its fields, and, as those name fields by their
-    names, any list or maintenance rule."""
+    field that follows one of its fields, a search or a column that names it."""
 
     if not empty:
         return set()
-    for named_in in (ThingList, MaintenanceRule):
-        if await db.scalar(
-            select(named_in.id).where(named_in.workspace_id == workspace_id).limit(1)
-        ):
-            return set()
+    named = await _named_here(db, workspace_id)
     extended = {row.parent_id for row in existing}
     followed = set(
         await db.scalars(
@@ -251,6 +280,7 @@ async def _starters(
         if (cls := by_name.get(row.name_key)) is not None
         and starter.untouched(row, names)
         and row.id not in extended
+        and ref_key(row.name) not in named
         and followed.isdisjoint(item.id for item in row.fields)
         and not _is_it(row, cls, names, refs)
     }
