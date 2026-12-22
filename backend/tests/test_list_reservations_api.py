@@ -600,3 +600,25 @@ async def test_wrong_codes_from_one_ipv6_network_count_as_one_client(
     assert set(statuses[:limit]) == {404}
     assert statuses[limit] == 429
     assert (await _restore(token, new_key(), host=f"{site}:2::1"))[0] == 404
+
+
+async def test_wrong_codes_on_the_list_read_count_one_ipv6_network_as_one_client(
+    api_database, monkeypatch
+) -> None:
+    from app.transport.http.public_lists import public_list_rate_limit
+
+    monkeypatch.setattr(public_list_rate_limit, "_limit", 1000, raising=True)
+    alice = await member(api_database, "alice")
+    _row, token, _ = await _wishlist(alice)
+    anna = new_key()
+    lamp = _by_name(await _page(token))["Lamp"]
+    status, _, _ = await _reserve(token, lamp["ref"], anna)
+    assert status == 200
+
+    site = f"2001:db8:{secrets.randbelow(0xFFFF):x}"
+    for n in range(1, config.THING_PUBLIC_RESERVE_FAILED_CODES_PER_MINUTE + 1):
+        guess = await _page(token, new_key(), host=f"{site}:1::{n:x}")
+        assert _by_name(guess)["Lamp"]["mine"] == 0
+    # Even a right code is not read for that network now; it is for another.
+    assert _by_name(await _page(token, anna, host=f"{site}:1::ffff"))["Lamp"]["mine"] is None
+    assert _by_name(await _page(token, anna, host=f"{site}:2::1"))["Lamp"]["mine"] == 1
