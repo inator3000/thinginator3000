@@ -7,6 +7,7 @@ import {
   Field,
   FormStack,
   InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   Row,
@@ -31,25 +32,30 @@ const emit = defineEmits<{ pick: [list: ThingList, note: string | null] }>()
 const lists = ref<ThingList[]>([])
 const loading = ref(false)
 const loadFailure = ref('')
+const makeFailure = ref('')
 const note = ref('')
 const newName = ref('')
 const creating = ref(false)
 
+async function load() {
+  loadFailure.value = ''
+  loading.value = true
+  try {
+    lists.value = (await api.lists()).items.filter((one) => one.kind === 'static')
+  } catch (error) {
+    loadFailure.value = requestFailureMessage(error, 'The lists could not be loaded')
+  } finally {
+    loading.value = false
+  }
+}
 watch(
   show,
-  async (open) => {
+  (open) => {
     if (!open) return
     note.value = ''
     newName.value = ''
-    loadFailure.value = ''
-    loading.value = true
-    try {
-      lists.value = (await api.lists()).items.filter((one) => one.kind === 'static')
-    } catch (error) {
-      loadFailure.value = requestFailureMessage(error, 'The lists could not be loaded')
-    } finally {
-      loading.value = false
-    }
+    makeFailure.value = ''
+    void load()
   },
   { immediate: true },
 )
@@ -63,7 +69,7 @@ async function createAndPick() {
   const name = newName.value.trim()
   if (!name || props.busy || creating.value) return
   creating.value = true
-  loadFailure.value = ''
+  makeFailure.value = ''
   try {
     const made = await api.createList({ kind: 'static', name })
     lists.value = byName([...lists.value, made])
@@ -71,7 +77,7 @@ async function createAndPick() {
     creating.value = false
     pick(made)
   } catch (error) {
-    loadFailure.value = requestFailureMessage(error, 'The list could not be made')
+    makeFailure.value = requestFailureMessage(error, 'The list could not be made')
   } finally {
     creating.value = false
   }
@@ -96,9 +102,10 @@ const noteHint = computed(
       <Field :label="noteLabel" :hint="noteHint">
         <TextInput v-model="note" :maxlength="200" :aria-label="noteLabel" autocomplete="off" />
       </Field>
-      <InlineNotice v-if="failure || loadFailure" tone="error">{{
-        failure || loadFailure
+      <InlineNotice v-if="failure || makeFailure" tone="error">{{
+        failure || makeFailure
       }}</InlineNotice>
+      <LoadFailure v-else-if="loadFailure" :message="loadFailure" @retry="load" />
       <Loading v-if="loading" label="Loading lists…" />
       <EmptyState
         v-else-if="!lists.length && !loadFailure"

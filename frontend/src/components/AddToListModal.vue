@@ -7,6 +7,7 @@ import {
   Field,
   FormStack,
   Icon,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -31,27 +32,32 @@ const holding = defineModel<ThingListRef[]>('lists', { required: true })
 const lists = ref<ThingList[]>([])
 const loading = ref(false)
 const failure = ref('')
+const loadFailure = ref('')
 const note = ref('')
 const busy = ref<string | null>(null)
 const newName = ref('')
 const holds = computed(() => new Set(holding.value.map((one) => one.id)))
 const confirmAction = useConfirmAction()
 
+async function load() {
+  loadFailure.value = ''
+  loading.value = true
+  try {
+    lists.value = (await api.lists()).items.filter((one) => one.kind === 'static')
+  } catch (error) {
+    loadFailure.value = requestFailureMessage(error, 'The lists could not be loaded')
+  } finally {
+    loading.value = false
+  }
+}
 watch(
   show,
-  async (open) => {
+  (open) => {
     if (!open) return
     note.value = ''
     newName.value = ''
     failure.value = ''
-    loading.value = true
-    try {
-      lists.value = (await api.lists()).items.filter((one) => one.kind === 'static')
-    } catch (error) {
-      failure.value = requestFailureMessage(error, 'The lists could not be loaded')
-    } finally {
-      loading.value = false
-    }
+    void load()
   },
   { immediate: true },
 )
@@ -125,6 +131,7 @@ async function createAndAdd() {
         />
       </Field>
       <Loading v-if="loading" label="Loading lists…" />
+      <LoadFailure v-else-if="loadFailure" :message="loadFailure" @retry="load" />
       <EmptyState
         v-else-if="!lists.length"
         title="No lists picked by hand yet"

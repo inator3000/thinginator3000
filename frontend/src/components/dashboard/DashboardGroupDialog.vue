@@ -8,6 +8,7 @@ import {
   Icon,
   IconPicker,
   InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -86,6 +87,7 @@ const tiles = ref<TileDraft[]>([])
 const { vocabulary, fieldOptions, load } = useCardSources()
 const loading = ref(false)
 const failure = ref('')
+const loadFailure = ref('')
 const saving = ref(false)
 // The server's word on a search when it refused to save: on that tile's box.
 const refused = ref<{ key: number; part: 'query' | 'note_query'; problem: QueryProblem } | null>(
@@ -193,10 +195,17 @@ async function open() {
   clickThrough.value = card?.click_through ?? true
   tiles.value = card?.tiles?.length ? card.tiles.map(draftOf) : [draftOf()]
   opened.value = draft.value
+  await readSources()
+}
+
+// Apart from what is typed: Try again keeps it.
+async function readSources() {
+  loadFailure.value = ''
+  loading.value = true
   try {
     await load()
   } catch (error) {
-    failure.value = requestFailureMessage(error, 'The lists and classes could not be loaded')
+    loadFailure.value = requestFailureMessage(error, 'The lists and classes could not be loaded')
   } finally {
     loading.value = false
   }
@@ -459,6 +468,7 @@ async function save() {
       </section>
     </FormStack>
     <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+    <LoadFailure v-else-if="loadFailure" :message="loadFailure" @retry="readSources" />
     <InlineNotice v-else-if="blocker && !loading" tone="info">{{ blocker }}</InlineNotice>
     <template #footer="{ requestClose }">
       <ModalFooter>

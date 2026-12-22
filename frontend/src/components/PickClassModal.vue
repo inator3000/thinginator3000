@@ -4,6 +4,7 @@ import {
   CardRows,
   EmptyState,
   InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   Row,
@@ -36,20 +37,23 @@ const offered = computed(() => {
   return classes.value.filter((cls) => !q || cls.name.toLocaleLowerCase().includes(q))
 })
 
+async function load() {
+  loadFailure.value = ''
+  loading.value = true
+  try {
+    classes.value = (await api.classes()).items
+  } catch (error) {
+    loadFailure.value = requestFailureMessage(error, 'Classes could not be loaded')
+  } finally {
+    loading.value = false
+  }
+}
 watch(
   show,
-  async (open) => {
+  (open) => {
     if (!open) return
     query.value = ''
-    loadFailure.value = ''
-    loading.value = true
-    try {
-      classes.value = (await api.classes()).items
-    } catch (error) {
-      loadFailure.value = requestFailureMessage(error, 'Classes could not be loaded')
-    } finally {
-      loading.value = false
-    }
+    void load()
   },
   { immediate: true },
 )
@@ -70,9 +74,8 @@ function pick(cls: ThingClass) {
   >
     <div class="t-pick-class">
       <SearchInput v-model="query" placeholder="Search classes…" aria-label="Search classes" />
-      <InlineNotice v-if="failure || loadFailure" tone="error">{{
-        failure || loadFailure
-      }}</InlineNotice>
+      <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+      <LoadFailure v-else-if="loadFailure" :message="loadFailure" @retry="load" />
       <Loading v-if="loading && !classes.length" compact label="Loading…" />
       <EmptyState
         v-else-if="!classes.length && !loadFailure"

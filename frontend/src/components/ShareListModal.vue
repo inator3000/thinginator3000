@@ -5,6 +5,7 @@ import {
   Field,
   FormStack,
   InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -40,6 +41,7 @@ const share = ref<ListShare | null>(null)
 const loading = ref(false)
 const busy = ref(false)
 const failure = ref('')
+const loadFailure = ref('')
 
 const mode = ref<ReservationMode>('off')
 const held = ref<ListReservations | null>(null)
@@ -51,27 +53,31 @@ async function readHeld() {
 
 watch(
   show,
-  async (open) => {
+  (open) => {
     if (!open) return
     share.value = null
     held.value = null
     failure.value = ''
     mode.value = props.list.reservations
-    loading.value = true
-    try {
-      if (takes.value) void readHeld().catch(() => undefined)
-      share.value = await api.listShare(props.list.id)
-    } catch (error) {
-      // No link yet is a 404 of its own: the dialog offers to make one.
-      if (!(isApiError(error) && error.status === 404)) {
-        failure.value = requestFailureMessage(error, 'The link could not be read')
-      }
-    } finally {
-      loading.value = false
-    }
+    void load()
   },
   { immediate: true },
 )
+async function load() {
+  loadFailure.value = ''
+  loading.value = true
+  try {
+    if (takes.value) void readHeld().catch(() => undefined)
+    share.value = await api.listShare(props.list.id)
+  } catch (error) {
+    // No link yet is a 404 of its own: the dialog offers to make one.
+    if (!(isApiError(error) && error.status === 404)) {
+      loadFailure.value = requestFailureMessage(error, 'The link could not be read')
+    }
+  } finally {
+    loading.value = false
+  }
+}
 
 async function run(action: () => Promise<ListShare | null>, fallback: string) {
   if (busy.value) return false
@@ -232,6 +238,7 @@ async function copy() {
         </Button>
       </div>
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+      <LoadFailure v-else-if="loadFailure" :message="loadFailure" @retry="load" />
     </FormStack>
     <template #footer="{ requestClose }">
       <ModalFooter>

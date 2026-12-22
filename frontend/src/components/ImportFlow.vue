@@ -8,6 +8,7 @@ import {
   Field,
   FileDropzone,
   InlineNotice,
+  LoadFailure,
   MetricCard,
   MetricGrid,
   ModalFooter,
@@ -71,6 +72,7 @@ const uploading = ref(false)
 const starting = ref(false)
 const discarding = ref(false)
 const failure = ref('')
+const loadFailure = ref('')
 const forbidden = ref(false)
 const showAllWarnings = ref(false)
 // What each class and field a Thinginator export would add becomes (by
@@ -128,6 +130,7 @@ watch(
 )
 
 async function load() {
+  loadFailure.value = ''
   try {
     const { items } = await api.imports()
     const latest = items[0] ?? null
@@ -139,7 +142,7 @@ async function load() {
       job.value?.status === 'failed' ? job.value.conflict_policy : suggestedPolicy(job.value)
   } catch (error) {
     if (isApiError(error) && error.status === 403) forbidden.value = true
-    else failure.value = requestFailureMessage(error, 'Imports could not be loaded')
+    else loadFailure.value = requestFailureMessage(error, 'Imports could not be loaded')
   }
 }
 function resetChoices() {
@@ -661,6 +664,7 @@ const builtinChanges = computed(() => {
     </template>
 
     <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+    <LoadFailure v-else-if="loadFailure" :message="loadFailure" @retry="load" />
 
     <Teleport :to="props.footerTo || 'body'" defer :disabled="!props.footerTo">
       <ModalFooter>

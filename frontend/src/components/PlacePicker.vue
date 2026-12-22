@@ -5,6 +5,7 @@ import {
   Icon,
   InlineNotice,
   ListSection,
+  LoadFailure,
   Loading,
   Row,
   SearchInput,
@@ -156,9 +157,8 @@ function pick(id: string | null, path: ThingRef[]) {
       placeholder="Search any thing…"
       aria-label="Search where it goes"
     />
-    <InlineNotice v-if="failure || loadFailure" tone="error">{{
-      failure || loadFailure
-    }}</InlineNotice>
+    <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+    <LoadFailure v-else-if="loadFailure" :message="loadFailure" @retry="load" />
     <!-- One group to pick from; where it is now says so with the chip and takes no
          pick, unless fewer than all of them go: then it splits them off there. -->
     <ListSection>

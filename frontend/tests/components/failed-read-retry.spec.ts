@@ -11,11 +11,39 @@ import { RouterView } from 'vue-router'
 const mocks = vi.hoisted(() => {
   const fetcher = vi.fn()
   globalThis.fetch = (...args) => fetcher(...args)
-  return { fetcher }
+  return { fetcher, noEditor: 0 }
+})
+// The text editor's own code is a read too: it fails as often as `noEditor` says.
+vi.mock('../../src/lib/dataFormat', async (original) => {
+  const real = await original<typeof import('../../src/lib/dataFormat')>()
+  return {
+    loadDataFormat: async () => {
+      if (mocks.noEditor > 0) {
+        mocks.noEditor -= 1
+        throw new TypeError('Failed to fetch dynamically imported module')
+      }
+      return real.loadDataFormat()
+    },
+  }
 })
 
 import { setTokensFromResponse } from '../../src/api/client'
+import AddClassModal from '../../src/components/AddClassModal.vue'
+import AddToListModal from '../../src/components/AddToListModal.vue'
+import BulkEditModal from '../../src/components/BulkEditModal.vue'
+import ClassImportDialog from '../../src/components/ClassImportDialog.vue'
+import DashboardCardDialog from '../../src/components/dashboard/DashboardCardDialog.vue'
+import DashboardChartDialog from '../../src/components/dashboard/DashboardChartDialog.vue'
+import DashboardGroupDialog from '../../src/components/dashboard/DashboardGroupDialog.vue'
+import DashboardImportDialog from '../../src/components/dashboard/DashboardImportDialog.vue'
+import DashboardJsonDialog from '../../src/components/dashboard/DashboardJsonDialog.vue'
+import FillSlotModal from '../../src/components/FillSlotModal.vue'
+import ImportFlow from '../../src/components/ImportFlow.vue'
 import LabelTemplatesPanel from '../../src/components/LabelTemplatesPanel.vue'
+import PickClassModal from '../../src/components/PickClassModal.vue'
+import PickListModal from '../../src/components/PickListModal.vue'
+import PlacePicker from '../../src/components/PlacePicker.vue'
+import ShareListModal from '../../src/components/ShareListModal.vue'
 import ThingFormPhotos from '../../src/components/ThingFormPhotos.vue'
 import { router } from '../../src/router'
 import { useAuthStore } from '../../src/stores/auth'
@@ -115,6 +143,8 @@ const ANSWERS: [RegExp, unknown][] = [
       warranties_ending: [],
     },
   ],
+  [/\/things\/tags$/, []],
+  [/\/candidates$/, { accepted: [], accepts_classes: [], inside: [], others: [] }],
   [/\/label-templates$/, { items: [], defaults: {} }],
   [
     new RegExp(`/workspaces/${HOME}$`),
@@ -242,4 +272,68 @@ it('the members that could not be read are read again, with no empty list meanwh
     expect(document.body.textContent).not.toContain('No members')
   })
   expect(document.body.textContent).toContain('jordan')
+})
+
+const field = {
+  id: 'f1',
+  name: 'CPU',
+  type: 'item',
+  slot: { count: 1, accepts: [], children: [], allowed_children: null },
+}
+const dashboardId = 'home'
+const DIALOGS: [string, RegExp, Component, Record<string, unknown>][] = [
+  ['Move', /\/places\/tree$/, PlacePicker, { open: true, current: null }],
+  ['Add a class', /\/classes$/, AddClassModal, { thing: thing() }],
+  ['Add to list', /\/lists$/, AddToListModal, { thing: thing(), lists: [] }],
+  ['Fill a slot', /\/candidates$/, FillSlotModal, { thing: thing(), field, className: 'Server' }],
+  ['Share a list', /\/share$/, ShareListModal, { list }],
+  ['Add a class to several', /\/classes$/, PickClassModal, { count: 2, busy: false, failure: '' }],
+  ['Add several to a list', /\/lists$/, PickListModal, { count: 2, busy: false, failure: '' }],
+  ['Edit several', /bulk-edit$/, BulkEditModal, { count: 1, ids: [LAMP] }],
+  ['Import', /\/imports$/, ImportFlow, {}],
+  ['a search card', /\/lists$/, DashboardCardDialog, { dashboardId }],
+  ['a group card', /\/lists$/, DashboardGroupDialog, { dashboardId }],
+  ['a chart card', /\/lists$/, DashboardChartDialog, { dashboardId }],
+  [
+    'a page as text',
+    /\/dashboards\/home\/definition/,
+    DashboardJsonDialog,
+    { page: dashboardsBody().dashboards[0], canAddShared: true },
+  ],
+]
+it.each(DIALOGS)('%s: the dialog offers Try again too', async (_, path, dialog, props) => {
+  await failsOnce(path, async () => {
+    await part(dialog, { show: false, ...props })()
+    await wrapper?.setProps({ show: true })
+  })
+})
+
+it.each([
+  ['classes', ClassImportDialog, {}],
+  ['dashboard pages', DashboardImportDialog, { canAddShared: true }],
+])('importing %s: an editor that did not load is loaded again', async (_, dialog, props) => {
+  mocks.noEditor = 1
+  await part(dialog, { show: true, ...props })()
+  await settled()
+  expect(retries()).toHaveLength(1)
+  retries()[0]?.click()
+  await settled()
+  expect(retries()).toHaveLength(0)
+  expect(mocks.noEditor).toBe(0)
+})
+
+it('Try again in a card’s dialog keeps what was typed', async () => {
+  failing = { path: /\/lists$/, times: 1, asked: 0 }
+  await part(DashboardCardDialog, { show: true, dashboardId })()
+  await settled()
+  const title = [...document.querySelectorAll<HTMLInputElement>('dialog input')].find((one) =>
+    /title/i.test(one.getAttribute('aria-label') ?? one.closest('label')?.textContent ?? ''),
+  )
+  if (!title) throw new Error('no title field')
+  title.value = 'My drills'
+  title.dispatchEvent(new Event('input', { bubbles: true }))
+  retries()[0]?.click()
+  await settled()
+  expect(retries()).toHaveLength(0)
+  expect(title.value).toBe('My drills')
 })

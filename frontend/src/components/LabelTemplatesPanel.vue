@@ -478,7 +478,8 @@ const subtitle = computed(() => {
             </div>
           </Row>
         </CardRows>
-        <InlineNotice v-if="failure" tone="error" role="alert" :message="failure" />
+        <LoadFailure v-if="failure && !codec" :message="failure" @retry="open" />
+        <InlineNotice v-else-if="failure" tone="error" role="alert" :message="failure" />
       </div>
       <div v-else class="t-template-edit">
         <div class="t-template-edit__editor">

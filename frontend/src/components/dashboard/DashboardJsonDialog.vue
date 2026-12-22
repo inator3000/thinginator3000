@@ -4,6 +4,7 @@ import {
   Button,
   FormStack,
   InlineNotice,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -285,11 +286,8 @@ async function save() {
           <Button size="small" variant="soft" @click="open">Reload</Button>
         </template>
       </InlineNotice>
-      <InlineNotice v-if="failure" tone="error" role="alert" :message="failure">
-        <template v-if="unread" #actions>
-          <Button size="small" variant="soft" @click="open">Reload</Button>
-        </template>
-      </InlineNotice>
+      <LoadFailure v-if="failure && unread" :message="failure" @retry="open" />
+      <InlineNotice v-else-if="failure" tone="error" role="alert" :message="failure" />
     </FormStack>
     <template #footer="{ requestClose }">
       <ModalFooter>

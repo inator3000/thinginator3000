@@ -4,6 +4,7 @@ import {
   Button,
   InlineNotice,
   ListSection,
+  LoadFailure,
   Loading,
   Modal,
   ModalFooter,
@@ -31,6 +32,7 @@ const picked = ref<SlotCandidate | null>(null)
 const pickedAccepted = ref(false)
 const busy = ref(false)
 const failure = ref('')
+const loadFailure = ref('')
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 let generation = 0
 
@@ -64,6 +66,7 @@ const moveWarning = computed(() => {
 async function search() {
   if (!props.field) return
   const mine = ++generation
+  loadFailure.value = ''
   loading.value = true
   try {
     const result = await api.slotCandidates(props.thing.id, props.field.id, {
@@ -72,7 +75,7 @@ async function search() {
     if (mine === generation) found.value = result
   } catch (error) {
     if (mine === generation)
-      failure.value = requestFailureMessage(error, 'Things could not be loaded')
+      loadFailure.value = requestFailureMessage(error, 'Things could not be loaded')
   } finally {
     if (mine === generation) loading.value = false
   }
@@ -219,6 +222,7 @@ async function install() {
       </template>
 
       <InlineNotice v-if="failure" tone="error">{{ failure }}</InlineNotice>
+      <LoadFailure v-else-if="loadFailure" :message="loadFailure" @retry="search" />
     </div>
     <template #footer="{ requestClose }">
       <ModalFooter>
