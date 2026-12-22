@@ -67,8 +67,8 @@ The `q` parameter takes the [query language](../reference/query-language.md).
   `name`, `expiresIn` (`"<n>d"`, `"<n>y"` or `"never"`) and an optional
   `workspaceId`; `GET /api/tokens` lists them; `DELETE /api/tokens/{id}`
   revokes one.
-- Account routes (password, notifications, sessions, the account's picture)
-  refuse workspace tokens.
+- Account routes (password, notifications and their devices, the daily
+  digest, sessions, the account's picture) refuse workspace tokens.
 :::
 
 ## Errors and limits

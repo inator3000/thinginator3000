@@ -15,7 +15,9 @@ Who may do what (the conservative reading of the existing roles):
   and why not (``member_permissions``); nobody removes their own row there,
   leaving is the workspace's Leave;
 - an invite makes an editor or a viewer, never an owner, and is used once,
-  by an account that is already signed in.
+  by an account that is already signed in; the open invites an owner made
+  are revoked when they stop being one (demoted, removed, or gone by their
+  own choice), and let no one in while their account is disabled.
 
 A workspace the user is not a member of answers 404, as one that never
 existed.
@@ -33,7 +35,7 @@ from uuid import UUID
 
 import anyio
 from inator_backend_kit.avatars import avatar_urls
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors, thing_query
@@ -531,6 +533,8 @@ async def set_role(
                 raise errors.workspace_personal()
             if target.role == OWNER and await _owner_count(db, workspace_id) <= 1:
                 raise errors.workspace_last_owner()
+            if target.role == OWNER:
+                await revoke_open_invites(db, member_id, workspace_id)
             target.role = role
             await db.flush()
         username = (
@@ -578,7 +582,8 @@ async def remove_member(
     """An owner removes a member; a member removes themselves (leaves).
     Their API tokens for the workspace go with the membership, and so do
     their notifications about it (``forget_notifications(db, member,
-    workspace)``): a former member keeps no names from it."""
+    workspace)``): a former member keeps no names from it. The open invites
+    they made are revoked: none of them lets anyone in, themselves included."""
 
     async with uow_factory() as uow:
         found = await _membership(db, user, workspace_id, for_update=True)
@@ -595,6 +600,7 @@ async def remove_member(
                 WorkspaceMembership.user_id == member_id,
             )
         )
+        await revoke_open_invites(db, member_id, workspace_id)
         # The workspace was the member's default: they get their own back.
         await db.execute(
             User.__table__.update()
@@ -614,7 +620,9 @@ async def create_invite(
     uow_factory: UnitOfWorkFactory,
 ) -> WorkspaceInviteCreatedOut:
     async with uow_factory() as uow:
-        found = await _membership(db, user, workspace_id)
+        # Under the lock a removal or a demotion takes: an invite made at that
+        # moment is either revoked with the others or refused.
+        found = await _membership(db, user, workspace_id, for_update=True)
         _require_owner(found)
         code = secrets.token_urlsafe(INVITE_CODE_BYTES)
         invite = WorkspaceInvite(
@@ -664,13 +672,35 @@ async def revoke_invite(
         await uow.commit()
 
 
+async def revoke_open_invites(db: AsyncSession, maker_id: UUID, workspace_id: UUID) -> None:
+    """Revoke the open invites an account made to the workspace, in the
+    caller's transaction."""
+
+    await db.execute(
+        WorkspaceInvite.__table__.update()
+        .where(
+            WorkspaceInvite.workspace_id == workspace_id,
+            WorkspaceInvite.created_by_user_id == maker_id,
+            WorkspaceInvite.used_at.is_(None),
+            WorkspaceInvite.revoked_at.is_(None),
+        )
+        .values(revoked_at=_now())
+    )
+
+
 async def _pending_invite(
     db: AsyncSession, code: str, *, for_update: bool = False
 ) -> WorkspaceInvite:
+    """The open invite of this code. One whose maker's account is disabled is
+    none: it speaks for them."""
+
     statement = select(WorkspaceInvite).where(
         WorkspaceInvite.code_hash == _hash_code(code),
         WorkspaceInvite.used_at.is_(None),
         WorkspaceInvite.revoked_at.is_(None),
+        ~exists().where(
+            User.id == WorkspaceInvite.created_by_user_id, User.disabled_at.is_not(None)
+        ),
     )
     if for_update:
         statement = statement.with_for_update()
@@ -714,6 +744,19 @@ async def accept_invite(
     member already in it keeps the invite unused."""
 
     async with uow_factory() as uow:
+        # The workspace first, then the invite: the order a removal takes them
+        # in. The new membership needs this lock on the workspace anyway.
+        await db.execute(
+            select(Workspace.id)
+            .where(
+                Workspace.id.in_(
+                    select(WorkspaceInvite.workspace_id).where(
+                        WorkspaceInvite.code_hash == _hash_code(code)
+                    )
+                )
+            )
+            .with_for_update(read=True, key_share=True)
+        )
         invite = await _pending_invite(db, code, for_update=True)
         existing = (
             await db.execute(

@@ -16953,7 +16953,7 @@
                 }
               }
             },
-            "description": "The access token or API token is missing, invalid, revoked or expired"
+            "description": "The access token is missing, invalid or expired, or its session has ended"
           },
           "503": {
             "content": {
@@ -17069,7 +17069,7 @@
                 }
               }
             },
-            "description": "The access token or API token is missing, invalid, revoked or expired"
+            "description": "The access token is missing, invalid or expired, or its session has ended"
           },
           "408": {
             "content": {
@@ -64644,7 +64644,7 @@
                 }
               }
             },
-            "description": "The access token or API token is missing, invalid, revoked or expired"
+            "description": "The access token is missing, invalid or expired, or its session has ended"
           },
           "503": {
             "content": {
@@ -64757,7 +64757,7 @@
                 }
               }
             },
-            "description": "The access token or API token is missing, invalid, revoked or expired"
+            "description": "The access token is missing, invalid or expired, or its session has ended"
           },
           "404": {
             "content": {
@@ -64951,7 +64951,7 @@
                 }
               }
             },
-            "description": "The access token or API token is missing, invalid, revoked or expired"
+            "description": "The access token is missing, invalid or expired, or its session has ended"
           },
           "404": {
             "content": {
@@ -65249,7 +65249,7 @@
                 }
               }
             },
-            "description": "The access token or API token is missing, invalid, revoked or expired"
+            "description": "The access token is missing, invalid or expired, or its session has ended"
           },
           "404": {
             "content": {
@@ -65452,7 +65452,7 @@
                 }
               }
             },
-            "description": "The access token or API token is missing, invalid, revoked or expired"
+            "description": "The access token is missing, invalid or expired, or its session has ended"
           },
           "408": {
             "content": {
@@ -65808,7 +65808,7 @@
                 }
               }
             },
-            "description": "The access token or API token is missing, invalid, revoked or expired"
+            "description": "The access token is missing, invalid or expired, or its session has ended"
           },
           "404": {
             "content": {
@@ -66123,7 +66123,7 @@
                 }
               }
             },
-            "description": "The access token or API token is missing, invalid, revoked or expired"
+            "description": "The access token is missing, invalid or expired, or its session has ended"
           },
           "408": {
             "content": {
@@ -66353,7 +66353,7 @@
                 }
               }
             },
-            "description": "The access token or API token is missing, invalid, revoked or expired"
+            "description": "The access token is missing, invalid or expired, or its session has ended"
           },
           "503": {
             "content": {
