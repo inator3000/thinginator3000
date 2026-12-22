@@ -23,7 +23,9 @@ fixed number whatever the set's size.
 What each Thing held before and after is kept (``ThingBulkEdit``) for the
 undo, which plans the way back the same way: every Thing as it was, while it
 still holds what the edit wrote; one changed again since fails the undo
-whole, one deleted since is left out.
+whole, one deleted since is left out. It is kept for ``UNDO_FOR``: after that
+an undo is refused as too old, and ``prune`` (a background job) deletes it.
+The Things' History is not touched by either.
 """
 
 from __future__ import annotations
@@ -31,7 +33,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -40,11 +42,12 @@ from inator_backend_kit import uuid7
 from inator_backend_kit.context import OperationContext
 from inator_backend_kit.errors import ApplicationError
 from sqlalchemy import bindparam, delete, func, insert, or_, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.application import errors
 from app.application.classes import follow, state
 from app.application.classes import values as field_values
+from app.application.row_ids import made_at
 from app.application.settings.commands import default_currency
 from app.application.things import auto_names, bulk_search, presenters, purchases, tree
 from app.application.things.builtin import BLOCK_BY_FLAG, BLOCKS, PURCHASE
@@ -143,6 +146,13 @@ def _from_json(column: str, value: Any) -> Any:
 
 
 # -- the set, read once ---------------------------------------------------------
+
+
+# How long an edit can be undone; then what it kept is deleted.
+UNDO_HOURS = 24
+UNDO_FOR = timedelta(hours=UNDO_HOURS)
+# Kept edits deleted per transaction: each holds up to thousands of Things.
+PRUNE_BATCH = 20
 
 
 @dataclass
@@ -1208,17 +1218,53 @@ async def run(
     return answer
 
 
+def _too_old(at: datetime | None) -> bool:
+    if at is None:
+        return False
+    return (at if at.tzinfo is not None else at.replace(tzinfo=UTC)) < utc_now() - UNDO_FOR
+
+
+async def prune(session_factory: async_sessionmaker[AsyncSession]) -> int:
+    """Delete one batch of the edits too old to undo; returns how many. One an
+    undo holds now is left to the next look."""
+
+    async with session_factory() as db, db.begin():
+        old = list(
+            (
+                await db.execute(
+                    select(ThingBulkEdit.id)
+                    .where(ThingBulkEdit.created_at < utc_now() - UNDO_FOR)
+                    .order_by(ThingBulkEdit.created_at)
+                    .limit(PRUNE_BATCH)
+                    .with_for_update(skip_locked=True)
+                )
+            ).scalars()
+        )
+        if old:
+            await db.execute(
+                delete(ThingBulkEdit).where(ThingBulkEdit.id.in_(old)),
+                execution_options={"synchronize_session": False},
+            )
+    return len(old)
+
+
 async def _kept_edit(db: AsyncSession, workspace_id: UUID, edit_id: UUID, *, lock: bool) -> list:
-    statement = select(ThingBulkEdit.things, ThingBulkEdit.undone_at).where(
-        ThingBulkEdit.workspace_id == workspace_id, ThingBulkEdit.id == edit_id
-    )
+    statement = select(
+        ThingBulkEdit.things, ThingBulkEdit.undone_at, ThingBulkEdit.created_at
+    ).where(ThingBulkEdit.workspace_id == workspace_id, ThingBulkEdit.id == edit_id)
     if lock:
         statement = statement.with_for_update()
     kept = (await db.execute(statement)).one_or_none()
     if kept is None:
+        # Deleted by ``prune``, or never one of this workspace's: its id says
+        # how old it is either way, and nothing of whose it was.
+        if _too_old(made_at(edit_id)):
+            raise errors.bulk_edit_too_old(UNDO_HOURS)
         raise errors.bulk_edit_not_found()
     if kept.undone_at is not None:
         raise errors.bulk_edit_undone()
+    if _too_old(kept.created_at):
+        raise errors.bulk_edit_too_old(UNDO_HOURS)
     return kept.things
 
 

@@ -97451,7 +97451,7 @@
     },
     "/api/things:bulk-edit/{edit_id}/undo": {
       "post": {
-        "description": "Every Thing of an Edit N things back as it was before it, in one\ntransaction, each with its History entries; a Thing deleted since stays\ndeleted (``gone``). Once: again answers 409 thing.bulk_edit_undone. A\nThing changed again since changes nothing and answers 409\nthing.bulk_edit_changed with its name: undo that one by hand.",
+        "description": "Every Thing of an Edit N things back as it was before it, in one\ntransaction, each with its History entries; a Thing deleted since stays\ndeleted (``gone``). Once: again answers 409 thing.bulk_edit_undone; more\nthan 24 hours after the edit, 409 thing.bulk_edit_too_old. A Thing changed\nagain since changes nothing and answers 409 thing.bulk_edit_changed with\nits name: undo that one by hand.",
         "operationId": "undo_bulk_edit_api_things_bulk_edit__edit_id__undo_post",
         "parameters": [
           {
@@ -97739,6 +97739,7 @@
                         "code": {
                           "enum": [
                             "thing.bulk_edit_changed",
+                            "thing.bulk_edit_too_old",
                             "thing.bulk_edit_undone"
                           ],
                           "type": "string"
@@ -97783,7 +97784,7 @@
                 }
               }
             },
-            "description": "Application error: thing.bulk_edit_changed, thing.bulk_edit_undone"
+            "description": "Application error: thing.bulk_edit_changed, thing.bulk_edit_too_old, thing.bulk_edit_undone"
           },
           "422": {
             "content": {

@@ -115,7 +115,9 @@ Owners and editors can select several Things and act on all of them.
    - add them to a list, export them, or print their labels;
    - **Edit** what they share: name (from a template), status, fields, and
      tags added or removed. A preview shows each Thing before and after.
-3. Changed your mind? The notification's **Undo** puts every Thing back.
+3. Changed your mind? The notification's **Undo** puts every Thing back, for
+   24 hours. After that what the edit kept for it is deleted; each Thing's
+   History still says what changed.
 
 ## Money
 

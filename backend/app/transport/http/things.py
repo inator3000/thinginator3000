@@ -332,7 +332,10 @@ async def bulk_edit_things(
     "/things:bulk-edit/{edit_id}/undo",
     response_model=BulkEditUndoOut,
     responses=error_responses(
-        errors.BULK_EDIT_NOT_FOUND, errors.BULK_EDIT_UNDONE, errors.BULK_EDIT_CHANGED
+        errors.BULK_EDIT_NOT_FOUND,
+        errors.BULK_EDIT_UNDONE,
+        errors.BULK_EDIT_TOO_OLD,
+        errors.BULK_EDIT_CHANGED,
     ),
 )
 async def undo_bulk_edit(
@@ -342,9 +345,10 @@ async def undo_bulk_edit(
 ):
     """Every Thing of an Edit N things back as it was before it, in one
     transaction, each with its History entries; a Thing deleted since stays
-    deleted (``gone``). Once: again answers 409 thing.bulk_edit_undone. A
-    Thing changed again since changes nothing and answers 409
-    thing.bulk_edit_changed with its name: undo that one by hand."""
+    deleted (``gone``). Once: again answers 409 thing.bulk_edit_undone; more
+    than 24 hours after the edit, 409 thing.bulk_edit_too_old. A Thing changed
+    again since changes nothing and answers 409 thing.bulk_edit_changed with
+    its name: undo that one by hand."""
 
     return await bulk_edit.undo(
         edit_id=edit_id, workspace=workspace, db=db, uow_factory=mutation_uow_factory(db)

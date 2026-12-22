@@ -33,6 +33,7 @@ BULK_EDIT_NAME_INVALID = "thing.bulk_edit_name_invalid"
 BULK_EDIT_TAGS_TOO_MANY = "thing.bulk_edit_tags_too_many"
 BULK_EDIT_NOT_FOUND = "thing.bulk_edit_not_found"
 BULK_EDIT_UNDONE = "thing.bulk_edit_undone"
+BULK_EDIT_TOO_OLD = "thing.bulk_edit_too_old"
 BULK_EDIT_CHANGED = "thing.bulk_edit_changed"
 
 
@@ -127,6 +128,16 @@ def bulk_edit_not_found() -> NotFoundError:
 
 def bulk_edit_undone() -> ConflictError:
     return ConflictError(BULK_EDIT_UNDONE, "That edit is undone already")
+
+
+def bulk_edit_too_old(hours: int) -> ConflictError:
+    # What the Things held before it is kept that long, then deleted.
+    return ConflictError(
+        BULK_EDIT_TOO_OLD,
+        f"Too old to undo: an edit can be undone for {hours} hours. "
+        "Each thing's History says what it changed",
+        params={"hours": hours},
+    )
 
 
 def bulk_edit_changed(name: str) -> ConflictError:

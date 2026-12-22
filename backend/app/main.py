@@ -24,7 +24,7 @@ from inator_backend_kit.preferences import preferences_me_extra
 from app import access_log, config
 from app.application.accounts.rules import account_row
 from app.application.imports import runner as import_runner
-from app.application.things import auto_names
+from app.application.things import auto_names, bulk_edit
 from app.application.workspaces.commands import revoke_open_invites
 from app.infrastructure import notifications
 from app.infrastructure.file_store import get_file_store
@@ -90,6 +90,19 @@ async def auto_names_worker() -> None:
             await asyncio.sleep(AUTO_NAMES_POLL_SECONDS)
 
 
+# Seconds between two looks for bulk edits too old to undo.
+BULK_EDIT_PRUNE_SECONDS = 3600.0
+
+
+async def bulk_edit_prune_worker() -> None:
+    """Delete what bulk edits kept for an undo that is past its time."""
+
+    while True:
+        deleted = await bulk_edit.prune(get_session())
+        if deleted < bulk_edit.PRUNE_BATCH:
+            await asyncio.sleep(BULK_EDIT_PRUNE_SECONDS)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     # Compose mounts the directory; a local run gets it created. A failure
@@ -101,7 +114,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     wired = notifications.installation()
     # The kit's notification-delivery (every 10 s), notification-prune (daily)
     # and daily-notices (every 5 min: the day's maintenance notices).
-    jobs = {"imports": import_worker, "auto-names": auto_names_worker, **wired.periodic_jobs()}
+    jobs = {
+        "imports": import_worker,
+        "auto-names": auto_names_worker,
+        "bulk-edit-prune": bulk_edit_prune_worker,
+        **wired.periodic_jobs(),
+    }
     await workers.start(jobs)
     try:
         yield

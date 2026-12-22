@@ -3404,9 +3404,10 @@ export interface paths {
          * Undo Bulk Edit
          * @description Every Thing of an Edit N things back as it was before it, in one
          *     transaction, each with its History entries; a Thing deleted since stays
-         *     deleted (``gone``). Once: again answers 409 thing.bulk_edit_undone. A
-         *     Thing changed again since changes nothing and answers 409
-         *     thing.bulk_edit_changed with its name: undo that one by hand.
+         *     deleted (``gone``). Once: again answers 409 thing.bulk_edit_undone; more
+         *     than 24 hours after the edit, 409 thing.bulk_edit_too_old. A Thing changed
+         *     again since changes nothing and answers 409 thing.bulk_edit_changed with
+         *     its name: undo that one by hand.
          */
         post: operations["undo_bulk_edit_api_things_bulk_edit__edit_id__undo_post"];
         delete?: never;
@@ -37651,7 +37652,7 @@ export interface operations {
                     };
                 };
             };
-            /** @description Application error: thing.bulk_edit_changed, thing.bulk_edit_undone */
+            /** @description Application error: thing.bulk_edit_changed, thing.bulk_edit_too_old, thing.bulk_edit_undone */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -37660,7 +37661,7 @@ export interface operations {
                     "application/json": {
                         detail: {
                             /** @enum {string} */
-                            code: "thing.bulk_edit_changed" | "thing.bulk_edit_undone";
+                            code: "thing.bulk_edit_changed" | "thing.bulk_edit_too_old" | "thing.bulk_edit_undone";
                             message: string;
                             params?: {
                                 [key: string]: string | number | boolean | null;
