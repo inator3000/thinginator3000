@@ -211,12 +211,26 @@ def _is_it(row: ThingClass, cls: OwnClass, names: dict[UUID, str], refs: dict[st
     return own == (row.description, None, False, None) and theirs == ours
 
 
-def _starters(classes: list[OwnClass], existing: list[ThingClass], empty: bool) -> set[UUID]:
+async def _starters(
+    db: AsyncSession,
+    workspace_id: UUID,
+    classes: list[OwnClass],
+    existing: list[ThingClass],
+    empty: bool,
+) -> set[UUID]:
     """In a workspace with no Things yet, the starter classes nobody changed:
-    what the export says of a class of that name is what it becomes."""
+    what the export says of a class of that name is what it becomes. One with
+    a field that another field here follows is in use: it stays."""
 
     if not empty:
         return set()
+    followed = set(
+        await db.scalars(
+            select(ClassField.follows_field_id).where(
+                ClassField.workspace_id == workspace_id, ClassField.follows_field_id.is_not(None)
+            )
+        )
+    )
     names = {row.id: row.name for row in existing}
     refs = {cls.ref: cls.name for cls in classes}
     by_name = {name_key(cls.name): cls for cls in classes}
@@ -225,21 +239,21 @@ def _starters(classes: list[OwnClass], existing: list[ThingClass], empty: bool) 
         for row in existing
         if (cls := by_name.get(row.name_key)) is not None
         and starter.untouched(row, names)
+        and followed.isdisjoint(item.id for item in row.fields)
         and not _is_it(row, cls, names, refs)
     }
 
 
 def _class_steps(
-    classes: list[OwnClass], existing: list[ThingClass], empty: bool = False
+    classes: list[OwnClass], existing: list[ThingClass], starters: set[UUID]
 ) -> list[_ClassStep]:
     """Each class of the export: the workspace's class of its name, or a new one
-    (``empty``: in the place of an untouched starter class of that name).
+    (in the place of the class of that name, for one of ``starters``).
     A name the search reads as another class's (``Node.js box`` beside ``Node
     js box``), or as a built-in section, gets a number after it: the search
     could not tell the two apart."""
 
     by_key = {ref_key(row.name): row for row in existing}
-    starters = _starters(classes, existing, empty)
     planned: set[str] = set()
     steps: list[_ClassStep] = []
     for cls in classes:
@@ -538,7 +552,8 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
     carried = _carried(export, [e for e in export.entities if e.import_ref not in already])
     existing = await _custom_classes(db, workspace_id)
     empty = await _workspace_is_empty(db, workspace_id)
-    steps = _class_steps(export.classes, existing, empty)
+    starters = await _starters(db, workspace_id, export.classes, existing, empty)
+    steps = _class_steps(export.classes, existing, starters)
     # The Imported extras the run would send fields to: what each row would
     # find there already is no new room (``extras_reused``).
     earlier = await _earlier_extras(db, workspace_id)
@@ -824,7 +839,8 @@ async def _resolve_custom(
     # first: its lists keep meaning that one, whatever name it gets here.
     seen: set[str] = set()
     created: dict[str, ThingClass] = {}
-    for step in _class_steps(export.classes, existing, empty):
+    starters = await _starters(db, making.workspace_id, export.classes, existing, empty)
+    for step in _class_steps(export.classes, existing, starters):
         cls, name = step.cls, step.name
         first = ref_key(cls.name) not in seen
         seen.add(ref_key(cls.name))

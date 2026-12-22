@@ -393,8 +393,8 @@ one by name, type and unit; one of another kind gets a number after its name.
 
 - the export's default classes for new Things, if it has none;
 - the export's class in the place of a starter class of the same name (Phone,
-  Server and the others a new workspace has) that nobody changed. The other
-  starter classes stay.
+  Server and the others a new workspace has) that nobody changed and no other
+  field follows a field of. The other starter classes stay.
 
 ### Things
 

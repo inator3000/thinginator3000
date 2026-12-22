@@ -142,6 +142,32 @@ async def test_a_new_workspaces_starter_class_gives_way_to_the_exports(
     assert (await _classes(carol))["Drive"]["name_template"] is None
 
 
+async def test_a_starter_class_another_field_follows_stays(
+    api_database, storage, monkeypatch
+) -> None:
+    monkeypatch.setattr(config, "THING_STARTER_CLASSES", True)
+    alice, bob = await member(api_database, "alice"), await member(api_database, "bob")
+    drive = (await _classes(alice))["Drive"]
+    await alice.edit_class_ok(
+        f"/api/classes/{drive['id']}", {"name": "Drive", "counted": True, "fields": []}
+    )
+    # Bob's own class follows a field of a starter class he never edited.
+    theirs = await _classes(bob)
+    capacity = {"field_id": field_id(theirs["Drive"], "Capacity")}
+    await bob.ok(
+        "POST",
+        "/api/classes",
+        {"name": "Kit", "fields": [{"name": "Cap", "type": "number", "follows": capacity}]},
+    )
+
+    await import_own(api_database, bob, (await fetch_export(alice)).raw)
+
+    here = await _classes(bob)
+    assert here["Kit"]["fields"][0]["follows"]["field_id"] == capacity["field_id"]
+    assert field_id(here["Drive"], "Capacity") == capacity["field_id"]
+    assert here["Drive"]["counted"] is False
+
+
 async def test_very_many_tags_no_thing_has_are_cut_off_with_a_word(api_database, storage) -> None:
     bob = await member(api_database, "bob")
     raw = own_zip(
