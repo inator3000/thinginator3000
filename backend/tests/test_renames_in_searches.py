@@ -12,8 +12,12 @@ its own PostgreSQL database.
 
 from __future__ import annotations
 
-import pytest
+import asyncio
 
+import pytest
+from sqlalchemy import make_url
+
+from tests.databases import database_bundle
 from tests.test_workspaces_api import personal_id
 from tests.things_support import Member, member
 
@@ -262,3 +266,39 @@ async def test_a_save_that_renames_nothing_leaves_the_searches_alone(api_databas
     before = await alice.ok("GET", f"{RULES}/{rule}")
     await _rename(alice, sims, "Sim")
     assert await alice.ok("GET", f"{RULES}/{rule}") == before
+
+
+@pytest.mark.parametrize("how", ["made", "edited"])
+async def test_a_list_saved_while_its_class_is_renamed_takes_the_new_name(
+    postgres_schema_database: str, monkeypatch, how: str
+) -> None:
+    # The rename arrives when the list is written but not yet committed: it
+    # waits for the list, or it would not see the search it has to change.
+    from app.application.lists import commands
+
+    url = make_url(postgres_schema_database).set(drivername="postgresql+asyncpg")
+    async with database_bundle(
+        url.render_as_string(hide_password=False), build_schema=False
+    ) as database:
+        alice = await member(database, "rename-race")
+        sims = await _sims(alice)
+        old = await alice.ok("POST", "/api/lists", {"name": "Old", "kind": "dynamic"})
+        renames: list[asyncio.Task] = []
+        flush = commands._flush
+
+        async def renamed_meanwhile(db) -> None:
+            monkeypatch.setattr(commands, "_flush", flush)
+            await flush(db)
+            renames.append(asyncio.create_task(_rename(alice, sims, "Cards")))
+            await asyncio.wait(renames, timeout=1.5)
+
+        monkeypatch.setattr(commands, "_flush", renamed_meanwhile)
+        if how == "made":
+            saved = await alice.ok(
+                "POST", "/api/lists", {"name": "SIMs", "kind": "dynamic", "q": "class:SIM"}
+            )
+        else:
+            saved = await alice.ok("PATCH", f"/api/lists/{old['id']}", {"q": "class:SIM"})
+        await renames[0]
+        now = await alice.ok("GET", f"/api/lists/{saved['id']}")
+        assert now["q"] == "class:Cards"

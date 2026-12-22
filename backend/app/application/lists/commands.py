@@ -258,6 +258,9 @@ async def create_list(
 ) -> ListOut:
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        # A rename under way (``stored_searches``) sees this list's search, or
+        # is done before it is read; an edit has the list's row lock for that.
+        await tree.lock_tree(db, workspace_id)
         held = (
             await db.execute(select(func.count()).where(ThingList.workspace_id == workspace_id))
         ).scalar_one()
