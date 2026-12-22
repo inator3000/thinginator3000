@@ -456,9 +456,24 @@ The "N things" line keeps the last count meanwhile.
 Class and field names resolve only within the workspace asked about, and
 every value reaches the database as a bound parameter.
 
+**Renames.** Renaming a class, one of its fields or a list writes the new name
+into every search the workspace keeps: maintenance rules, dynamic lists (with
+their columns and sort), dashboard cards and tiles, and the default search.
+
+- Names are found as the search reads them, so `class:SIM`, `sim.expiry`,
+  `sort:sim.expiry`, `sum(sim.cost)` and `quantity<sim.keep` all follow, and
+  `sim_tray.depth` or the plain word `sim` stays.
+- A name of several words is written in quotes after `class:` and `list:`, and
+  with `_` before a dot (`memory_module.speed`). `list:a|b` becomes
+  `(list:"Hand tools" OR list:b)`, since a quoted name does not go beside `|`.
+- A search that would go past 500 characters keeps the old name, and says that
+  it no longer reads.
+- A search in an address you bookmarked or in a file you exported is not the
+  workspace's to change.
+
 **Lists in a query.** `list:` names a list by its name. Once the list is
-renamed or deleted, the query names no list and answers `There is no list "…"`
-(a dashboard card shows that and offers to edit its query).
+deleted, the query names no list and answers `There is no list "…"` (a
+dashboard card shows that and offers to edit its query).
 
 - A dynamic list's own search can't name a list (saving one answers 422), so
   a list never reads itself.
@@ -591,5 +606,4 @@ The Things table names its class-field columns the same way
   column does (`thing_query.builtin_sort`), as `sort:details.manufacturer`
   does; one with no sort of its own (`purchase.link`) sorts by name.
 - A dynamic list keeps its query as text, and its columns and sort by the same
-  paths. A field renamed or deleted since shows as an empty column and sorts
-  by name.
+  paths. A field deleted since shows as an empty column and sorts by name.

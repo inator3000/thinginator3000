@@ -26,13 +26,18 @@ told, and a Thing no longer found (snoozed, ignored, edited) leaves it, so it
 is told of again when it comes back.
 
 A muted rule still shows what it finds, but tells no one: no notification,
-nothing counted in the digest or the nav's badge (``badge_things``). What it
+nothing counted in the digest or the nav's badge (``badge``). What it
 finds meanwhile is kept as told, so unmuting it tells only of what comes
 after.
+
+A search that no longer reads (its class was deleted) finds nothing. An
+unmuted rule with one is counted beside the badge's Things (``badge``), and
+each account is told of it once per search (``_tell_unreadable``).
 """
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Iterator
 from datetime import date, datetime
 from typing import Any
@@ -204,6 +209,9 @@ async def _read(
     """The rule's search and its condition; raises ``QueryError``."""
 
     query = await thing_query.read(db, workspace_id, text, today=today)
+    if query.node is None:
+        # Every Thing would match. None is saved so; an upgrade left some.
+        raise thing_query.QueryError("This rule has no search", 0, 0)
     return query, query.condition()
 
 
@@ -539,14 +547,15 @@ async def tell_rules(
     workspace_id: UUID,
     today: date,
     instant: datetime,
-) -> tuple[int, int, set[UUID]]:
+) -> tuple[set[UUID], set[UUID], set[UUID]]:
     """Tells the account of the Things each rule of the workspace newly
     finds, one notification per rule, and forgets the ones it no longer
-    finds. Returns how many the rules find overdue and due today, and the
-    Things they newly find. A muted rule's new Things are kept as told
-    without a word or a count."""
+    finds. Returns the Things the rules find overdue, those due today (and
+    overdue under no rule), and those they newly find. A muted rule's new
+    Things are kept as told without a word or a count."""
 
-    overdue = due_today = 0
+    overdue: set[UUID] = set()
+    due_today: set[UUID] = set()
     new: set[UUID] = set()
     rules = (
         await db.execute(
@@ -558,9 +567,11 @@ async def tell_rules(
     for rule in list(rules):
         try:
             query, condition = await _read(db, workspace_id, rule.q, today)
-        except thing_query.QueryError:
+        except thing_query.QueryError as error:
             # A search that no longer reads finds nothing; told ones are forgotten.
             found: dict[UUID, tuple[str, date | None]] = {}
+            if not rule.muted:
+                await _tell_unreadable(db, notifier, user_id, rule, error, instant)
         else:
             due = due_of(query)
             statement = _found(rule, condition, today).with_only_columns(
@@ -597,12 +608,37 @@ async def tell_rules(
         await db.flush()
         if rule.muted:
             continue
-        overdue += sum(1 for _n, day in found.values() if day is not None and day < today)
-        due_today += sum(1 for _n, day in found.values() if day == today)
+        overdue.update(id_ for id_, (_n, day) in found.items() if day is not None and day < today)
+        due_today.update(id_ for id_, (_n, day) in found.items() if day == today)
         new.update(fresh)
         if fresh:
             await _tell(db, notifier, user_id, workspace_id, rule, fresh, found, today, instant)
-    return overdue, due_today, new
+    return overdue, due_today - overdue, new
+
+
+async def _tell_unreadable(
+    db: AsyncSession,
+    notifier: Notifier,
+    user_id: UUID,
+    rule: MaintenanceRule,
+    error: thing_query.QueryError,
+    instant: datetime,
+) -> None:
+    # The same search is told of once; one edited since and no better, again.
+    search = hashlib.sha256(rule.q.encode()).hexdigest()[:16]
+    await notifier.notify(
+        db,
+        user_id=user_id,
+        event=MAINTENANCE_RULE,
+        title="{rule}",
+        body="This rule no longer works: {problem}",
+        texts={"rule": rule.name, "problem": error.message},
+        url=rule_link(rule.workspace_id, rule.id),
+        dedupe_key=f"rule-unreadable:{rule.id}:{search}",
+        tag=f"maintenance.rule:{rule.id}",
+        workspace_id=rule.workspace_id,
+        now=instant,
+    )
 
 
 async def _tell(
@@ -658,13 +694,14 @@ async def _tell(
     )
 
 
-async def badge_things(db: AsyncSession, workspace_id: UUID, today: date) -> set[UUID]:
+async def badge(db: AsyncSession, workspace_id: UUID, today: date) -> tuple[set[UUID], int]:
     """The Things the workspace's unmuted rules find on ``today``, less each
     rule's snoozed and ignored ones: what the Rules tab lists, each Thing
-    once however many rules find it. A search that no longer reads finds
-    nothing."""
+    once however many rules find it. And how many of those rules have a search
+    that no longer reads, and so find nothing."""
 
     found: set[UUID] = set()
+    unreadable = 0
     rules = (
         await db.execute(
             select(MaintenanceRule).where(
@@ -676,10 +713,11 @@ async def badge_things(db: AsyncSession, workspace_id: UUID, today: date) -> set
         try:
             _query, condition = await _read(db, workspace_id, rule.q, today)
         except thing_query.QueryError:
+            unreadable += 1
             continue
         statement = _found(rule, condition, today).with_only_columns(Thing.id)
         found.update((await db.execute(statement)).scalars())
-    return found
+    return found, unreadable
 
 
 async def has_rules(db: AsyncSession, workspace_id: UUID) -> bool:

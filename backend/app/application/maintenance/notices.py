@@ -31,7 +31,8 @@ EVENTS = EventRegistry(
         NotificationEvent(
             MAINTENANCE_RULE,
             "Maintenance rule",
-            "A thing starts to match a maintenance rule, or is back after a snooze.",
+            "A thing starts to match a maintenance rule or is back after a snooze, "
+            "or a rule no longer works.",
             defaults={Channel.INBOX: True, Channel.PUSH: False},
         ),
         NotificationEvent(

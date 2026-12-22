@@ -7127,6 +7127,8 @@ export interface components {
             overdue: number;
             /** Rule Things */
             rule_things: number;
+            /** Rules Unreadable */
+            rules_unreadable: number;
             /**
              * Today
              * Format: date
@@ -7693,7 +7695,7 @@ export interface components {
         };
         /**
          * QueryProblemOut
-         * @description Why a saved search no longer reads (a class renamed): the message and
+         * @description Why a saved search no longer reads (a class deleted): the message and
          *     the span of ``q`` it is about, in Unicode code points, end exclusive.
          */
         QueryProblemOut: {

@@ -105,6 +105,17 @@ export.
 The Maintenance badge counts the overdue entries plus the Things that
 unmuted rules find, each Thing once.
 
+### When a class or a list is renamed
+
+Rename a class, one of its fields or a list, and every rule that names it is
+updated with it. So are your dynamic lists, dashboard cards and the default
+search.
+
+A rule stops working when what it names is **deleted**, or when its search is
+too long to take the new name. It then finds nothing, so Thinginator tells you:
+the badge counts the rule, you get one notification, and **Maintenance →
+Rules** says what is wrong. Edit the rule's search, mute the rule or delete it.
+
 ## Notifications
 
 What is due, overdue or newly found by a rule reaches the bell, Web Push,

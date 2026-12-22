@@ -10,6 +10,7 @@ vi.mock('../../src/api/client', async (original) => {
 
 import {
   maintenanceBadge,
+  maintenanceViewBadges,
   refreshMaintenanceSummary,
   resetMaintenanceSummary,
 } from '../../src/lib/maintenanceSummary'
@@ -25,6 +26,19 @@ it('adds what the rules find to the overdue entries', async () => {
   })
   await refreshMaintenanceSummary()
   expect(maintenanceBadge()).toBe('5')
+})
+
+it('counts a rule that no longer works, in the nav and on Rules', async () => {
+  api.maintenanceSummary.mockResolvedValue({
+    overdue: 1,
+    due_soon: 0,
+    rule_things: 2,
+    rules_unreadable: 1,
+    today: '2026-11-30',
+  })
+  await refreshMaintenanceSummary()
+  expect(maintenanceBadge()).toBe('4')
+  expect(maintenanceViewBadges()).toEqual({ upcoming: '1', rules: '3' })
 })
 
 it('shows nothing when nothing is overdue and no rule finds anything', async () => {

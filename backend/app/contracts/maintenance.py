@@ -239,8 +239,12 @@ class MaintenanceSummaryOut(StrictResponseModel):
     due_soon: int
     # The Things the unmuted rules find now (less each rule's snoozed and
     # ignored), each once however many rules find it, and not one counted in
-    # ``overdue`` already. The nav's badge is ``overdue`` plus this.
+    # ``overdue`` already. The nav's badge is ``overdue``, this and
+    # ``rules_unreadable``.
     rule_things: int
+    # The unmuted rules whose search no longer reads (its class was deleted):
+    # they find nothing until they are mended.
+    rules_unreadable: int
     # The reader's day these count from.
     today: date
 
@@ -314,7 +318,7 @@ class MaintenanceRulePatch(StrictRequestModel):
 
 
 class QueryProblemOut(StrictResponseModel):
-    """Why a saved search no longer reads (a class renamed): the message and
+    """Why a saved search no longer reads (a class deleted): the message and
     the span of ``q`` it is about, in Unicode code points, end exclusive."""
 
     message: str

@@ -263,7 +263,8 @@ async def _filtered(db, workspace_id, statement, q, place_id, tag, repeating):
 async def summary(workspace: OperationContext, db: AsyncSession, today: date | None) -> dict:
     """How many open entries of owned Things are overdue, and how many are due
     within the next week (today included); and how many Things the unmuted
-    rules find besides those overdue (``rules.badge_things``)."""
+    rules find besides those overdue, and how many of the unmuted rules can no
+    longer be read (``rules.badge``)."""
 
     day = reader_today(today)
     base = _joined(workspace.workspace_id).where(*_OPEN, Thing.status == ThingStatus.OWNED.value)
@@ -279,22 +280,24 @@ async def summary(workspace: OperationContext, db: AsyncSession, today: date | N
         )
     ).one()
     # The rules read on the account's day, as the Rules tab and the digest do.
-    found = await rule_badge_things(db, workspace.workspace_id, day, await search_today(db))
+    found, unreadable = await rule_badge(db, workspace.workspace_id, day, await search_today(db))
     return {
         "overdue": overdue,
         "due_soon": due_soon,
         "rule_things": len(found),
+        "rules_unreadable": unreadable,
         "today": day,
     }
 
 
-async def rule_badge_things(
+async def rule_badge(
     db: AsyncSession, workspace_id: UUID, day: date, rules_day: date
-) -> set[UUID]:
+) -> tuple[set[UUID], int]:
     """The Things the Rules badge counts, and the digest with it: what the
-    unmuted rules find on ``rules_day`` (``rules.badge_things``), less the
+    unmuted rules find on ``rules_day`` (``rules.badge``), less the
     owned Things with an entry overdue on ``day``, which are in the overdue
-    figure already however many rules find them."""
+    figure already however many rules find them; and how many of those rules
+    can no longer be read."""
 
     late = set(
         (
@@ -307,4 +310,5 @@ async def rule_badge_things(
             )
         ).scalars()
     )
-    return await rules.badge_things(db, workspace_id, rules_day) - late
+    found, unreadable = await rules.badge(db, workspace_id, rules_day)
+    return found - late, unreadable
