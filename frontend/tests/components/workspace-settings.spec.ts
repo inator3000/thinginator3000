@@ -552,6 +552,22 @@ describe('a workspace’s General page', () => {
     expect(mocks.success).toHaveBeenCalledWith('Office deleted')
   })
 
+  it('deleted, but the account could not be read again: it still starts over in another workspace', async () => {
+    useAuthStore().setActiveWorkspace(office.id)
+    const memory = await open(detail(), {
+      [`DELETE /api/workspaces/${office.id}`]: () => Response.json({ ok: true }),
+      'GET /api/auth/me': () => Response.json({ detail: 'Down' }, { status: 503 }),
+    })
+    button('Delete workspace').click()
+    await flushPromises()
+    await fill(dialog().querySelector<HTMLInputElement>('input'), 'Office')
+    button('Delete workspace', dialog()).click()
+    await flushPromises()
+
+    expect(useAuthStore().activeWorkspaceId).toBe(home.id)
+    expect(memory.currentRoute.value.path).toBe('/')
+  })
+
   it('leaves only once the member says so, then starts over in the default workspace, in place', async () => {
     const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => undefined)
     useAuthStore().setActiveWorkspace(office.id)
