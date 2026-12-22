@@ -10,6 +10,7 @@ workspace's tree lock (see ``tree.lock_tree``).
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Collection, Sequence
 from uuid import UUID
 
@@ -20,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application import errors
+from app.application.batches import batches
 from app.application.classes import follow, lineage, state
 from app.application.things import archive, auto_names, presenters, tree
 from app.application.things.history import event
@@ -106,13 +108,15 @@ async def link_things(
             linked.setdefault(thing_id, []).append(cls)
     if not linked:
         return []
-    things = list(
-        (
+    things = [
+        thing
+        for batch in batches(linked)
+        for thing in (
             await db.execute(
-                select(Thing).where(Thing.workspace_id == workspace_id, Thing.id.in_(list(linked)))
+                select(Thing).where(Thing.workspace_id == workspace_id, Thing.id.in_(batch))
             )
         ).scalars()
-    )
+    ]
     # Their fields' defaults, and what their following fields' sources hold.
     by_classes: dict[tuple[UUID, ...], list[Thing]] = {}
     for thing in things:
@@ -146,6 +150,7 @@ async def _link(
 
     applied = {
         thing_id: (last, carries)
+        for batch in batches(thing_ids)
         for thing_id, last, carries in await db.execute(
             select(
                 ThingClassLink.thing_id,
@@ -154,7 +159,7 @@ async def _link(
             )
             .where(
                 ThingClassLink.workspace_id == workspace_id,
-                ThingClassLink.thing_id.in_(list(thing_ids)),
+                ThingClassLink.thing_id.in_(batch),
             )
             .group_by(ThingClassLink.thing_id)
         )
@@ -197,21 +202,16 @@ async def sync_inherited(
         return
     await db.flush()
     tree = await lineage.parents(db, workspace_id)
-    links = (
-        await db.execute(
-            select(ThingClassLink.thing_id, ThingClassLink.class_id, ThingClassLink.inherited)
-            .where(
-                ThingClassLink.workspace_id == workspace_id,
-                ThingClassLink.thing_id.in_(list(thing_ids)),
-            )
-            .order_by(ThingClassLink.position)
-        )
-    ).all()
     by_thing: dict[UUID, list[tuple[UUID, bool]]] = {}
-    for thing_id, class_id, inherited in links:
-        by_thing.setdefault(thing_id, []).append((class_id, inherited))
+    for batch in batches(thing_ids):
+        for thing_id, class_id, inherited in await db.execute(
+            select(ThingClassLink.thing_id, ThingClassLink.class_id, ThingClassLink.inherited)
+            .where(ThingClassLink.workspace_id == workspace_id, ThingClassLink.thing_id.in_(batch))
+            .order_by(ThingClassLink.position)
+        ):
+            by_thing.setdefault(thing_id, []).append((class_id, inherited))
     collapsing: dict[UUID, list[UUID]] = {}
-    dropping: list[tuple[UUID, UUID]] = []
+    dropping: dict[UUID, list[UUID]] = {}
     # Each Thing's missing classes, root first (a parent's defaults before its
     # child's), each with the class of its own that brings it.
     adding: dict[UUID, list[tuple[UUID, UUID]]] = {}
@@ -226,36 +226,35 @@ async def sync_inherited(
             if class_id in wanted:
                 collapsing.setdefault(class_id, []).append(thing_id)
         has = {class_id for class_id, _inherited in carried}
-        dropping += [
-            (thing_id, class_id)
-            for class_id, inherited in carried
-            if inherited and class_id not in wanted
-        ]
+        for class_id, inherited in carried:
+            if inherited and class_id not in wanted:
+                dropping.setdefault(class_id, []).append(thing_id)
         missing = [class_id for class_id in wanted if class_id not in has]
         if missing:
             missing.sort(key=lambda one: len(lineage.ancestors(tree, one)))
             adding[thing_id] = [(class_id, wanted[class_id]) for class_id in missing]
     for class_id, ids in collapsing.items():
-        await db.execute(
-            update(ThingClassLink)
-            .where(
-                ThingClassLink.workspace_id == workspace_id,
-                ThingClassLink.thing_id.in_(ids),
-                ThingClassLink.class_id == class_id,
+        for batch in batches(ids):
+            await db.execute(
+                update(ThingClassLink)
+                .where(
+                    ThingClassLink.workspace_id == workspace_id,
+                    ThingClassLink.thing_id.in_(batch),
+                    ThingClassLink.class_id == class_id,
+                )
+                .values(inherited=True),
+                execution_options={"synchronize_session": False},
             )
-            .values(inherited=True),
-            execution_options={"synchronize_session": False},
-        )
     if not dropping and not adding:
         return
     classes = await state.classes_by_id(
         db,
         workspace_id,
-        {class_id for _thing, class_id in dropping}
+        set(dropping)
         | {class_id for missing in adding.values() for pair in missing for class_id in pair},
     )
-    for thing_id, class_id in dropping:
-        await unlink_class(db, workspace_id, thing_id, classes[class_id], reason)
+    for class_id, ids in dropping.items():
+        await unlink_things(db, workspace_id, ids, classes[class_id], reason)
     # The first of each Thing's, then the second: its own order, and as many
     # rounds as the longest line of classes, however many Things.
     for step in range(max(map(len, adding.values()), default=0)):
@@ -287,40 +286,67 @@ async def inherited_via(
 
 
 async def unlink_class(
+    db: AsyncSession, workspace_id: UUID, thing_id: UUID, cls: ThingClass, reason: str | None
+) -> None:
+    """``unlink_things`` for one Thing."""
+
+    await unlink_things(db, workspace_id, [thing_id], cls, reason)
+
+
+async def unlink_things(
     db: AsyncSession,
     workspace_id: UUID,
-    thing_id: UUID,
+    thing_ids: Sequence[UUID],
     cls: ThingClass,
     reason: str | None,
     *,
     keep_values: bool = True,
 ) -> None:
-    """Remove ``cls`` from a Thing: its children leave the class's slots (they
-    stay inside), its values of the class's fields are archived (dropped
-    without ``keep_values``) and its slot overrides of them go."""
+    """Remove ``cls`` from Things that carry it: their children leave the
+    class's slots (they stay inside), their values of the class's fields are
+    archived (dropped without ``keep_values``) and their slot overrides of
+    them go. A few statements per batch of Things, however many there are."""
 
+    for batch in batches(thing_ids):
+        await _unlink(db, workspace_id, batch, cls, reason, keep_values)
+
+
+async def _unlink(
+    db: AsyncSession,
+    workspace_id: UUID,
+    thing_ids: list[UUID],
+    cls: ThingClass,
+    reason: str | None,
+    keep_values: bool,
+) -> None:
     field_ids = [item.id for item in cls.fields]
     fields_by_id = {item.id: item for item in cls.fields}
-    cleared = list(
+    of_them = Thing.workspace_id == workspace_id
+    children = list(
         (
             await db.execute(
                 select(Thing).where(
-                    Thing.workspace_id == workspace_id,
-                    Thing.parent_id == thing_id,
-                    Thing.slot_field_id.in_(field_ids),
+                    of_them, Thing.parent_id.in_(thing_ids), Thing.slot_field_id.in_(field_ids)
                 )
             )
         ).scalars()
     )
-    parent = await db.get(Thing, thing_id) if cleared else None
-    for child in cleared:
+    cleared = Counter(child.parent_id for child in children)
+    parents = {
+        parent.id: parent
+        for parent in (
+            await db.execute(select(Thing).where(of_them, Thing.id.in_(list(cleared))))
+        ).scalars()
+    }
+    for child in children:
+        slot = fields_by_id[child.slot_field_id]
         db.add(
             event(
                 workspace_id,
                 child.id,
                 "slot_changed",
                 {
-                    "from": presenters.slot_ref(cls, fields_by_id[child.slot_field_id], parent),
+                    "from": presenters.slot_ref(cls, slot, parents[child.parent_id]),
                     "to": None,
                     "reason": "class_removed",
                 },
@@ -335,45 +361,57 @@ async def unlink_class(
             cls,
             cls.fields,
             "class_deleted" if reason == "class_deleted" else "class_removed",
-            [thing_id],
+            thing_ids,
         )
         if keep_values
         else {}
-    ).get(thing_id, [])
-    dropped = (
-        await db.execute(
-            delete(ThingFieldValue).where(
-                ThingFieldValue.workspace_id == workspace_id,
-                ThingFieldValue.thing_id == thing_id,
-                ThingFieldValue.field_id.in_(field_ids),
+    )
+    # The rows this session holds go with them: a class given back in the same
+    # save writes the same keys again.
+    options = {"synchronize_session": "fetch"}
+    dropped = Counter(
+        (
+            await db.execute(
+                delete(ThingFieldValue)
+                .where(
+                    ThingFieldValue.workspace_id == workspace_id,
+                    ThingFieldValue.thing_id.in_(thing_ids),
+                    ThingFieldValue.field_id.in_(field_ids),
+                )
+                .returning(ThingFieldValue.thing_id),
+                execution_options=options,
             )
-        )
-    ).rowcount
+        ).scalars()
+    )
     await db.execute(
         delete(ThingSlotOverride).where(
             ThingSlotOverride.workspace_id == workspace_id,
-            ThingSlotOverride.thing_id == thing_id,
+            ThingSlotOverride.thing_id.in_(thing_ids),
             ThingSlotOverride.field_id.in_(field_ids),
-        )
+        ),
+        execution_options=options,
     )
     await db.execute(
         delete(ThingClassLink).where(
             ThingClassLink.workspace_id == workspace_id,
-            ThingClassLink.thing_id == thing_id,
+            ThingClassLink.thing_id.in_(thing_ids),
             ThingClassLink.class_id == cls.id,
-        )
+        ),
+        execution_options=options,
     )
-    payload = {
-        "class": presenters.class_ref(cls),
-        # Values gone for good; the archived ones are not.
-        "dropped_values": dropped - len(archived),
-        "cleared_slots": len(cleared),
-    }
-    if archived:
-        payload["archived_values"] = len(archived)
-    if reason:
-        payload["reason"] = reason
-    db.add(event(workspace_id, thing_id, "class_removed", payload))
+    for thing_id in thing_ids:
+        kept = len(archived.get(thing_id, []))
+        payload = {
+            "class": presenters.class_ref(cls),
+            # Values gone for good; the archived ones are not.
+            "dropped_values": dropped[thing_id] - kept,
+            "cleared_slots": cleared[thing_id],
+        }
+        if kept:
+            payload["archived_values"] = kept
+        if reason:
+            payload["reason"] = reason
+        db.add(event(workspace_id, thing_id, "class_removed", payload))
     await db.flush()
 
 

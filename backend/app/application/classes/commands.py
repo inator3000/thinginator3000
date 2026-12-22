@@ -50,7 +50,6 @@ from app.ports.persistence import UnitOfWorkFactory
 from db.models import (
     ClassField,
     ClassFieldAccept,
-    Thing,
     ThingClass,
     ThingClassLink,
     ThingFieldValue,
@@ -572,11 +571,7 @@ async def _rewrite(
                     workspace_id, thing_id, "fields_changed", {"changes": changes, "reason": reason}
                 )
             )
-    await db.execute(
-        update(Thing)
-        .where(Thing.workspace_id == workspace_id, Thing.id.in_(list(by_thing)))
-        .values(updated_at=utc_now())
-    )
+    await archive.stamp(db, workspace_id, by_thing)
 
 
 async def _values_as(
@@ -749,10 +744,9 @@ async def delete_class(
                 .values(inherited=False),
                 execution_options={"synchronize_session": False},
             )
-        for thing_id in thing_ids:
-            await class_links.unlink_class(
-                db, workspace_id, thing_id, cls, "class_deleted", keep_values=not discard_values
-            )
+        await class_links.unlink_things(
+            db, workspace_id, thing_ids, cls, "class_deleted", keep_values=not discard_values
+        )
         # Its archived values are matched by its name from now on.
         await archive.class_deleted(db, workspace_id, cls)
         # What it brought goes unless another class still brings it (a class

@@ -32,6 +32,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import builtin_fields, errors
+from app.application.batches import batches
 from app.application.classes import state, values
 from app.application.classes.values import Value
 from app.application.things import presenters
@@ -270,6 +271,18 @@ async def _things_applied(db: AsyncSession, workspace_id: UUID, cls: ThingClass)
     return list((await db.execute(query)).scalars())
 
 
+async def _things(db: AsyncSession, workspace_id: UUID, thing_ids: list[UUID]) -> dict[UUID, Thing]:
+    return {
+        thing.id: thing
+        for batch in batches(thing_ids)
+        for thing in (
+            await db.execute(
+                select(Thing).where(Thing.workspace_id == workspace_id, Thing.id.in_(batch))
+            )
+        ).scalars()
+    }
+
+
 async def fill_field(
     db: AsyncSession,
     workspace_id: UUID,
@@ -291,14 +304,7 @@ async def fill_field(
         return []
     loaded = await state.load(db, workspace_id, thing_ids)
     things = (
-        {
-            thing.id: thing
-            for thing in (
-                await db.execute(
-                    select(Thing).where(Thing.workspace_id == workspace_id, Thing.id.in_(thing_ids))
-                )
-            ).scalars()
-        }
+        await _things(db, workspace_id, thing_ids)
         if copy_from is not None and copy_from.column is not None
         else {}
     )
@@ -366,14 +372,7 @@ async def start_following(
         return
     await db.flush()
     loaded = await state.load(db, workspace_id, thing_ids)
-    things = {
-        thing.id: thing
-        for thing in (
-            await db.execute(
-                select(Thing).where(Thing.workspace_id == workspace_id, Thing.id.in_(thing_ids))
-            )
-        ).scalars()
-    }
+    things = await _things(db, workspace_id, thing_ids)
     for thing_id in thing_ids:
         classes = loaded[thing_id]
         if classes.field(item.id) is None:
@@ -402,13 +401,14 @@ async def _unfollowed_by_thing(
     db: AsyncSession, workspace_id: UUID, thing_ids: Collection[UUID]
 ) -> dict[UUID, set[UUID]]:
     found: dict[UUID, set[UUID]] = {thing_id: set() for thing_id in thing_ids}
-    for thing_id, field_id in await db.execute(
-        select(ThingFieldUnfollowed.thing_id, ThingFieldUnfollowed.field_id).where(
-            ThingFieldUnfollowed.workspace_id == workspace_id,
-            ThingFieldUnfollowed.thing_id.in_(list(thing_ids)),
-        )
-    ):
-        found[thing_id].add(field_id)
+    for batch in batches(thing_ids):
+        for thing_id, field_id in await db.execute(
+            select(ThingFieldUnfollowed.thing_id, ThingFieldUnfollowed.field_id).where(
+                ThingFieldUnfollowed.workspace_id == workspace_id,
+                ThingFieldUnfollowed.thing_id.in_(batch),
+            )
+        ):
+            found[thing_id].add(field_id)
     return found
 
 
