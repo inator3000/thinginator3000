@@ -18,6 +18,11 @@ names; a skipped entry has its ``skipped_on``.
 ``things.json``'s ``tags`` (version 4) are the tags its Things carry and every
 tag above one, parents first, each by its name with the tag it sits under
 (``parent``, by name), its ``icon`` and ``color`` when it has them.
+
+A class's field (version 5) has its ``default`` and what it ``follows``: a field
+of the export (``{"field": "f3"}``) or one of a Thing's own columns
+(``{"column": "price"}``). A Thing's ``unfollowed`` are the fields changed by
+hand there, which follow no more.
 """
 
 from __future__ import annotations
@@ -27,9 +32,12 @@ FORMAT = "thinginator-export"
 # 3: maintenance series and skipped entries; an older one has neither.
 # 4: ``things.json``'s ``tags``: where each tag sits, its icon and colour; an
 #    older one has none, and its tags come in at the top as before.
-VERSION = 4
+# 5: what a field follows, its default, and what else a workspace needs to
+#    behave the same after a move; an older one says nothing of them.
+VERSION = 5
 LISTS_VERSION = 2
 MAINTENANCE_SERIES_VERSION = 3
+DEFAULTS_VERSION = 5
 MANIFEST_ENTRY = "manifest.json"
 THINGS_ENTRY = "things.json"
 LISTS_ENTRY = "lists.json"

@@ -33,6 +33,7 @@ from app.application.things import tags, tree
 from app.application.things.presenters import json_value
 from db.models import (
     THING_STATUSES,
+    ClassField,
     ListItem,
     MaintenanceRule,
     MaintenanceSeries,
@@ -42,6 +43,7 @@ from db.models import (
     ThingClass,
     ThingClassLink,
     ThingEvent,
+    ThingFieldUnfollowed,
     ThingFieldValue,
     ThingFile,
     ThingList,
@@ -239,8 +241,8 @@ async def _classes_used(
     db: AsyncSession, workspace_id: UUID, ids: list[UUID], listed: set[str]
 ) -> tuple[list[ThingClass], list[ThingClass]]:
     """The custom classes on these Things and those ``listed`` names, with the
-    classes their slots accept (so a slot keeps its meaning), and the
-    workspace's built-in rows."""
+    classes their slots accept and those whose fields theirs follow (so a slot
+    and a link keep their meaning), and the workspace's built-in rows."""
 
     used: set[UUID] = set()
     for page in _pages(ids):
@@ -261,6 +263,7 @@ async def _classes_used(
         ).scalars()
     )
     custom = {row.id: row for row in every if row.builtin_key is None}
+    owner = {item.id: row.id for row in custom.values() for item in row.fields}
     used.update(row.id for row in custom.values() if ref_key(row.name) in listed)
     pending = list(used)
     while pending:
@@ -270,10 +273,10 @@ async def _classes_used(
             used.add(row.parent_id)
             pending.append(row.parent_id)
         for item in row.fields if row is not None else ():
-            for accepted in item.accepts_class_ids:
-                if accepted not in used:
-                    used.add(accepted)
-                    pending.append(accepted)
+            for needed in (*item.accepts_class_ids, owner.get(item.follows_field_id)):
+                if needed is not None and needed not in used:
+                    used.add(needed)
+                    pending.append(needed)
     return (
         [row for row in custom.values() if row.id in used],
         [row for row in every if row.builtin_key is not None],
@@ -288,7 +291,17 @@ def _class_ids(classes: list[ThingClass], builtin: list[ThingClass]) -> _ClassId
     )
 
 
-def _field_out(item, ids: _ClassIds) -> dict:
+def _source_out(item: ClassField, ids: _ClassIds) -> dict | None:
+    """What the field follows; none for a field of a class the export of a part
+    does not hold: none of its Things has a value there."""
+
+    if item.follows_column is not None:
+        return {"column": item.follows_column}
+    source = ids.fields.get(item.follows_field_id)
+    return {"field": source} if source is not None else None
+
+
+def _field_out(item: ClassField, ids: _ClassIds) -> dict:
     return _present(
         {
             "id": ids.fields[item.id],
@@ -300,6 +313,8 @@ def _field_out(item, ids: _ClassIds) -> dict:
             "max": item.max_count,
             "accepts": [ids.classes[i] for i in item.accepts_class_ids if i in ids.classes],
             "options": list(item.options or []) if item.field_type == "choice" else None,
+            "default": item.default_value,
+            "follows": _source_out(item, ids),
         }
     )
 
@@ -343,6 +358,8 @@ class _Page:
     tags: dict[UUID, list[str]]
     classes: dict[UUID, list[UUID]]
     values: dict[UUID, list[ThingFieldValue]]
+    # The fields changed by hand on the Thing, which follow no more there.
+    unfollowed: dict[UUID, list[UUID]]
     limits: dict[UUID, list[ThingSlotOverride]]
     files: dict[UUID, list[ThingFile]]
     events: dict[UUID, list[ThingEvent]]
@@ -367,6 +384,7 @@ async def _read_page(db: AsyncSession, workspace_id: UUID, page: list[UUID]) -> 
         tags=defaultdict(list),
         classes=defaultdict(list),
         values=defaultdict(list),
+        unfollowed=defaultdict(list),
         limits=defaultdict(list),
         files=defaultdict(list),
         events=defaultdict(list),
@@ -388,6 +406,15 @@ async def _read_page(db: AsyncSession, workspace_id: UUID, page: list[UUID]) -> 
         .order_by(ThingClassLink.position)
     ):
         out.classes[thing_id].append(class_id)
+    for thing_id, field_id in await db.execute(
+        select(ThingFieldUnfollowed.thing_id, ThingFieldUnfollowed.field_id)
+        .where(
+            ThingFieldUnfollowed.workspace_id == workspace_id,
+            ThingFieldUnfollowed.thing_id.in_(page),
+        )
+        .order_by(ThingFieldUnfollowed.field_id)
+    ):
+        out.unfollowed[thing_id].append(field_id)
     grouped = (
         (ThingFieldValue, out.values, ThingFieldValue.field_id),
         (ThingSlotOverride, out.limits, ThingSlotOverride.field_id),
@@ -548,6 +575,11 @@ class _Writer:
                         if class_id in self.ids.classes
                     ],
                     "values": [value for value in values if value is not None],
+                    "unfollowed": [
+                        self.ids.fields[field_id]
+                        for field_id in page.unfollowed.get(thing.id, [])
+                        if field_id in self.ids.fields
+                    ],
                     "slot_limits": [limit for limit in limits if limit is not None],
                     "archived_values": [
                         _archived_out(row) for row in page.archived.get(thing.id, [])

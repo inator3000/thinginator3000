@@ -21,6 +21,13 @@ choice without all of the export's options), or one its class has no room
 for, cannot be added: it goes to Imported extras unless
 skipped. A slot accepting a class that is not added accepts it no more.
 
+A field the import makes has the default and follows what it did in the export
+(``_link_sources``); one that goes to Imported extras has neither, as that
+class is one for the Things of several. A field that is here already keeps its
+own. A Thing's value changed by hand there follows no more here either; where
+the field here follows something else than in the export (or the export does
+not say), a value that differs from its source's is taken for such a one.
+
 The choices are kept on the import with the class Imported extras became, and
 the rest depends only on the export and on what is there, so a run that
 carries on, or the same export imported again, finds what it made instead of
@@ -45,6 +52,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.application.classes import commands as class_commands
+from app.application.classes import follow
 from app.application.classes import state as class_state
 from app.application.classes import values as field_values
 from app.application.errors import InvalidInputError
@@ -64,12 +72,14 @@ from app.application.imports.own_export import (
     OwnValue,
 )
 from app.application.imports.preview import imported_refs
-from app.application.imports.run_state import ImportJob, RunProgress
+from app.application.imports.reading import Notice
+from app.application.imports.run_state import MAX_WARNING_LENGTH, ImportJob, RunProgress
 from app.application.thing_query.catalog import ref_key
 from app.application.thing_query.sections import reserved_section
 from app.application.things import auto_names, class_links, purchases
 from app.application.things.builtin import BLOCKS, PURCHASE
 from app.application.things.history import event
+from app.contracts.classes import FieldSourceIn
 from db.models import (
     ClassField,
     MaintenanceSeries,
@@ -232,6 +242,12 @@ def _block_of(key: str):
 async def _workspace_is_empty(db: AsyncSession, workspace_id: UUID) -> bool:
     found = await db.scalar(select(Thing.id).where(Thing.workspace_id == workspace_id).limit(1))
     return found is None
+
+
+def _fields_of(export: OwnExport) -> list[OwnField]:
+    """Every field of the export: its classes', then the built-in blocks'."""
+
+    return [spec for group in (*export.classes, *export.builtin.values()) for spec in group.fields]
 
 
 def _held_fields(export: OwnExport) -> set[str]:
@@ -443,6 +459,27 @@ def _class_row(step: _ClassStep, carried: _Carried) -> dict:
     }
 
 
+def _kept_as_here(export: OwnExport, here: dict[str, ClassField]) -> int:
+    """Of the export's fields that are fields of the workspace already
+    (``here``), how many have a default or follow something in the export that
+    they do not here: they stay as they are."""
+
+    count = 0
+    for spec in _fields_of(export):
+        item = here.get(spec.ref)
+        if item is None:
+            continue
+        source = here.get(spec.follows_ref or "")
+        same_link = (item.follows_field_id, item.follows_column) == (
+            source.id if source is not None else None,
+            spec.follows_column,
+        )
+        count += (spec.default is not None and spec.default != item.default_value) or (
+            spec.follows and not same_link
+        )
+    return count
+
+
 async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport) -> dict:
     """What the preview adds: each class to match or to create, under which name,
     what changes in the workspace's built-in blocks, and every class and field
@@ -455,6 +492,7 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
     # The Imported extras the run would send fields to: what each row would
     # find there already is no new room (``extras_reused``).
     earlier = await _earlier_extras(db, workspace_id)
+    here = {ref: item for step in steps for ref, item in step.same.items()}
     plan = [
         {
             "exported_name": step.cls.name,
@@ -488,7 +526,10 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
     for key, section in export.builtin.items():
         block = _block_of(key)
         row = rows.get(key)
-        placed = [item for item in _placed_fields(block, row, section, empty, held) if item.new]
+        every = _placed_fields(block, row, section, empty, held)
+        known = {name_key(item.name): item for item in (row.fields if row is not None else [])}
+        here |= {item.spec.ref: known[name_key(item.name)] for item in every if not item.new}
+        placed = [item for item in every if item.new]
         additions.extend(
             {
                 **_field_row(item.spec, block.name, carried, None if item.fits else "full", True),
@@ -504,7 +545,17 @@ async def preview_extra(db: AsyncSession, workspace_id: UUID, export: OwnExport)
                 {"block": block.name, "fields": fields, "hidden": [names[item] for item in hidden]}
             )
     names = [row.name for row in existing] + [step.name for step in steps]
+    kept = _kept_as_here(export, here)
+    warnings = [
+        Notice(
+            "defaults_kept",
+            "Fields you already have here keep their own default value and what they follow, "
+            "which is not what the export says",
+            kept,
+        ).as_dict()
+    ]
     return {
+        "warnings": warnings if kept else [],
         "classes": plan,
         "builtin": blocks,
         "app_version": export.app_version,
@@ -575,6 +626,9 @@ class ClassPlan:
     # The fields left out whose path the class here has for a field of another
     # kind: a list naming ``server.ram`` finds this workspace's own one now.
     skipped_here: set[tuple[str, str]] = field(default_factory=set)
+    # The fields here that follow something, by the export's field: whether it
+    # is what the export says.
+    links: dict[str, bool] = field(default_factory=dict)
     # The classes whose template lost tokens on the way (``OwnClass.names_kept``):
     # their Things keep the names they came with.
     names_kept: set[str] = field(default_factory=set)
@@ -587,7 +641,11 @@ def _new_field(
     spec: OwnField,
     name: str | None = None,
     required: bool | None = None,
+    default: bool = True,
 ) -> ClassField:
+    """``spec`` as a field of a class here. What it follows is set once every
+    field is made (``_link_sources``)."""
+
     return ClassField(
         workspace_id=workspace_id,
         class_id=class_id,
@@ -600,6 +658,7 @@ def _new_field(
         max_count=spec.max_count,
         accepts=[],
         options=list(spec.options) if spec.type == "choice" else None,
+        default_value=spec.default if default else None,
     )
 
 
@@ -636,8 +695,18 @@ class _Making:
     # block's, and the block a value of it needs shown.
     extras: list[tuple[str, OwnField, str | None, str | None]] = field(default_factory=list)
     made: list[tuple[OwnField, ClassField]] = field(default_factory=list)
+    # Of those, the ones that follow what they did in the export.
+    linking: list[tuple[OwnField, ClassField]] = field(default_factory=list)
+    # The field here of each of the export's that has one.
+    rows: dict[str, ClassField] = field(default_factory=dict)
     # This run made Imported extras.
     extras_made: bool = False
+
+    def place(self, ref: str, item: ClassField, class_id: UUID, **where) -> None:
+        """The export's field ``ref`` is ``item`` here."""
+
+        self.rows[ref] = item
+        self.plan.fields[ref] = _target(item, class_id, **where)
 
     def skip(self, specs) -> None:
         self.plan.skipped.update(spec.ref for spec in specs)
@@ -650,7 +719,10 @@ async def _add_fields(
     specs: list[tuple[OwnField, str]],
     *,
     required: bool,
+    extras: bool = False,
 ) -> list[ClassField]:
+    """``extras``: fields of Imported extras, which have no default and follow nothing."""
+
     position = max((item.position for item in row.fields), default=-1) + 1
     added = [
         _new_field(
@@ -660,12 +732,16 @@ async def _add_fields(
             spec,
             name,
             spec.required if required else False,
+            default=not extras,
         )
         for offset, (spec, name) in enumerate(specs)
     ]
     db.add_all(added)
     await db.flush()
-    making.made.extend((spec, item) for (spec, _name), item in zip(specs, added, strict=True))
+    made = [(spec, item) for (spec, _name), item in zip(specs, added, strict=True)]
+    making.made.extend(made)
+    if not extras:
+        making.linking.extend(made)
     return added
 
 
@@ -710,7 +786,7 @@ async def _resolve_custom(
                 db, making, row, [(spec, spec.name) for spec in cls.fields], required=True
             )
             for spec, item in zip(cls.fields, added, strict=True):
-                plan.fields[spec.ref] = _target(item, row.id, origin=cls.ref)
+                making.place(spec.ref, item, row.id, origin=cls.ref)
             plan.classes[cls.ref] = row.id
             created[cls.ref] = row
             result["classes_created"] += 1
@@ -718,7 +794,7 @@ async def _resolve_custom(
         row = step.row
         plan.classes[cls.ref] = row.id
         for ref, item in step.same.items():
-            plan.fields[ref] = _target(item, row.id, origin=cls.ref)
+            making.place(ref, item, row.id, origin=cls.ref)
         adding: list[OwnField] = []
         for spec, why in step.missing:
             choice = choices.of_field(spec.ref, why is None)
@@ -736,7 +812,7 @@ async def _resolve_custom(
                 db, making, row, [(spec, spec.name) for spec in adding], required=False
             )
             for spec, item in zip(adding, added, strict=True):
-                plan.fields[spec.ref] = _target(item, row.id, origin=cls.ref)
+                making.place(spec.ref, item, row.id, origin=cls.ref)
             # The class changed: an editor that read it before cannot save over it.
             row.updated_at = utc_now()
             await db.flush()
@@ -775,7 +851,7 @@ async def _resolve_block(
     empty: bool,
     held: set[str],
 ) -> None:
-    plan, workspace_id = making.plan, making.workspace_id
+    workspace_id = making.workspace_id
     block = _block_of(key)
     rows = await class_state.builtin_rows(db, workspace_id)
     row = rows.get(key)
@@ -808,6 +884,7 @@ async def _resolve_block(
             workspace_id, row.id, position, item.spec, item.name, item.spec.required and empty
         )
         db.add(existing[name_key(item.name)])
+        making.linking.append((item.spec, existing[name_key(item.name)]))
         # The block changed: an editor that read it before cannot save over it.
         row.updated_at = utc_now()
         await db.flush()
@@ -816,7 +893,7 @@ async def _resolve_block(
     for item in placed:
         if not item.new or id(item) in kept:
             target = existing[name_key(item.name)]
-            plan.fields[item.spec.ref] = _target(target, row.id, block=key, builtin=True)
+            making.place(item.spec.ref, target, row.id, block=key, builtin=True)
 
 
 async def _resolve_extras(
@@ -872,17 +949,73 @@ async def _resolve_extras(
         targets.append((spec, name, block, origin))
     if adding:
         # Required, a field would mark every Thing that came for another one.
-        for item in await _add_fields(db, making, row, adding, required=False):
+        for item in await _add_fields(db, making, row, adding, required=False, extras=True):
             here[ref_key(item.name)] = item
         row.updated_at = utc_now()
         await db.flush()
     for spec, name, block, origin in targets:
-        making.plan.fields[spec.ref] = _target(
-            here[ref_key(name)], row.id, block=block, origin=origin
-        )
+        making.place(spec.ref, here[ref_key(name)], row.id, block=block, origin=origin)
         owner = block if block is not None else keys.get(origin or "")
         if owner is not None:
             making.plan.moved[(owner, ref_key(spec.name))] = (ref_key(row.name), ref_key(name))
+
+
+async def _may_follow(
+    db: AsyncSession, workspace_id: UUID, item: ClassField, source: FieldSourceIn
+) -> bool:
+    """The class editor's own check of a field's source."""
+
+    try:
+        await follow.check_source(db, workspace_id, item.name, item.field_type, item.id, source)
+    except InvalidInputError:
+        return False
+    return True
+
+
+async def _link_sources(db: AsyncSession, making: _Making, export: OwnExport, result: dict) -> None:
+    """Each field the run made follows what it did in the export: the column,
+    or the field that one became here. A field that is not here, or that
+    follows another itself, is followed by none: the field keeps the values
+    it came with, and the import says so. Then which fields here follow what
+    the export says (``ClassPlan.links``)."""
+
+    await db.flush()
+    plan = making.plan
+    names = {cls.id: cls.name for cls in await _custom_classes(db, making.workspace_id)}
+    lost: list[str] = []
+    for spec, item in making.linking:
+        if not spec.follows:
+            continue
+        source = plan.fields.get(spec.follows_ref or "")
+        wanted = None
+        if spec.follows_column is not None:
+            wanted = FieldSourceIn(column=spec.follows_column)
+        elif source is not None:
+            wanted = FieldSourceIn(field_id=source.id)
+        if wanted is None or not await _may_follow(db, making.workspace_id, item, wanted):
+            owner = names.get(item.class_id)
+            lost.append(f"{owner} · {item.name}" if owner else item.name)
+            continue
+        item.follows_field_id, item.follows_column = wanted.field_id, wanted.column
+        await db.flush()
+    if lost:
+        result.setdefault("warnings", []).append(
+            Notice(
+                "follows_left_out",
+                "Fields that follow nothing here, as the field they followed was not added or "
+                f"follows another one here: {', '.join(lost)}"[:MAX_WARNING_LENGTH],
+                len(lost),
+            ).as_dict()
+        )
+    for spec in _fields_of(export):
+        item = making.rows.get(spec.ref)
+        if item is None or not follow.follows(item):
+            continue
+        source = making.rows.get(spec.follows_ref or "")
+        plan.links[spec.ref] = spec.follows and (
+            (item.follows_field_id, item.follows_column)
+            == (source.id if source is not None else None, spec.follows_column)
+        )
 
 
 async def resolve_classes(
@@ -901,6 +1034,7 @@ async def resolve_classes(
     names = [row.name for row in await _custom_classes(db, job.workspace_id)]
     keys = {cls.ref: ref_key(cls.name) for cls in export.classes}
     await _resolve_extras(db, making, job.id, names, result, keys)
+    await _link_sources(db, making, export, result)
     # A run that carries on finds the classes it made: still made by this
     # import. Imported extras, once made, is among them, not of the export.
     extras = 1 if choices.extras_made or making.extras_made else 0
@@ -1041,6 +1175,19 @@ def _add_values(
     return dropped
 
 
+async def _keep_unfollowed(
+    db: AsyncSession, workspace_id: UUID, entity: OwnEntity, thing: Thing, plan: ClassPlan
+) -> None:
+    """Its fields changed by hand follow no more here either: those the export
+    names, where the field here follows what it did there; else each whose
+    value differs from its source's."""
+
+    named = [ref for ref in entity.unfollowed if plan.links.get(ref) is True]
+    await follow.mark_unfollowed(db, workspace_id, thing.id, {plan.fields[ref].id for ref in named})
+    held = [value.field_ref for value in entity.values if plan.links.get(value.field_ref) is False]
+    await follow.keep_own(db, workspace_id, thing, {plan.fields[ref].id for ref in held})
+
+
 def _add_archived(db: AsyncSession, workspace_id: UUID, entity: OwnEntity, thing: Thing) -> None:
     """Its archived values, matched here by their class's name: a class of
     that name applied later takes them back like the one they came from."""
@@ -1128,6 +1275,7 @@ async def add_thing(
     applied = _add_classes(db, workspace_id, entity, thing, plan)
     dropped = _add_values(db, workspace_id, entity, thing, plan, applied)
     _add_archived(db, workspace_id, entity, thing)
+    await _keep_unfollowed(db, workspace_id, entity, thing, plan)
     # A class it carries because another extends it is carried so here too.
     await db.flush()
     await class_links.sync_inherited(db, workspace_id, [thing.id])

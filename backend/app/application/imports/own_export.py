@@ -21,7 +21,9 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
+from app.application.builtin_fields import every_field
 from app.application.classes import values as field_values
+from app.application.classes.follow import COLUMN_FIELD_TYPES
 from app.application.classes.state import number_text
 from app.application.errors import (
     InvalidInputError,
@@ -136,6 +138,12 @@ SAVED_KINDS = ("updated", "fields_changed")
 # with its values. A built-in block takes all but slots.
 IMPORTED_TYPES = tuple(kind.value for kind in FieldType)
 BUILTIN_TYPES = tuple(kind for kind in IMPORTED_TYPES if kind != FieldType.ITEM)
+# The columns a field may follow, by the type of field that may.
+FOLLOWED_COLUMNS = {
+    item.column: COLUMN_FIELD_TYPES[item.type]
+    for item in every_field()
+    if item.type in COLUMN_FIELD_TYPES
+}
 # The history entry Homebox imports wrote per maintenance entry until 0014.
 HISTORY_MAINTENANCE = "maintenance"
 
@@ -181,6 +189,15 @@ class OwnField:
     accepts_refs: list[str] = field(default_factory=list)
     # A choice's options (at least one), as its menu lists them.
     options: list[str] = field(default_factory=list)
+    # The value a Thing starts with, as the field stores it.
+    default: str | None = None
+    # What it follows, one of the two at most: a field of the export or a column.
+    follows_ref: str | None = None
+    follows_column: str | None = None
+
+    @property
+    def follows(self) -> bool:
+        return self.follows_ref is not None or self.follows_column is not None
 
 
 @dataclass
@@ -248,6 +265,8 @@ class OwnEntity(Entity):
     purchase_shown: bool = True
     class_refs: list[str] = field(default_factory=list)
     values: list[OwnValue] = field(default_factory=list)
+    # The fields changed by hand on it, which follow no more there.
+    unfollowed: list[str] = field(default_factory=list)
     slot_ref: str | None = None
     slot_limits: list[OwnSlotLimit] = field(default_factory=list)
     events: list[OwnEvent] = field(default_factory=list)
@@ -346,6 +365,8 @@ class _Left:
     list_items_missing: int = 0
     list_places_missing: int = 0
     rules: int = 0
+    # The export is from before fields' defaults and links were in the file.
+    no_defaults: bool = False
 
     def notices(self, archive: OwnArchive, orphans: int, cyclic: int, duplicates: int) -> list:
         candidates = (
@@ -398,6 +419,15 @@ class _Left:
                 "list_place_missing",
                 "Lists whose place is not in the export find nothing",
                 self.list_places_missing,
+            ),
+            (
+                "defaults_not_in_file",
+                (
+                    "An earlier version made this export: it does not say which default "
+                    "values the classes' fields have, nor which fields follow another. "
+                    "Set those here by hand"
+                ),
+                int(self.no_defaults),
             ),
             ("attachment_missing", "Files listed but missing from the ZIP", self.files_missing),
             ("attachment_duplicate", "Files listed twice: imported once", self.files_again),
@@ -477,7 +507,54 @@ def _read_field(
                 # A choice without its list would hold anything.
                 left.fields += 1
                 return None
+        out.default = _read_default(raw.get("default"), out, left)
+        _read_source(raw.get("follows"), out, left)
     return out
+
+
+def _read_default(raw: Any, item: OwnField, left: _Left) -> str | None:
+    if raw is None:
+        return None
+    text = clean_text(raw)
+    if text and len(text) <= VALUE_MAX:
+        try:
+            return field_values.read(_shape(item), text).text
+        except InvalidInputError:
+            pass
+    left.details += 1
+    return None
+
+
+def _read_source(raw: Any, item: OwnField, left: _Left) -> None:
+    if raw is None:
+        return
+    source = raw if isinstance(raw, dict) else {}
+    column = source.get("column")
+    if isinstance(column, str) and FOLLOWED_COLUMNS.get(column) == item.type:
+        item.follows_column = column
+        return
+    # Whether that field is one it may follow is known once all are read.
+    item.follows_ref = _ref(source.get("field"))
+    left.details += item.follows_ref is None
+
+
+def _settle_sources(fields: dict[str, OwnField], left: _Left) -> None:
+    """Each field follows one of its own type that follows nothing itself; a
+    choice is never part of a link. Any other link is left out."""
+
+    for item in fields.values():
+        if item.follows_ref is None:
+            continue
+        source = fields.get(item.follows_ref)
+        if (
+            source is None
+            or source is item
+            or source.type != item.type
+            or item.type == "choice"
+            or source.follows
+        ):
+            item.follows_ref = None
+            left.details += 1
 
 
 def _options(raw: Any) -> list[str]:
@@ -893,6 +970,17 @@ def _read_values(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[Ow
     return values
 
 
+def _read_unfollowed(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[str]:
+    refs: list[str] = []
+    for value in rows if isinstance(rows, list) else []:
+        item = fields.get(value) if isinstance(value, str) else None
+        if item is None or value in refs:
+            left.details += 1
+        elif item.follows:
+            refs.append(value)
+    return refs
+
+
 ARCHIVE_REASONS = (
     "class_removed",
     "class_deleted",
@@ -1047,6 +1135,7 @@ def _read_thing(
             ("photos", list),
             ("documents", list),
             ("values", list),
+            ("unfollowed", list),
             ("slot_limits", list),
             ("archived_values", list),
             ("events", list),
@@ -1109,6 +1198,7 @@ def _read_thing(
         purchase_shown=raw.get("purchase_shown") is not False,
         class_refs=class_refs,
         values=_read_values(raw.get("values"), fields, left),
+        unfollowed=_read_unfollowed(raw.get("unfollowed"), fields, left),
         slot_ref=str_id(raw.get("slot")),
         slot_limits=_read_limits(raw.get("slot_limits"), fields, left),
         archived_values=_read_archived(raw.get("archived_values"), left),
@@ -1354,6 +1444,10 @@ def read_export(archive: OwnArchive) -> OwnExport:
         for group in (*(row.fields for row in classes), *(row.fields for row in builtin.values()))
         for item in group
     }
+    _settle_sources(fields, left)
+    left.no_defaults = manifest["version"] < export_format.DEFAULTS_VERSION and any(
+        item.type != "item" for item in fields.values()
+    )
     currency = manifest.get("default_currency")
     default_currency = currency if isinstance(currency, str) and is_currency(currency) else None
     class_refs = {row.ref for row in classes}

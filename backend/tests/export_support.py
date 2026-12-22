@@ -8,6 +8,7 @@ import zipfile
 from dataclasses import dataclass
 from uuid import uuid4
 
+from app.application.exports.format import VERSION
 from tests.app_http import app_request_raw
 from tests.homebox_support import run_queued_import
 from tests.things_support import Member
@@ -72,7 +73,7 @@ def own_zip(
             json.dumps(
                 {
                     "format": "thinginator-export",
-                    "version": 1,
+                    "version": VERSION,
                     "export_id": str(uuid4()),
                     "exported_at": "2026-11-01T10:00:00+00:00",
                     "app_version": "0.1.0+1.gabc",

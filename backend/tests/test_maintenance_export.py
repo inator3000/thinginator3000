@@ -324,7 +324,7 @@ async def test_a_round_trip_keeps_series_and_skipped_entries(api_database, stora
 
     export = await fetch_export(alice)
 
-    assert export.manifest["version"] == 4
+    assert export.manifest["version"] == 5
     [exported] = export.document["things"]
     assert [series["id"] for series in exported["maintenance_series"]] == ["s1", "s2"]
     assert exported["maintenance_series"][0] == {

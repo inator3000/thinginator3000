@@ -425,6 +425,29 @@ async def mark_unfollowed(
     await db.flush()
 
 
+async def keep_own(
+    db: AsyncSession, workspace_id: UUID, thing: Thing, field_ids: Collection[UUID]
+) -> None:
+    """Of the followers ``field_ids``, those that hold another value than their
+    source has on the Thing live on their own there: a Thing that came with a
+    value of its own keeps it when the source changes."""
+
+    if not field_ids:
+        return
+    await db.flush()
+    classes = (await state.load(db, workspace_id, [thing.id]))[thing.id]
+    own = []
+    for field_id in field_ids:
+        found = classes.field(field_id)
+        value = _field_value(classes, found[1]) if found else None
+        if value is None:
+            continue
+        source = _source_value(thing, classes, found[1])
+        if source is None or source.text != value.text:
+            own.append(field_id)
+    await mark_unfollowed(db, workspace_id, thing.id, own)
+
+
 def _source_value(thing: Thing, classes: state.ThingClasses, item: ClassField) -> Value | None:
     if item.follows_column is not None:
         return column_value(thing, item.follows_column)

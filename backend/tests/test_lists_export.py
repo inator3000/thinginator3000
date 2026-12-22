@@ -74,7 +74,7 @@ async def test_a_round_trip_keeps_a_static_lists_order_and_notes(api_database, s
     await alice.ok("POST", "/api/lists", {"kind": "static", "name": "Empty"})
 
     export = await fetch_export(alice)
-    assert export.manifest["version"] == 4
+    assert export.manifest["version"] == 5
     assert "lists.json" in export.names()
 
     bob = await member(api_database, "bob")
