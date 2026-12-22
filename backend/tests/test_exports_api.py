@@ -31,7 +31,7 @@ from app.ports.imports import ImportLimits
 from app.transport.dependencies import get_import_limits
 from db.models import ThingFile, WorkspaceMembership, utc_now
 from tests.app_http import app_request_raw
-from tests.export_support import fetch_export, import_own, upload_own
+from tests.export_support import fetch_export, import_own, upload_own, warning_counts
 from tests.files_support import PDF, image_bytes
 from tests.things_support import Member, member
 
@@ -841,6 +841,25 @@ async def test_an_archive_names_the_files_it_could_not_hold(api_database, storag
     done = await import_own(api_database, bob, export.raw)
     assert done["status"] == "done"
     assert done["result"]["photos"] == 1
+    # Said once: the list of missing files is part of the export's own layout.
+    assert warning_counts(done["preview"]["warnings"]) == {"attachment_missing": 1}
+
+
+async def test_a_text_document_keeps_its_extension_in_the_archive(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    camera = await alice.thing("Camera")
+    documents = f"/api/things/{camera['id']}/documents"
+    await alice.upload(documents, "Нотатка".encode(), "note.txt")
+    await alice.upload(documents, PDF, "manual.pdf")
+
+    export = await fetch_export(alice)
+
+    entries = {row["name"]: row["file"] for row in export.thing("Camera")["documents"]}
+    assert {name: entry.rpartition(".")[2] for name, entry in entries.items()} == {
+        "note.txt": "txt",
+        "manual.pdf": "pdf",
+    }
+    assert export.file(entries["note.txt"]) == "Нотатка".encode()
 
 
 async def test_an_archive_holding_every_file_has_no_list_of_missing_ones(

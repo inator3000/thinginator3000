@@ -50,4 +50,6 @@ _EXTENSIONS = {
 def file_entry(number: int, content_type: str) -> str:
     """Where the export's ``number``-th file sits, named by what its bytes proved to be."""
 
-    return f"{FILES_PREFIX}{number}{_EXTENSIONS.get(content_type, '')}"
+    # A text's stored type names its encoding too: ``text/plain; charset=utf-8``.
+    media_type = content_type.partition(";")[0].strip()
+    return f"{FILES_PREFIX}{number}{_EXTENSIONS.get(media_type, '')}"

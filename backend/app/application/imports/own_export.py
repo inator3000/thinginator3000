@@ -139,8 +139,15 @@ HISTORY_MAINTENANCE = "maintenance"
 
 
 class OwnArchive(ExportArchive):
+    # ``missing.json`` is known and never read: the files it names are counted
+    # where a Thing lists them.
     JSON_FILES = frozenset(
-        {export_format.MANIFEST_ENTRY, export_format.THINGS_ENTRY, export_format.LISTS_ENTRY}
+        {
+            export_format.MANIFEST_ENTRY,
+            export_format.THINGS_ENTRY,
+            export_format.LISTS_ENTRY,
+            export_format.MISSING_ENTRY,
+        }
     )
     ATTACHMENT_ENTRY = _FILE_ENTRY
     EXPECTED = "a Thinginator export"
