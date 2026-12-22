@@ -133,6 +133,10 @@ it.each([390, 1280])(
       'Price',
       'Warranty ends',
     ])
+    // On a phone the menu slides in from below the screen: measure it once it stands.
+    await expect
+      .poll(() => Math.max(...options.map((one) => one.getBoundingClientRect().bottom)))
+      .toBeLessThanOrEqual(800)
     // Every line of the menu inside the screen: nothing to scroll to on a phone.
     for (const one of options) {
       const box = one.getBoundingClientRect()
