@@ -9506,7 +9506,7 @@ export interface operations {
                     "application/json": components["schemas"]["MaintenanceDigestOut"];
                 };
             };
-            /** @description The access token or API token is missing, invalid, revoked or expired */
+            /** @description The access token is missing, invalid or expired, or its session has ended */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -9561,7 +9561,7 @@ export interface operations {
                     "application/json": components["schemas"]["MaintenanceDigestOut"];
                 };
             };
-            /** @description The access token or API token is missing, invalid, revoked or expired */
+            /** @description The access token is missing, invalid or expired, or its session has ended */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -26432,7 +26432,7 @@ export interface operations {
                     "application/json": components["schemas"]["PushDeviceOut"][];
                 };
             };
-            /** @description The access token or API token is missing, invalid, revoked or expired */
+            /** @description The access token is missing, invalid or expired, or its session has ended */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -26483,7 +26483,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The access token or API token is missing, invalid, revoked or expired */
+            /** @description The access token is missing, invalid or expired, or its session has ended */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -26567,7 +26567,7 @@ export interface operations {
                     "application/json": components["schemas"]["PushDeviceOut"];
                 };
             };
-            /** @description The access token or API token is missing, invalid, revoked or expired */
+            /** @description The access token is missing, invalid or expired, or its session has ended */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -26683,7 +26683,7 @@ export interface operations {
                     "application/json": components["schemas"]["PushTestOut"];
                 };
             };
-            /** @description The access token or API token is missing, invalid, revoked or expired */
+            /** @description The access token is missing, invalid or expired, or its session has ended */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -26776,7 +26776,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The access token or API token is missing, invalid, revoked or expired */
+            /** @description The access token is missing, invalid or expired, or its session has ended */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -26903,7 +26903,7 @@ export interface operations {
                     "application/json": components["schemas"]["PushTestOut"];
                 };
             };
-            /** @description The access token or API token is missing, invalid, revoked or expired */
+            /** @description The access token is missing, invalid or expired, or its session has ended */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -27032,7 +27032,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The access token or API token is missing, invalid, revoked or expired */
+            /** @description The access token is missing, invalid or expired, or its session has ended */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -27128,7 +27128,7 @@ export interface operations {
                     "application/json": components["schemas"]["VapidPublicKeyOut"];
                 };
             };
-            /** @description The access token or API token is missing, invalid, revoked or expired */
+            /** @description The access token is missing, invalid or expired, or its session has ended */
             401: {
                 headers: {
                     [name: string]: unknown;

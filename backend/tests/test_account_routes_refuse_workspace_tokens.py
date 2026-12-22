@@ -1,35 +1,63 @@
 """An API token is minted for one workspace, so it cannot reach what belongs to
 the whole account: the notification inbox and its choices (which hold the
-account's ntfy topic URL) and the account's picture. A signed-in session can.
+account's ntfy topic URL), its push devices, its daily digest, its picture,
+its sessions and its workspaces. A signed-in session can.
 """
 
 from __future__ import annotations
 
+import base64
+import os
+import re
 from collections.abc import AsyncIterator
 from uuid import uuid4
 
 import pytest
 import pytest_asyncio
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi.routing import iter_route_contexts
 
+from app.main import app
+from app.transport.dependencies import (
+    get_api_token_user,
+    get_current_user,
+    get_current_workspace,
+    get_jwt_user,
+)
 from db.base import Base
 from db.session import get_engine, get_session
 from tests.app_http import app_request
 from tests.invites_support import admins_invite
 
-ACCOUNT_ROUTES = [
-    ("GET", "/api/notifications", None),
-    ("GET", "/api/notifications/unread-count", None),
-    ("POST", "/api/notifications/read-all", None),
-    ("GET", "/api/notifications/preferences", None),
-    (
-        "PUT",
-        "/api/notifications/preferences",
-        {"ntfy": {"url": "https://ntfy.sh/someone-elses-topic"}},
-    ),
-    ("POST", "/api/notifications/ntfy/test", None),
-    ("DELETE", "/api/auth/avatar", None),
-    ("PATCH", "/api/auth/preferences", {"date_format": "iso"}),
-]
+# What an API token may ask outside its workspace: which token it is.
+TOKEN_S_OWN_ROUTES = {("GET", "/api/tokens/whoami")}
+SIGNED_IN = {get_jwt_user, get_current_user, get_api_token_user}
+
+
+def _b64(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
+
+
+def _dependencies(dependant) -> set:
+    found = {dependant.call}
+    for dependency in dependant.dependencies:
+        found |= _dependencies(dependency)
+    return found
+
+
+def _account_routes() -> list[tuple[str, str]]:
+    """Every route that needs a signed-in account and acts in no workspace of
+    a token's: read from the app, so that a new one is asked as well."""
+
+    found = []
+    for route in iter_route_contexts(app.routes):
+        if getattr(route, "dependant", None) is None:
+            continue
+        needs = _dependencies(route.dependant)
+        if needs & SIGNED_IN and get_current_workspace not in needs:
+            found += [(method, route.path) for method in sorted(route.methods)]
+    return found
 
 
 @pytest_asyncio.fixture
@@ -70,16 +98,72 @@ async def signed_in() -> AsyncIterator[tuple[str, str]]:
         await connection.run_sync(Base.metadata.drop_all)
 
 
+def test_the_walk_finds_the_account_s_own_routes() -> None:
+    # The walk reads the app's routes; were it to find none, the test below
+    # would ask nothing.
+    assert {
+        ("GET", "/api/notifications"),
+        ("POST", "/api/push/subscribe"),
+        ("PUT", "/api/account/maintenance-digest"),
+        ("GET", "/api/auth/me"),
+        ("GET", "/api/admin/users"),
+        ("POST", "/api/tokens"),
+        ("GET", "/api/workspaces"),
+    } <= set(_account_routes())
+
+
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("method", "path", "payload"), ACCOUNT_ROUTES)
-async def test_a_workspace_token_is_refused_on_the_account_s_own_routes(
-    signed_in: tuple[str, str], method: str, path: str, payload: dict | None
+async def test_a_workspace_token_is_refused_on_every_route_of_the_account(
+    signed_in: tuple[str, str],
 ) -> None:
     _access, token = signed_in
-    status, body, _cookies = await app_request(
-        method, path, payload=payload, headers={"X-API-Token": token}
+    answered = {}
+    for number, (method, path) in enumerate(_account_routes()):
+        status, _body, _cookies = await app_request(
+            method,
+            re.sub(r"\{[^}]*\}", str(uuid4()), path),
+            payload={} if method in {"POST", "PUT", "PATCH"} else None,
+            headers={"X-API-Token": token},
+            # A peer of its own each: some of the routes are rate limited.
+            client_host=f"walk-{number}",
+        )
+        if status != 401:
+            answered[(method, path)] = status
+    assert set(answered) == TOKEN_S_OWN_ROUTES, answered
+
+
+@pytest.mark.asyncio
+async def test_a_workspace_token_adds_no_device_and_no_digest(
+    signed_in: tuple[str, str],
+) -> None:
+    access, token = signed_in
+    bearer = {"authorization": f"Bearer {access}"}
+    point = (
+        ec.generate_private_key(ec.SECP256R1())
+        .public_key()
+        .public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint)
     )
-    assert status == 401, (status, body)
+    for method, path, payload in (
+        (
+            "POST",
+            "/api/push/subscribe",
+            {
+                "endpoint": "https://fcm.googleapis.com/fcm/send/not-the-owners",
+                "keys": {"p256dh": _b64(point), "auth": _b64(os.urandom(16))},
+            },
+        ),
+        ("PUT", "/api/account/maintenance-digest", {"enabled": True}),
+    ):
+        status, body, _cookies = await app_request(
+            method, path, payload=payload, headers={"X-API-Token": token}
+        )
+        assert status == 401, (path, status, body)
+    status, devices, _cookies = await app_request("GET", "/api/push/devices", headers=bearer)
+    assert (status, devices) == (200, [])
+    status, digest, _cookies = await app_request(
+        "GET", "/api/account/maintenance-digest", headers=bearer
+    )
+    assert status == 200 and digest["enabled"] is False, digest
 
 
 @pytest.mark.asyncio

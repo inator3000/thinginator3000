@@ -1,4 +1,6 @@
-"""The signed-in account's daily maintenance digest (Settings → Account)."""
+"""The signed-in account's daily maintenance digest (Settings → Account).
+It covers every workspace of the account, so it takes a signed-in session,
+never an API token, which is minted for one workspace."""
 
 from __future__ import annotations
 
@@ -8,8 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.application.maintenance import digest
 from app.contracts.maintenance import MaintenanceDigestIn, MaintenanceDigestOut
 from app.transport.dependencies import (
-    get_current_user,
     get_db,
+    get_jwt_user,
     get_push_available,
     mutation_uow_factory,
 )
@@ -20,7 +22,7 @@ router = APIRouter(tags=["maintenance"])
 
 @router.get("/account/maintenance-digest", response_model=MaintenanceDigestOut)
 async def get_maintenance_digest(
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_jwt_user),
     db: AsyncSession = Depends(get_db),
     push_available: bool = Depends(get_push_available),
 ):
@@ -30,7 +32,7 @@ async def get_maintenance_digest(
 @router.put("/account/maintenance-digest", response_model=MaintenanceDigestOut)
 async def put_maintenance_digest(
     payload: MaintenanceDigestIn,
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_jwt_user),
     db: AsyncSession = Depends(get_db),
     push_available: bool = Depends(get_push_available),
 ):
