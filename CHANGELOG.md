@@ -8,7 +8,7 @@ incompatible API change is called out under **Upgrading**.
 Changes before 1.0.0 are in
 [docs/history/CHANGELOG-pre-1.0.md](docs/history/CHANGELOG-pre-1.0.md).
 
-## 1.0.1 — 2026-12-22
+## Unreleased
 
 ### Upgrading
 
@@ -22,7 +22,7 @@ Changes before 1.0.0 are in
   first Thing still has the whole purchase: 15 fans bought, 3 of them split
   off, and the totals count 18. Open the first Thing's purchase and set its
   quantity to the pieces that stayed; the price of one is kept.
-- **An export made by 1.0.1 needs 1.0.1 to import it.** Older exports import
+- **1.0.0 can't import an export made by this version.** Older exports import
   as before; the preview says that they hold no default values and no links
   between fields.
 - A field that follows another and was already behind stays behind until the
