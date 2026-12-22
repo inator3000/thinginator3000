@@ -29,7 +29,7 @@ from app.application.classes import commands as class_commands
 from app.application.classes import follow
 from app.application.classes import queries as class_queries
 from app.application.classes import state as class_state
-from app.application.things import purchases, tree
+from app.application.things import auto_names, purchases, tree
 from app.application.things.history import event
 from app.application.things.queries import get_owned_thing, reloaded_thing
 from app.contracts.classes import BuiltinClassIn
@@ -146,12 +146,13 @@ def show_block(workspace_id: UUID, thing: Thing, block: Block) -> list:
 
 async def _clear_custom_values(
     db: AsyncSession, workspace_id: UUID, thing: Thing, block: Block
-) -> list[str]:
-    """Drop the Thing's values of the block's custom fields; their names."""
+) -> dict[UUID, str]:
+    """Drop the Thing's values of the block's custom fields; the fields, by id,
+    with their names."""
 
     row = (await class_state.builtin_rows(db, workspace_id)).get(block.key.value)
     if row is None or not row.fields:
-        return []
+        return {}
     names = {item.id: item.name for item in row.fields}
     dropped = list(
         (
@@ -167,12 +168,14 @@ async def _clear_custom_values(
             )
         ).scalars()
     )
-    return [names[field_id] for field_id in names if field_id in dropped]
+    return {field_id: name for field_id, name in names.items() if field_id in dropped}
 
 
 async def hide_block(db: AsyncSession, workspace_id: UUID, thing: Thing, block: Block) -> list:
     """Clear the block's values (quantity back to 1, its custom fields too) and
-    hide it; its history entry, none if it is hidden already."""
+    hide it, and with them what follows them (``follow.propagate``); its
+    history entries, none if it is hidden already. The caller holds the tree
+    lock."""
 
     if not getattr(thing, block.flag):
         return []
@@ -194,8 +197,12 @@ async def hide_block(db: AsyncSession, workspace_id: UUID, thing: Thing, block: 
         "changes": changes,
     }
     if custom:
-        payload["dropped_fields"] = custom
-    return [event(workspace_id, thing.id, "builtin_removed", payload)]
+        payload["dropped_fields"] = list(custom.values())
+    events = [event(workspace_id, thing.id, "builtin_removed", payload)]
+    handed_on = await follow.propagate(db, workspace_id, thing, custom, cleared)
+    if handed_on:
+        events.append(event(workspace_id, thing.id, "fields_changed", {"changes": handed_on}))
+    return events
 
 
 def written_into(block: Block, written: dict) -> bool:
@@ -236,6 +243,7 @@ async def add_block(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        await tree.lock_tree(db, workspace_id)
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
         events = show_block(workspace_id, thing, BLOCKS[block_key])
         if events:
@@ -243,7 +251,7 @@ async def add_block(
             await db.flush()
             db.add_all(await fill_shown(db, workspace_id, thing, [BLOCKS[block_key]]))
             thing.updated_at = utc_now()
-            await db.flush()
+            await auto_names.refresh(db, workspace_id, [thing.id])
         result = await reloaded_thing(db, workspace_id, thing.id)
         await uow.commit()
         return result
@@ -260,13 +268,14 @@ async def remove_block(
 
     workspace_id = workspace.workspace_id
     async with uow_factory() as uow:
+        await tree.lock_tree(db, workspace_id)
         thing = await get_owned_thing(db, workspace_id, thing_id, for_update=True)
         events = await hide_block(db, workspace_id, thing, BLOCKS[block_key])
         if not events:
             raise errors.builtin_not_shown()
         db.add_all(events)
         thing.updated_at = utc_now()
-        await db.flush()
+        await auto_names.refresh(db, workspace_id, [thing.id])
         result = await reloaded_thing(db, workspace_id, thing.id)
         await uow.commit()
         return result

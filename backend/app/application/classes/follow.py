@@ -277,17 +277,18 @@ async def fill_field(
     item: ClassField,
     copy_from: FieldSourceIn | None,
     fill_default: bool,
-) -> None:
+) -> list[UUID]:
     """A class editor's save: each Thing ``item`` applies to and leaves empty
     gets the value it has in ``copy_from`` now (a duplicate's, or Copy or
     follow's "Copy values now"), and with ``fill_default`` the default where
-    it is still empty; one history entry each. A value the Thing has in
+    it is still empty; what follows ``item`` there takes it too
+    (``propagate_all``); one history entry each. A value the Thing has in
     ``item`` stays. A source of another class has a value only on the Things
-    that have that class: the others get nothing from it."""
+    that have that class: the others get nothing from it. The Things changed."""
 
     thing_ids = await _things_applied(db, workspace_id, cls)
     if not thing_ids:
-        return
+        return []
     loaded = await state.load(db, workspace_id, thing_ids)
     things = (
         {
@@ -307,6 +308,7 @@ async def fill_field(
             await db.execute(select(ClassField).where(ClassField.id == copy_from.field_id))
         ).scalar_one()
     default = parse(item, item.default_value) if fill_default and item.default_value else None
+    filled: dict[UUID, tuple[str, list[dict]]] = {}
     for thing_id in thing_ids:
         classes = loaded[thing_id]
         if classes.field(item.id) is None:
@@ -333,18 +335,15 @@ async def fill_field(
         if new is None or (old is not None and old.text == new.text):
             continue
         await _write(db, workspace_id, thing_id, classes, item, new)
+        filled[thing_id] = (reason, [_change(cls, item, old.text if old else None, new.text)])
+    handed_on = await propagate_all(db, workspace_id, {thing_id: {item.id} for thing_id in filled})
+    for thing_id, (reason, changes) in filled.items():
+        changes += handed_on.get(thing_id, [])
         db.add(
-            event(
-                workspace_id,
-                thing_id,
-                "fields_changed",
-                {
-                    "changes": [_change(cls, item, old.text if old else None, new.text)],
-                    "reason": reason,
-                },
-            )
+            event(workspace_id, thing_id, "fields_changed", {"changes": changes, "reason": reason})
         )
     await db.flush()
+    return list(filled)
 
 
 async def start_following(

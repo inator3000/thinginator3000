@@ -24,7 +24,7 @@ from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.application import errors
-from app.application.classes import state
+from app.application.classes import follow, state
 from app.application.classes import values as field_values
 from app.application.things import auto_names, presenters, tree
 from app.application.things.history import event
@@ -451,6 +451,10 @@ async def restore(
                 {"class": presenters.class_ref(cls), "values": [change], "reason": "by_hand"},
             )
         )
+        # What follows the field takes the value put back in it.
+        handed_on = await follow.propagate(db, workspace_id, thing, [item.id])
+        if handed_on:
+            db.add(event(workspace_id, thing.id, "fields_changed", {"changes": handed_on}))
         thing.updated_at = utc_now()
         await db.flush()
         await auto_names.refresh(db, workspace_id, [thing.id])

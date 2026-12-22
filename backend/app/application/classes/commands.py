@@ -222,9 +222,11 @@ async def fill_fields(
     for item, spec, followed in written:
         fill_default = spec.fill_empty and item.default_value is not None
         if spec.copy_values_from is not None or fill_default:
-            await follow.fill_field(
+            filled = await follow.fill_field(
                 db, workspace_id, cls, item, spec.copy_values_from, fill_default
             )
+            # A follower of another class may name them (in the background).
+            await auto_names.mark_stale(db, workspace_id, filled)
         source = (item.follows_field_id, item.follows_column)
         if followed is not None and follow.follows(item) and source != followed:
             await follow.start_following(db, workspace_id, cls, item)
