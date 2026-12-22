@@ -183,3 +183,13 @@ async def test_me_says_whether_the_picture_came_from_single_sign_on(
         None,
         None,
     )
+
+
+async def test_the_account_takes_no_picture_by_address(api_database) -> None:
+    # A picture is uploaded; an address of another site would tell it who looks.
+    alice = await member(api_database, "alice")
+    sent = {"avatar_url": "https://pictures.example/me.png", "locale": "uk"}
+    await alice.ok("PATCH", "/api/auth/me", sent)
+    me = await alice.ok("GET", "/api/auth/me")
+    assert me["locale"] == "uk", "the rest of the profile is saved"
+    assert "pictures.example" not in str(me)

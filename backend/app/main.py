@@ -142,7 +142,8 @@ auth = create_auth_bundle(
     token_model=ApiToken,
     dependencies=_deps,
     token_prefix="thing_",
-    profile_fields=("avatar_url", "locale", "email"),
+    # No ``avatar_url``: a picture is uploaded or comes with single sign-on.
+    profile_fields=("locale", "email"),
     after_register_fn=provision_personal_workspace,
     # The workspaces, the account's picture (``avatar``, and with ``oidc``
     # whether single sign-on brought it: ``avatar_source``,

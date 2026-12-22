@@ -4004,8 +4004,6 @@ export interface components {
             avatar_source: ("upload" | "sso") | null;
             /** Avatar Sso Label */
             avatar_sso_label: string | null;
-            /** Avatar Url */
-            avatar_url: string | null;
             /** Default Workspace Id */
             default_workspace_id: string | null;
             /** Email */
@@ -9010,8 +9008,6 @@ export interface components {
         };
         /** UpdateMeIn */
         UpdateMeIn: {
-            /** Avatar Url */
-            avatar_url?: string | null;
             /** Email */
             email?: string | null;
             /** Locale */

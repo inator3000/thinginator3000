@@ -571,17 +571,6 @@
             ],
             "title": "Avatar Sso Label"
           },
-          "avatar_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Avatar Url"
-          },
           "default_workspace_id": {
             "anyOf": [
               {
@@ -650,7 +639,6 @@
           "id",
           "username",
           "is_admin",
-          "avatar_url",
           "locale",
           "email"
         ],
@@ -15447,18 +15435,6 @@
       },
       "UpdateMeIn": {
         "properties": {
-          "avatar_url": {
-            "anyOf": [
-              {
-                "maxLength": 2048,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Avatar Url"
-          },
           "email": {
             "anyOf": [
               {
