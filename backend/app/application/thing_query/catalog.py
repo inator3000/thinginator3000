@@ -16,8 +16,8 @@ from db.models import ClassField, Thing, ThingClass, ThingClassLink, ThingList, 
 
 
 def named_classes(text: str | None) -> set[str]:
-    """The classes a query names (``class:server|switch``, ``server.ram``), by
-    ``ref_key``; none for one that does not read."""
+    """The classes a query names (``class:server|switch``, ``server.ram``,
+    ``sort:server.ram:desc``), by ``ref_key``; none for one that does not read."""
 
     try:
         node = parse(text) if text else None
@@ -38,6 +38,13 @@ def named_classes(text: str | None) -> set[str]:
             quoted = item.value_span.end - item.value_span.start != len(item.value)
             parts = [item.value] if quoted else item.value.split("|")
             names.update(ref_key(part) for part in parts if part.strip())
+        elif item.key[0].casefold() == "sort" and item.value:
+            path, colon, direction = item.value.rpartition(":")
+            named = path_class(
+                path if colon and direction.casefold() in ("asc", "desc") else item.value
+            )
+            if named is not None:
+                names.add(named)
     return names
 
 

@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import event
 
-from db.models import WorkspaceMembership
+from db.models import Thing, WorkspaceMembership
 from tests.app_http import app_request_raw
 from tests.things_support import Member, member
 
@@ -428,3 +428,53 @@ async def test_the_statements_do_not_grow_with_the_rows(api_database) -> None:
     for index in range(5, 25):
         await alice.thing(f"Box {index}")
     assert await count() == few
+
+
+async def test_a_few_hundred_things_cost_the_queries_of_a_few_and_none_to_count_them(
+    api_database,
+) -> None:
+    alice = await member(api_database, "alice")
+    first = await alice.thing("Box 0", price="0.00", currency="EUR")
+    statements: list[str] = []
+
+    def seen(_conn, _cursor, statement, *_args) -> None:
+        statements.append(statement)
+
+    async def read() -> tuple[list[str], int]:
+        statements.clear()
+        engine = api_database.engine.sync_engine
+        event.listen(engine, "before_cursor_execute", seen)
+        try:
+            rows = await _get_rows(alice, columns=["name"], sort="price", direction="desc")
+        finally:
+            event.remove(engine, "before_cursor_execute", seen)
+        # The file says no total, so nothing counts what the list finds.
+        assert not [one for one in statements if one.lower().startswith("select count(")]
+        return [row["Name"] for row in rows], len(statements)
+
+    _names, few = await read()
+    async with api_database.session_factory() as db:
+        box = await db.get(Thing, UUID(first["id"]))
+        db.add_all(
+            Thing(
+                workspace_id=box.workspace_id,
+                name=f"Box {n}",
+                # Each price twice: the order of the two is the list's too.
+                price=n // 2,
+                currency="EUR",
+            )
+            for n in range(1, 450)
+        )
+        await db.commit()
+
+    names, many = await read()
+
+    assert many == few
+    listed, cursor = [], None
+    while len(listed) < 450:
+        page = await alice.ok(
+            "GET", "/api/things", sort="price", direction="desc", limit=200, cursor=cursor
+        )
+        listed += [item["name"] for item in page["items"]]
+        cursor = page["next_cursor"]
+    assert names == listed

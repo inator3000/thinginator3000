@@ -160,6 +160,23 @@ async def test_more_than_is_wanted_is_never_reserved(api_database) -> None:
     assert (status, state["reserved"]) == (200, 4)
 
 
+async def test_a_visitor_takes_fewer_after_the_owner_wants_fewer(api_database) -> None:
+    alice = await member(api_database, "alice")
+    _wishlist_row, token, things = await _wishlist(alice)
+    lamp = _by_name(await _page(token))["Lamp"]
+    anna, bob = new_key(), new_key()
+    assert (await _reserve(token, lamp["ref"], anna, 3))[0] == 200
+    assert (await _reserve(token, lamp["ref"], bob, 1))[0] == 200
+    await alice.ok("PATCH", f"/api/things/{things['lamp']['id']}", {"quantity": 1})
+
+    status, state, _ = await _reserve(token, lamp["ref"], anna, 2)
+    assert (status, state.get("mine")) == (200, 2), state
+    # Never more than they hold while others and they are past what is wanted.
+    status, body, _ = await _reserve(token, lamp["ref"], anna, 3)
+    assert (status, body["detail"]["code"]) == (409, "reservation.full")
+    assert _by_name(await _page(token, anna))["Lamp"]["mine"] == 2
+
+
 async def test_one_key_reserves_at_most_so_many_things_of_a_list(api_database, monkeypatch) -> None:
     from app import config
 

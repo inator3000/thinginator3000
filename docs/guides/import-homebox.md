@@ -91,7 +91,7 @@ For administrators, the main limits are:
 | --- | --- | --- |
 | `THING_IMPORT_MAX_BYTES` | 1 GiB | Size of the uploaded ZIP |
 | `THING_IMPORT_MAX_THINGS` | 20,000 | Items and locations in one export |
-| `THING_IMPORT_MAX_JSON_BYTES` | 16 MiB | Size of the export's data files (about 10,000 Homebox items) |
+| `THING_IMPORT_MAX_JSON_BYTES` | 32 MiB | Size of the export's data files (about 20,000 Homebox items) |
 
 All import limits are in [Configuration](../install/configuration.md#import-and-export).
 A [reverse proxy](../install/reverse-proxy.md) in front of Thinginator must

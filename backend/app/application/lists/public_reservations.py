@@ -88,7 +88,8 @@ async def reserve(
     max_per_visitor: int,
 ) -> PublicReservationOut:
     """The visitor's reservation of ``payload.count`` of the Thing (theirs
-    replaced, not added to), if that many are left beside everyone else's."""
+    replaced, not added to), if that many are left beside everyone else's or
+    they hold that many already."""
 
     async with uow_factory() as uow:
         share, the_list, holder = await _opened(token, key, db, secret)
@@ -102,6 +103,13 @@ async def reserve(
         ).one()
         if thing.status != ThingStatus.WANTED:
             raise errors.reservation_not_reservable()
+        mine = (
+            await db.execute(
+                select(ListReservation).where(
+                    ListReservation.list_item_id == item.id, ListReservation.holder_hash == holder
+                )
+            )
+        ).scalar_one_or_none()
         others = (
             await db.execute(
                 select(func.coalesce(func.sum(ListReservation.count), 0)).where(
@@ -110,15 +118,11 @@ async def reserve(
                 )
             )
         ).scalar_one()
-        if others + payload.count > thing.quantity:
+        # The owner may have lowered the quantity below what is reserved: a
+        # visitor may still take fewer than they hold, never more.
+        held_now = mine.count if mine is not None else 0
+        if payload.count > held_now and others + payload.count > thing.quantity:
             raise errors.reservation_full(max(thing.quantity - others, 0))
-        mine = (
-            await db.execute(
-                select(ListReservation).where(
-                    ListReservation.list_item_id == item.id, ListReservation.holder_hash == holder
-                )
-            )
-        ).scalar_one_or_none()
         if mine is None:
             # A soft cap: two keys' worth of Things at once may pass it by one.
             held = (

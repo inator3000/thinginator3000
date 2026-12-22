@@ -10,6 +10,7 @@ create a workspace read it (``app.config``) and say so here.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from uuid import UUID
 
@@ -135,6 +136,39 @@ STARTER_CLASSES: list[_Class] = [
         ],
     ),
 ]
+
+
+def untouched(row: ThingClass, names: Mapping[UUID, str]) -> bool:
+    """Whether ``row`` is a starter class nobody changed. ``names``: the
+    workspace's classes by id."""
+
+    template = next((item for item in STARTER_CLASSES if item.name == row.name), None)
+    if template is None:
+        return False
+    if (row.description, row.name_template, row.counted, row.parent_id) != (
+        template.description,
+        None,
+        False,
+        None,
+    ):
+        return False
+    here = [
+        (
+            _Field(
+                item.name,
+                FieldType(item.field_type),
+                item.unit,
+                item.required,
+                item.min_count,
+                item.max_count,
+                tuple(names.get(class_id, "") for class_id in item.accepts_class_ids),
+            ),
+            item.default_value,
+            item.follows_field_id or item.follows_column,
+        )
+        for item in row.fields
+    ]
+    return here == [(spec, None, None) for spec in template.fields]
 
 
 async def seed(db: AsyncSession, workspace_id: UUID, *, enabled: bool) -> None:

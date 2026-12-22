@@ -44,14 +44,16 @@ THING_DOCUMENTS_MAX = int(os.getenv("THING_DOCUMENTS_MAX", "50"))
 # archive's own limits keep a hostile ZIP from expanding without bound.
 GiB = 1024 * MiB
 THING_IMPORT_MAX_BYTES = int(os.getenv("THING_IMPORT_MAX_BYTES", str(GiB)))
-THING_IMPORT_MAX_ENTRIES = int(os.getenv("THING_IMPORT_MAX_ENTRIES", "20000"))
+THING_IMPORT_MAX_ENTRIES = int(os.getenv("THING_IMPORT_MAX_ENTRIES", "50000"))
 THING_IMPORT_MAX_UNCOMPRESSED_BYTES = int(
     os.getenv("THING_IMPORT_MAX_UNCOMPRESSED_BYTES", str(4 * GiB))
 )
 # The export's JSON files are parsed whole: their budget bounds the parse's
-# memory (docs/reference/import-export.md).
-THING_IMPORT_MAX_JSON_BYTES = int(os.getenv("THING_IMPORT_MAX_JSON_BYTES", str(16 * MiB)))
-THING_IMPORT_MAX_JSON_CONTAINERS = int(os.getenv("THING_IMPORT_MAX_JSON_CONTAINERS", "100000"))
+# memory (docs/reference/import-export.md). An own export of 20,000 Things with
+# four history entries each is 20 MiB and 440,000 containers, and reading it
+# takes 250 MiB; the worst file these let in takes 430 MiB of the container's 1 GiB.
+THING_IMPORT_MAX_JSON_BYTES = int(os.getenv("THING_IMPORT_MAX_JSON_BYTES", str(32 * MiB)))
+THING_IMPORT_MAX_JSON_CONTAINERS = int(os.getenv("THING_IMPORT_MAX_JSON_CONTAINERS", "750000"))
 THING_IMPORT_MAX_THINGS = int(os.getenv("THING_IMPORT_MAX_THINGS", "20000"))
 
 # The JSON an export prepares at most (docs/reference/import-export.md): it is held in memory,

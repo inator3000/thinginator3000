@@ -505,9 +505,11 @@ async def fill_tag_tree(db: AsyncSession, workspace_id: UUID, specs: Sequence[Ta
     return created
 
 
-async def specs_of(db: AsyncSession, workspace_id: UUID, names: Iterable[str]) -> list[TagSpec]:
-    """What an export says of the tags ``names`` and every tag above one,
-    parents first."""
+async def specs_of(
+    db: AsyncSession, workspace_id: UUID, names: Iterable[str] | None
+) -> list[TagSpec]:
+    """What an export says of the tags ``names`` and every tag above one (of
+    every tag of the workspace without them), parents first."""
 
     rows = (
         await db.execute(
@@ -521,7 +523,7 @@ async def specs_of(db: AsyncSession, workspace_id: UUID, names: Iterable[str]) -
         TagSpec(name=row.name, parent=name_of.get(row.parent_id), icon=row.icon, color=row.color)
         for row in rows
     ]
-    return with_ancestors(names, specs)
+    return with_ancestors([spec.name for spec in specs] if names is None else names, specs)
 
 
 def with_ancestors(names: Iterable[str], specs: Sequence[TagSpec]) -> list[TagSpec]:

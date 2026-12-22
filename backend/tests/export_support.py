@@ -8,6 +8,7 @@ import zipfile
 from dataclasses import dataclass
 from uuid import uuid4
 
+from app.application.exports.format import VERSION
 from tests.app_http import app_request_raw
 from tests.homebox_support import run_queued_import
 from tests.things_support import Member
@@ -62,6 +63,7 @@ def own_zip(
     files: dict[str, bytes] | None = None,
     manifest: dict | None = None,
     extra_entries: dict[str, bytes] | None = None,
+    extra_things: dict | None = None,
 ) -> bytes:
     """A hand-made Thinginator export: what someone edited, or wrote from nothing."""
 
@@ -72,7 +74,7 @@ def own_zip(
             json.dumps(
                 {
                     "format": "thinginator-export",
-                    "version": 1,
+                    "version": VERSION,
                     "export_id": str(uuid4()),
                     "exported_at": "2026-11-01T10:00:00+00:00",
                     "app_version": "0.1.0+1.gabc",
@@ -83,7 +85,10 @@ def own_zip(
         )
         archive.writestr(
             "things.json",
-            json.dumps({"classes": classes or [], "builtin": builtin or {}, "things": things}),
+            json.dumps(
+                {"classes": classes or [], "builtin": builtin or {}, "things": things}
+                | (extra_things or {})
+            ),
         )
         for name, data in {**(files or {}), **(extra_entries or {})}.items():
             archive.writestr(name, data)

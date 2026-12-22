@@ -47,7 +47,7 @@ async def test_an_export_brings_its_tag_tree_into_another_workspace(api_database
     await bob.ok("PATCH", f"/api/things/tags/{bobs_usb['id']}", {"color": "red"})
 
     export = await fetch_export(alice)
-    assert export.manifest["version"] == 4
+    assert export.manifest["version"] == 5
     done = await import_own(api_database, bob, export.raw)
     assert done["status"] == "done", done
     # Garden for the rake; Electronics and Cables only other tags sit under.

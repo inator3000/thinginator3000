@@ -225,6 +225,10 @@ leftovers. Files younger than an hour (`--grace-hours`) are never touched,
 because an upload writes its bytes before its row. Unrecognised entries are
 never deleted.
 
+If the database names no photo or document while `thing-files` holds some,
+none of them is deleted and the command exits 2: that looks like a database
+that is not restored yet. Check `DATABASE_URL`.
+
 **A row whose file is missing** is only reported. Restore that file from the
 backup of `thing-files` (same path) rather than deleting the photo or
 document. A missing import archive (`.imports/<workspace>/<import>.zip`) is

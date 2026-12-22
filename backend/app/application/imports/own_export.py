@@ -21,7 +21,9 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
+from app.application.builtin_fields import every_field
 from app.application.classes import values as field_values
+from app.application.classes.follow import COLUMN_FIELD_TYPES
 from app.application.classes.state import number_text
 from app.application.errors import (
     InvalidInputError,
@@ -105,8 +107,9 @@ SOURCE = "thinginator"
 PRICE_LIMIT = Decimal(10**12)  # Numeric(14, 2)
 # A purchase's ``total`` (Numeric(20, 2)): any price of one times any quantity.
 TOTAL_LIMIT = Decimal(10**18)
-# The contract's bounds of a class (``contracts.classes``) and of what one
-# Thing carries (``contracts.things``).
+# The contract's bounds of a class (``contracts.classes``). How many classes and
+# values a Thing has is bounded by the export's classes and fields alone: one
+# request takes 16 and 128, several edits give a Thing more.
 CLASS_NAME_MAX = 120
 FIELD_NAME_MAX = 80
 UNIT_MAX = 16
@@ -115,17 +118,19 @@ FIELDS_MAX = 64
 SLOT_MIN_MAX = 100
 SLOT_MAX_MAX = 1000
 ACCEPTS_MAX = 32
-THING_CLASSES_MAX = 16
-THING_VALUES_MAX = 128
 VALUE_MAX = 2000
 # Named in a preview and kept for a run; a household has far fewer.
 CLASSES_MAX = 500
+# Each is placed against the whole tree, in one transaction.
+UNUSED_TAGS_MAX = 2000
 EVENT_PAYLOAD_MAX_BYTES = 64 * 1024
 EVENT_PAYLOAD_MAX_DEPTH = 16
 
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _THING_ID = re.compile(r"t[1-9][0-9]{0,8}")
 _FILE_ENTRY = re.compile(r"(files/[1-9][0-9]{0,8}(?:\.[a-z]{3,4})?)")
+# A class's or a field's id in the export: the preview names it back.
+_REF = re.compile(r"[A-Za-z0-9_-]{1,64}")
 _EVENT_TYPE = re.compile(r"[a-z_]{1,32}")
 _SAVE = re.compile(r"s[1-9][0-9]{0,8}")
 # The history entries one save writes with the same ``save_id``.
@@ -134,13 +139,26 @@ SAVED_KINDS = ("updated", "fields_changed")
 # with its values. A built-in block takes all but slots.
 IMPORTED_TYPES = tuple(kind.value for kind in FieldType)
 BUILTIN_TYPES = tuple(kind for kind in IMPORTED_TYPES if kind != FieldType.ITEM)
+# The columns a field may follow, by the type of field that may.
+FOLLOWED_COLUMNS = {
+    item.column: COLUMN_FIELD_TYPES[item.type]
+    for item in every_field()
+    if item.type in COLUMN_FIELD_TYPES
+}
 # The history entry Homebox imports wrote per maintenance entry until 0014.
 HISTORY_MAINTENANCE = "maintenance"
 
 
 class OwnArchive(ExportArchive):
+    # ``missing.json`` is known and never read: the files it names are counted
+    # where a Thing lists them.
     JSON_FILES = frozenset(
-        {export_format.MANIFEST_ENTRY, export_format.THINGS_ENTRY, export_format.LISTS_ENTRY}
+        {
+            export_format.MANIFEST_ENTRY,
+            export_format.THINGS_ENTRY,
+            export_format.LISTS_ENTRY,
+            export_format.MISSING_ENTRY,
+        }
     )
     ATTACHMENT_ENTRY = _FILE_ENTRY
     EXPECTED = "a Thinginator export"
@@ -148,7 +166,7 @@ class OwnArchive(ExportArchive):
 
 @dataclass
 class OwnPurchase:
-    """One time a Thing was bought (``thing_purchases``); no receipt."""
+    """One time a Thing was bought (``thing_purchases``)."""
 
     purchased_at: date | None
     vendor: str | None
@@ -157,6 +175,10 @@ class OwnPurchase:
     total: Decimal | None
     currency: str | None
     created_at: datetime | None
+    # The Thing's own purchase fields read as this one.
+    shown: bool = False
+    # The document that is its receipt, by its entry in the archive.
+    receipt: str | None = None
 
 
 @dataclass
@@ -172,6 +194,15 @@ class OwnField:
     accepts_refs: list[str] = field(default_factory=list)
     # A choice's options (at least one), as its menu lists them.
     options: list[str] = field(default_factory=list)
+    # The value a Thing starts with, as the field stores it.
+    default: str | None = None
+    # What it follows, one of the two at most: a field of the export or a column.
+    follows_ref: str | None = None
+    follows_column: str | None = None
+
+    @property
+    def follows(self) -> bool:
+        return self.follows_ref is not None or self.follows_column is not None
 
 
 @dataclass
@@ -235,10 +266,13 @@ class OwnArchivedValue:
 @dataclass
 class OwnEntity(Entity):
     currency: str | None = None
+    updated_at: datetime | None = None
     details_shown: bool = True
     purchase_shown: bool = True
     class_refs: list[str] = field(default_factory=list)
     values: list[OwnValue] = field(default_factory=list)
+    # The fields changed by hand on it, which follow no more there.
+    unfollowed: list[str] = field(default_factory=list)
     slot_ref: str | None = None
     slot_limits: list[OwnSlotLimit] = field(default_factory=list)
     events: list[OwnEvent] = field(default_factory=list)
@@ -310,6 +344,8 @@ class OwnExport(HomeboxExport):
     export_id: str = ""
     lists: list[OwnList] = field(default_factory=list)
     rules: list[OwnRule] = field(default_factory=list)
+    # The classes a new Thing gets, by their export ids.
+    default_classes: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -337,6 +373,9 @@ class _Left:
     list_items_missing: int = 0
     list_places_missing: int = 0
     rules: int = 0
+    tags: int = 0
+    # The export is from before fields' defaults and links were in the file.
+    no_defaults: bool = False
 
     def notices(self, archive: OwnArchive, orphans: int, cyclic: int, duplicates: int) -> list:
         candidates = (
@@ -364,6 +403,11 @@ class _Left:
             ("text_shortened", "Texts longer than allowed were shortened", len(self.cut)),
             ("text_joined", "Texts on several lines were made one line", len(self.joined)),
             ("tags_capped", "Things with too many tags keep the first ones", len(self.capped)),
+            (
+                "tag_left_out",
+                f"Tags no thing has, past the first {UNUSED_TAGS_MAX}, were left out",
+                self.tags,
+            ),
             ("list_left_out", "Lists that could not be read were left out", self.lists),
             (
                 "rule_left_out",
@@ -389,6 +433,15 @@ class _Left:
                 "list_place_missing",
                 "Lists whose place is not in the export find nothing",
                 self.list_places_missing,
+            ),
+            (
+                "defaults_not_in_file",
+                (
+                    "An earlier version made this export: it does not say which default "
+                    "values the classes' fields have, nor which fields follow another. "
+                    "Set those here by hand"
+                ),
+                int(self.no_defaults),
             ),
             ("attachment_missing", "Files listed but missing from the ZIP", self.files_missing),
             ("attachment_duplicate", "Files listed twice: imported once", self.files_again),
@@ -424,6 +477,12 @@ def _capped_int(version: int) -> int:
     return min(version, 2**31 - 1)
 
 
+def _ref(value: Any) -> str | None:
+    """The export's id of a class or a field; one of another shape is none."""
+
+    return value if isinstance(value, str) and _REF.fullmatch(value) else None
+
+
 def _export_id(manifest: dict, archive: OwnArchive) -> str:
     value = manifest.get("export_id")
     if not isinstance(value, str) or not _UUID.fullmatch(value):
@@ -434,7 +493,7 @@ def _export_id(manifest: dict, archive: OwnArchive) -> str:
 def _read_field(
     raw: dict, seen: set[str], left: _Left, allowed: tuple[str, ...]
 ) -> OwnField | None:
-    ref = str_id(raw.get("id"))
+    ref = _ref(raw.get("id"))
     name = short_text(raw.get("name"), FIELD_NAME_MAX, left.cut, left.joined)
     kind = raw.get("type")
     if ref is None or ref in seen or not name or kind not in allowed:
@@ -449,7 +508,7 @@ def _read_field(
             out.max_count = None
         accepts = raw.get("accepts")
         listed = accepts if isinstance(accepts, list) else [accepts]
-        out.accepts_refs = list(dict.fromkeys(ref for ref in map(str_id, listed) if ref))[
+        out.accepts_refs = list(dict.fromkeys(ref for ref in map(_ref, listed) if ref))[
             :ACCEPTS_MAX
         ]
     else:
@@ -462,7 +521,54 @@ def _read_field(
                 # A choice without its list would hold anything.
                 left.fields += 1
                 return None
+        out.default = _read_default(raw.get("default"), out, left)
+        _read_source(raw.get("follows"), out, left)
     return out
+
+
+def _read_default(raw: Any, item: OwnField, left: _Left) -> str | None:
+    if raw is None:
+        return None
+    text = clean_text(raw)
+    if text and len(text) <= VALUE_MAX:
+        try:
+            return field_values.read(_shape(item), text).text
+        except InvalidInputError:
+            pass
+    left.details += 1
+    return None
+
+
+def _read_source(raw: Any, item: OwnField, left: _Left) -> None:
+    if raw is None:
+        return
+    source = raw if isinstance(raw, dict) else {}
+    column = source.get("column")
+    if isinstance(column, str) and FOLLOWED_COLUMNS.get(column) == item.type:
+        item.follows_column = column
+        return
+    # Whether that field is one it may follow is known once all are read.
+    item.follows_ref = _ref(source.get("field"))
+    left.details += item.follows_ref is None
+
+
+def _settle_sources(fields: dict[str, OwnField], left: _Left) -> None:
+    """Each field follows one of its own type that follows nothing itself; a
+    choice is never part of a link. Any other link is left out."""
+
+    for item in fields.values():
+        if item.follows_ref is None:
+            continue
+        source = fields.get(item.follows_ref)
+        if (
+            source is None
+            or source is item
+            or source.type != item.type
+            or item.type == "choice"
+            or source.follows
+        ):
+            item.follows_ref = None
+            left.details += 1
 
 
 def _options(raw: Any) -> list[str]:
@@ -509,7 +615,7 @@ def _read_classes(rows: Any, seen: set[str], left: _Left) -> list[OwnClass]:
     refs: set[str] = set()
     names: set[str] = set()
     for raw in object_rows(rows):
-        ref = str_id(raw.get("id"))
+        ref = _ref(raw.get("id"))
         name = short_text(raw.get("name"), CLASS_NAME_MAX, left.cut, left.joined)
         if ref is None or ref in refs or not name or name.casefold() in names:
             left.classes += 1
@@ -528,7 +634,7 @@ def _read_classes(rows: Any, seen: set[str], left: _Left) -> list[OwnClass]:
                 description=short_text(raw.get("description"), DESCRIPTION_MAX, left.cut),
                 fields=fields,
                 name_template=template,
-                extends=str_id(raw.get("extends")),
+                extends=_ref(raw.get("extends")),
                 counted=raw.get("counted") is True,
             )
         )
@@ -652,10 +758,13 @@ def _read_price(
     return price, currency
 
 
-def _read_purchases(rows: Any, default_currency: str | None, left: _Left) -> list[OwnPurchase]:
+def _read_purchases(
+    rows: Any, documents: list[Attachment], default_currency: str | None, left: _Left
+) -> list[OwnPurchase]:
     """The Thing's ``purchases``, at most ``PURCHASE_MAX``; a quantity below
-    one is one."""
+    one is one. A receipt is one of its ``documents``."""
 
+    entries = {document.ref for document in documents}
     purchases: list[OwnPurchase] = []
     for raw in object_rows(rows):
         if len(purchases) >= PURCHASE_MAX:
@@ -681,10 +790,15 @@ def _read_purchases(rows: Any, default_currency: str | None, left: _Left) -> lis
             total=total,
             currency=currency,
             created_at=instant_of(raw.get("created_at")),
+            shown=raw.get("shown") is True,
         )
+        receipt = raw.get("receipt")
+        if isinstance(receipt, str) and receipt in entries:
+            row.receipt = receipt
         left.details += sum(
             kept is None and raw.get(key) not in (None, "")
             for key, kept in (
+                ("receipt", row.receipt),
                 ("purchased_at", row.purchased_at),
                 ("vendor", row.vendor),
                 ("link", row.link),
@@ -839,12 +953,7 @@ def _read_values(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[Ow
     for raw in object_rows(rows):
         ref = str_id(raw.get("field"))
         item = fields.get(ref)
-        if (
-            item is None
-            or item.type == "item"
-            or item.ref in seen
-            or len(values) >= THING_VALUES_MAX
-        ):
+        if item is None or item.type == "item" or item.ref in seen:
             left.values += 1
             continue
         if item.type == "number":
@@ -878,6 +987,17 @@ def _read_values(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[Ow
     return values
 
 
+def _read_unfollowed(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[str]:
+    refs: list[str] = []
+    for value in rows if isinstance(rows, list) else []:
+        item = fields.get(value) if isinstance(value, str) else None
+        if item is None or value in refs:
+            left.details += 1
+        elif item.follows:
+            refs.append(value)
+    return refs
+
+
 ARCHIVE_REASONS = (
     "class_removed",
     "class_deleted",
@@ -896,26 +1016,18 @@ def _read_archived(rows: Any, left: _Left) -> list[OwnArchivedValue]:
     for raw in object_rows(rows):
         class_name = short_text(raw.get("class"), 120, left.cut, left.joined)
         field_name = short_text(raw.get("field"), 80, left.cut, left.joined)
-        value = raw.get("value")
+        value = clean_text(raw.get("value"))
         kind = raw.get("type")
-        if (
-            not class_name
-            or not field_name
-            or not isinstance(value, str)
-            or not value
-            or kind not in VALUE_TYPES
-            or len(out) >= THING_VALUES_MAX
-        ):
+        if not class_name or not field_name or not value or kind not in VALUE_TYPES:
             left.values += 1
             continue
-        unit = raw.get("unit")
         reason = raw.get("reason")
         out.append(
             OwnArchivedValue(
                 class_name=class_name,
                 field_name=field_name,
                 type=kind,
-                unit=unit[:16] if isinstance(unit, str) and unit else None,
+                unit=short_text(raw.get("unit"), UNIT_MAX, left.cut, left.joined),
                 value=value[:VALUE_MAX],
                 reason=reason if reason in ARCHIVE_REASONS else "class_removed",
                 archived_at=instant_of(raw.get("archived_at")),
@@ -969,6 +1081,13 @@ def _read_limits(rows: Any, fields: dict[str, OwnField], left: _Left) -> list[Ow
     return limits
 
 
+def _past(value: Any) -> datetime | None:
+    """A moment of the export that has been: one yet to come is now."""
+
+    moment = instant_of(value)
+    return min(moment, utc_now()) if moment is not None else None
+
+
 def _read_files(rows: Any, archive: OwnArchive, listed: set[str], left: _Left) -> list[Attachment]:
     out: list[Attachment] = []
     for raw in object_rows(rows):
@@ -991,6 +1110,7 @@ def _read_files(rows: Any, archive: OwnArchive, listed: set[str], left: _Left) -
                 kind=kind,
                 primary=False,
                 created_at="",
+                added_at=_past(raw.get("added_at")),
             )
         )
     return out
@@ -1020,7 +1140,7 @@ def _read_thing(
     for value in raw.get("classes") if isinstance(raw.get("classes"), list) else []:
         if value in class_refs:
             continue
-        if isinstance(value, str) and value in classes and len(class_refs) < THING_CLASSES_MAX:
+        if isinstance(value, str) and value in classes:
             class_refs.append(value)
         else:
             left.details += 1
@@ -1034,6 +1154,7 @@ def _read_thing(
             ("photos", list),
             ("documents", list),
             ("values", list),
+            ("unfollowed", list),
             ("slot_limits", list),
             ("archived_values", list),
             ("events", list),
@@ -1068,6 +1189,9 @@ def _read_thing(
     used = {entry.series for entry in maintenance if entry.series is not None}
     left.details += sum(row.ref not in used for row in series)
     name = short_text(raw.get("name"), NAME_MAX_LENGTH, cut, joined)
+    # Photos first: a file listed as both is a photo.
+    photos = _read_files(raw.get("photos"), archive, listed, left)
+    documents = _read_files(raw.get("documents"), archive, listed, left)
     entity = OwnEntity(
         ref=ref,
         parent_ref=str_id(raw.get("parent")),
@@ -1088,21 +1212,23 @@ def _read_thing(
         asset_id=asset_id,
         created_at=instant_of(raw.get("created_at")),
         tags=distinct_tags(names, left.capped),
-        photos=_read_files(raw.get("photos"), archive, listed, left),
-        documents=_read_files(raw.get("documents"), archive, listed, left),
+        photos=photos,
+        documents=documents,
         ref_prefix=f"{SOURCE}:{export_id}",
         currency=currency,
+        updated_at=_past(raw.get("updated_at")),
         details_shown=raw.get("details_shown") is not False,
         purchase_shown=raw.get("purchase_shown") is not False,
         class_refs=class_refs,
         values=_read_values(raw.get("values"), fields, left),
+        unfollowed=_read_unfollowed(raw.get("unfollowed"), fields, left),
         slot_ref=str_id(raw.get("slot")),
         slot_limits=_read_limits(raw.get("slot_limits"), fields, left),
         archived_values=_read_archived(raw.get("archived_values"), left),
         events=[entry for entry in events if entry.type != HISTORY_MAINTENANCE],
         maintenance=maintenance,
         maintenance_series=[row for row in series if row.ref in used],
-        purchases=_read_purchases(raw.get("purchases"), default_currency, left),
+        purchases=_read_purchases(raw.get("purchases"), documents, default_currency, left),
         wants_number=asset_id is not None,
     )
     left.details += sum(
@@ -1118,6 +1244,7 @@ def _read_thing(
             ("warranty_until", entity.warranty_until),
             ("asset_id", entity.asset_id),
             ("created_at", entity.created_at),
+            ("updated_at", entity.updated_at),
         )
     )
     return entity
@@ -1311,7 +1438,7 @@ def _read_rules(document: Any, left: _Left) -> list[OwnRule]:
             )
             text = raw.get("q")
             if isinstance(text, str) and "\n" not in text and "\r" not in text:
-                text = text.strip()
+                text = clean_text(text)
                 if 0 < len(text) <= maintenance_contract.RULE_QUERY_MAX_LENGTH:
                     q = text
         if not name or not q or len(out) >= maintenance_contract.RULES_MAX:
@@ -1341,6 +1468,10 @@ def read_export(archive: OwnArchive) -> OwnExport:
         for group in (*(row.fields for row in classes), *(row.fields for row in builtin.values()))
         for item in group
     }
+    _settle_sources(fields, left)
+    left.no_defaults = manifest["version"] < export_format.DEFAULTS_VERSION and any(
+        item.type != "item" for item in fields.values()
+    )
     currency = manifest.get("default_currency")
     default_currency = currency if isinstance(currency, str) and is_currency(currency) else None
     class_refs = {row.ref for row in classes}
@@ -1365,7 +1496,9 @@ def read_export(archive: OwnArchive) -> OwnExport:
     ordered, orphans, cyclic = parents_first(entities)
     duplicates = clear_duplicate_asset_ids(ordered)
     carried = [tag for entity in ordered for tag in entity.tags]
-    tag_tree = with_ancestors(carried, _read_tag_tree(document.get("tags"), left))
+    specs = _read_tag_tree(document.get("tags"), left)
+    unused = _unused_tags(specs, carried, left)
+    tag_tree = with_ancestors([*carried, *unused], specs)
     return OwnExport(
         entities=ordered,
         warnings=left.notices(archive, orphans, cyclic, duplicates),
@@ -1379,11 +1512,30 @@ def read_export(archive: OwnArchive) -> OwnExport:
         lists=lists,
         rules=rules,
         tag_tree=tag_tree,
+        unused_tags=unused,
+        default_classes=_read_default_classes(document.get("default_classes"), class_refs, left),
     )
 
 
+def _read_default_classes(rows: Any, classes: set[str], left: _Left) -> list[str]:
+    listed = rows if isinstance(rows, list) else []
+    refs = [ref for ref in map(_ref, listed) if ref in classes]
+    left.details += len(listed) - len(refs) + (rows is not None and not isinstance(rows, list))
+    return list(dict.fromkeys(refs))
+
+
+def _unused_tags(specs: list[TagSpec], carried: list[str], left: _Left) -> list[str]:
+    """The tags the export names that no Thing of it carries."""
+
+    known = {name_key(name) for name in carried}
+    unused = {name_key(spec.name): spec.name for spec in specs if name_key(spec.name) not in known}
+    left.tags += max(len(unused) - UNUSED_TAGS_MAX, 0)
+    return list(unused.values())[:UNUSED_TAGS_MAX]
+
+
 def _drawn_icon(icon: str) -> bool:
-    return len(icon) <= ICON_MAX_LENGTH and is_card_icon(icon)
+    # A lone surrogate is no icon, and could not be measured.
+    return len(icon) <= ICON_MAX_LENGTH and clean_text(icon) == icon and is_card_icon(icon)
 
 
 def _read_tag_tree(raw: Any, left: _Left) -> list[TagSpec]:
@@ -1404,7 +1556,7 @@ def _read_tag_tree(raw: Any, left: _Left) -> list[TagSpec]:
                 name=name,
                 parent=parent or None,
                 icon=icon if isinstance(icon, str) and _drawn_icon(icon) else None,
-                color=color if color in TAG_COLOR_NAMES else None,
+                color=color if isinstance(color, str) and color in TAG_COLOR_NAMES else None,
             )
         )
     return specs

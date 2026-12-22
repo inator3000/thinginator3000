@@ -149,6 +149,12 @@ def _read_preview_source(source: Source, path, limits: ImportLimits):
     return export
 
 
+async def _preview(source: Source, db: AsyncSession, workspace_id: UUID, export) -> dict:
+    counted = await measure(db, workspace_id, export)
+    extra = await source.preview_extra(db, workspace_id, export)
+    return {**counted, **extra, "warnings": counted["warnings"] + extra.get("warnings", [])}
+
+
 async def create_import(
     source: Source,
     import_id: UUID,
@@ -199,10 +205,7 @@ async def create_import(
                     status="ready",
                     file_name=clean_name(file_name, source.default_file_name),
                     size_bytes=size_bytes,
-                    preview={
-                        **await measure(db, workspace_id, export),
-                        **await source.preview_extra(db, workspace_id, export),
-                    },
+                    preview=await _preview(source, db, workspace_id, export),
                     result=dict(EMPTY_RESULT),
                     total=len(export.entities),
                     done=0,

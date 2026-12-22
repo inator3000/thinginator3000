@@ -35,8 +35,10 @@ from app.application.settings.commands import default_currency
 from app.application.things import presenters, queries, value
 from db.models import Thing
 
-# Things read for one chunk of the CSV.
-PAGE = 200
+# Things read for one chunk of the CSV. Each page walks the places above its
+# Things and reads their classes again, so a large workspace reads faster in
+# larger pages; all of one is in memory at a time.
+PAGE = 1000
 
 
 @dataclass(frozen=True)
@@ -118,6 +120,8 @@ async def list_export(
             fields=csv_table.field_paths,
             limit=PAGE,
             cursor=cursor,
+            # The file says no total: counting every page would read it all each time.
+            counted=False,
             workspace=workspace,
             db=db,
         )

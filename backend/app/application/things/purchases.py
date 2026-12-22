@@ -137,6 +137,13 @@ async def _elect(db: AsyncSession, thing: Thing, rows: list[ThingPurchase]) -> N
     _show(thing, latest)
 
 
+def _reads_as(thing: Thing, row: ThingPurchase) -> bool:
+    """The Thing's own purchase columns are what ``row`` gives them."""
+
+    own = (thing.purchased_at, thing.price, thing.vendor, thing.link)
+    return own == (row.purchased_at, unit_price(row.total, row.quantity), row.vendor, row.link)
+
+
 def _total(price: Decimal | None, quantity: int) -> Decimal | None:
     return None if price is None else Decimal(price) * quantity
 
@@ -319,11 +326,15 @@ def _mark(rows: list[dict]) -> str:
 NONE_MARK = _mark([])
 
 
-async def restore(db: AsyncSession, thing: Thing, rows: list) -> None:
+async def restore(db: AsyncSession, thing: Thing, rows: list, files: dict[str, UUID]) -> None:
     """An import's purchases of a new Thing (``OwnPurchase`` rows, in the
-    order recorded); the Thing's purchase fields read as the latest of them."""
+    order recorded), their receipts among its ``files``. The Thing's purchase
+    columns, as the export has them, read as the one it says is shown; an
+    older export does not say, so there it is the one they agree with, else
+    the latest. With nothing in them none is shown, as it was there."""
 
     made = []
+    shown = None
     for row in rows:
         purchase = ThingPurchase(
             workspace_id=thing.workspace_id,
@@ -334,13 +345,25 @@ async def restore(db: AsyncSession, thing: Thing, rows: list) -> None:
             quantity=row.quantity,
             total=row.total,
             currency=row.currency,
+            receipt_file_id=files.get(row.receipt) if row.receipt else None,
         )
         if row.created_at is not None:
             purchase.created_at = row.created_at
         db.add(purchase)
         made.append(purchase)
+        if row.shown and shown is None:
+            shown = purchase
     await db.flush()
-    await _elect(db, thing, made)
+    if shown is None:
+        if all(getattr(thing, column) is None for column in RECORDED):
+            return
+        alike = [purchase for purchase in latest_first(made) if _reads_as(thing, purchase)]
+        if not alike:
+            await _elect(db, thing, made)
+            return
+        shown = alike[0]
+    shown.shown = True
+    _show(thing, shown)
 
 
 async def drop_all(db: AsyncSession, workspace_id: UUID, thing_id: UUID) -> int:

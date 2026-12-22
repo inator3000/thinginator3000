@@ -476,9 +476,12 @@ async def list_things(
     fields: list[str] | None = None,
     limit: int,
     cursor: str | None,
+    counted: bool = True,
     workspace: OperationContext,
     db: AsyncSession,
 ) -> dict:
+    """A page of the Things found, and with ``counted`` how many there are in all."""
+
     if parent_id is not None and top_level:
         raise filter_conflict()
     workspace_id = workspace.workspace_id
@@ -502,9 +505,10 @@ async def list_things(
     # The query's own sort comes before the one asked beside it.
     order = _own_order(query, workspace_id) or order
 
-    total = (
-        await db.execute(select(func.count()).select_from(statement.order_by(None).subquery()))
-    ).scalar_one()
+    total = None
+    if counted:
+        found = statement.order_by(None).subquery()
+        total = (await db.execute(select(func.count()).select_from(found))).scalar_one()
 
     query = _cursor_query(
         q=q,

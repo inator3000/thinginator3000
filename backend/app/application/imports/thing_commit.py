@@ -209,6 +209,7 @@ def add_files(
                 height=item.height,
                 kind=item.kind,
                 position=photo_position if item.role == PHOTO else 0,
+                created_at=item.added_at or utc_now(),
             )
         )
         if item.role == PHOTO:

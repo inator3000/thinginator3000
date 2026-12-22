@@ -31,7 +31,7 @@ from app.ports.imports import ImportLimits
 from app.transport.dependencies import get_import_limits
 from db.models import ThingFile, WorkspaceMembership, utc_now
 from tests.app_http import app_request_raw
-from tests.export_support import fetch_export, import_own, upload_own
+from tests.export_support import fetch_export, import_own, upload_own, warning_counts
 from tests.files_support import PDF, image_bytes
 from tests.things_support import Member, member
 
@@ -152,7 +152,7 @@ async def test_a_whole_workspace_exports_with_tree_classes_slots_and_values(api_
     export = await fetch_export(alice)
 
     assert export.manifest["format"] == "thinginator-export"
-    assert export.manifest["version"] == 4
+    assert export.manifest["version"] == 5
     assert export.manifest["default_currency"] == "EUR"
     assert export.manifest["exported_at"] and "app_version" in export.manifest
     assert export.headers["content-type"] == "application/zip"
@@ -238,9 +238,14 @@ async def test_an_export_keeps_slot_limits_zero_values_and_what_slots_accept(api
         {"field_values": [{"field_id": meter["fields"][0]["id"], "value": "0"}]},
     )
 
+    # A part of the workspace: the classes its Things need, no other.
+    part = await fetch_export(alice, f"/api/things/{holder['id']}/export")
+    assert {item["name"] for item in part.document["classes"]} == {"Top", "Mid", "Leaf"}
+
     export = await fetch_export(alice)
 
-    assert {item["name"] for item in export.document["classes"]} == {"Top", "Mid", "Leaf", "Meter"}
+    names = {item["name"] for item in export.document["classes"]}
+    assert names == {"Top", "Mid", "Leaf", "Meter", "Unused"}
     exported_top = export.class_named("Top")
     exported_mid = export.class_named("Mid")
     exported_leaf = export.class_named("Leaf")
@@ -558,12 +563,12 @@ async def test_things_picked_export_together_as_one_thing_exports(api_database) 
     assert status == 404 and body["detail"]["code"] == "thing.not_found"
 
 
-async def test_classes_nobody_exported_uses_stay_out(api_database) -> None:
+async def test_classes_no_thing_of_a_part_uses_stay_out_of_it(api_database) -> None:
     alice = await member(api_database, "alice")
     await alice.ok("POST", "/api/classes", {"name": "Unused"})
-    await alice.thing("Plain")
+    plain = await alice.thing("Plain")
 
-    export = await fetch_export(alice)
+    export = await fetch_export(alice, f"/api/things/{plain['id']}/export")
 
     assert export.document["classes"] == []
 
@@ -674,6 +679,7 @@ async def test_what_is_empty_is_left_out_not_made_up(api_database, storage) -> N
         "status",
         "quantity",
         "asset_id",
+        "updated_at",
         "created_at",
         "classes",
         "photos",
@@ -681,7 +687,7 @@ async def test_what_is_empty_is_left_out_not_made_up(api_database, storage) -> N
         "details_shown",
         "purchase_shown",
     }
-    assert set(out["photos"][0]) == {"file", "name"}
+    assert set(out["photos"][0]) == {"file", "name", "added_at"}
 
 
 async def test_exports_are_limited_per_client(api_database) -> None:
@@ -841,6 +847,25 @@ async def test_an_archive_names_the_files_it_could_not_hold(api_database, storag
     done = await import_own(api_database, bob, export.raw)
     assert done["status"] == "done"
     assert done["result"]["photos"] == 1
+    # Said once: the list of missing files is part of the export's own layout.
+    assert warning_counts(done["preview"]["warnings"]) == {"attachment_missing": 1}
+
+
+async def test_a_text_document_keeps_its_extension_in_the_archive(api_database, storage) -> None:
+    alice = await member(api_database, "alice")
+    camera = await alice.thing("Camera")
+    documents = f"/api/things/{camera['id']}/documents"
+    await alice.upload(documents, "Нотатка".encode(), "note.txt")
+    await alice.upload(documents, PDF, "manual.pdf")
+
+    export = await fetch_export(alice)
+
+    entries = {row["name"]: row["file"] for row in export.thing("Camera")["documents"]}
+    assert {name: entry.rpartition(".")[2] for name, entry in entries.items()} == {
+        "note.txt": "txt",
+        "manual.pdf": "pdf",
+    }
+    assert export.file(entries["note.txt"]) == "Нотатка".encode()
 
 
 async def test_an_archive_holding_every_file_has_no_list_of_missing_ones(
