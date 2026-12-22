@@ -7,8 +7,8 @@ import {
   type KeyTerm,
   type QueryToken,
   tidied,
-  tokenize,
   topTerms,
+  unwrapped,
   withoutTerms,
 } from './thingQuery'
 
@@ -63,7 +63,7 @@ export type MaintenanceShown = '' | 'planned' | 'due' | 'overdue' | 'none'
 
 /** The top-level `!key` (and `!key:*`) terms: none of the key. */
 function noneTerms(text: string, key: string): KeyTerm[] {
-  const tokens = tokenize(text).filter((token) => token.kind !== 'space')
+  const { tokens, outer } = unwrapped(text)
   const piece = (index: number) => {
     const token = tokens[index]
     return token ? text.slice(token.start, token.end) : ''
@@ -77,13 +77,12 @@ function noneTerms(text: string, key: string): KeyTerm[] {
     const named = tokens[index + 1]
     if (named?.kind !== 'key' || piece(index + 1).toLowerCase() !== key) return
     if (tokens[index + 2]?.kind === 'dot') return
-    const filled = piece(index + 2) === ':' && piece(index + 3) === '*'
-    const last = filled ? index + 3 : index + 1
+    const last = piece(index + 2) === ':*' ? index + 2 : index + 1
     const before = tokens[index - 1]
     if (before && before.kind === 'logic' && before.end === token.start) return
     if (piece(index - 1) === 'OR' || piece(last + 1) === 'OR') return
-    const end = (tokens[last] as QueryToken).end
-    out.push({ op: '!', raw: '', start: token.start, end })
+    const [start, end] = outer.get(token.start) ?? [token.start, (tokens[last] as QueryToken).end]
+    out.push({ op: '!', raw: '', start, end })
   })
   return out
 }
