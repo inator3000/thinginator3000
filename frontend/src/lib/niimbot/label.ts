@@ -206,12 +206,14 @@ export const fontOf = (item: Pick<TextItem, 'mono' | 'bold'>, px: number) => {
   return `${face.weight} ${px}px ${face.family}`
 }
 
+/** Letters of each file a font comes in (Latin and symbols; Cyrillic): only the files these need load. */
+const FONT_SAMPLE = 'Aa 0-9 Її'
 /** The fonts the labels are written in, loaded before a canvas draws with them. */
 export async function loadLabelFonts() {
   if (typeof document === 'undefined' || !document.fonts) return
   await Promise.allSettled(
     [true, false].flatMap((mono) =>
-      [true, false].map((bold) => document.fonts.load(fontOf({ mono, bold }, 24), 'Aa 0-9')),
+      [true, false].map((bold) => document.fonts.load(fontOf({ mono, bold }, 24), FONT_SAMPLE)),
     ),
   )
 }

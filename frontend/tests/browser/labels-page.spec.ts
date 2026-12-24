@@ -120,6 +120,7 @@ import { CodeEditor } from '@inator3000/ui-kit/code-editor'
 import { PrintError } from '@mmote/niimbluelib'
 import { transport, workspaceStore } from '../../src/api/client'
 import { clearImageCache } from '../../src/lib/files'
+import { loadLabelFonts } from '../../src/lib/niimbot/label'
 import { disconnectNiimbot } from '../../src/lib/niimbot/session'
 import LabelsView from '../../src/views/things/LabelsView.vue'
 
@@ -279,6 +280,12 @@ function pastTheEdge(width: number) {
   }
   return past
 }
+
+it('the labels’ fonts, once loaded, have the Ukrainian letters and the symbols too', async () => {
+  await loadLabelFonts()
+  for (const text of ['Їґє', '°µ×→₴'])
+    expect(document.fonts.check('600 24px Inter', text)).toBe(true)
+})
 
 describe('the Labels page', () => {
   it('opens on Print, its tabs Print and Templates, saying how to pick Things when none were named', async () => {
