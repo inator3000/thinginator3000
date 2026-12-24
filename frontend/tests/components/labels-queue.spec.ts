@@ -577,3 +577,77 @@ it("opens each row's Thing, its link one a new tab can open", async () => {
   expect(router.currentRoute.value.path).toBe(`/things/${id(1)}`)
   expect(remembered()).toEqual([id(1), id(2)])
 })
+
+// Custom labels: their ids are in the list, their texts beside it.
+const TEXTS = 'thinginator.labels.custom.7'
+const customs = (texts: Record<string, string>, copies = 1) =>
+  localStorage.setItem(
+    TEXTS,
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(texts).map(([one, text]) => [one, { text, align: 'center', copies }]),
+      ),
+    ),
+  )
+
+it('keeps a custom label when Things arriving are added, and forgets its text when they replace it', async () => {
+  localStorage.setItem(KEY, JSON.stringify([id(1), 'custom:a']))
+  customs({ 'custom:a': 'Fuses' })
+  await labels({ ids: id(2) })
+  expect(asking()?.textContent).toContain('You already have 2 labels to print')
+  button('Add', asking()!)!.click()
+  await flushPromises()
+  expect(listed()).toEqual(['Thing 1', 'Fuses', 'Thing 2'])
+
+  wrapper!.unmount()
+  await labels({ ids: id(3) })
+  button('Replace', asking()!)!.click()
+  await flushPromises()
+  expect(listed()).toEqual(['Thing 3'])
+  expect(localStorage.getItem(TEXTS)).toBeNull()
+})
+
+it('shows a custom label another tab added, then its text as edited there', async () => {
+  remember(1)
+  await labels({})
+  customs({ 'custom:a': 'Fuses' })
+  localStorage.setItem(KEY, JSON.stringify([id(1), 'custom:a']))
+  window.dispatchEvent(new StorageEvent('storage', { key: KEY }))
+  await flushPromises()
+  expect(listed()).toEqual(['Thing 1', 'Fuses'])
+
+  customs({ 'custom:a': 'Spare fuses' })
+  window.dispatchEvent(new StorageEvent('storage', { key: TEXTS }))
+  await flushPromises()
+  expect(listed()).toEqual(['Thing 1', 'Spare fuses'])
+})
+
+it("keeps the text of a custom label another tab added while this tab's list changes", async () => {
+  remember(1, 2)
+  await labels({})
+  // Written there; its event not here yet.
+  customs({ 'custom:a': 'Fuses' })
+  localStorage.setItem(KEY, JSON.stringify([id(1), id(2), 'custom:a']))
+  document.querySelector<HTMLButtonElement>('button[aria-label="Remove Thing 2"]')!.click()
+  await flushPromises()
+  expect(listed()).toEqual(['Thing 1', 'Fuses'])
+})
+
+it('leaves out a custom label this device does not know, asking the server nothing about it', async () => {
+  await labels({ ids: `custom:elsewhere,${id(1)}` })
+  expect(listed()).toEqual(['Thing 1'])
+  expect(api.getThing.mock.calls.map(([one]) => one)).toEqual([id(1)])
+})
+
+it('counts a custom label’s copies among the 500', async () => {
+  localStorage.setItem(KEY, JSON.stringify(['custom:a', 'custom:b', 'custom:c', 'custom:d']))
+  customs({ 'custom:a': 'A', 'custom:b': 'B', 'custom:c': 'C', 'custom:d': 'D' }, 99)
+  const many = Array.from({ length: 200 }, (_, at) => id(at + 1)).join(',')
+  await labels({ ids: many })
+  expect(asking()?.textContent).toContain('You already have 396 labels to print')
+  expect(asking()?.textContent).toContain('Add the 104 new labels')
+  button('Add', asking()!)!.click()
+  await flushPromises()
+  expect(remembered()).toHaveLength(4 + 104)
+  expect(document.body.textContent).toContain('only the first 500 labels are here')
+})

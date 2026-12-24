@@ -43,6 +43,7 @@ import {
 } from '@inator3000/ui-kit/v2'
 import { requestFailureMessage } from '@inator3000/ui-kit/api'
 import { api } from '../../api/client'
+import CustomLabelDialog from '../../components/CustomLabelDialog.vue'
 import IncludeWorkspaceField from '../../components/IncludeWorkspaceField.vue'
 import LabelPages from '../../components/LabelPages.vue'
 import LabelsPicker from '../../components/LabelsPicker.vue'
@@ -52,6 +53,19 @@ import type { ThingCover, ThingListItem, ThingSearch } from '../../api/contracts
 import { exceptOf, MAX_LABELS, searchOf, withAdded } from '../../lib/labelPicks'
 import { assetLabel, MAX_ASSET_ID, parseAssetId } from '../../lib/assetIds'
 import { blankCode, blankLabel, codesSaid, isBlank } from '../../lib/blankLabels'
+import {
+  customEntry,
+  type CustomLabel,
+  customLabel,
+  forgetCustoms,
+  idsWithinMost,
+  isCustom,
+  isCustomKey,
+  keepCustom,
+  labelTotal,
+  newCustomId,
+  withinMost,
+} from '../../lib/customLabels'
 import {
   isQueueKey,
   mergedQueue,
@@ -65,6 +79,7 @@ import {
   fieldValuesOf,
   type LabelThing,
   readFieldValues,
+  slotsOnLabels,
   type UnfinishedPrint,
 } from '../../lib/niimbot/content'
 import { useCodeWorkspace } from '../../lib/codeWorkspace'
@@ -110,8 +125,9 @@ const LabelTemplatesPanel = defineAsyncComponent(
 //   names it (`ids`, `within`, `q`, `search`: lib/labelPicks), with a search
 //   to add Things and places (a place with everything in it) on top and
 //   each one's row (its cover photo, else its icon) with Remove, and Add
-//   blank for labels with a free code and no Thing (lib/blankLabels); rows
-//   are dragged into order; every change is written back as `ids`. Beside it, sticky on a wide screen, one
+//   blank for labels with a free code and no Thing (lib/blankLabels), Add
+//   custom for a text of one's own (lib/customLabels); rows are dragged into
+//   order; every change is written back as `ids`. Beside it, sticky on a wide screen, one
 //   "Print on" card: where the labels go (`out`, the last choice kept on the
 //   device) and everything about it, then a preview and the one Print with
 //   the count. Niimbot: the printer this tab is connected to over Bluetooth
@@ -377,12 +393,18 @@ const arriving = shallowRef<{
 /** The Things arriving the list does not hold yet, and how many of them fit under {@link MAX_LABELS}: none, and Add would do nothing. */
 const arrivingNew = computed(() => {
   const kept = new Set(arriving.value?.kept.map((one) => one.id))
-  const fresh = arriving.value?.incoming.filter((one) => !kept.has(one.id)).length ?? 0
-  return { fresh, fit: Math.max(0, Math.min(fresh, MAX_LABELS - kept.size)) }
+  const fresh = labelTotal(arriving.value?.incoming.filter((one) => !kept.has(one.id)) ?? [])
+  const room = MAX_LABELS - labelTotal(arriving.value?.kept ?? [])
+  return { fresh, fit: Math.max(0, Math.min(fresh, room)) }
 })
-// A blank label's entry stands for itself: nothing to read.
+// A blank label's entry stands for itself, a custom one's text is on this
+// device (one it does not know, from another's link, is left out): nothing to read.
 const named = (ids: readonly string[]) =>
   thingsNamed<Picked>(ids, async (id) => {
+    if (isCustom(id)) {
+      const custom = customLabel(id)
+      return custom && customEntry(id, custom)
+    }
     const code = blankCode(id)
     return code === null ? api.getThing(id) : blankLabel(code)
   })
@@ -419,7 +441,7 @@ async function load() {
       const restored = await named(kept)
       if (mine !== loads) return
       state.value = 'ready'
-      setPicked(restored.slice(0, MAX_LABELS))
+      setPicked(withinMost(restored))
       return
     }
     if (mine !== loads) return
@@ -468,11 +490,14 @@ watch([within, idList, searchText], () => void load(), { immediate: true })
 function remember(ids: readonly string[]) {
   const now = rememberedQueue()
   const merged = sameOrder(now, synced) ? [...ids] : mergedQueue(synced, now, ids)
-  const kept = merged.slice(0, MAX_LABELS)
+  const kept = idsWithinMost(merged)
   rememberQueue(kept)
+  // The texts of the custom labels this tab took off the list (another tab forgets its own).
+  const stay = new Set(kept)
+  forgetCustoms([...synced, ...ids].filter((id) => !stay.has(id)))
   synced = kept
   // Together more than the most: the last added (here, then there) left out, and said.
-  if (merged.length > MAX_LABELS) truncated.value = 'added'
+  if (merged.length > kept.length) truncated.value = 'added'
   if (!sameOrder(kept, ids)) void followRemembered()
 }
 async function followRemembered() {
@@ -481,8 +506,13 @@ async function followRemembered() {
     return
   }
   followLater = false
-  const ids = rememberedQueue().slice(0, MAX_LABELS)
-  const have = new Map(items.value.map((one) => [one.id, one]))
+  const ids = idsWithinMost(rememberedQueue())
+  // A custom label's text may be what the other tab changed: read again.
+  const have = new Map(
+    items.value.flatMap((one) =>
+      isCustom(one.id) && customLabel(one.id) ? [] : [[one.id, one] as const],
+    ),
+  )
   try {
     for (const one of await named(ids.filter((id) => !have.has(id)))) have.set(one.id, one)
   } catch {
@@ -491,7 +521,7 @@ async function followRemembered() {
   }
   // Changed again meanwhile: by another tab, whose event follows it; by this
   // one, whose write keeps the other tab's change and follows when it adds one.
-  if (!sameOrder(rememberedQueue().slice(0, MAX_LABELS), ids)) return
+  if (!sameOrder(idsWithinMost(rememberedQueue()), ids)) return
   if (holding()) {
     followLater = true
     return
@@ -502,7 +532,7 @@ async function followRemembered() {
   truncated.value ||= cut
 }
 const onStorage = (event: StorageEvent) => {
-  if (isQueueKey(event.key)) void followRemembered()
+  if (isQueueKey(event.key) || isCustomKey(event.key)) void followRemembered()
 }
 window.addEventListener('storage', onStorage)
 onBeforeUnmount(() => window.removeEventListener('storage', onStorage))
@@ -528,8 +558,8 @@ async function addWithin(place: Picked) {
   try {
     const inside = await placeAndInside(place.id, MAX_LABELS)
     const next = withAdded(items.value, inside.found)
-    setPicked(next.slice(0, MAX_LABELS))
-    if (inside.more || next.length > MAX_LABELS) truncated.value = 'place'
+    setPicked(withinMost(next))
+    if (inside.more || labelTotal(next) > MAX_LABELS) truncated.value = 'place'
   } catch (error) {
     toast.error(
       `Could not add what is in ${place.name}: ${requestFailureMessage(error, 'it did not load')}`,
@@ -554,7 +584,7 @@ const countOf = (count: number, one = 'label') => `${count} ${one}${count === 1 
 // print blank labels, then add Things, and each takes the next printed code.
 // `next`: that default, to say when a first code typed below it may repeat a printed one.
 const blanks = ref<{ count: number | null; start: string; next: number } | null>(null)
-const blankRoom = computed(() => MAX_LABELS - items.value.length)
+const blankRoom = computed(() => MAX_LABELS - labelTotal(items.value))
 /** The most the dialog adds: the room left in To print, and no more than the codes from the first one on. */
 const blankMax = computed(() => {
   const start = blanks.value ? parseAssetId(blanks.value.start) : null
@@ -577,7 +607,7 @@ const blankCountError = computed(() => {
   if (most < blankRoom.value)
     return `At most ${most}: no code comes after ${assetLabel(MAX_ASSET_ID)}.`
   return items.value.length
-    ? `At most ${most}: the list holds ${MAX_LABELS} labels and has ${items.value.length}.`
+    ? `At most ${most}: the list holds ${MAX_LABELS} labels and has ${labelTotal(items.value)}.`
     : `At most ${most}: the list holds ${MAX_LABELS} labels.`
 })
 const blankCodes = ref<number[] | null>(null)
@@ -687,7 +717,7 @@ function addBlanks() {
   const codes = blankCodes.value
   if (!blanks.value || !codes?.length || !blanksReady.value) return
   blanks.value = null
-  setPicked(withAdded(items.value, codes.map(blankLabel)).slice(0, MAX_LABELS))
+  setPicked(withinMost(withAdded<Picked>(items.value, codes.map(blankLabel))))
 }
 /** The highest blank label's code among `ids`; 0 for none. */
 const highestBlank = (ids: readonly string[]) => Math.max(0, ...ids.map((id) => blankCode(id) ?? 0))
@@ -717,10 +747,34 @@ function answerArriving(answer: 'add' | 'replace' | 'keep') {
     truncated.value ||= asked.cut
   } else {
     const both = withAdded(asked.kept, asked.incoming)
-    setPicked(both.slice(0, MAX_LABELS))
-    truncated.value = both.length > MAX_LABELS ? 'added' : truncated.value || asked.cut
+    setPicked(withinMost(both))
+    truncated.value = labelTotal(both) > MAX_LABELS ? 'added' : truncated.value || asked.cut
   }
 }
+// Custom labels: one's own text, added or changed in a dialog. Anyone's, a
+// viewer's too: nothing goes to the server.
+const customOpen = shallowRef<{ id: string | null; label: CustomLabel | null } | null>(null)
+/** The copies the dialog's label may have: the room left, and its own. */
+const customRoom = computed(
+  () =>
+    blankRoom.value +
+    (items.value.find((one) => one.id === customOpen.value?.id)?.custom?.copies ?? 0),
+)
+function editCustom(one: Picked) {
+  if (one.custom && !niimbotBusy.value) customOpen.value = { id: one.id, label: one.custom }
+}
+function saveCustom(label: CustomLabel) {
+  const id = customOpen.value?.id ?? newCustomId()
+  customOpen.value = null
+  keepCustom(id, label)
+  const entry: Picked = customEntry(id, label)
+  // Taken off the list by another tab meanwhile: added again.
+  const there = items.value.some((one) => one.id === id)
+  setPicked(
+    there ? items.value.map((one) => (one.id === id ? entry : one)) : [...items.value, entry],
+  )
+}
+
 // Rows dragged into another order (a finger's after a long press), or moved
 // with Alt+↑ and Alt+↓ on anything in the row: they print in that order.
 const rows = useTemplateRef<{ $el: HTMLElement }>('rows')
@@ -745,6 +799,13 @@ function onRowKey(event: KeyboardEvent, index: number) {
   // A row moved in the page loses focus: what had it takes it back.
   void nextTick(() => target.focus())
 }
+/** A row's name where Remove says it. */
+const rowName = (one: Picked) =>
+  isBlank(one.id)
+    ? `blank label ${one.asset_label}`
+    : one.custom
+      ? `custom label ${one.name}`
+      : one.name
 // A long list shows its first ones until Show all.
 const LIST_SHORT = 12
 const listAll = ref(false)
@@ -801,13 +862,13 @@ const outputOptions = [
 ]
 
 const counted = computed(() => {
-  const count = items.value.length
+  const count = labelTotal(items.value)
   return `${count} ${count === 1 ? 'label' : 'labels'}`
 })
 // A template of several Things a label fills a sheet's label with as many.
 const pageCount = computed(() => {
   const sheet = format.value.sheet
-  const labels = Math.ceil(items.value.length / repeatOf(sheetTemplate.value))
+  const labels = slotsOnLabels(items.value, 1, repeatOf(sheetTemplate.value)).length
   return sheet ? Math.ceil(labels / (sheet.cols * sheet.rows)) : labels
 })
 const subtitle = computed(() =>
@@ -961,6 +1022,14 @@ function answerPrinted(printed: boolean) {
                 Add blank
               </Button>
               <Button
+                size="small"
+                variant="quiet"
+                :disabled="niimbotBusy || blankRoom < 1"
+                @click="customOpen = { id: null, label: null }"
+              >
+                Add custom
+              </Button>
+              <Button
                 v-if="items.length"
                 size="small"
                 variant="quiet"
@@ -1012,13 +1081,13 @@ function answerPrinted(printed: boolean) {
                 :key="one.id"
                 role="listitem"
                 v-bind="order.item(index)"
-                :interactive="!isBlank(one.id)"
-                :to="isBlank(one.id) ? undefined : `/things/${one.id}`"
+                :to="isBlank(one.id) || one.custom ? undefined : `/things/${one.id}`"
                 :data-blank="isBlank(one.id) || undefined"
+                :interactive="!isBlank(one.id) && !one.custom"
                 @keydown="onRowKey($event, index)"
               >
                 <template #leading>
-                  <span v-if="isBlank(one.id)" class="t-labels__glyph">
+                  <span v-if="isBlank(one.id) || one.custom" class="t-labels__glyph">
                     <Icon name="tag" />
                   </span>
                   <ThingThumb
@@ -1036,6 +1105,11 @@ function answerPrinted(printed: boolean) {
                   <span class="t-labels__meta">
                     <span v-if="one.asset_label" class="t-labels__code">{{ one.asset_label }}</span>
                     <span v-if="isBlank(one.id)">Blank label</span>
+                    <span v-if="one.custom">
+                      Custom label{{
+                        one.custom.copies > 1 ? ` · ${one.custom.copies} copies` : ''
+                      }}
+                    </span>
                     <ThingPath v-if="one.path?.length" :path="one.path" prefix="in" />
                   </span>
                 </span>
@@ -1051,14 +1125,29 @@ function answerPrinted(printed: boolean) {
                     Add all inside
                   </Button>
                   <Button
+                    v-if="one.custom"
+                    variant="ghost"
+                    size="small"
+                    shape="round"
+                    icon-only
+                    :disabled="niimbotBusy"
+                    :aria-label="`Edit ${rowName(one)}`"
+                    :title="`Edit ${rowName(one)}`"
+                    @click="editCustom(one)"
+                  >
+                    <template #icon>
+                      <Icon :size="14"><icons.edit /></Icon>
+                    </template>
+                  </Button>
+                  <Button
                     variant="ghost"
                     tone="danger"
                     size="small"
                     shape="round"
                     icon-only
                     :disabled="niimbotBusy"
-                    :aria-label="`Remove ${isBlank(one.id) ? `blank label ${one.asset_label}` : one.name}`"
-                    :title="`Remove ${isBlank(one.id) ? `blank label ${one.asset_label}` : one.name}`"
+                    :aria-label="`Remove ${rowName(one)}`"
+                    :title="`Remove ${rowName(one)}`"
                     @click="remove(one.id)"
                   >
                     <template #icon>
@@ -1194,25 +1283,25 @@ function answerPrinted(printed: boolean) {
     <Modal
       v-if="arriving"
       :show="!!arriving"
-      :title="`You already have ${countOf(arriving?.kept.length ?? 0)} to print`"
+      :title="`You already have ${countOf(labelTotal(arriving?.kept ?? []))} to print`"
       size="narrow"
       data-testid="labels-arriving"
       @update:show="(open: boolean) => open || answerArriving('keep')"
     >
       <p v-if="arrivingNew.fit" class="t-labels__ask">
         Add the {{ countOf(arrivingNew.fit, 'new label') }} to them, or replace them with the
-        {{ countOf(arriving.incoming.length) }}
+        {{ countOf(labelTotal(arriving.incoming)) }}
         arriving. Keep leaves the list as it is.
       </p>
       <p v-else-if="arrivingNew.fresh" class="t-labels__ask">
         The list is full ({{ MAX_LABELS }}
         labels). Replace it with the
-        {{ countOf(arriving.incoming.length) }}
+        {{ countOf(labelTotal(arriving.incoming)) }}
         arriving, or keep it as it is.
       </p>
       <p v-else class="t-labels__ask">
         Every label arriving is in it already. Replace the list with just the
-        {{ countOf(arriving.incoming.length) }}
+        {{ countOf(labelTotal(arriving.incoming)) }}
         arriving, or keep it as it is.
       </p>
       <template #footer>
@@ -1272,6 +1361,14 @@ function answerPrinted(printed: boolean) {
         </ModalFooter>
       </template>
     </Modal>
+    <CustomLabelDialog
+      v-if="customOpen"
+      :label="customOpen.label"
+      :room="customRoom"
+      :format="output === 'sheets' ? format : null"
+      @close="customOpen = null"
+      @save="saveCustom"
+    />
     <Modal
       v-if="blanks"
       :show="!!blanks"

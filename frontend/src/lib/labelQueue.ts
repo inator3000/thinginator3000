@@ -67,11 +67,12 @@ export function mergedQueue(
 
 /**
  * The Things `ids` name, a few at a time, in that order; one deleted since
- * (its 404) is left out, any other failure fails them all.
+ * (its 404), or known to nobody here (null), is left out, any other failure
+ * fails them all.
  */
 export async function thingsNamed<T>(
   ids: readonly string[],
-  get: (id: string) => Promise<T>,
+  get: (id: string) => Promise<T | null>,
 ): Promise<T[]> {
   const found: T[] = []
   for (let at = 0; at < ids.length; at += 6) {

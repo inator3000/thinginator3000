@@ -142,6 +142,9 @@ Changes before 1.0.0 are in
 
 ### Scan, labels and forms
 
+- **Custom labels**: **Add custom** on the Labels page prints a text of your
+  own once, on sheets, rolls and a Niimbot, without a Thing or a template
+  ([Custom labels](docs/guides/labels.md#custom-labels)).
 - Drag the rows in **To print** to choose the order they print in.
 - Scanning another site's link, or any code with signs in it, searches for that
   text instead of saying that the search can't be read.

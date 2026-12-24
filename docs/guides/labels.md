@@ -1,4 +1,4 @@
-# Labels, label templates, blank labels and Scan
+# Labels, label templates, blank and custom labels, and Scan
 
 Every Thing can carry a sticker with a QR code and its label number
 (`000-042`). Scan the code with your phone and the Thing opens; type the
@@ -148,6 +148,29 @@ whether the blank labels came out, before it counts them as printed.
 :::
 
 Viewers can't add blank labels.
+
+## Custom labels
+
+For something you print once, such as "Do not touch" or a jar's date, press
+**Add custom** in **To print** and type the text. No Thing and no template is
+made, and no label number is taken.
+
+- The text fills the label, as large as fits. Choose the copies and the
+  alignment, and see it at the size chosen in **Print on**.
+- **Enter** adds a text of one line, and **Shift+Enter** starts a second one.
+  With several lines, Enter starts another and **Ctrl+Enter** (**⌘+Enter** on a
+  Mac) adds the label. On a phone, Enter always starts a line and the button
+  adds it.
+- It prints as typed: `{name}` stays `{name}`. There is no QR code.
+- It uses only the size, not the template. With a template that puts several
+  Things on one label, a custom label still gets a whole label to itself, in
+  its place in the list, so the label before it may have empty slots.
+- The pencil on its row changes it. On a Niimbot, **Copies of each** multiplies its
+  own copies.
+
+The text stays on your device, for this workspace, until you remove the row.
+It isn't in the page's address, so a link to the list doesn't carry it to
+someone else. Viewers can add custom labels too.
 
 ## Scan
 

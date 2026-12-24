@@ -1,4 +1,5 @@
 import { isBlank } from '../blankLabels'
+import type { CustomLabel } from '../customLabels'
 import { formatDate } from '../things'
 import type { LabelContent } from './label'
 
@@ -14,6 +15,8 @@ export interface LabelThing {
   path?: readonly { name: string }[]
   classes?: readonly { name: string }[]
   purchased_at?: string | null
+  /** A custom label: its own text, in place of a Thing and a template (lib/customLabels). */
+  custom?: CustomLabel
   applied_classes?: readonly { fields: readonly { name: string; value: string | null }[] }[]
   builtin_fields?: {
     details: readonly { name: string; value: string | null }[]
@@ -95,23 +98,47 @@ export interface UnfinishedPrint {
  * The labels a print comes out as, for a template that holds `repeat`
  * Things a label: each Thing `copies` times in a slot of its own, in order,
  * `repeat` slots a label, the last label's slots past the end blank (null).
+ * A custom label is a whole label, its own copies each: the Things before it
+ * end their label there (its spare slots blank), those after it start one.
  */
-export function slotsOnLabels<T>(
+export function slotsOnLabels<T extends Pick<LabelThing, 'custom'>>(
   items: readonly T[],
   copies: number,
   repeat: number,
 ): (T | null)[][] {
-  const slots = items.flatMap((item) => Array.from({ length: Math.max(1, copies) }, () => item))
+  const each = Math.max(1, copies)
   const labels: (T | null)[][] = []
-  for (let at = 0; at < slots.length; at += repeat)
-    labels.push(Array.from({ length: repeat }, (_, slot) => slots[at + slot] ?? null))
+  let open: T[] = []
+  const close = () => {
+    if (open.length) labels.push(Array.from({ length: repeat }, (_, slot) => open[slot] ?? null))
+    open = []
+  }
+  for (const item of items) {
+    if (item.custom) {
+      close()
+      for (let copy = 0; copy < each * item.custom.copies; copy++) labels.push([item])
+      continue
+    }
+    for (let copy = 0; copy < each; copy++) {
+      open.push(item)
+      if (open.length === repeat) close()
+    }
+  }
+  close()
   return labels
 }
 
 /**
- * The Things printed whole, in order, once `slotsOut` slots came out (a label
- * out is `repeat` of them): a Thing counts once its last copy is out, else
- * it is not printed (printing it again is the safe side).
+ * How many of `items`, in order, are printed whole once the first `out` of
+ * their `labels` came out: one counts once its last copy is out, else it is
+ * not printed (printing it again is the safe side).
  */
-export const thingsPrinted = (slotsOut: number, total: number, copies: number) =>
-  Math.min(total, Math.floor(slotsOut / Math.max(1, copies)))
+export function thingsPrinted<T>(
+  items: readonly T[],
+  labels: readonly (readonly (T | null)[])[],
+  out: number,
+): number {
+  const missing = new Set(labels.slice(out).flat())
+  const first = items.findIndex((one) => missing.has(one))
+  return first < 0 ? items.length : first
+}

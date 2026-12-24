@@ -2,14 +2,7 @@
 import { computed } from 'vue'
 import { qrMatrix, qrPath } from '@inator3000/ui-kit/codes'
 import { LABEL_INSET, labelArea, type LabelFormat } from '../lib/labels'
-import {
-  fitText,
-  fontFace,
-  isWriteIn,
-  type LabelContent,
-  type TextMeasure,
-  writeInRule,
-} from '../lib/niimbot/label'
+import { fitText, fontFace, isWriteIn, type LabelContent, writeInRule } from '../lib/niimbot/label'
 import {
   fillFields,
   LINE_HEIGHT,
@@ -19,7 +12,10 @@ import {
   slotSize,
   type TemplateItem,
 } from '../lib/niimbot/templates'
+import { CUSTOM_FACE, fitOnSheet } from '../lib/niimbot/customText'
 import { useLabelFonts } from '../lib/niimbot/labelFonts'
+import { DOTS_PER_MM, measurer, SMALLEST_PT } from '../lib/niimbot/measure'
+import type { CustomLabel } from '../lib/customLabels'
 
 // One printed label of a sheet or a label maker's roll: the Thing drawn with
 // a label template (templates.ts), as an SVG in the template's millimetres
@@ -32,9 +28,11 @@ import { useLabelFonts } from '../lib/niimbot/labelFonts'
 // close, and a code cut short is no code. Each item is clipped to its own
 // box, so nothing reaches past it. A template of several Things a label
 // draws each in its slot (null: left blank), a thin dashed cut line after
-// each Thing.
+// each Thing. A custom label (`custom`) is its own text alone, as large as
+// fits the whole label, whatever the template (customText.ts).
 const props = defineProps<{
   slots: readonly (LabelContent | null)[]
+  custom?: CustomLabel
   template: Pick<LabelTemplateSpec, 'size' | 'items' | 'repeat'>
   format: LabelFormat
 }>()
@@ -78,49 +76,30 @@ interface StrokePart {
 }
 type Part = QrPart | TextPart | BoxPart | StrokePart
 
-// Words are measured in dots of a fine printer, as a Niimbot label's are in
-// its own: the same fitting, in finer steps.
-const DOTS_PER_MM = 600 / 25.4
 // The drawing's units: a hundredth of a millimetre, so its words are laid
 // out at a font size of a few hundred, not of 2 or 3 (where a browser rounds
 // each letter's advance and the words come out wider than measured).
 const U = 100
 const ANCHORS = { left: 'start', center: 'middle', right: 'end' } as const
-/** The smallest text a label is printed with before its words are cut with "…", in points. */
-const SMALLEST_PT = 5
-
-let measure: TextMeasure | null = null
-/** A canvas's measure; a rough one (glyphs ~0.6 em) where the browser draws no canvas. */
-function measurer(): TextMeasure {
-  if (measure) return measure
-  const context =
-    typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d')
-  if (context) return (measure = context)
-  let px = 10
-  measure = {
-    get font() {
-      return `${px}px sans-serif`
-    },
-    set font(value: string) {
-      px = Number(/([\d.]+)px/.exec(value)?.[1] ?? 10)
-    },
-    measureText: (text: string) => ({ width: text.length * px * 0.6 }) as TextMetrics,
-  }
-  return measure
-}
 
 const fontsReady = useLabelFonts()
+/** What is drawn on the label: the template, or a custom label's text on all of it. */
+const art = computed(() =>
+  props.custom ? { size: labelArea(props.format), items: [], repeat: 1 } : props.template,
+)
 // How much larger the template prints than it is drawn (scaled to the label inside its blank edge).
 const scale = computed(() => {
-  const { size } = props.template
+  const { size } = art.value
   const area = labelArea(props.format)
   return Math.min(area.along / size.along, area.across / size.across)
 })
-const slot = computed(() => slotSize(props.template))
+const slot = computed(() => slotSize(art.value))
 /** Each slot's drawing, where it starts along the label (in the drawing's units), and whether a cut follows it. */
 const slotParts = computed(() => {
   // Fitted again once the labels' fonts are there.
   void fontsReady.value
+  if (props.custom)
+    return [{ x: 0, parts: [customPart(props.custom, fontsReady.value)], cut: false }]
   const repeat = repeatOf(props.template)
   return Array.from({ length: repeat }, (_, at) => {
     const content = props.slots[at] ?? null
@@ -131,6 +110,29 @@ const slotParts = computed(() => {
     }
   })
 })
+
+function customPart(custom: CustomLabel, fonts: boolean): TextPart {
+  const w = slot.value.along * U
+  const h = slot.value.across * U
+  const fitted = fitOnSheet(custom, props.format, fonts)
+  const size = fitted.size * U
+  const line = size * LINE_HEIGHT
+  const top = (h - fitted.lines.length * line) / 2
+  const face = fontFace(CUSTOM_FACE)
+  return {
+    kind: 'text',
+    x: 0,
+    y: 0,
+    w,
+    h,
+    size,
+    weight: face.weight,
+    family: face.family,
+    anchor: ANCHORS[custom.align],
+    at: custom.align === 'left' ? 0 : custom.align === 'center' ? w / 2 : w,
+    lines: fitted.lines.map((text, index) => ({ text, y: top + (index + 0.5) * line })),
+  }
+}
 
 function partsOf(content: LabelContent): Part[] {
   const { items } = props.template
@@ -261,9 +263,7 @@ function scaled(items: readonly TemplateItem[]): TemplateItem[] {
   })
 }
 
-const viewBox = computed(
-  () => `0 0 ${props.template.size.along * U} ${props.template.size.across * U}`,
-)
+const viewBox = computed(() => `0 0 ${art.value.size.along * U} ${art.value.size.across * U}`)
 const style = computed(() => ({
   width: `${props.format.width}mm`,
   height: `${props.format.height}mm`,
@@ -373,6 +373,10 @@ const style = computed(() => ({
   font-variation-settings: normal;
   letter-spacing: normal;
   word-spacing: normal;
+}
+/* Its spaces as typed. */
+.t-label__text text {
+  white-space: pre;
 }
 .t-label__art {
   display: block;

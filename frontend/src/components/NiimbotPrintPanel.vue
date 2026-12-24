@@ -33,6 +33,8 @@ import {
   thingsPrinted,
   type UnfinishedPrint,
 } from '../lib/niimbot/content'
+import { labelTotal } from '../lib/customLabels'
+import { renderCustom } from '../lib/niimbot/customText'
 import {
   rememberTemplate,
   startingTemplate,
@@ -166,30 +168,34 @@ async function withFields(items: readonly LabelThing[]) {
 }
 const contentOf = (item: LabelThing) =>
   labelContent(item, props.urlOf(item), fieldValues.get(item.id) ?? fieldValuesOf(item))
-/**
- * The labels as they come out of the printer: a Thing each (its copies the
- * printer's), or a template's slots each, every copy in a slot.
- */
-function render(items: readonly LabelThing[]) {
-  if (repeat.value === 1)
-    return items.map((item) => ({
-      id: item.id,
-      names: item.name,
-      bitmap: renderTemplate(spec.value, contentOf(item), drawingPrinter()).bitmap,
-    }))
-  return slotsOnLabels(items, copiesOf(), repeat.value).map((slots, at) => ({
-    id: `${at}`,
-    names: slots
-      .filter((one) => one !== null)
-      .map((one) => one.name)
-      .join(', '),
-    bitmap: renderTemplate(
+type Slots = readonly (LabelThing | null)[]
+/** Each label's dots; a custom label's copies, one after another, are drawn once. */
+function render(labels: readonly Slots[]): Bitmap[] {
+  let last: { custom: LabelThing; bitmap: Bitmap } | null = null
+  return labels.map((slots) => {
+    const [first] = slots
+    if (first?.custom) {
+      if (last?.custom !== first)
+        last = {
+          custom: first,
+          bitmap: renderCustom(first.custom, size.value, drawingPrinter()).bitmap,
+        }
+      return last.bitmap
+    }
+    return renderTemplate(
       spec.value,
       slots.map((one) => (one ? contentOf(one) : null)),
       drawingPrinter(),
-    ).bitmap,
-  }))
+    ).bitmap
+  })
 }
+/**
+ * The labels as they are sent to the printer: a Thing each (its copies the
+ * printer's), or a template's slots each, every copy in a slot; a custom
+ * label's own copies each a label.
+ */
+const labelsSent = (items: readonly LabelThing[]) =>
+  slotsOnLabels(items, repeat.value === 1 ? 1 : copiesOf(), repeat.value)
 async function drawPreviews() {
   fontsReady ??= loadLabelFonts()
   await fontsReady
@@ -197,7 +203,15 @@ async function drawPreviews() {
     // The Things on the first labels.
     const shown = props.items.slice(0, Math.ceil((PREVIEW_MAX * repeat.value) / copiesOf()))
     await withFields(shown)
-    previews.value = render(shown).slice(0, PREVIEW_MAX)
+    // One a label's every copy, or each label of several.
+    const labels = (
+      repeat.value === 1 ? shown.map((one): Slots => [one]) : labelsSent(shown)
+    ).slice(0, PREVIEW_MAX)
+    previews.value = render(labels).map((bitmap, at) => ({
+      id: repeat.value === 1 ? labels[at]![0]!.id : `${at}`,
+      names: labels[at]!.flatMap((one) => (one ? [one.name] : [])).join(', '),
+      bitmap,
+    }))
     renderFailure.value = ''
   } catch (error) {
     previews.value = []
@@ -256,8 +270,10 @@ watch(progress, (now) => {
 })
 const copiesOf = () => Math.max(1, settings.copies)
 /** A Thing's labels, every copy one; and the labels they come out on, several to one for a template that repeats. */
-const labelCount = computed(() => props.items.length * copiesOf())
-const sheetCount = computed(() => Math.ceil(labelCount.value / repeat.value))
+const labelCount = computed(() => labelTotal(props.items) * copiesOf())
+const sheetCount = computed(() =>
+  repeat.value === 1 ? labelCount.value : labelsSent(props.items).length,
+)
 const countText = (labels: number, on: number) => {
   const words = labels === 1 ? '1 label' : `${labels} labels`
   return on === labels ? words : `${words} on ${on}`
@@ -292,11 +308,11 @@ async function printThese(items: readonly LabelThing[]) {
   abort = controller
   unfinished.value = null
   const copies = copiesOf()
-  const slots = repeat.value
   // Several Things a label: each copy drawn in a slot of its own, every label printed once.
-  const printerCopies = slots === 1 ? copies : 1
-  const total = Math.ceil((items.length * copies) / slots)
-  const done = countText(items.length * copies, total)
+  const printerCopies = repeat.value === 1 ? copies : 1
+  const sent = labelsSent(items)
+  const total = sent.length * printerCopies
+  const done = countText(labelTotal(items) * copies, total)
   progress.value = { phase: 'sending', done: 0, total }
   // The pages the printer said were out: on a Cancel, the labels printed.
   let pagesOut = 0
@@ -305,7 +321,7 @@ async function printThese(items: readonly LabelThing[]) {
     // the preview may still be catching up with either.
     await (fontsReady ??= loadLabelFonts())
     await withFields(items)
-    const labels = render(items).map((one) => one.bitmap)
+    const labels = render(sent)
     const result = await printOnNiimbot(
       { labels, copies: printerCopies, density: settings.density, offset: { ...settings.offset } },
       {
@@ -317,7 +333,7 @@ async function printThese(items: readonly LabelThing[]) {
       },
     )
     if (result === 'cancelled') {
-      const printed = thingsPrinted(pagesOut * slots, items.length, copies)
+      const printed = thingsPrinted(items, sent, Math.floor(pagesOut / printerCopies))
       unfinished.value = {
         reason: 'Printing was canceled.',
         printed,
@@ -334,9 +350,7 @@ async function printThese(items: readonly LabelThing[]) {
     const reason = niimbotErrorMessage(error)
     if (reason) toast.error(reason)
     if (error instanceof NiimbotPrintError) {
-      // Its labels printed whole: a Thing each, or `slots` Things' copies each.
-      const printed =
-        slots === 1 ? error.printed : thingsPrinted(error.printed * slots, items.length, copies)
+      const printed = thingsPrinted(items, sent, error.printed)
       unfinished.value = {
         reason: reason ?? 'Printing stopped.',
         printed,

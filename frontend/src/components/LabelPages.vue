@@ -9,7 +9,8 @@ import ThingLabel from './ThingLabel.vue'
 // columns from its margins, or a roll's labels each a page of its own size,
 // each drawn with the template chosen. In millimetres, so the label page
 // shows it and prints it alike. A template of several Things a label
-// ("3 per label") puts as many in each label, a slot each.
+// ("3 per label") puts as many in each label, a slot each; a custom label
+// has its label to itself, each of its copies one.
 const props = defineProps<{
   items: readonly LabelThing[]
   format: LabelFormat
@@ -20,13 +21,14 @@ const props = defineProps<{
 }>()
 
 const pages = computed(() => {
-  const contents = props.items.map((item) =>
-    labelContent(item, props.urlOf(item), props.fields?.get(item.id) ?? fieldValuesOf(item)),
-  )
-  const labels = slotsOnLabels(contents, 1, repeatOf(props.template)).map((slots, at) => ({
-    // A Thing's own key for one a label; several a label, its place.
-    id: slots.length === 1 ? props.items[at]!.id : `label-${at}`,
-    slots,
+  const repeat = repeatOf(props.template)
+  const contentOf = (item: LabelThing) =>
+    labelContent(item, props.urlOf(item), props.fields?.get(item.id) ?? fieldValuesOf(item))
+  const labels = slotsOnLabels(props.items, 1, repeat).map((slots, at) => ({
+    // A Thing's own key for one a label; several a label, or a custom label's copies, its place.
+    id: repeat === 1 && !slots[0]!.custom ? slots[0]!.id : `label-${at}`,
+    custom: slots[0]?.custom,
+    slots: slots.map((one) => (one && !one.custom ? contentOf(one) : null)),
   }))
   return paginate(labels, props.format)
 })
@@ -93,6 +95,7 @@ function guidesOf(count: number) {
         v-for="label in onPage"
         :key="label.id"
         :slots="label.slots"
+        :custom="label.custom"
         :template="template"
         :format="format"
       />
