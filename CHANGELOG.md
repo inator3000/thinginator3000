@@ -142,6 +142,7 @@ Changes before 1.0.0 are in
 
 ### Scan, labels and forms
 
+- Drag the rows in **To print** to choose the order they print in.
 - Scanning another site's link, or any code with signs in it, searches for that
   text instead of saying that the search can't be read.
 - A label that could not be looked up can be scanned again, and a late answer

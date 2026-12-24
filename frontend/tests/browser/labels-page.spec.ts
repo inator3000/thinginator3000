@@ -321,6 +321,51 @@ describe('the Labels page', () => {
     expect(document.activeElement).toBe(button('Add blank'))
   })
 
+  it('puts a row, a Thing’s or a blank label’s, where it is dragged, or moved with Alt+↑', async () => {
+    withThings()
+    await labels({ ids: `${things[0]!.id},${things[1]!.id},blank:41`, out: 'sheets' })
+    const rows = () => [...document.querySelectorAll('[aria-label="To print"] [role="listitem"]')]
+    const names = () => rows().map((one) => one.querySelector('strong')!.textContent)
+    await vi.waitFor(() => expect(rows()).toHaveLength(3))
+    const drag = async (from: number, to: number) => {
+      const [start, end] = [from, to].map((at) => rows()[at]!.getBoundingClientRect())
+      const mouse = (name: string, y: number, target: EventTarget = window) =>
+        target.dispatchEvent(
+          new PointerEvent(name, {
+            bubbles: true,
+            cancelable: true,
+            pointerId: 1,
+            pointerType: 'mouse',
+            isPrimary: true,
+            button: 0,
+            clientX: start!.left + 80,
+            clientY: y,
+          }),
+        )
+      mouse('pointerdown', start!.top + 20, rows()[from]!.querySelector('strong')!)
+      for (const y of [start!.top + 5, end!.top + 20, end!.top + 5]) {
+        mouse('pointermove', y)
+        await new Promise((resolve) => setTimeout(resolve, 60))
+      }
+      mouse('pointerup', end!.top + 5)
+    }
+    const [drill, keys] = [things[0]!.name, things[1]!.name]
+    await drag(2, 0)
+    await vi.waitFor(() => expect(names()).toEqual(['____', drill, keys]))
+    await drag(2, 1)
+    await vi.waitFor(() => expect(names()).toEqual(['____', keys, drill]))
+    expect(router.currentRoute.value.query.ids).toBe(`blank:41,${things[1]!.id},${things[0]!.id}`)
+    // The arrow alone scrolls the page; with Alt it moves the row, the focus staying on it.
+    const link = () => rows()[names().indexOf(keys)]!.querySelector('a')!
+    link().focus()
+    await userEvent.keyboard('{ArrowUp}')
+    await flushPromises()
+    expect(names()).toEqual(['____', keys, drill])
+    await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
+    await vi.waitFor(() => expect(names()).toEqual([keys, '____', drill]))
+    await vi.waitFor(() => expect(document.activeElement).toBe(link()))
+  })
+
   it('has no Back, opened for some Things or from the menu', async () => {
     withBluetooth(true)
     withThings()

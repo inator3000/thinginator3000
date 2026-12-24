@@ -46,7 +46,9 @@ settings.
 3. **Pick a template** for the label size, and print.
 
 The **To print** list is kept on your device for each workspace, so it is
-still there when you come back. It holds up to 500 labels at a time.
+still there when you come back. It holds up to 500 labels at a time. They
+print in its order: drag a row to move it (on a phone, hold it first), or
+press **Alt+↑** and **Alt+↓** on it.
 
 **Sizes for Sheets & PDF:**
 

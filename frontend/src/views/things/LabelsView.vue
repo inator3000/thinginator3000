@@ -38,6 +38,7 @@ import {
   Select,
   TextInput,
   useDiscardGuard,
+  useReorder,
   useToast,
 } from '@inator3000/ui-kit/v2'
 import { requestFailureMessage } from '@inator3000/ui-kit/api'
@@ -109,8 +110,8 @@ const LabelTemplatesPanel = defineAsyncComponent(
 //   names it (`ids`, `within`, `q`, `search`: lib/labelPicks), with a search
 //   to add Things and places (a place with everything in it) on top and
 //   each one's row (its cover photo, else its icon) with Remove, and Add
-//   blank for labels with a free code and no Thing (lib/blankLabels); every
-//   change is written back as `ids`. Beside it, sticky on a wide screen, one
+//   blank for labels with a free code and no Thing (lib/blankLabels); rows
+//   are dragged into order; every change is written back as `ids`. Beside it, sticky on a wide screen, one
 //   "Print on" card: where the labels go (`out`, the last choice kept on the
 //   device) and everything about it, then a preview and the one Print with
 //   the count. Niimbot: the printer this tab is connected to over Bluetooth
@@ -720,6 +721,30 @@ function answerArriving(answer: 'add' | 'replace' | 'keep') {
     truncated.value = both.length > MAX_LABELS ? 'added' : truncated.value || asked.cut
   }
 }
+// Rows dragged into another order (a finger's after a long press), or moved
+// with Alt+↑ and Alt+↓ on anything in the row: they print in that order.
+const rows = useTemplateRef<{ $el: HTMLElement }>('rows')
+const order = useReorder({
+  container: () => rows.value?.$el,
+  enabled: () => !niimbotBusy.value && items.value.length > 1,
+  label: (index) => items.value[index]?.name ?? 'Label',
+  onMove: (from, to) => {
+    const next = [...items.value]
+    next.splice(to, 0, ...next.splice(from, 1))
+    setPicked(next)
+  },
+})
+function onRowKey(event: KeyboardEvent, index: number) {
+  const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+  if (!by || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+  event.preventDefault()
+  const to = index + by
+  if (niimbotBusy.value || to < 0 || to >= listed.value.length) return
+  const target = event.target as HTMLElement
+  order.move(index, to)
+  // A row moved in the page loses focus: what had it takes it back.
+  void nextTick(() => target.focus())
+}
 // A long list shows its first ones until Show all.
 const LIST_SHORT = 12
 const listAll = ref(false)
@@ -981,13 +1006,16 @@ function answerPrinted(printed: boolean) {
                 }}
               </InlineNotice>
             </CardContent>
-            <CardRows v-if="items.length" role="list" aria-label="To print">
+            <CardRows v-if="items.length" ref="rows" role="list" aria-label="To print">
               <Row
-                v-for="one in listed"
+                v-for="(one, index) in listed"
                 :key="one.id"
                 role="listitem"
+                v-bind="order.item(index)"
+                :interactive="!isBlank(one.id)"
                 :to="isBlank(one.id) ? undefined : `/things/${one.id}`"
                 :data-blank="isBlank(one.id) || undefined"
+                @keydown="onRowKey($event, index)"
               >
                 <template #leading>
                   <span v-if="isBlank(one.id)" class="t-labels__glyph">
